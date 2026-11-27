@@ -1088,9 +1088,9 @@
     <string name="hop_ref_front">%1$s (front proxy)</string>
     <string name="hop_ref_landing">%1$s (landing proxy)</string>
     <string name="grp_route_profile">Routing profile</string>
-    <string name="grp_route_profile_default">Default (%1$s)</string>
+    <string name="grp_route_profile_default">Global (%1$s)</string>
     <string name="grp_route_profile_from_subscription">%1$s (from this subscription)</string>
-    <string name="grp_route_profile_tip">Default follows the Routing menu</string>
+    <string name="grp_route_profile_tip">Global follows the Routing menu</string>
     <string name="grp_auto_clear_unavailable">Auto clear unavailable profiles</string>
     <string name="grp_url">URL</string>
     <string name="grp_skip_auto_update">Skip automatic update</string>

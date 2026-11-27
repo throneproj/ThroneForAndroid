@@ -763,9 +763,9 @@
     <string name="hop_ref_front">%1$s (фронтовый прокси)</string>
     <string name="hop_ref_landing">%1$s (посадочный прокси)</string>
     <string name="grp_route_profile">Маршрутизирующий профиль</string>
-    <string name="grp_route_profile_default">По умолчанию (%1$s)</string>
+    <string name="grp_route_profile_default">Глобальный (%1$s)</string>
     <string name="grp_route_profile_from_subscription">%1$s (из этой подписки)</string>
-    <string name="grp_route_profile_tip">«По умолчанию» следует меню «Маршруты»</string>
+    <string name="grp_route_profile_tip">«Глобальный» следует меню «Маршруты»</string>
     <string name="grp_more_options">Другие параметры</string>
     <string name="grp_move_down">Переместить вниз</string>
     <string name="grp_move_up">Переместить вверх</string>

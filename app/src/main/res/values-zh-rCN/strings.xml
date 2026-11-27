@@ -781,9 +781,9 @@
     <string name="hop_ref_front">%1$s（前置代理）</string>
     <string name="hop_ref_landing">%1$s（落地代理）</string>
     <string name="grp_route_profile">路由配置</string>
-    <string name="grp_route_profile_default">默认（%1$s）</string>
+    <string name="grp_route_profile_default">全局（%1$s）</string>
     <string name="grp_route_profile_from_subscription">%1$s（来自此订阅）</string>
-    <string name="grp_route_profile_tip">「默认」跟随「路由」菜单</string>
+    <string name="grp_route_profile_tip">「全局」跟随「路由」菜单</string>
     <string name="grp_more_options">更多选项</string>
     <string name="grp_move_down">下移</string>
     <string name="grp_move_up">上移</string>

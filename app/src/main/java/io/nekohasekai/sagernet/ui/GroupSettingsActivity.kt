@@ -505,8 +505,8 @@ class GroupSettingsActivity : ThemedActivity(R.layout.layout_config_settings), O
         DataStore.profileCacheStore.getString(key)?.toLongOrNull()?.takeIf { it > 0 } ?: -1L
 
     /**
-     * dialog_edit_group.cpp: "Default (<global profile>)", then every routing profile Android can use, this
-     * subscription's own marked. A dangling id builds with the global profile, so it shows as Default.
+     * dialog_edit_group.cpp: "Global (<global profile>)", then every routing profile Android can use, this
+     * subscription's own marked. A dangling id builds with the global profile, so it shows as Global.
      */
     private fun loadRouteChoices(group: ProxyGroup) {
         val choices = arrayListOf("-1" to getString(R.string.grp_route_profile_default, RouteManager.current().name))

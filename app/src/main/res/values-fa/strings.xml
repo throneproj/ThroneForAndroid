@@ -787,9 +787,9 @@
     <string name="hop_ref_front">%1$s (پراکسی جلویی)</string>
     <string name="hop_ref_landing">%1$s (پراکسی فرود)</string>
     <string name="grp_route_profile">پروفایل مسیریابی</string>
-    <string name="grp_route_profile_default">پیش‌فرض (%1$s)</string>
+    <string name="grp_route_profile_default">سراسری (%1$s)</string>
     <string name="grp_route_profile_from_subscription">%1$s (از این اشتراک)</string>
-    <string name="grp_route_profile_tip">\"پیش‌فرض\" از منوی \"مسیریابی\" پیروی می‌کند</string>
+    <string name="grp_route_profile_tip">\"سراسری\" از منوی \"مسیریابی\" پیروی می‌کند</string>
     <string name="grp_more_options">گزینه‌های بیشتر</string>
     <string name="grp_move_down">انتقال به پایین</string>
     <string name="grp_move_up">انتقال به بالا</string>
