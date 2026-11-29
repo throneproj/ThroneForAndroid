@@ -1986,10 +1986,7 @@
     <string name="grp_show_info_card">Subscription info card</string>
     <string name="grp_show_info_card_tip">Show the traffic, the expiry, the provider\'s links and its announcement above the profiles</string>
     <string name="subs_announcement_from">Announcement from %1$s: %2$s</string>
-    <string name="subinfo_portal">Portal</string>
     <string name="subinfo_support">Support</string>
-    <string name="subinfo_portal_tip">Website / Portal: %s</string>
-    <string name="subinfo_support_tip">Technical support: %s</string>
     <string name="subinfo_expired">Expired</string>
     <string name="subinfo_minutes_left">%dm left</string>
     <string name="subinfo_hours_minutes_left">%1$dh %2$dm left</string>

@@ -14,11 +14,11 @@
                     android:id="@+id/action_selection_test_url"
                     android:title="@string/profiles_test_url" />
                 <item
-                    android:id="@+id/action_selection_test_ip"
-                    android:title="@string/profiles_test_ip" />
-                <item
                     android:id="@+id/action_selection_test_speed"
                     android:title="@string/profiles_test_speed" />
+                <item
+                    android:id="@+id/action_selection_test_ip"
+                    android:title="@string/profiles_test_ip" />
                 <item
                     android:id="@+id/action_selection_test_service"
                     android:title="@string/service_check" />

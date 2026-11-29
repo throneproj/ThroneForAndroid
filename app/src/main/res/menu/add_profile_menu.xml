@@ -135,11 +135,11 @@
                                 android:id="@+id/action_test_url"
                                 android:title="@string/profiles_test_url" />
                             <item
-                                android:id="@+id/action_test_ip"
-                                android:title="@string/profiles_test_ip" />
-                            <item
                                 android:id="@+id/action_test_speed"
                                 android:title="@string/profiles_test_speed" />
+                            <item
+                                android:id="@+id/action_test_ip"
+                                android:title="@string/profiles_test_ip" />
                             <item
                                 android:id="@+id/action_test_service"
                                 android:title="@string/service_check" />
@@ -162,11 +162,11 @@
                                 android:id="@+id/action_clear_results_latency"
                                 android:title="@string/profiles_show_latency" />
                             <item
-                                android:id="@+id/action_clear_results_exit_ip"
-                                android:title="@string/profiles_show_out_ip" />
-                            <item
                                 android:id="@+id/action_clear_results_speed"
                                 android:title="@string/profiles_show_speed" />
+                            <item
+                                android:id="@+id/action_clear_results_exit_ip"
+                                android:title="@string/profiles_show_out_ip" />
                             <item
                                 android:id="@+id/action_clear_results_services"
                                 android:title="@string/service_check_services" />

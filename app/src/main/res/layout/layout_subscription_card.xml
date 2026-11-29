@@ -10,6 +10,8 @@
     android:layout_marginStart="6dp"
     android:layout_marginTop="6dp"
     android:layout_marginEnd="6dp"
+    android:clickable="true"
+    android:focusable="true"
     android:visibility="gone"
     app:cardCornerRadius="@dimen/profile_card_corner_radius"
     tools:visibility="visible">
@@ -29,22 +31,17 @@
             android:minHeight="40dp"
             android:orientation="horizontal">
 
+            <!-- The quota, or the group's name when the provider sent neither a quota nor an expiry. -->
             <TextView
-                android:id="@+id/sub_card_title"
+                android:id="@+id/sub_card_lead"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:background="?attr/selectableItemBackground"
-                android:clickable="true"
                 android:ellipsize="end"
-                android:focusable="true"
-                android:gravity="center_vertical"
-                android:minHeight="40dp"
                 android:singleLine="true"
                 android:textAppearance="?android:attr/textAppearanceSmall"
                 android:textColor="?android:attr/textColorPrimary"
-                android:textStyle="bold"
-                tools:text="My subscription" />
+                tools:text="3.34 / 25 GB · 13%" />
 
             <LinearLayout
                 android:id="@+id/sub_card_expiry"
@@ -74,7 +71,7 @@
                     android:textAppearance="?android:attr/textAppearanceSmall"
                     android:textColor="?android:attr/textColorSecondary"
                     android:textStyle="bold"
-                    tools:text="12d left" />
+                    tools:text="27d 9h left" />
 
             </LinearLayout>
 
@@ -111,68 +108,20 @@
 
             </FrameLayout>
 
-            <androidx.appcompat.widget.AppCompatImageView
-                android:id="@+id/sub_card_portal"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:clickable="true"
-                android:contentDescription="@string/subinfo_portal"
-                android:focusable="true"
-                android:padding="10dp"
-                android:visibility="gone"
-                app:srcCompat="@drawable/baseline_public_24"
-                app:tint="?android:attr/textColorSecondary"
-                tools:visibility="visible" />
-
-            <androidx.appcompat.widget.AppCompatImageView
-                android:id="@+id/sub_card_support"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:clickable="true"
-                android:contentDescription="@string/subinfo_support"
-                android:focusable="true"
-                android:padding="10dp"
-                android:visibility="gone"
-                app:srcCompat="@drawable/ic_baseline_chat_bubble_outline_24"
-                app:tint="?android:attr/textColorSecondary"
-                tools:visibility="visible" />
-
         </LinearLayout>
 
-        <LinearLayout
-            android:id="@+id/sub_card_quota"
+        <com.google.android.material.progressindicator.LinearProgressIndicator
+            android:id="@+id/sub_card_quota_bar"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingEnd="8dp"
+            android:layout_marginEnd="8dp"
+            android:importantForAccessibility="no"
+            android:max="100"
             android:visibility="gone"
-            tools:visibility="visible">
-
-            <com.google.android.material.progressindicator.LinearProgressIndicator
-                android:id="@+id/sub_card_quota_bar"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:importantForAccessibility="no"
-                android:max="100"
-                app:trackCornerRadius="3dp"
-                app:trackThickness="6dp"
-                tools:progress="40" />
-
-            <TextView
-                android:id="@+id/sub_card_quota_text"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:singleLine="true"
-                android:textAppearance="?android:attr/textAppearanceSmall"
-                android:textColor="?android:attr/textColorSecondary"
-                tools:text="40 / 100 GB · 40%" />
-
-        </LinearLayout>
+            app:trackCornerRadius="3dp"
+            app:trackThickness="6dp"
+            tools:progress="13"
+            tools:visibility="visible" />
 
     </LinearLayout>
 

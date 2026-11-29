@@ -1837,10 +1837,7 @@
     <string name="grp_show_info_card">کارت اطلاعات اشتراک</string>
     <string name="grp_show_info_card_tip">نمایش ترافیک، تاریخ انقضا، پیوندهای ارائه‌دهنده و اطلاعیه آن بالای پروفایل‌ها</string>
     <string name="subs_announcement_from">اطلاعیه از %1$s: %2$s</string>
-    <string name="subinfo_portal">پورتال</string>
     <string name="subinfo_support">پشتیبانی</string>
-    <string name="subinfo_portal_tip">وب‌سایت / پورتال: %s</string>
-    <string name="subinfo_support_tip">پشتیبانی فنی: %s</string>
     <string name="subinfo_expired">منقضی‌شده</string>
     <string name="subinfo_minutes_left">%d دقیقه مانده</string>
     <string name="subinfo_hours_minutes_left">%1$d ساعت و %2$d دقیقه مانده</string>

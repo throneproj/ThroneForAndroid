@@ -132,10 +132,12 @@ object GroupRepo {
      * front/landing proxy.
      */
     suspend fun delete(id: Long): Boolean {
-        val remaining = SagerDatabase.instance.runInTransaction(Callable {
+        // The tab before it takes over, or the one after when it is the first.
+        val neighbour = SagerDatabase.instance.runInTransaction(Callable {
             val ids = dao.allIds()
-            if (id !in ids || ids.size <= 1) return@Callable null
-            ids - id
+            val index = ids.indexOf(id)
+            if (index < 0 || ids.size <= 1) return@Callable null
+            ids.getOrNull(index - 1) ?: ids[index + 1]
         }) ?: return false
         val running = ProfileManager.runningProfileId()
         val stopping = running > 0 && ProfileManager.getProfile(running)?.groupId == id
@@ -149,7 +151,7 @@ object GroupRepo {
         if (RouteManager.deleteOwnedBy(id) > 0) {
             Logs.i("[Groups] $name: deleted the routing profile(s) its subscription provided")
         }
-        if (SettingsRegistry.CURRENT_GROUP.read(DataStore.configurationStore) == id) setCurrent(remaining.first())
+        if (SettingsRegistry.CURRENT_GROUP.read(DataStore.configurationStore) == id) setCurrent(neighbour)
         if (DataStore.selectedProxy > 0 && ProfileManager.getProfile(DataStore.selectedProxy) == null) {
             DataStore.selectedProxy = 0L
         }

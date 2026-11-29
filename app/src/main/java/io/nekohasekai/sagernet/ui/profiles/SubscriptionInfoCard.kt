@@ -4,6 +4,7 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
+import android.graphics.Typeface
 import android.icu.text.MeasureFormat
 import android.icu.util.Measure
 import android.icu.util.MeasureUnit
@@ -31,11 +32,12 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * SubscriptionInfoCard (SubscriptionInfoCard.cpp) for the current group: its name, the quota bar, the time left and
- * the portal and support links; the name and the info button open a sheet with everything the provider sent (its
- * title, the announcement) and the update schedule. It is wanted for a subscription whose last fetch said something,
- * unless the group turned it off (Android-only SubscriptionOptions.showInfoCard); [ProfilesHeader] shows it, and
- * hides it with the header in a compact height.
+ * SubscriptionInfoCard (SubscriptionInfoCard.cpp) for the current group: the quota and its bar, the time left and the
+ * info button, the same on every card; the tab already names the group, so the name shows only when there is neither a
+ * quota nor an expiry. A tap on the card opens a sheet with everything the provider sent (its title, the announcement,
+ * the portal and support links) and the update schedule. It is wanted for a subscription whose last fetch said
+ * something, unless the group turned it off (Android-only SubscriptionOptions.showInfoCard); [ProfilesHeader] shows it,
+ * and hides it with the header in a compact height.
  */
 internal class SubscriptionInfoCard(val view: View) {
 
@@ -144,18 +146,14 @@ internal class SubscriptionInfoCard(val view: View) {
     }
 
     private val context: Context = view.context
-    private val title: TextView = view.findViewById(R.id.sub_card_title)
+    private val lead: TextView = view.findViewById(R.id.sub_card_lead)
     private val expiry: View = view.findViewById(R.id.sub_card_expiry)
     private val expiryIcon: ImageView = view.findViewById(R.id.sub_card_expiry_icon)
     private val expiryLabel: TextView = view.findViewById(R.id.sub_card_expiry_text)
     private val details: View = view.findViewById(R.id.sub_card_details)
     private val detailsIcon: ImageView = view.findViewById(R.id.sub_card_details_icon)
     private val detailsDot: View = view.findViewById(R.id.sub_card_details_dot)
-    private val portal: View = view.findViewById(R.id.sub_card_portal)
-    private val support: View = view.findViewById(R.id.sub_card_support)
-    private val quota: View = view.findViewById(R.id.sub_card_quota)
     private val quotaBar: LinearProgressIndicator = view.findViewById(R.id.sub_card_quota_bar)
-    private val quotaLabel: TextView = view.findViewById(R.id.sub_card_quota_text)
 
     private val secondary = context.getColorAttr(android.R.attr.textColorSecondary)
     private val accent = context.getColorAttr(R.attr.accentOrTextSecondary)
@@ -175,9 +173,7 @@ internal class SubscriptionInfoCard(val view: View) {
 
     init {
         quotaBar.trackColor = ColorUtils.setAlphaComponent(context.getColorAttr(android.R.attr.textColorPrimary), 0x1F)
-        portal.setOnClickListener { portalUri?.let(::open) }
-        support.setOnClickListener { supportUri?.let(::open) }
-        title.setOnClickListener { showDetails() }
+        view.setOnClickListener { showDetails() }
         details.setOnClickListener { showDetails() }
     }
 
@@ -198,14 +194,19 @@ internal class SubscriptionInfoCard(val view: View) {
         if (!info.valid) return false
         val now = nowSeconds()
         val name = group.displayName()
-        title.text = name
 
-        quota.isVisible = info.hasQuota
+        val onlyName = !info.hasQuota && info.expire <= 0
+        lead.text = when {
+            info.hasQuota -> quotaText(context, info)
+            onlyName -> name
+            else -> ""
+        }
+        lead.typeface = if (onlyName) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+        quotaBar.isVisible = info.hasQuota
         if (info.hasQuota) {
             val percent = info.percentUsed.toInt()
             quotaBar.setProgressCompat(if (info.total > 0) percent else 100, false)
             quotaBar.setIndicatorColor(if (info.isExpired(now) || (info.total > 0 && percent >= 90)) danger else ok)
-            quotaLabel.text = quotaText(context, info)
         }
 
         expiry.isVisible = info.expire > 0
@@ -216,17 +217,12 @@ internal class SubscriptionInfoCard(val view: View) {
             ImageViewCompat.setImageTintList(expiryIcon, ColorStateList.valueOf(color))
             expiryLabel.setTextColor(color)
             expiryLabel.text = expiryText(context, info.expire, now)
-            val expires = context.getString(R.string.subinfo_expires, displayTime(info.expire))
-            expiry.contentDescription = expires
-            TooltipCompat.setTooltipText(expiry, expires)
+            // No tooltip: a long-clickable child would swallow the taps that open the sheet.
+            expiry.contentDescription = context.getString(R.string.subinfo_expires, displayTime(info.expire))
         }
 
         portalUri = linkUri(info.webUrl, allowTg = false)
         supportUri = linkUri(info.supportUrl, allowTg = true)
-        portal.isVisible = portalUri != null
-        support.isVisible = supportUri != null
-        TooltipCompat.setTooltipText(portal, context.getString(R.string.subinfo_portal_tip, info.webUrl.trim()))
-        TooltipCompat.setTooltipText(support, context.getString(R.string.subinfo_support_tip, info.supportUrl.trim()))
 
         val announce = announcement(info)
         showUnseen(announce.isNotEmpty() && !seen(group.id, announce))

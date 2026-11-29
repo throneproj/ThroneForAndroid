@@ -1867,10 +1867,7 @@
     <string name="grp_show_info_card">Карточка сведений о подписке</string>
     <string name="grp_show_info_card_tip">Показывать трафик, срок действия, ссылки провайдера и его объявление над профилями</string>
     <string name="subs_announcement_from">Объявление от %1$s: %2$s</string>
-    <string name="subinfo_portal">Портал</string>
     <string name="subinfo_support">Поддержка</string>
-    <string name="subinfo_portal_tip">Сайт / портал: %s</string>
-    <string name="subinfo_support_tip">Техподдержка: %s</string>
     <string name="subinfo_expired">Истекла</string>
     <string name="subinfo_minutes_left">Осталось %d мин</string>
     <string name="subinfo_hours_minutes_left">Осталось %1$d ч %2$d мин</string>
