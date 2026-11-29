@@ -1,6 +1,9 @@
 package io.nekohasekai.sagernet.ui
 
+import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.text.util.Linkify
@@ -65,6 +68,7 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
 
     companion object {
         private const val LICENSE_COLLAPSED_MAX_LINES = 8
+        private const val TELEGRAM = "https://t.me/ThroneProj"
     }
 
     class AboutContent : MaterialAboutFragment() {
@@ -125,6 +129,12 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
                                 .build())
                         .addItem(
                             MaterialAboutActionItem.Builder()
+                                .icon(R.drawable.baseline_send_24)
+                                .text("Telegram")
+                                .setOnClickAction(::openTelegram)
+                                .build())
+                        .addItem(
+                            MaterialAboutActionItem.Builder()
                                 .icon(R.drawable.baseline_public_24)
                                 .text(R.string.project_website)
                                 .setOnClickAction {
@@ -147,6 +157,18 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
                         .build())
                 .build()
 
+        }
+
+        // The Telegram app takes t.me links when installed.
+        private fun openTelegram() {
+            val context = requireContext()
+            try {
+                context.startActivity(
+                    Intent(Intent.ACTION_VIEW, Uri.parse(TELEGRAM)).addCategory(Intent.CATEGORY_BROWSABLE)
+                )
+            } catch (_: ActivityNotFoundException) {
+                context.launchCustomTab(TELEGRAM)
+            }
         }
 
         /** A commit hash is shortened to 8 characters, a branch or tag name stays as it is. */

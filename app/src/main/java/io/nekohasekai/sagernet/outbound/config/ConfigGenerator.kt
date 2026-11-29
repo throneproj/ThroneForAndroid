@@ -302,7 +302,7 @@ class ConfigGenerator @JvmOverloads constructor(
     }
 
     /**
-     * get_used_rule_sets resolved the way buildRuleSetArray does (:1916-1936): an `.srs` URL downloads verbatim under
+     * get_used_rule_sets resolved the way buildRuleSetArray does (:1916-1936): a .srs/.json URL downloads verbatim under
      * its hashed tag, a srslist name through the ruleset_mirror. Entries are trimmed and deduplicated by tag (the core
      * refuses a repeated tag), and an unknown name fails here instead of at core start (D12).
      */
@@ -1015,7 +1015,7 @@ class ConfigGenerator @JvmOverloads constructor(
             members[tag] = member.id
             if (member.id == selector.pinnedID) pinnedTag = tag
             // A direct result does not describe a member reached through the upstream.
-            if (!viaUpstream && member.latency != 0 && member.latencyAt > 0) {
+            if (!viaUpstream && AutoSelectorPlanner.hasLatencyResult(member.latency) && member.latencyAt > 0) {
                 val age = builtAt - member.latencyAt
                 if (age >= 0 && age <= AutoSelectorPlanner.resultValiditySecs(member.latency)) {
                     // rtt 0 is how the core reads "known bad" rather than "never measured".
@@ -1507,11 +1507,12 @@ class ConfigGenerator @JvmOverloads constructor(
     }
 
     private fun remoteRuleSet(tag: String, url: String): JsonObject {
-        val ruleSet = jsonObjectOf("type" to "remote", "tag" to tag, "format" to "binary", "url" to url)
+        val format = RuleSets.urlFormat(url).ifEmpty { RuleSets.FORMAT_BINARY }
+        val ruleSet = jsonObjectOf("type" to "remote", "tag" to tag, "format" to format, "url" to url)
         if (settings.deferRuleSets) {
             // StartContext reads initial_path only without a cached copy, instead of failing the start on a fetch
             // (rule_set_remote.go:97-140); the updater then fetches such a set right away (rule_set_updater.go:45-50).
-            ruleSet["initial_path"] = EMPTY_RULE_SET_PATH
+            ruleSet["initial_path"] = if (format == RuleSets.FORMAT_SOURCE) EMPTY_SOURCE_RULE_SET_PATH else EMPTY_RULE_SET_PATH
             ruleSet["http_client"] = jsonObjectOf("detour" to Tags.PROXY)
         }
         return ruleSet
@@ -1667,6 +1668,7 @@ class ConfigGenerator @JvmOverloads constructor(
 
         /** The empty binary rule-set a deferred start begins uncached sets with, relative to the core's working dir. */
         const val EMPTY_RULE_SET_PATH = "empty-rule-set.srs"
+        const val EMPTY_SOURCE_RULE_SET_PATH = "empty-rule-set.json"
 
         private val SELECTOR_PREFIXES = listOf("ruleset:", "domain:", "suffix:", "keyword:", "regex:", "ip:")
 

@@ -1182,7 +1182,7 @@
     <string name="route_rule_source_port_range">محدوده پورت مبدأ</string>
     <string name="route_rule_strategy">استراتژی حل</string>
     <string name="route_rule_title">قانون مسیریابی</string>
-    <string name="route_rule_unknown_rule_sets">مجموعه قوانین ناشناخته: %s\n\nنام‌ها را از فهرست مجموعه قوانین انتخاب کنید، یا از URL یک فایل .srs استفاده کنید.</string>
+    <string name="route_rule_unknown_rule_sets">مجموعه قوانین ناشناخته: %s\n\nنام‌ها را از فهرست مجموعه قوانین انتخاب کنید، یا از URL یک فایل .srs یا .json استفاده کنید.</string>
     <string name="route_rule_unset">تنظیم نشده</string>
     <string name="route_rule_wifi_bssid">Wi-Fi BSSID</string>
     <string name="route_rule_wifi_ssid">Wi-Fi SSID</string>
@@ -1208,12 +1208,12 @@
     <string name="route_updating_n">در حال به‌روزرسانی (%1$d / %2$d)</string>
     <string name="rule_set_add_url">افزودن URL</string>
     <string name="rule_set_add_url_hint">https://…/name.srs</string>
-    <string name="rule_set_add_url_invalid">یک URL معتبر http(s) از یک فایل .srs وارد کنید</string>
-    <string name="rule_set_catalog_empty">فهرست مجموعه قوانین در دسترس نیست. از «تازه‌سازی فهرست مخزن» در صفحه مسیریابی استفاده کنید، یا URLهای .srs اضافه کنید.</string>
+    <string name="rule_set_add_url_invalid">یک URL معتبر http(s) از یک فایل .srs یا .json وارد کنید</string>
+    <string name="rule_set_catalog_empty">فهرست مجموعه قوانین در دسترس نیست. از «تازه‌سازی فهرست مخزن» در صفحه مسیریابی استفاده کنید، یا URLهای .srs یا .json اضافه کنید.</string>
     <string name="rule_set_picker_title">مجموعه قوانین</string>
     <string name="rule_set_search">جستجوی مجموعه قوانین…</string>
     <string name="rule_set_unknown">ناشناخته: در فهرست مجموعه قوانین نیست</string>
-    <string name="rule_set_url_source">URL فایل .srs · %s</string>
+    <string name="rule_set_url_source">URL · %s</string>
     <string name="ruleset_mirror">آینه مجموعه قوانین راه دور</string>
     <string name="save_fallback_message">این دستگاه انتخابگر سند ندارد، بنابراین فایل به‌صورت زیر ذخیره می‌شود:\n%1$s</string>
     <string name="save_fallback_title">بدون انتخابگر فایل</string>
@@ -1292,6 +1292,8 @@
     <string name="subs_unknown_action">کنش گروه ناشناخته: %1$s</string>
     <string name="subs_working_kept">کار می‌کند، بنابراین به‌جای حذف نگه داشته شد:\n%1$s</string>
     <string name="test_connect_ok">اتصال موفق</string>
+    <string name="test_unknown">نامشخص</string>
+    <string name="test_unknown_hint">هنگام آزمایش شبکه قطع بود، پس نتیجه چیزی درباره این پروفایل نمی‌گوید.</string>
     <string name="test_engine_fg_busy">در حال کار در پس‌زمینه…</string>
     <string name="test_engine_fg_subscriptions">در حال به‌روزرسانی اشتراک‌ها…</string>
     <string name="test_engine_ip_current_unsupported">آزمایش IP اتصال در حال اجرا پشتیبانی نمی‌شود</string>
@@ -2527,7 +2529,7 @@
     <string name="validation_route_source_port_range_field">محدوده در source_port_range قرار می‌گیرد و مانند 1000:2000 نوشته می‌شود.</string>
     <string name="validation_route_process_name_path">فقط نام فایل برنامه را بنویسید، مانند chrome.exe؛ نامی که مسیر دارد هرگز مطابقت نمی‌یابد. برای تطبیق مسیر کامل از شرط مسیر فرآیند استفاده کنید.</string>
     <string name="validation_route_process_path_absolute">مسیر کامل را بنویسید، مانند C:\\Program Files\\App\\app.exe یا /usr/bin/app.</string>
-    <string name="validation_route_rule_set_unknown">مجموعه قوانین ناشناخته. از یک نام داخلی مانند geosite-google، یا یک URL از نوع http(s) برای یک فایل باینری .srs استفاده کنید.</string>
+    <string name="validation_route_rule_set_unknown">مجموعه قوانین ناشناخته است. از یک نام داخلی مانند geosite-google یا نشانی http(s) یک فایل مجموعه قوانین .srs یا .json استفاده کنید.</string>
     <string name="validation_route_fragment_exclusive">قانون route-options نمی‌تواند هم tls_fragment و هم tls_record_fragment را روشن کند؛ یکی را نگه دارید، یا از قانون route استفاده کنید که هر دو را می‌پذیرد.</string>
     <string name="validation_route_options_empty">قانون route-options باید حداقل یک گزینه را تنظیم کند: override_address، override_port، tls_fragment، tls_record_fragment یا tls_spoof.</string>
     <string name="validation_route_fallback_delay_unused">تا وقتی tls_fragment روشن نباشد اثری ندارد.</string>
@@ -2858,11 +2860,9 @@
     <string name="vpn_auth_gone">این درخواست ورود دیگر در انتظار نیست.</string>
     <string name="vpn_auth_no_browser">هیچ برنامه‌ای نمی‌تواند این نشانی را باز کند.</string>
     <plurals name="test_inconclusive">
-        <item quantity="one">%d پروفایل آزمایش نشد، چون شبکه در دسترس نبود. نتیجه قبلی آن حفظ شد.</item>
-        <item quantity="other">%d پروفایل آزمایش نشدند، چون شبکه در دسترس نبود. نتایج قبلی آن‌ها حفظ شد.</item>
+        <item quantity="one">%d پروفایل آزمایش نشد، چون شبکه در دسترس نبود.</item>
+        <item quantity="other">%d پروفایل آزمایش نشدند، چون شبکه در دسترس نبود.</item>
     </plurals>
-    <string name="test_inconclusive_retest">آزمایش دوباره</string>
-    <string name="test_panel_action_retest">آزمایش دوباره آزمایش‌نشده‌ها (%d)</string>
     <string name="route_rule_tls_fragment_handshake">Handshake</string>
     <string name="route_rule_tls_fragment_records">رکوردها</string>
     <string name="route_rule_tls_fragment_both">Handshake + رکوردها</string>
@@ -2990,6 +2990,7 @@
     <string name="scan_warp_log_no_answer">هیچ نقطه پایانی به دست‌دهی WARP پاسخ نداد؛ ممکن است این شبکه آن را مسدود کند</string>
     <string name="scan_warp_log_junk_no_data">نقطه‌های پایانی فقط با بسته‌های junk در AmneziaWG پاسخ دادند و هیچ داده‌ای از آن‌ها عبور نکرد</string>
     <string name="scan_warp_log_no_data">نقطه‌های پایانی به دست‌دهی پاسخ دادند، اما هیچ داده‌ای از آن‌ها عبور نکرد</string>
+    <string name="scan_warp_log_slow_pass">هنوز چیزی تأیید نشده؛ جستجوی دوباره با زمان انتظار بیشتر</string>
     <string name="scan_notify_finder">یافتن نقطه‌های پایانی WARP</string>
     <string name="scan_notify_resolver">یافتن ریزالورها</string>
     <string name="scan_notify_title">%1$s · %2$s</string>

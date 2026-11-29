@@ -670,9 +670,11 @@ object ProfileManager {
      * TestRunner::applyUrlResult; returns the updated profile, null when it no longer exists or the test was aborted
      * (nothing saved).
      */
-    fun saveUrlTestResult(profileId: Long, latencyMs: Int, error: String, connectOnly: Boolean = false): ProxyEntity? {
+    fun saveUrlTestResult(
+        profileId: Long, latencyMs: Int, error: String, connectOnly: Boolean = false, inconclusive: Boolean = false,
+    ): ProxyEntity? {
         val profile = getProfile(profileId) ?: return null
-        if (!profile.applyUrlResult(latencyMs, error, connectOnly)) return null
+        if (!profile.applyUrlResult(latencyMs, error, connectOnly, inconclusive)) return null
         saveTestResult(profile)
         return profile
     }

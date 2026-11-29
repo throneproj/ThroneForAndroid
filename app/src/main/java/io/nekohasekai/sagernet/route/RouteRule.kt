@@ -765,7 +765,7 @@ class RouteRule {
         }
 
         /**
-         * A srslist name (or the adblock set, which the build also knows), or an http(s) URL naming an .srs file, the
+         * A srslist name (or the adblock set, which the build also knows), or an http(s) URL naming a .srs/.json file, the
          * only kind of download that can succeed. Without a catalog only what looks like a URL is judged.
          */
         private fun ruleSetProblem(value: String, catalog: RuleSetCatalog?): String {

@@ -194,9 +194,10 @@ object SubscriptionClient {
     /**
      * ImportText: the profiles of [text] appended to group [gid] (the current group when not positive), through a
      * file under cacheDir/import (binder transactions are capped); returns the outcome once imported. Nothing is
-     * imported into a group [importRefusal] names.
+     * imported into a group [importRefusal] names. [fileName] is the base name of the file [text] came from, "" for
+     * other text (see ProfileImport.parse).
      */
-    suspend fun importText(text: String, gid: Long = -1L): TextImport = withContext(Dispatchers.IO) {
+    suspend fun importText(text: String, gid: Long = -1L, fileName: String = ""): TextImport = withContext(Dispatchers.IO) {
         if (text.isBlank()) return@withContext TextImport(0, false)
         val target = if (gid > 0) gid else GroupRepo.currentId()
         importRefusal(target)?.let { return@withContext TextImport(0, false, refused = it) }
@@ -206,7 +207,7 @@ object SubscriptionClient {
         try {
             dir.mkdirs()
             file.writeText(text)
-            CoreServiceClient.call { it.importFile(file.absolutePath, target) }
+            CoreServiceClient.call { it.importFile(file.absolutePath, target, fileName) }
             val lines = countFile.takeIf { it.exists() }?.readLines().orEmpty()
             val count = lines.firstOrNull()?.trim()?.toIntOrNull() ?: 0
             if (count > 0) GroupRepo.postReload(target)

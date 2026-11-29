@@ -60,13 +60,21 @@ object DeferredRuleSets {
         downloading = false
     }
 
-    /** The empty binary set (common/srs/binary.go Read): magic, version 1, a zlib stream holding rule count 0. */
+    /**
+     * The empty sets initial_path names: binary (common/srs/binary.go Read: magic, version 1, a zlib stream holding rule
+     * count 0) and source.
+     */
     fun writeEmptySet() {
-        val bytes = ByteArrayOutputStream().also { out ->
+        val binary = ByteArrayOutputStream().also { out ->
             out.write(byteArrayOf(0x53, 0x52, 0x53, 1))
             DeflaterOutputStream(out).use { it.write(0) }
         }.toByteArray()
-        val file = File(File(app.filesDir, CoreRuntime.WORKING_DIR), ConfigGenerator.EMPTY_RULE_SET_PATH)
+        writeIfChanged(ConfigGenerator.EMPTY_RULE_SET_PATH, binary)
+        writeIfChanged(ConfigGenerator.EMPTY_SOURCE_RULE_SET_PATH, "{\"version\":1,\"rules\":[]}".toByteArray())
+    }
+
+    private fun writeIfChanged(name: String, bytes: ByteArray) {
+        val file = File(File(app.filesDir, CoreRuntime.WORKING_DIR), name)
         if (file.isFile && file.readBytes().contentEquals(bytes)) return
         file.parentFile?.mkdirs()
         file.writeBytes(bytes)

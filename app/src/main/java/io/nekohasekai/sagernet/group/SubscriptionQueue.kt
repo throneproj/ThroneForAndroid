@@ -220,8 +220,9 @@ object SubscriptionQueue {
     /**
      * ImportText (GroupUpdater.cpp:392-399) for text the main process wrote to [path] (under cacheDir/[IMPORT_DIR]);
      * the file is deleted. Returns once the job ran, with the imported count written to [path] + [IMPORT_COUNT_SUFFIX].
+     * [fileName] is the base name of the user's file the text came from, "" for other text.
      */
-    fun importFile(path: String, gid: Long) {
+    fun importFile(path: String, gid: Long, fileName: String) {
         val file = File(path).canonicalFile
         if (file.parentFile != File(app.cacheDir, IMPORT_DIR).canonicalFile) {
             Logs.w("Not an import file: $path")
@@ -242,7 +243,7 @@ object SubscriptionQueue {
             synchronized(lock) {
                 enqueueLocked(Job(-1L, batch = false, foreground = true) {
                     try {
-                        done.complete(SubscriptionRefresh.importDocuments(gid, listOf(text)))
+                        done.complete(SubscriptionRefresh.importDocuments(gid, listOf(text), fileNames = listOf(fileName)))
                     } finally {
                         done.complete(null)
                     }

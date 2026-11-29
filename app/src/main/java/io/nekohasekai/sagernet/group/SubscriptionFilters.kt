@@ -160,8 +160,8 @@ internal object SubscriptionFilters {
 
     /**
      * removeUnavailableAndSort (GroupUpdater.cpp:518-545): the follow-ups of the subscription's URL test. Only the
-     * profiles that failed in the run started at [testedSince] (seconds) are removed, so an inconclusive or aborted
-     * test keeps the earlier result; null removes nothing.
+     * profiles that failed in the run started at [testedSince] (seconds) are removed, so an aborted test keeps the
+     * earlier result; null removes nothing.
      */
     suspend fun removeUnavailableAndSort(group: ProxyGroup, options: SubscriptionOptions, testedSince: Long?): Outcome {
         var deleted: List<Long> = emptyList()

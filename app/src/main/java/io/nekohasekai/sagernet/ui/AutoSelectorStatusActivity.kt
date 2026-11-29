@@ -450,6 +450,7 @@ class AutoSelectorStatusActivity : ThemedActivity(), SagerConnection.Callback {
     private fun latencyText(latency: Int): String = when {
         latency > 0 -> getString(R.string.autosel_ms, latency)
         latency == ProxyEntity.LATENCY_CONNECT_ONLY -> getString(R.string.test_connect_ok)
+        latency == ProxyEntity.LATENCY_INCONCLUSIVE -> getString(R.string.test_unknown)
         latency < 0 -> getString(R.string.unavailable)
         else -> "-"
     }

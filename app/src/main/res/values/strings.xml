@@ -1034,21 +1034,23 @@
     <string name="route_rule_unset">Not set</string>
     <string name="route_rule_any">Any</string>
     <string name="route_rule_invalid_title">Invalid rule</string>
-    <string name="route_rule_unknown_rule_sets">Unknown rule-sets: %s\n\nPick names from the rule-set list, or use the URL of an .srs file.</string>
+    <string name="route_rule_unknown_rule_sets">Unknown rule-sets: %s\n\nPick names from the rule-set list, or use the URL of an .srs or .json file.</string>
     <string name="route_rule_default_name">Rule %d</string>
     <string name="rule_set_picker_title">Rule-sets</string>
     <string name="rule_set_search">Search rule-sets…</string>
     <string name="rule_set_add_url">Add URL</string>
     <string name="rule_set_add_url_hint">https://…/name.srs</string>
-    <string name="rule_set_add_url_invalid">Enter an http(s) URL of an .srs file</string>
-    <string name="rule_set_url_source">.srs URL · %s</string>
+    <string name="rule_set_add_url_invalid">Enter an http(s) URL of an .srs or .json file</string>
+    <string name="rule_set_url_source">URL · %s</string>
     <string name="rule_set_unknown">Unknown: not in the rule-set list</string>
-    <string name="rule_set_catalog_empty">The rule-set list is not available. Use \"Refresh repository list\" on the Routing screen, or add .srs URLs.</string>
+    <string name="rule_set_catalog_empty">The rule-set list is not available. Use \"Refresh repository list\" on the Routing screen, or add .srs or .json URLs.</string>
 
     <!-- groups and profiles: data layer -->
     <string name="group_default_name">Default</string>
     <string name="group_archived">Archive</string>
     <string name="test_connect_ok">Connect OK</string>
+    <string name="test_unknown">Unknown</string>
+    <string name="test_unknown_hint">The network was down during the test, so it says nothing about this profile.</string>
 
     <!-- groups and subscriptions -->
     <!-- Groups screen (dialog_manage_groups, GroupItem) -->
@@ -2684,7 +2686,7 @@
     <string name="validation_route_source_port_range_field">A range goes in source_port_range, written like 1000:2000.</string>
     <string name="validation_route_process_name_path">Write only the program\'s file name, such as chrome.exe; a name with a path never matches. Match a full path with a process path condition instead.</string>
     <string name="validation_route_process_path_absolute">Write the full path, such as C:\\Program Files\\App\\app.exe or /usr/bin/app.</string>
-    <string name="validation_route_rule_set_unknown">Unknown rule-set. Use a built-in name such as geosite-google, or an http(s) URL of a binary .srs file.</string>
+    <string name="validation_route_rule_set_unknown">Unknown rule-set. Use a built-in name such as geosite-google, or an http(s) URL of a .srs or .json rule-set file.</string>
     <string name="validation_route_fragment_exclusive">A route-options rule cannot turn on both tls_fragment and tls_record_fragment; keep one, or use a route rule, which accepts both.</string>
     <string name="validation_route_options_empty">A route-options rule must set at least one option: override_address, override_port, tls_fragment, tls_record_fragment or tls_spoof.</string>
     <string name="validation_route_fallback_delay_unused">Has no effect unless tls_fragment is on.</string>
@@ -3016,11 +3018,9 @@
     <string name="vpn_auth_gone">This sign-in request is no longer pending.</string>
     <string name="vpn_auth_no_browser">No app can open this address.</string>
     <plurals name="test_inconclusive">
-        <item quantity="one">%d profile could not be tested because the network was unavailable. Its earlier result was kept.</item>
-        <item quantity="other">%d profiles could not be tested because the network was unavailable. Their earlier results were kept.</item>
+        <item quantity="one">%d profile could not be tested because the network was unavailable.</item>
+        <item quantity="other">%d profiles could not be tested because the network was unavailable.</item>
     </plurals>
-    <string name="test_inconclusive_retest">Retest</string>
-    <string name="test_panel_action_retest">Retest untested (%d)</string>
     <string name="route_rule_tls_fragment_handshake">Handshake</string>
     <string name="route_rule_tls_fragment_records">Records</string>
     <string name="route_rule_tls_fragment_both">Handshake + records</string>
@@ -3151,6 +3151,7 @@
     <string name="scan_warp_log_no_answer">No endpoint answered the WARP handshake; this network may block it</string>
     <string name="scan_warp_log_junk_no_data">Endpoints answered only with AmneziaWG junk, and no data flowed through them</string>
     <string name="scan_warp_log_no_data">Endpoints answered the handshake, but no data flowed through them</string>
+    <string name="scan_warp_log_slow_pass">Nothing confirmed yet; searching again with longer timeouts</string>
     <string name="scan_notify_finder">Finding WARP endpoints</string>
     <string name="scan_notify_resolver">Finding resolvers</string>
     <string name="scan_notify_title">%1$s · %2$s</string>

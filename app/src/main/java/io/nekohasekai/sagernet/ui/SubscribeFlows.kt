@@ -34,8 +34,12 @@ object SubscribeFlows {
 
     private const val MAX_IMPORT_FILE_SIZE = 50L * 1024 * 1024
 
-    /** Text from the clipboard, a scan or a share: http(s) URL → the desktop's 3-way choice, links/documents → import into [gid] (current group when negative). */
-    fun importText(activity: FragmentActivity, text: String, gid: Long = -1L) {
+    /**
+     * Text from the clipboard, a scan or a share: http(s) URL → the desktop's 3-way choice, links/documents → import
+     * into [gid] (current group when negative). [fileName] is the base name of the file the text came from; only the
+     * document import uses it.
+     */
+    fun importText(activity: FragmentActivity, text: String, gid: Long = -1L, fileName: String = "") {
         val content = text.trim()
         if (content.isEmpty()) return
         if (content.startsWith("throne://")) {
@@ -50,7 +54,7 @@ object SubscribeFlows {
             chooseUrlImport(activity, content, gid)
             return
         }
-        importInto(activity, content, gid)
+        importInto(activity, content, gid, fileName)
     }
 
     /** Several payloads at once (importFromFiles): each URL or deep link on its own, the rest as one import. */
@@ -116,7 +120,8 @@ object SubscribeFlows {
     /** A file opened or shared from outside that is not a backup: its text is imported like pasted text (importFromFiles). */
     fun importUri(activity: FragmentActivity, uri: Uri, gid: Long = -1L) {
         runOnDefaultDispatcher {
-            val name = displayName(uri)
+            val displayName = queryDisplayName(uri) ?: uri.lastPathSegment?.takeIf { uri.scheme == "file" }
+            val name = displayName ?: uri.lastPathSegment ?: uri.toString()
             val text: String? = try {
                 readText(uri, name)
             } catch (e: Exception) {
@@ -129,7 +134,7 @@ object SubscribeFlows {
                 if (text.isNullOrBlank()) {
                     notify(activity, activity.getString(R.string.grp_file_not_readable, name))
                 } else if (!activity.isFinishing && !activity.isDestroyed) {
-                    importText(activity, text, gid)
+                    importText(activity, text, gid, displayName?.let(::fileBaseName).orEmpty())
                 }
             }
         }
@@ -210,10 +215,10 @@ object SubscribeFlows {
      * ImportText into the group, then "Imported N profile(s)" unless MainActivity's report popup already said so, or
      * why the group takes no imports.
      */
-    private fun importInto(activity: FragmentActivity, content: String, gid: Long) {
+    private fun importInto(activity: FragmentActivity, content: String, gid: Long, fileName: String = "") {
         runOnDefaultDispatcher {
             val message = try {
-                val result = SubscriptionClient.importText(content, gid)
+                val result = SubscriptionClient.importText(content, gid, fileName)
                 if (result.reported && activity is MainActivity) return@runOnDefaultDispatcher
                 result.refused ?: activity.getString(R.string.grp_imported_count, result.count)
             } catch (e: Exception) {
@@ -240,14 +245,14 @@ object SubscribeFlows {
 
     private class ImportFileException(message: String) : Exception(message)
 
-    private fun displayName(uri: Uri): String {
-        val name = runCatching {
-            app.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-                if (cursor.moveToFirst()) cursor.getString(0) else null
-            }
-        }.getOrNull()
-        return name ?: uri.lastPathSegment ?: uri.toString()
-    }
+    private fun queryDisplayName(uri: Uri): String? = runCatching {
+        app.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0) else null
+        }
+    }.getOrNull()
+
+    /** QFileInfo::completeBaseName: the file name without its directory and last extension ("a.b.ovpn" → "a.b"). */
+    fun fileBaseName(path: String): String = path.substringAfterLast('/').substringAfterLast('\\').substringBeforeLast('.')
 
     /** The file's text, or null when it is not text (decodeImportedText); throws when it cannot be read. */
     private fun readText(uri: Uri, name: String): String? {

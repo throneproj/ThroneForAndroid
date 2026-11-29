@@ -224,11 +224,35 @@ class RouteRuleActivity : ThemedActivity(R.layout.layout_config_settings), OnPre
 
     private fun setListValue(key: String, values: List<String>) {
         val text = values.joinToString("\n")
+        val row = fragment?.findPreference<Preference>(key)
+        if (row is EditTextPreference) {
+            // The row keeps its own copy of the text, which the form checks.
+            if (text != row.text.orEmpty()) row.text = text
+            return
+        }
         if (text != DataStore.profileCacheStore.getString(key).orEmpty()) {
             DataStore.profileCacheStore.putString(key, text)
             DataStore.dirty = true
         }
-        fragment?.findPreference<StringLinesPreference>(key)?.refresh()
+        (row as? StringLinesPreference)?.refresh()
+    }
+
+    /**
+     * RouteRuleEditor::commitInline in its text mode: the row's list becomes the values [text] holds for it, and a value
+     * shaped for another row (an address among domains, a range among ports) is added to that row once. A value its
+     * row refuses goes there all the same, so that row marks it and the save gate stops on it.
+     */
+    private fun applyListText(key: String, text: String) {
+        val lists = linkedMapOf<String, MutableList<String>>(key to ArrayList<String>())
+        for (parsed in RuleValues.splitValues(key, text)) {
+            val target = RuleValues.shapeAttr(key, parsed, catalog)
+            val value = if (target == key) parsed else RuleValues.tidyValue(target, parsed)
+            val values = lists.getOrPut(target) {
+                DataStore.profileCacheStore.getString(target).orEmpty().lines().map { it.trim() }.filterTo(ArrayList()) { it.isNotEmpty() }
+            }
+            if (value !in values) values.add(value)
+        }
+        for ((attr, values) in lists) setListValue(attr, values)
     }
 
     /** Checks the stored network types; OK keeps the checked ones in sing-box's order, Cancel changes nothing. */
@@ -346,7 +370,13 @@ class RouteRuleActivity : ThemedActivity(R.layout.layout_config_settings), OnPre
 
             val multiline = LIST_KEYS - setOf("rule_set", "package_name", "network_type")
             multilineInput(*multiline.toTypedArray())
-            for (key in multiline) findPreference<EditTextPreference>(key)?.summaryProvider = LinesSummaryProvider(maxLines = 3)
+            for (key in multiline) findPreference<EditTextPreference>(key)?.apply {
+                summaryProvider = LinesSummaryProvider(maxLines = 3)
+                setOnPreferenceChangeListener { _, newValue ->
+                    host.applyListText(key, newValue as String)
+                    false
+                }
+            }
             refreshWifiHint()
             portInput("override_port")
 

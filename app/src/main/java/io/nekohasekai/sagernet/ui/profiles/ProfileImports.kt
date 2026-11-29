@@ -116,7 +116,8 @@ class ProfileImports(private val host: ConfigurationFragment) {
                     while (true) {
                         val entry = zip.nextEntry ?: break
                         if (entry.isDirectory) continue
-                        val result = ProfileImport.parse(zip.bufferedReader().readText(), preference, ctx)
+                        val text = zip.bufferedReader().readText()
+                        val result = ProfileImport.parse(text, preference, ctx, SubscribeFlows.fileBaseName(entry.name))
                         for (message in result.messages) Logs.w(message)
                         report.addAll(result.reports)
                         outbounds.addAll(result.outbounds)

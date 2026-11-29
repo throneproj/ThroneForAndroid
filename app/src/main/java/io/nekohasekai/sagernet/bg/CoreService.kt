@@ -42,7 +42,8 @@ class CoreService : Service() {
 
         override fun importUrl(url: String, gid: Long) = SubscriptionQueue.importUrl(url, gid)
 
-        override fun importFile(path: String, gid: Long) = SubscriptionQueue.importFile(path, gid)
+        override fun importFile(path: String, gid: Long, fileName: String?) =
+            SubscriptionQueue.importFile(path, gid, fileName.orEmpty())
 
         override fun groupAction(gid: Long, action: String): String = SubscriptionQueue.groupAction(gid, action)
 

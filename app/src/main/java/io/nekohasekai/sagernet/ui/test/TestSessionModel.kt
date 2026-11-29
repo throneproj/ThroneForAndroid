@@ -138,17 +138,11 @@ internal class TestSessionModel(
         preparing = false
     }
 
-    /** An [inconclusive] result is untested: neither ok nor failed, and the retest offers it. */
-    fun onUrlResult(profileId: Long, latency: Int, error: String, inconclusive: Boolean) {
+    /** A no-network result ([ProxyEntity.LATENCY_INCONCLUSIVE]) is neither ok nor failed, like an aborted one. */
+    fun onUrlResult(profileId: Long, latency: Int, error: String) {
         val ok = ProxyEntity.isWorking(latency)
-        val aborted = !ok && (inconclusive || latency == 0 || ProxyEntity.isTestAborted(error))
-        put(
-            profileId,
-            RowState(
-                RowPhase.DONE, latency = latency, error = error, ok = ok, failed = !ok && !aborted,
-                inconclusive = inconclusive && !ok,
-            ),
-        )
+        val aborted = !ok && (!ProxyEntity.isUnavailable(latency) || ProxyEntity.isTestAborted(error))
+        put(profileId, RowState(RowPhase.DONE, latency = latency, error = error, ok = ok, failed = !ok && !aborted))
     }
 
     fun onIpResult(profileId: Long, ip: String, country: String, error: String) {

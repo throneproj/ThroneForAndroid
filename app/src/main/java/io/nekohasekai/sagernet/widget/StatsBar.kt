@@ -418,10 +418,10 @@ class StatsBar @JvmOverloads constructor(
                 onMainDispatcher {
                     isEnabled = true
                     setStatus(
-                        if (elapsed == ProxyEntity.LATENCY_CONNECT_ONLY) {
-                            app.getText(R.string.test_connect_ok)
-                        } else {
-                            app.getString(
+                        when (elapsed) {
+                            ProxyEntity.LATENCY_CONNECT_ONLY -> app.getText(R.string.test_connect_ok)
+                            ProxyEntity.LATENCY_INCONCLUSIVE -> app.getText(R.string.test_unknown)
+                            else -> app.getString(
                                 if (DataStore.testUrl.startsWith("https://")) {
                                     R.string.connection_test_available
                                 } else {

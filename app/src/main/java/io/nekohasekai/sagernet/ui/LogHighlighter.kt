@@ -65,6 +65,56 @@ class LogHighlighter(private val palette: LogPalette) {
             """(\b(?:NXDOMAIN|SERVFAIL|REFUSED|FORMERR|NOTIMP)\b)|(=> (?:reject|block)\b|\brejected\b)"""
         )
 
+        // [IPv6], IPv4, bare IPv6 or a domain (group 4 = its TLD), then an optional :port or /prefix.
+        // The TLD must be lowercase, so Go identifiers like net.OpError never match.
+        val ADDRESS: Pattern = Pattern.compile(
+            """(?<![\w.-])(?:\[([0-9A-Fa-f.]*:[0-9A-Fa-f:.]*(?:%[\w.-]+)?)\]|((?:\d{1,3}\.){3}\d{1,3})|(?<!:)((?:[0-9A-Fa-f]{0,4}:){2,7}(?:(?:\d{1,3}\.){3}\d{1,3}|[0-9A-Fa-f]{1,4})?(?:%[\w.-]+)?)|(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+([a-z][a-z0-9-]{0,61}[a-z0-9]))(?::\d{1,5}|/\d{1,3})?(?![\w(\[-]|[.:]\w)"""
+        )
+
+        val FILE_EXTENSIONS = setOf(
+            "bat", "bin", "cfg", "conf", "cpp", "crt", "css", "dat", "db", "dll", "dylib", "exe", "go", "gz", "hpp",
+            "html", "ini", "js", "json", "jsonc", "key", "lock", "log", "mmdb", "pem", "png", "ps1", "qm", "qss", "so",
+            "srs", "svg", "sys", "tar", "tmp", "toml", "txt", "ui", "xml", "xz", "yaml", "yml", "zip",
+        )
+
+        fun isIpv4(text: String): Boolean {
+            val parts = text.split('.')
+            return parts.size == 4 && parts.all { part -> part.length in 1..3 && part.all { it in '0'..'9' } && part.toInt() <= 255 }
+        }
+
+        /** A literal IPv6 address, optionally with an embedded IPv4 tail and a %scope; never resolves anything. */
+        fun isIpv6(text: String): Boolean {
+            val percent = text.indexOf('%')
+            if (percent == text.length - 1) return false
+            val address = if (percent >= 0) text.substring(0, percent) else text
+            val halves = address.split("::")
+            return when (halves.size) {
+                1 -> ipv6Groups(address, ipv4Tail = true) == 8
+                2 -> {
+                    val head = ipv6Groups(halves[0], ipv4Tail = false)
+                    val tail = ipv6Groups(halves[1], ipv4Tail = true)
+                    head >= 0 && tail >= 0 && head + tail <= 7
+                }
+
+                else -> false
+            }
+        }
+
+        // 16-bit groups in a run of colon-separated pieces, -1 when one is not valid.
+        private fun ipv6Groups(run: String, ipv4Tail: Boolean): Int {
+            if (run.isEmpty()) return 0
+            val pieces = run.split(':')
+            var groups = 0
+            for ((index, piece) in pieces.withIndex()) {
+                groups += when {
+                    ipv4Tail && index == pieces.lastIndex && piece.contains('.') -> if (isIpv4(piece)) 2 else return -1
+                    piece.length in 1..4 && piece.all { Character.digit(it, 16) >= 0 } -> 1
+                    else -> return -1
+                }
+            }
+            return groups
+        }
+
         const val PROBE = "[test] "
         const val XRAY_SOURCE = "xray: "
     }
@@ -76,6 +126,7 @@ class LogHighlighter(private val palette: LogPalette) {
     private val xrayMessage = XRAY_MESSAGE.matcher("")
     private val appTag = APP_TAG.matcher("")
     private val tokens = BODY_TOKENS.matcher("")
+    private val addresses = ADDRESS.matcher("")
 
     // The last parsed prefix; -1 starts for the parts the line lacks. The meta run is one muted span over the counter
     // and connection bracket, from the repeated level word on in Android's lines.
@@ -117,6 +168,12 @@ class LogHighlighter(private val palette: LogPalette) {
             if (from < line.length) color(out, offset + from, offset + line.length, palette.levelColor(level))
         }
 
+        if (bodyStart < line.length && addresses.reset(line).find(bodyStart)) {
+            do {
+                if (isAddress(addresses)) color(out, offset + addresses.start(), offset + addresses.end(), palette.address)
+            } while (addresses.find())
+        }
+
         if (bodyStart < line.length && tokens.reset(line).find(bodyStart)) {
             do {
                 val rcode = tokens.start(1)
@@ -124,6 +181,14 @@ class LogHighlighter(private val palette: LogPalette) {
                 color(out, offset + tokens.start(), offset + tokens.end(), tokenColor)
             } while (tokens.find())
         }
+    }
+
+    private fun isAddress(m: Matcher): Boolean {
+        m.group(1)?.let { return isIpv6(it) }
+        m.group(2)?.let { return isIpv4(it) }
+        // A digit rules out hex words around "::"; parsing rules out clock times and MACs.
+        m.group(3)?.let { v6 -> return v6.any { it in '0'..'9' } && isIpv6(v6) }
+        return m.group(4) !in FILE_EXTENSIONS
     }
 
     private fun color(out: Spannable, start: Int, end: Int, color: Int) {
@@ -258,6 +323,7 @@ class LogPalette(surface: Int, text: Int) {
     val info: Int
     val warn: Int
     val error: Int
+    val address: Int
 
     /** Picked by connection id modulo the size, so every line of a connection shares one. */
     val connections: IntArray
@@ -270,6 +336,8 @@ class LogPalette(surface: Int, text: Int) {
         // 4.5 would darken the warning to brown on a light surface; 3.0 keeps it reading as yellow.
         warn = calm(separate(WARNING, s, 3.0), onSurface, 0.55)
         error = calm(separate(DANGER, s, 4.5), onSurface, 0.55)
+        // Cyan, so it never reads as the blue INFO word.
+        address = separate(calm(fromHsl(190.0, 0.6, 0.5), onSurface, 0.5), s, 4.5)
         // Evenly spaced hues at one lightness, each walked to the same contrast so no connection reads louder.
         val tone = if (lightness(s) < 0.5) 0.66 else 0.42
         connections = IntArray(CONNECTION_COLORS) {

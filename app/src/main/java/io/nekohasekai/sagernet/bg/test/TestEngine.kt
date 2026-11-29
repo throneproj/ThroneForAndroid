@@ -100,7 +100,7 @@ object TestEngine {
     /**
      * Waits for a running session to finish, then URL-tests [ids] and persists the results (desktop queueUrlTests);
      * cancelling the caller stops the tests. [onResult] gets each stored result on a test thread, a profile possibly
-     * twice (a failure, then its Connect OK verdict), never an inconclusive one. False when the run was stopped or
+     * twice (a failure, then its Connect OK verdict), never a no-network one. False when the run was stopped or
      * failed.
      */
     suspend fun queueUrlTests(ids: List<Long>, onResult: ((ProxyEntity) -> Unit)? = null): Boolean =

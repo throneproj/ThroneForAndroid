@@ -292,6 +292,10 @@
                                 android:checkable="true"
                                 android:title="@string/profiles_show_speed" />
                             <item
+                                android:id="@+id/action_show_traffic"
+                                android:checkable="true"
+                                android:title="@string/profiles_sort_traffic" />
+                            <item
                                 android:id="@+id/action_show_services"
                                 android:checkable="true"
                                 android:title="@string/service_check_services" />

@@ -31,7 +31,7 @@ class SelectorMember(
     @JvmField val id: Long,
     /** Null when the row is gone. */
     @JvmField val outbound: Outbound?,
-    /** 0 untested, ms, -1 failed, -2 connect-only. */
+    /** 0 untested, ms, -1 failed, -2 connect-only, -3 no network. */
     @JvmField val latency: Int,
     /** Unix seconds of [latency], 0 = never. */
     @JvmField val latencyAt: Long,
@@ -531,8 +531,9 @@ class AutoSelectorPlanner @JvmOverloads constructor(
     }
 
     companion object {
-        // ProxyEntity.LATENCY_CONNECT_ONLY; the outbound layer has no database.
+        // ProxyEntity.LATENCY_CONNECT_ONLY and LATENCY_INCONCLUSIVE; the outbound layer has no database.
         private const val LATENCY_CONNECT_ONLY = -2
+        private const val LATENCY_INCONCLUSIVE = -3
 
         /**
          * AutoSelectorResultValiditySecs (cpp:334-337): how long a stored result counts, a success (connect-only
@@ -540,13 +541,20 @@ class AutoSelectorPlanner @JvmOverloads constructor(
          */
         @JvmStatic
         fun resultValiditySecs(latency: Int): Long =
-            if (latency < 0 && latency != LATENCY_CONNECT_ONLY) AutoSelector.FAILURE_VALIDITY_SECS
-            else AutoSelector.SUCCESS_VALIDITY_SECS
+            if (latency < 0 && latency != LATENCY_CONNECT_ONLY && latency != LATENCY_INCONCLUSIVE) {
+                AutoSelector.FAILURE_VALIDITY_SECS
+            } else {
+                AutoSelector.SUCCESS_VALIDITY_SECS
+            }
+
+        /** Profile::HasLatencyResult: untested and no-network results count as never measured. */
+        @JvmStatic
+        fun hasLatencyResult(latency: Int): Boolean = latency != 0 && latency != LATENCY_INCONCLUSIVE
 
         /** hasFreshResult (cpp:83-89): a stored result inside its validity window; rows without a timestamp are stale. */
         @JvmStatic
         fun hasFreshResult(member: SelectorMember?, now: Long): Boolean {
-            if (member == null || member.latency == 0) return false
+            if (member == null || !hasLatencyResult(member.latency)) return false
             if (member.latencyAt <= 0) return false
             return now - member.latencyAt <= resultValiditySecs(member.latency)
         }

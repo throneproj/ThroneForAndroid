@@ -56,6 +56,8 @@ internal class RowContent(
     val trafficDescription: String?,
     val address: String,
     val error: String?,
+    /** What a tap on the result opens: [error], else why a no-network result says nothing (the desktop's tooltip). */
+    val detail: String?,
     val brief: Boolean,
 ) {
     /** One result item: [spoken] stands in for its symbols; [ltr] text keeps its order in a right-to-left line. */
@@ -77,7 +79,7 @@ internal class RowContent(
             val brief = adapter.isCompactRow
             val columns = adapter.visibleColumns
             val showSpeed = !brief && columns and ProxyGroup.VisibleColumns.SPEED != 0
-            val showTraffic = !brief && profile.rx + profile.tx != 0L
+            val showTraffic = !brief && columns and ProxyGroup.VisibleColumns.TRAFFIC != 0 && profile.rx + profile.tx != 0L
             val up = Formatter.formatShortFileSize(context, profile.tx)
             val down = Formatter.formatShortFileSize(context, profile.rx)
             val address = if (!brief && adapter.host?.alwaysShowAddress == true && profile.outbound.name.isNotBlank()) {
@@ -134,6 +136,9 @@ internal class RowContent(
                 }
             }
 
+            val error = if (phase == null) profile.testError?.takeIf { it.isNotBlank() } else null
+            val unknown = phase == null && columns and ProxyGroup.VisibleColumns.LATENCY != 0 &&
+                profile.latency == ProxyEntity.LATENCY_INCONCLUSIVE
             // ProfilesTableModel ServiceItemsRole: the stored check's icons, as the group shows them
             val checks = if (brief || !adapter.showServices) {
                 emptyList<ServiceResults.Check>()
@@ -152,20 +157,22 @@ internal class RowContent(
                 traffic = if (showTraffic) context.getString(R.string.traffic, up, down) else "",
                 trafficDescription = if (showTraffic) context.getString(R.string.profile_row_traffic, up, down) else null,
                 address = address,
-                error = if (phase == null) profile.testError?.takeIf { it.isNotBlank() } else null,
+                error = error,
+                detail = error ?: if (unknown) context.getString(R.string.test_unknown_hint) else null,
                 brief = brief,
             )
         }
 
         /**
-         * Profile::DisplayLatency in the latency colour: "135 ms", or the verdict of a failed or connect-only test;
-         * null while untested.
+         * Profile::DisplayLatency in the latency colour: "135 ms", or the verdict of a failed, connect-only or
+         * no-network test; null while untested.
          */
         private fun latency(context: Context, profile: ProxyEntity, @ColorInt secondary: Int): Item? {
             val latency = profile.latency
             val color = profile.latencyColor().takeIf { it != 0 } ?: secondary
             val verdict = when {
                 latency == ProxyEntity.LATENCY_CONNECT_ONLY -> R.string.test_connect_ok
+                latency == ProxyEntity.LATENCY_INCONCLUSIVE -> R.string.test_unknown
                 latency < 0 -> R.string.unavailable
                 latency > 0 -> return Item("$latency${NBSP}ms", color, "$latency ms", ltr = true)
                 else -> return null
@@ -285,6 +292,8 @@ internal class ProfileRowHolder(view: View, private val adapter: ProfileListAdap
     var boundRx = Long.MIN_VALUE
         private set
 
+    private var detail: String? = null
+
     init {
         view.setOnClickListener {
             boundProfile?.let { adapter.host?.onRowClick(it) }
@@ -303,8 +312,7 @@ internal class ProfileRowHolder(view: View, private val adapter: ProfileListAdap
             boundProfile?.let { adapter.host?.itemMenu?.showMenu(button, it, adapter) }
         }
         val showError = View.OnClickListener {
-            val text = boundProfile?.testError
-            if (!text.isNullOrBlank()) it.context.alert(text).tryToShow()
+            detail?.let { text -> it.context.alert(text).tryToShow() }
         }
         result.setOnClickListener(showError)
         exitIp.setOnClickListener(showError)
@@ -357,8 +365,9 @@ internal class ProfileRowHolder(view: View, private val adapter: ProfileListAdap
         error.text = content.error?.let(Protocols::genFriendlyMsg)
         error.maxLines = if (adapter.isCompact) 1 else 2
         error.isVisible = content.error != null && !content.brief
+        detail = content.detail
         val failed = content.error != null
-        result.isClickable = failed
+        result.isClickable = content.detail != null
         exitIp.isClickable = failed
         services.isClickable = content.services.isNotEmpty()
         error.isClickable = failed
@@ -370,6 +379,7 @@ internal class ProfileRowHolder(view: View, private val adapter: ProfileListAdap
     /** A row whose profile is not loaded yet: an empty card of the usual height until [bind]. */
     fun bindPlaceholder() {
         placeholder = true
+        detail = null
         name.text = ""
         type.text = ""
         for (view in arrayOf(

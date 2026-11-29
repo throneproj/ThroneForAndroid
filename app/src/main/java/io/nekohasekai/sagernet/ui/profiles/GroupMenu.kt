@@ -29,6 +29,7 @@ class GroupMenu(private val host: ConfigurationFragment) {
         keepOpen(menu, R.id.action_show_latency) { toggleColumn(it, ProxyGroup.VisibleColumns.LATENCY) }
         keepOpen(menu, R.id.action_show_out_ip) { toggleColumn(it, ProxyGroup.VisibleColumns.EXIT_IP) }
         keepOpen(menu, R.id.action_show_speed) { toggleColumn(it, ProxyGroup.VisibleColumns.SPEED) }
+        keepOpen(menu, R.id.action_show_traffic) { toggleColumn(it, ProxyGroup.VisibleColumns.TRAFFIC) }
         keepOpen(menu, R.id.action_show_services) { toggleServices(it) }
     }
 
@@ -115,6 +116,7 @@ class GroupMenu(private val host: ConfigurationFragment) {
             menu.findItem(R.id.action_show_latency)?.isChecked = columns and ProxyGroup.VisibleColumns.LATENCY != 0
             menu.findItem(R.id.action_show_out_ip)?.isChecked = columns and ProxyGroup.VisibleColumns.EXIT_IP != 0
             menu.findItem(R.id.action_show_speed)?.isChecked = columns and ProxyGroup.VisibleColumns.SPEED != 0
+            menu.findItem(R.id.action_show_traffic)?.isChecked = columns and ProxyGroup.VisibleColumns.TRAFFIC != 0
             menu.findItem(R.id.action_show_services)?.isChecked = group.showServices
         }
         // results still arriving from the running test would fill the rows again

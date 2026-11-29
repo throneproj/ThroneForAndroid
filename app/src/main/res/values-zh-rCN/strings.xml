@@ -1178,7 +1178,7 @@
     <string name="route_rule_source_port_range">源端口范围</string>
     <string name="route_rule_strategy">解析策略</string>
     <string name="route_rule_title">路由规则</string>
-    <string name="route_rule_unknown_rule_sets">未知规则集：%s\n\n请从规则集列表选择名称，或使用 .srs 文件的 URL。</string>
+    <string name="route_rule_unknown_rule_sets">未知规则集：%s\n\n请从规则集列表选择名称，或使用 .srs 或 .json 文件的 URL。</string>
     <string name="route_rule_unset">未设置</string>
     <string name="route_rule_wifi_bssid">Wi-Fi BSSID</string>
     <string name="route_rule_wifi_ssid">Wi-Fi SSID</string>
@@ -1204,12 +1204,12 @@
     <string name="route_updating_n">更新中（%1$d / %2$d）</string>
     <string name="rule_set_add_url">添加 URL</string>
     <string name="rule_set_add_url_hint">https://…/name.srs</string>
-    <string name="rule_set_add_url_invalid">请输入 .srs 文件的 http(s) URL</string>
-    <string name="rule_set_catalog_empty">规则集列表不可用。请在路由界面使用「刷新仓库列表」，或添加 .srs URL。</string>
+    <string name="rule_set_add_url_invalid">请输入 .srs 或 .json 文件的 http(s) URL</string>
+    <string name="rule_set_catalog_empty">规则集列表不可用。请在路由界面使用「刷新仓库列表」，或添加 .srs 或 .json URL。</string>
     <string name="rule_set_picker_title">规则集</string>
     <string name="rule_set_search">搜索规则集…</string>
     <string name="rule_set_unknown">未知：不在规则集列表中</string>
-    <string name="rule_set_url_source">.srs URL · %s</string>
+    <string name="rule_set_url_source">URL · %s</string>
     <string name="ruleset_mirror">远程规则集镜像</string>
     <string name="save_fallback_message">此设备没有文档选择器，文件将保存为：\n%1$s</string>
     <string name="save_fallback_title">没有文件选择器</string>
@@ -1288,6 +1288,8 @@
     <string name="subs_unknown_action">未知分组操作：%1$s</string>
     <string name="subs_working_kept">可用，因此保留而非删除：\n%1$s</string>
     <string name="test_connect_ok">连接正常</string>
+    <string name="test_unknown">未知</string>
+    <string name="test_unknown_hint">测试期间网络不可用，因此无法判断此配置的状态。</string>
     <string name="test_engine_fg_busy">正在后台工作…</string>
     <string name="test_engine_fg_subscriptions">正在更新订阅…</string>
     <string name="test_engine_ip_current_unsupported">不支持对当前运行连接进行 IP 测试</string>
@@ -2488,7 +2490,7 @@
     <string name="validation_route_source_port_range_field">范围应填入 source_port_range，写成 1000:2000 这样。</string>
     <string name="validation_route_process_name_path">只写程序的文件名，如 chrome.exe；带路径的名称永远不会匹配。要匹配完整路径，请改用进程路径条件。</string>
     <string name="validation_route_process_path_absolute">请写完整路径，如 C:\\Program Files\\App\\app.exe 或 /usr/bin/app。</string>
-    <string name="validation_route_rule_set_unknown">未知规则集。请使用 geosite-google 这样的内置名称，或二进制 .srs 文件的 http(s) URL。</string>
+    <string name="validation_route_rule_set_unknown">未知规则集。使用内置名称，如 geosite-google，或 .srs 或 .json 规则集文件的 http(s) URL。</string>
     <string name="validation_route_fragment_exclusive">路由选项规则不能同时开启 tls_fragment 和 tls_record_fragment；请保留其中一个，或使用同时接受两者的路由规则。</string>
     <string name="validation_route_options_empty">路由选项规则必须至少设置一个选项：override_address、override_port、tls_fragment、tls_record_fragment 或 tls_spoof。</string>
     <string name="validation_route_fallback_delay_unused">除非开启 tls_fragment，否则不起作用。</string>
@@ -2815,10 +2817,8 @@
     <string name="vpn_auth_gone">此登录请求已不再等待处理。</string>
     <string name="vpn_auth_no_browser">没有可以打开此地址的应用。</string>
     <plurals name="test_inconclusive">
-        <item quantity="other">由于网络不可用，%d 个配置未能测试，已保留其之前的结果。</item>
+        <item quantity="other">由于网络不可用，%d 个配置未能测试。</item>
     </plurals>
-    <string name="test_inconclusive_retest">重新测试</string>
-    <string name="test_panel_action_retest">重新测试未测项（%d）</string>
     <string name="route_rule_tls_fragment_handshake">握手</string>
     <string name="route_rule_tls_fragment_records">记录</string>
     <string name="route_rule_tls_fragment_both">握手 + 记录</string>
@@ -2944,6 +2944,7 @@
     <string name="scan_warp_log_no_answer">没有端点响应 WARP 握手；此网络可能封锁了它</string>
     <string name="scan_warp_log_junk_no_data">端点仅在使用 AmneziaWG 垃圾包时响应，且没有数据能经由它们传输</string>
     <string name="scan_warp_log_no_data">端点响应了握手，但没有数据能经由它们传输</string>
+    <string name="scan_warp_log_slow_pass">尚未确认任何端点；正在以更长的超时时间重新搜索</string>
     <string name="scan_notify_finder">正在查找 WARP 端点</string>
     <string name="scan_notify_resolver">正在查找解析器</string>
     <string name="scan_notify_title">%1$s · %2$s</string>

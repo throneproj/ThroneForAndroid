@@ -14,22 +14,36 @@ object RuleSets {
     const val MIRROR_FASTLY = 4
     const val MIRROR_CDN = 5
 
-    /** An http(s) URL whose file name contains ".srs" (get_rule_set_name, RouteRule.h:90-97). */
+    const val FORMAT_BINARY = "binary"
+    const val FORMAT_SOURCE = "source"
+
+    /** The sing-box format of a rule-set URL; "" when it names neither a .srs nor a .json file (rule_set_url_format). */
+    fun urlFormat(entry: String): String {
+        val name = UrlText.fileName(entry.trim())
+        return when {
+            name.contains(".srs") -> FORMAT_BINARY
+            name.endsWith(".json", ignoreCase = true) -> FORMAT_SOURCE
+            else -> ""
+        }
+    }
+
+    /** An http(s) URL naming a .srs or .json file (get_rule_set_name, RouteRule.h). */
     fun isUrl(entry: String): Boolean {
         val parts = UrlText.parse(entry.trim()) ?: return false
         if (parts.scheme != "http" && parts.scheme != "https") return false
-        return UrlText.fileName(entry.trim()).contains(".srs")
+        return urlFormat(entry).isNotEmpty()
     }
 
     /**
-     * The rule-set tag of a rule_set entry: names unchanged; URLs become `<file with .srs→-srs>-<crc32 of the URL>`.
+     * The rule-set tag of a rule_set entry: names unchanged; URLs become `<file with .srs→-srs, .json→-json>-<crc32>`.
      * The desktop hashes with qHash, but the tag only has to be stable and shared by the rule and its definition.
      */
     fun tagFor(entry: String): String {
         val e = entry.trim()
         if (!isUrl(e)) return e
         val crc = CRC32().apply { update(e.toByteArray(Charsets.UTF_8)) }.value
-        return UrlText.fileName(e).replace(".srs", "-srs") + "-" + java.lang.Long.toHexString(crc).padStart(8, '0')
+        val name = UrlText.fileName(e).replace(".srs", "-srs").replace(".json", "-json", ignoreCase = true)
+        return name + "-" + java.lang.Long.toHexString(crc).padStart(8, '0')
     }
 
     /** get_jsdelivr_link (generate.h:65-96): raw.githubusercontent.com URLs through the chosen jsDelivr mirror. */

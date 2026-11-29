@@ -71,5 +71,8 @@ jobs:
           TAG: ${{ steps.version.outputs.tag }}
         run: |
           set -euo pipefail
-          bash buildScript/release_notes.sh "$VERSION_NAME" > "$RUNNER_TEMP/release.md"
+          {
+            bash buildScript/release_notes.sh "$VERSION_NAME"
+            cat .github/release_footer.md
+          } > "$RUNNER_TEMP/release.md"
           gh release create "$TAG" dist/* --target "$GITHUB_SHA" --title "$TAG" --notes-file "$RUNNER_TEMP/release.md"

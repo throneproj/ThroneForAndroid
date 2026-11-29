@@ -36,7 +36,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Multi-select over the rule-set list (RouteManager.catalog()) plus .srs URLs. [EXTRA_RULE_SETS] carries the rule's
+ * Multi-select over the rule-set list (RouteManager.catalog()) plus .srs/.json URLs. [EXTRA_RULE_SETS] carries the rule's
  * entries in and the selection back out (RESULT_OK on back or up); entries the list does not know stay selected and
  * are flagged at the top.
  */

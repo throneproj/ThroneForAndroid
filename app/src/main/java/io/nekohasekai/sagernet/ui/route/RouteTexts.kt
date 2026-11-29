@@ -191,7 +191,7 @@ internal object RouteServers {
 
 internal object RuleSetLabels {
 
-    /** A rule-set name as is; an .srs URL as its file name. */
+    /** A rule-set name as is; a URL as its file name. */
     fun shortName(entry: String): String =
         if (RuleSets.isUrl(entry)) Uri.parse(entry.trim()).lastPathSegment ?: entry else entry
 

@@ -433,12 +433,12 @@ object GroupSort {
         ids.toList().chunked(ProfileManager.CHUNK).flatMap { SagerDatabase.proxyDao.getWithoutData(it) }
 
     /**
-     * Group.cpp latencyForSort: measured profiles first, then failures, then untested. A Connect OK tunnel works
-     * without a latency, so it leads the failures (the desktop mixes it into them).
+     * Group.cpp latencyForSort: measured profiles first, then failures, then untested and no-network ones. A Connect
+     * OK tunnel works without a latency, so it leads the failures (the desktop mixes it into them).
      */
     @JvmStatic
     fun latencyKey(latency: Int): Int = when {
-        latency == 0 -> 100000
+        !ProxyEntity.hasLatencyResult(latency) -> 100000
         latency == ProxyEntity.LATENCY_CONNECT_ONLY -> 99998
         latency < 0 -> 99999
         else -> latency

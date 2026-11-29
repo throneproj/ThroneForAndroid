@@ -1158,7 +1158,7 @@
     <string name="route_rule_source_port_range">Диапазон портов источника</string>
     <string name="route_rule_strategy">Стратегия разрешения</string>
     <string name="route_rule_title">Маршрутное правило</string>
-    <string name="route_rule_unknown_rule_sets">Неизвестные наборы правил: %s\n\nВыберите имена из списка наборов правил или укажите URL файла .srs.</string>
+    <string name="route_rule_unknown_rule_sets">Неизвестные наборы правил: %s\n\nВыберите имена из списка наборов правил или укажите URL файла .srs или .json.</string>
     <string name="route_rule_unset">Не задано</string>
     <string name="route_rule_wifi_bssid">Wi-Fi BSSID</string>
     <string name="route_rule_wifi_ssid">Wi-Fi SSID</string>
@@ -1184,12 +1184,12 @@
     <string name="route_updating_n">Обновление (%1$d / %2$d)</string>
     <string name="rule_set_add_url">Добавить URL</string>
     <string name="rule_set_add_url_hint">https://…/name.srs</string>
-    <string name="rule_set_add_url_invalid">Введите http(s) URL файла .srs</string>
-    <string name="rule_set_catalog_empty">Список наборов правил недоступен. Используйте «Обновить список репозиториев» на экране Маршрутизация или добавьте URL .srs.</string>
+    <string name="rule_set_add_url_invalid">Введите http(s) URL файла .srs или .json</string>
+    <string name="rule_set_catalog_empty">Список наборов правил недоступен. Используйте «Обновить список репозиториев» на экране Маршрутизация или добавьте URL .srs или .json.</string>
     <string name="rule_set_picker_title">Наборы правил</string>
     <string name="rule_set_search">Поиск наборов правил…</string>
     <string name="rule_set_unknown">Неизвестно: нет в списке наборов правил</string>
-    <string name="rule_set_url_source">URL .srs · %s</string>
+    <string name="rule_set_url_source">URL · %s</string>
     <string name="ruleset_mirror">Зеркало удалённых наборов правил</string>
     <string name="save_fallback_message">На этом устройстве нет выбора документов, файл будет сохранён как:\n%1$s</string>
     <string name="save_fallback_title">Нет выбора файлов</string>
@@ -1268,6 +1268,8 @@
     <string name="subs_unknown_action">Неизвестное действие группы: %1$s</string>
     <string name="subs_working_kept">Работает, поэтому сохранён вместо удаления:\n%1$s</string>
     <string name="test_connect_ok">Подключение ОК</string>
+    <string name="test_unknown">Неизвестно</string>
+    <string name="test_unknown_hint">Во время теста сеть была недоступна, поэтому о профиле ничего не известно.</string>
     <string name="test_engine_fg_busy">Работаем в фоне…</string>
     <string name="test_engine_fg_subscriptions">Обновление подписок…</string>
     <string name="test_engine_ip_current_unsupported">IP-тест текущего соединения не поддерживается</string>
@@ -2575,7 +2577,7 @@
     <string name="validation_route_source_port_range_field">Диапазон указывается в source_port_range в виде 1000:2000.</string>
     <string name="validation_route_process_name_path">Пишите только имя файла программы, например chrome.exe; имя с путём никогда не совпадёт. Для полного пути используйте условие «Путь процесса».</string>
     <string name="validation_route_process_path_absolute">Пишите полный путь, например C:\\Program Files\\App\\app.exe или /usr/bin/app.</string>
-    <string name="validation_route_rule_set_unknown">Неизвестный набор правил. Используйте встроенное имя вроде geosite-google или http(s) URL двоичного файла .srs.</string>
+    <string name="validation_route_rule_set_unknown">Неизвестный набор правил. Используйте встроенное имя, например geosite-google, или http(s) URL файла набора правил .srs или .json.</string>
     <string name="validation_route_fragment_exclusive">Правило route-options не может одновременно включать tls_fragment и tls_record_fragment; оставьте один из них или используйте правило route, которое допускает оба.</string>
     <string name="validation_route_options_empty">Правило route-options должно задавать хотя бы один параметр: override_address, override_port, tls_fragment, tls_record_fragment или tls_spoof.</string>
     <string name="validation_route_fallback_delay_unused">Не действует, пока tls_fragment выключен.</string>
@@ -2914,13 +2916,11 @@
     <string name="vpn_auth_gone">Этот запрос входа больше не ожидает ответа.</string>
     <string name="vpn_auth_no_browser">Нет приложения, которое может открыть этот адрес.</string>
     <plurals name="test_inconclusive">
-        <item quantity="one">Не удалось проверить %d профиль: сеть была недоступна. Прежний результат сохранён.</item>
-        <item quantity="few">Не удалось проверить %d профиля: сеть была недоступна. Прежние результаты сохранены.</item>
-        <item quantity="many">Не удалось проверить %d профилей: сеть была недоступна. Прежние результаты сохранены.</item>
-        <item quantity="other">Не удалось проверить %d профилей: сеть была недоступна. Прежние результаты сохранены.</item>
+        <item quantity="one">Не удалось проверить %d профиль: сеть была недоступна.</item>
+        <item quantity="few">Не удалось проверить %d профиля: сеть была недоступна.</item>
+        <item quantity="many">Не удалось проверить %d профилей: сеть была недоступна.</item>
+        <item quantity="other">Не удалось проверить %d профилей: сеть была недоступна.</item>
     </plurals>
-    <string name="test_inconclusive_retest">Перепроверить</string>
-    <string name="test_panel_action_retest">Проверить непроверенные (%d)</string>
     <string name="route_rule_tls_fragment_handshake">Хэндшейк</string>
     <string name="route_rule_tls_fragment_records">Записи</string>
     <string name="route_rule_tls_fragment_both">Хэндшейк + записи</string>
@@ -3052,6 +3052,7 @@
     <string name="scan_warp_log_no_answer">Ни одна конечная точка не ответила на хэндшейк WARP; возможно, эта сеть его блокирует</string>
     <string name="scan_warp_log_junk_no_data">Конечные точки отвечали только с мусорными пакетами AmneziaWG, и данные через них не прошли</string>
     <string name="scan_warp_log_no_data">Конечные точки ответили на хэндшейк, но данные через них не прошли</string>
+    <string name="scan_warp_log_slow_pass">Пока ничего не подтверждено; повторный поиск с увеличенным временем ожидания</string>
     <string name="scan_notify_finder">Поиск конечных точек WARP</string>
     <string name="scan_notify_resolver">Поиск резолверов</string>
     <string name="scan_notify_title">%1$s · %2$s</string>

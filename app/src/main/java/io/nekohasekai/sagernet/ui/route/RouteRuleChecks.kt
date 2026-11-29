@@ -29,7 +29,7 @@ internal object RouteRuleChecks {
     @Suppress("UNUSED_PARAMETER")
     fun regexError(context: Context, pattern: String): String? = Validation.goRegex(pattern).ifEmpty { null }
 
-    /** The rule-set entries [catalog] does not know and that are no usable .srs URL. An empty catalog judges only URLs. */
+    /** The rule-set entries [catalog] does not know and that are no usable rule-set URL. An empty catalog judges only URLs. */
     fun unknownRuleSets(entries: List<String>, catalog: RuleSetCatalog): List<String> = entries.map { it.trim() }
         .filter { it.isNotEmpty() && RouteRule.checkValue("rule_set", it, catalog)?.severity == Severity.Error }
         .distinct()

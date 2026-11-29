@@ -1,8 +1,8 @@
 package io.nekohasekai.sagernet.bg.scan
 
+import android.net.Network
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.SagerNet
-import io.nekohasekai.sagernet.bg.test.UrlTestRunner
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.app
@@ -16,6 +16,7 @@ import io.nekohasekai.sagernet.scan.IpListsRepo
 import io.nekohasekai.sagernet.scan.IpScan
 import io.nekohasekai.sagernet.scan.IpScansRepo
 import io.nekohasekai.sagernet.scan.ScanProfiles
+import java.net.Inet6Address
 import java.security.SecureRandom
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -722,7 +723,7 @@ internal class ResolverScanRun(
         while (true) {
             awaitVpn()
             val mark = VpnWindow.mark()
-            val resolvers = UrlTestRunner.systemResolvers(SagerNet.underlyingNetwork)
+            val resolvers = systemResolvers(SagerNet.underlyingNetwork)
             val check = ScanBinding.checkNetworkDns(resolvers, NETWORK_CHECK_TIMEOUT_MS)
             if (stop.get() || !VpnWindow.disturbed(mark)) return check
         }
@@ -940,6 +941,20 @@ internal class ResolverScanRun(
     }
 
     companion object {
+        /**
+         * The DNS servers of the physical [network] (never this app's VPN); the ones the desktop's usableResolver
+         * refuses are left out.
+         */
+        private fun systemResolvers(network: Network?): List<String> {
+            if (network == null) return emptyList()
+            val servers = runCatching { SagerNet.connectivity.getLinkProperties(network)?.dnsServers }
+                .onFailure { Logs.w(it) }.getOrNull() ?: return emptyList()
+            return servers.filterNot {
+                it.isAnyLocalAddress || it.isLoopbackAddress || it.isLinkLocalAddress || it.isMulticastAddress ||
+                    it is Inet6Address && it.isSiteLocalAddress
+            }.mapNotNull { address -> address.hostAddress?.takeIf { '%' !in it } }.distinct()
+        }
+
         private const val POLL_INTERVAL_MS = 250L
         private const val NETWORK_CHECK_TIMEOUT_MS = 3000
 

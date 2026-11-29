@@ -65,13 +65,18 @@ object ProfileImport {
     /** The size cap of a compressed vpn:// payload (SubscriptionParser.cpp). */
     private const val MAX_VPN_PAYLOAD = 16L * 1024 * 1024
 
-    /** [ctx] carries the global settings validate reads (SettingsMapper.buildContext()). */
+    /**
+     * [ctx] carries the global settings validate reads (SettingsMapper.buildContext()). [fileName] is the base name of
+     * the file [text] came from, "" for other text: it names the profile of a file that holds just one and gives it no
+     * name of its own.
+     */
     @JvmStatic
     @JvmOverloads
     fun parse(
         text: String,
         preference: OutboundFactory.XrayVlessPreference = OutboundFactory.DEFAULT_XRAY_VLESS_PREFERENCE,
         ctx: BuildContext = BuildContext.DEFAULT,
+        fileName: String = "",
     ): Result {
         var body = Scan.trim(text)
         if (body.isEmpty()) return Result(emptyList(), emptyList())
@@ -82,8 +87,9 @@ object ProfileImport {
         } else if (Scan.looksLikeUrlSafeBase64(body)) {
             Scan.decodeBase64UrlSafe(body)?.let { body = it }
         }
-        val parser = Parser(preference, ctx)
+        val parser = Parser(preference, ctx, fileName.trim())
         parser.document(body, allowBase64 = false, needParse = true, depth = 0)
+        parser.finish()
         return Result(parser.produced, parser.reports)
     }
 
@@ -357,9 +363,18 @@ object ProfileImport {
             differs(reality, "mldsa65Verify", s.reality.mldsa65Verify)
     }
 
-    private class Parser(private val preference: OutboundFactory.XrayVlessPreference, private val ctx: BuildContext) {
+    private class Parser(
+        private val preference: OutboundFactory.XrayVlessPreference,
+        private val ctx: BuildContext,
+        private val fileName: String,
+    ) {
         val produced = ArrayList<Outbound>()
         val reports = ArrayList<ParseReport>()
+
+        /** Parser::finish: names a lone unnamed profile after the file. */
+        fun finish() {
+            if (fileName.isNotEmpty() && produced.size == 1) setNameIfEmpty(produced[0], fileName)
+        }
 
         /** [source] is a function: labels are only built for items that have something to report. */
         private fun report(source: () -> String, imported: Boolean, issues: List<Issue>) {
@@ -457,13 +472,14 @@ object ProfileImport {
                 return
             }
 
+            // At depth 0 the whole file is this one config.
             if (looksLikeOvpnConfig(text)) {
-                openVpnFile(text)
+                openVpnFile(text, if (depth == 0) fileName else "")
                 return
             }
 
             if (looksLikeOpenConnectProfile(text)) {
-                openConnectProfile(text)
+                openConnectProfile(text, if (depth == 0) fileName else "")
                 return
             }
 
@@ -812,18 +828,22 @@ object ProfileImport {
             }
         }
 
-        /** Parser::openVpnFile (SubscriptionParser.cpp). */
-        private fun openVpnFile(text: String) {
+        /**
+         * Parser::openVpnFile (SubscriptionParser.cpp): [fallbackName] is set before the parse, so the config's friendly
+         * name overrides it and the server host only fills an empty one.
+         */
+        private fun openVpnFile(text: String, fallbackName: String) {
             val problems = ArrayList<String>()
             val openVpn = OpenVpn()
+            openVpn.name = fallbackName
             val issues = ArrayList<Issue>()
             val ok = guarded(issues) { openVpn.parseOvpnConfig(text, problems) }
             appendImporterNotes(issues, problems, ok)
             accept(openVpn, ok, issues) { namedFileSource(vtr(R.string.validation_import_kind_openvpn), openVpn.name) }
         }
 
-        /** Parser::openConnectProfile (SubscriptionParser.cpp). */
-        private fun openConnectProfile(text: String) {
+        /** Parser::openConnectProfile (SubscriptionParser.cpp); [fallbackName] as in [openVpnFile]. */
+        private fun openConnectProfile(text: String, fallbackName: String) {
             val problems = ArrayList<String>()
             val kind = vtr(R.string.validation_import_kind_openconnect)
             if (text.contains("<AnyConnectProfile") || text.contains("<ServerList")) {
@@ -841,6 +861,7 @@ object ProfileImport {
                 return
             }
             val openConnect = OpenConnect()
+            openConnect.name = fallbackName
             val issues = ArrayList<Issue>()
             val ok = guarded(issues) { openConnect.parseOpenConnectProfile(text, problems) }
             appendImporterNotes(issues, problems, ok)

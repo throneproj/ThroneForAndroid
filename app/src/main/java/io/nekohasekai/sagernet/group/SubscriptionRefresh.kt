@@ -449,14 +449,20 @@ internal object SubscriptionRefresh {
     /**
      * importDocuments (GroupUpdater.cpp): a plain import into [gid] (<= 0: the current group). With problems the
      * import box goes out as a popup report; [emptyReason] replaces the generic "nothing found" when nothing is stored.
+     * [fileNames]: each document's file base name, see [ProfileImport.parse].
      */
-    suspend fun importDocuments(gid: Long, documents: List<String>, emptyReason: String = ""): ImportResult {
+    suspend fun importDocuments(
+        gid: Long,
+        documents: List<String>,
+        emptyReason: String = "",
+        fileNames: List<String> = emptyList(),
+    ): ImportResult {
         val target = if (gid > 0) gid else GroupRepo.currentId()
         val sink = ImportSink(target, null)
         val report = ImportReport()
         Logs.i(">>>>>>>> " + str(R.string.subs_processing))
-        for (document in documents) {
-            val result = parse(document)
+        for ((i, document) in documents.withIndex()) {
+            val result = parse(document, fileNames.getOrElse(i) { "" })
             report.addAll(result.reports)
             for (outbound in result.outbounds) sink.add(outbound)
         }
@@ -556,8 +562,8 @@ internal object SubscriptionRefresh {
         SubscriptionQueue.error(gid, message)
     }
 
-    private fun parse(body: String): ProfileImport.Result =
-        ProfileImport.parse(body, SettingsMapper.xrayVlessPreference(), SettingsMapper.buildContext())
+    private fun parse(body: String, fileName: String = ""): ProfileImport.Result =
+        ProfileImport.parse(body, SettingsMapper.xrayVlessPreference(), SettingsMapper.buildContext(), fileName)
 
     /** The stored JSON of a type this build cannot parse is kept as is (re-exporting would drop its fields). */
     internal fun contentKey(profile: ProxyEntity): String = SubscriptionReconcile.contentKey(
