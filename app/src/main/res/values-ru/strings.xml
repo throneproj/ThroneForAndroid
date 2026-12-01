@@ -139,7 +139,6 @@
     <string name="save">Сохранить</string>
     <string name="discard">Не сохранять</string>
 <string name="no_proxies_found">В ссылке не найдено прокси-серверов</string>
-<string name="no_proxies_found_in_file">В файле не найдено прокси-серверов</string>
 <string name="not_connected">Не подключен</string>
 <string name="off">Выключенный</string>
 <string name="on">Включено</string>
@@ -1634,12 +1633,6 @@
     <string name="xray_vless_preference">Настройки VLESS для Xray</string>
     <string name="xray_vless_xhttp_and_reality">XHTTP и REALITY</string>
     <string name="xray_vless_xhttp_only">Только XHTTP</string>
-    <plurals name="added">
-        <item quantity="one">Добавлен</item>
-        <item quantity="few">Добавлено %d прокси</item>
-        <item quantity="many">Добавлено %d прокси</item>
-        <item quantity="other">Добавлено %d прокси</item>
-    </plurals>
     <plurals name="autosel_milliseconds">
         <item quantity="one">%d мс</item>
         <item quantity="few">%d мс</item>

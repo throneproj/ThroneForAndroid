@@ -22,8 +22,8 @@ interface ICoreService {
   void refreshAll(boolean onlyAllowed);
   long subscribeUrl(String url, String name, boolean autoUpdate);
   void importUrl(String url, long gid);
-  // fileName: base name of the user's file the text came from, "" for other text.
-  void importFile(String path, long gid, String fileName);
+  // One import of every file in paths; fileNames[i]: base name of the user's file paths[i] came from, "" for other text.
+  void importFiles(in String[] paths, long gid, in String[] fileNames);
   String groupAction(long gid, String action);
   String resolveProfiles(in long[] ids);
   void registerSubscriptionCallback(ISubscriptionCallback cb);

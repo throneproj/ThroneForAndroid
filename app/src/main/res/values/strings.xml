@@ -197,10 +197,6 @@
         <item quantity="one">Removed</item>
         <item quantity="other">%d items removed</item>
     </plurals>
-    <plurals name="added">
-        <item quantity="one">Added</item>
-        <item quantity="other">%d proxies added</item>
-    </plurals>
     <string name="undo">Undo</string>
     <!-- status -->
     <string name="connecting">Connecting…</string>
@@ -211,7 +207,6 @@
     <string name="cleartext_http_warning">Cleartext HTTP traffic is insecure</string>
     <string name="error_title">Error</string>
     <string name="no_proxies_found">No proxies found in the link</string>
-    <string name="no_proxies_found_in_file">No proxies found in the file</string>
     <string name="proxy_cat">Server settings</string>
     <string name="unsaved_changes_prompt">Save changes?</string>
     <string name="yes">Yes</string>

@@ -252,7 +252,7 @@ class MainActivity : ThemedActivity(),
         handleImportIntent(intent)
     }
 
-    /** VIEW links and files, SEND streams and texts, and the texts of the QR scanner ([EXTRA_IMPORT_TEXTS]). */
+    /** VIEW links and files, SEND / SEND_MULTIPLE streams and texts, and the texts of the QR scanner ([EXTRA_IMPORT_TEXTS]). */
     private fun handleImportIntent(intent: Intent) {
         intent.getStringArrayListExtra(EXTRA_IMPORT_TEXTS)?.let {
             SubscribeFlows.importTexts(this, it)
@@ -268,6 +268,11 @@ class MainActivity : ThemedActivity(),
                 } else {
                     intent.getStringExtra(Intent.EXTRA_TEXT)?.let { SubscribeFlows.importText(this, it) }
                 }
+            }
+            Intent.ACTION_SEND_MULTIPLE -> {
+                @Suppress("DEPRECATION")
+                val streams = intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM).orEmpty()
+                if (streams.size == 1) openFile(streams[0]) else SubscribeFlows.importUris(this, streams)
             }
         }
     }
@@ -291,7 +296,7 @@ class MainActivity : ThemedActivity(),
     private fun openFile(uri: Uri) {
         // Sniffing the backup magic may read a cloud file over the network.
         runOnDefaultDispatcher {
-            if (!BackupEntry.open(this@MainActivity, uri)) SubscribeFlows.importUri(this@MainActivity, uri)
+            if (!BackupEntry.open(this@MainActivity, uri)) SubscribeFlows.importUris(this@MainActivity, listOf(uri))
         }
     }
 

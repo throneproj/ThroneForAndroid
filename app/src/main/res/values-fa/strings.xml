@@ -145,10 +145,6 @@
         <item quantity="one">حذف شد</item>
         <item quantity="other">%d حذف شدند</item>
     </plurals>
-    <plurals name="added">
-        <item quantity="one">پراکسی اضافه شد</item>
-        <item quantity="other">%d پراکسی اضافه شدند</item>
-    </plurals>
     <string name="undo">برگشت</string>
     <!-- tasker -->
     <!-- status -->
@@ -160,7 +156,6 @@
     <string name="cleartext_http_warning">ترافیک HTTP شفاف ناامن است</string>
     <string name="error_title">خطا</string>
     <string name="no_proxies_found">هیچ پراکسی در لینک مورد نظر یافت نشد.</string>
-    <string name="no_proxies_found_in_file">هیچ پراکسی در فایل مورد نظر یافت نشد.</string>
     <string name="proxy_cat">تنظیمات سرور</string>
     <string name="unsaved_changes_prompt">تغییرات جدید هنوز ذخیره نشدند، آیا می‌خواهید ذخیره شوند؟</string>
     <string name="yes">بله</string>

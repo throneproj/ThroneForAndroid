@@ -103,9 +103,6 @@
     <plurals name="removed">
         <item quantity="other">已删除 %d 个配置</item>
     </plurals>
-    <plurals name="added">
-        <item quantity="other">已添加 %d 个配置</item>
-    </plurals>
     <string name="undo">还原</string>
     <!-- tasker -->
     <!-- status -->
@@ -154,7 +151,6 @@
     <string name="circular_reference">循环引用</string>
     <string name="circular_reference_sum">路由中不能包含自己.</string>
     <string name="route_profile">选择配置…</string>
-    <string name="no_proxies_found_in_file">未在此文件内找到服务器配置</string>
     <string name="file_manager_missing">您的设备缺少 Android 标准文件选择器, 请安装一个, 如 Material Files.</string>
     <string name="need_reload">重载代理服务以应用修改</string>
     <string name="theme">主题颜色</string>

@@ -41,14 +41,14 @@ object SubscriptionQueue {
     const val ACTION_RESOLVE_DOMAINS = "resolve_domains"
 
     /**
-     * Suffix of the file next to an [importFile] path that receives the imported count, followed by a line
+     * Suffix of the file next to the first [importFiles] path that receives the imported count, followed by a line
      * [IMPORT_REPORTED] when the import box already showed it.
      */
     const val IMPORT_COUNT_SUFFIX = ".count"
 
     const val IMPORT_REPORTED = "reported"
 
-    /** The directory of [importFile] payloads, under the app's cache directory. */
+    /** The directory of [importFiles] payloads, under the app's cache directory. */
     const val IMPORT_DIR = "import"
 
     private const val FOREGROUND_REASON = "subscriptions"
@@ -218,32 +218,39 @@ object SubscriptionQueue {
     }
 
     /**
-     * ImportText (GroupUpdater.cpp:392-399) for text the main process wrote to [path] (under cacheDir/[IMPORT_DIR]);
-     * the file is deleted. Returns once the job ran, with the imported count written to [path] + [IMPORT_COUNT_SUFFIX].
-     * [fileName] is the base name of the user's file the text came from, "" for other text.
+     * ImportText / ImportFiles (GroupUpdater.cpp) for the texts the main process wrote to [paths] (under
+     * cacheDir/[IMPORT_DIR]), as one import with one report; the files are deleted. Returns once the job ran, with the
+     * imported count written to the first path + [IMPORT_COUNT_SUFFIX]. [fileNames] are the base names of the user's
+     * files the texts came from, "" for other text.
      */
-    fun importFile(path: String, gid: Long, fileName: String) {
-        val file = File(path).canonicalFile
-        if (file.parentFile != File(app.cacheDir, IMPORT_DIR).canonicalFile) {
-            Logs.w("Not an import file: $path")
+    fun importFiles(paths: List<String>, gid: Long, fileNames: List<String>) {
+        if (paths.isEmpty()) return
+        val dir = File(app.cacheDir, IMPORT_DIR).canonicalFile
+        val files = paths.map { File(it).canonicalFile }
+        files.firstOrNull { it.parentFile != dir }?.let {
+            Logs.w("Not an import file: $it")
             return
         }
-        val text = try {
-            file.readText()
-        } catch (e: Exception) {
-            Logs.w(e)
-            null
-        } finally {
-            file.delete()
+        val texts = ArrayList<String>(files.size)
+        val names = ArrayList<String>(files.size)
+        for ((i, file) in files.withIndex()) {
+            try {
+                texts.add(file.readText())
+                names.add(fileNames.getOrElse(i) { "" })
+            } catch (e: Exception) {
+                Logs.w(e)
+            } finally {
+                file.delete()
+            }
         }
         var count = 0
         var reported = false
-        if (text != null) {
+        if (texts.isNotEmpty()) {
             val done = CompletableDeferred<SubscriptionRefresh.ImportResult?>()
             synchronized(lock) {
                 enqueueLocked(Job(-1L, batch = false, foreground = true) {
                     try {
-                        done.complete(SubscriptionRefresh.importDocuments(gid, listOf(text), fileNames = listOf(fileName)))
+                        done.complete(SubscriptionRefresh.importDocuments(gid, texts, fileNames = names))
                     } finally {
                         done.complete(null)
                     }
@@ -255,7 +262,7 @@ object SubscriptionQueue {
             }
         }
         val content = if (reported) "$count\n$IMPORT_REPORTED" else count.toString()
-        runCatching { File(file.path + IMPORT_COUNT_SUFFIX).writeText(content) }.onFailure { Logs.w(it) }
+        runCatching { File(files[0].path + IMPORT_COUNT_SUFFIX).writeText(content) }.onFailure { Logs.w(it) }
     }
 
     /**
