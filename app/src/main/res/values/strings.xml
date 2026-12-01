@@ -378,6 +378,9 @@
 
     <!-- profile editors -->
     <string name="udp_over_tcp">UDP over TCP</string>
+    <string name="use_network_gateway">Use network gateway</string>
+    <string name="use_network_gateway_sum">Connect to the current network\'s gateway instead of the server address</string>
+    <string name="network_gateway">Network gateway</string>
     <string name="enable_tls">Enable TLS</string>
     <string name="one_per_line">One per line</string>
     <string name="certificate_pem_hint">PEM text; one certificate per block</string>
@@ -3054,6 +3057,7 @@
     <string name="endpoint_blocker_missing">The profile no longer exists</string>
     <string name="endpoint_blocker_no_server">%1$s profiles have no single server address to replace</string>
     <string name="endpoint_blocker_realm">Hysteria2 realm profiles have no fixed server address to replace</string>
+    <string name="endpoint_blocker_gateway">SOCKS profiles that use the network gateway have no fixed server address to replace</string>
     <string name="endpoint_log_own_address">%1$s dials its own address: %2$s</string>
     <string name="resolver_iplist_gone">the resolver IP list no longer exists</string>
     <string name="resolver_iplist_empty">the resolver IP list \"%1$s\" is empty</string>
@@ -3072,6 +3076,7 @@
     <!-- IP scanner engine: stages, logs, errors, notification -->
     <string name="scan_blocker_no_server">%1$s profiles have no single server to scan</string>
     <string name="scan_blocker_realm">Hysteria2 realm profiles have no fixed server to scan</string>
+    <string name="scan_blocker_gateway">SOCKS profiles that use the network gateway have no fixed server to scan</string>
     <string name="scan_error_already_running">The scan is already running</string>
     <string name="scan_error_gone">The scan no longer exists</string>
     <string name="scan_error_profile_unusable">The scan\'s profile cannot be used</string>

@@ -26,6 +26,11 @@
             app:key="serverPort"
             app:title="@string/server_port"
             app:useSimpleSummaryProvider="true" />
+        <SwitchPreference
+            app:icon="@drawable/ic_communication_phonelink_ring"
+            app:key="useGateway"
+            app:title="@string/use_network_gateway"
+            app:summary="@string/use_network_gateway_sum" />
         <EditTextPreference
             app:icon="@drawable/ic_baseline_person_24"
             app:key="username"

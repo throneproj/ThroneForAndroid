@@ -6,6 +6,8 @@ import io.nekohasekai.sagernet.outbound.import.ClashProxy
 import io.nekohasekai.sagernet.outbound.BuildResult
 import io.nekohasekai.sagernet.outbound.Outbound
 import io.nekohasekai.sagernet.outbound.QtStrings
+import io.nekohasekai.sagernet.outbound.SecurityInfo
+import io.nekohasekai.sagernet.outbound.SecurityLevel
 import io.nekohasekai.sagernet.outbound.json.JsonObject
 import io.nekohasekai.sagernet.outbound.link.Base64Strict
 import io.nekohasekai.sagernet.outbound.link.LinkBuilder
@@ -36,6 +38,8 @@ class Socks : Outbound("socks") {
     /** With version 4: SOCKS4a, the server resolves host names (plain SOCKS4 makes the core resolve them). */
     @JvmField var socks4a: Boolean = false
     @JvmField var uot: Boolean = false
+    /** Dial the default network's gateway (resolved by the core per dial) instead of [server]; port and auth stay. */
+    @JvmField var useGateway: Boolean = false
 
     /** parseSocksVersion (socks.cpp): build emits SOCKS5 for anything but 4, which is also the core's default. */
     private fun parseVersion(text: String) {
@@ -73,8 +77,9 @@ class Socks : Outbound("socks") {
             }
         }
         if (q.has("uot")) uot = q.value("uot") == "true" || QtStrings.toInt(q.value("uot")) > 0
+        if (q.has("gateway")) useGateway = q.value("gateway") == "true" || QtStrings.toInt(q.value("gateway")) > 0
         if (serverPort == 0) serverPort = 1080
-        return server.isNotEmpty()
+        return server.isNotEmpty() || useGateway
     }
 
     /** socks::ParseFromClash (socks.cpp). */
@@ -95,6 +100,7 @@ class Socks : Outbound("socks") {
         if (obj.contains("password")) password = obj.string("password")
         if (obj.contains("version")) parseVersion(obj.variantString("version"))
         if (obj.contains("uot")) uot = obj.bool("uot")
+        if (obj.contains("use_gateway")) useGateway = obj.bool("use_gateway")
         if (obj.contains("udp_over_tcp")) {
             if (obj.isBool("udp_over_tcp")) uot = obj.bool("udp_over_tcp")
             if (obj.isObject("udp_over_tcp")) uot = obj.obj("udp_over_tcp").bool("enabled")
@@ -111,6 +117,7 @@ class Socks : Outbound("socks") {
         if (username.isNotEmpty()) url.setUserName(username)
         if (password.isNotEmpty()) url.setPassword(password)
         if (uot) url.addQueryItem("uot", "1")
+        if (useGateway) url.addQueryItem("gateway", "1")
         url.addQueryItems(baseLinkQuery())
         return url.build()
     }
@@ -124,6 +131,14 @@ class Socks : Outbound("socks") {
         if (password.isNotEmpty()) obj["password"] = password
         if (version == 4) obj["version"] = if (socks4a) "4a" else "4"
         if (uot) obj["uot"] = uot
+        if (useGateway) obj["use_gateway"] = true
+        return obj
+    }
+
+    /** socks::ExportIdentity (socks.cpp). */
+    override fun exportIdentity(): JsonObject {
+        val obj = super.exportIdentity()
+        if (useGateway) obj["use_gateway"] = true
         return obj
     }
 
@@ -136,15 +151,28 @@ class Socks : Outbound("socks") {
         if (password.isNotEmpty()) obj["password"] = password
         if (version == 4) obj["version"] = if (socks4a) "4a" else "4"
         if (uot) obj["udp_over_tcp"] = true
+        if (useGateway) obj["use_gateway"] = true
         return BuildResult(obj)
     }
 
     /** socks::DisplayType (socks.cpp). */
     override fun displayType(): String = "Socks"
 
-    /** socks::Validate (socks.cpp). */
+    override fun displayAddress(): String = if (useGateway) "gateway:$serverPort" else super.displayAddress()
+
+    /** The gateway is on the local network, as withPrivateServer reports a private server. */
+    override fun security(): SecurityInfo {
+        val info = super.security()
+        return if (useGateway) info.copy(label = "Private", level = SecurityLevel.Secure, compromised = false) else info
+    }
+
+    override fun serverAddressOptional(): Boolean = useGateway
+
+    /** socks::Validate (socks.cpp): with the gateway on, the stored server is never dialed, so none of its issues apply. */
     override fun validate(issues: MutableList<Issue>, ctx: BuildContext) {
+        val start = issues.size
         super.validate(issues, ctx)
+        if (useGateway) issues.subList(start, issues.size).removeAll { it.field == "server" }
         issues.addIssue(Severity.Warning, "password", SocksChecks.socksAuth(version, username, password))
     }
 }

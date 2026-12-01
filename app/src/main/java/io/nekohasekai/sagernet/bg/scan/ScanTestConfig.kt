@@ -37,6 +37,7 @@ internal object ScanTestConfigs {
         EndpointSources.Serverless.Missing -> app.getString(R.string.endpoint_blocker_missing)
         EndpointSources.Serverless.NoServer -> app.getString(R.string.scan_blocker_no_server, base?.type.orEmpty())
         EndpointSources.Serverless.Realm -> app.getString(R.string.scan_blocker_realm)
+        EndpointSources.Serverless.Gateway -> app.getString(R.string.scan_blocker_gateway)
         EndpointSources.Serverless.None -> ""
     }
 

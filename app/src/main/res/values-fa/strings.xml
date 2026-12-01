@@ -1451,6 +1451,9 @@
     <string name="use_dns_object">استفاده از شیء DNS سفارشی</string>
     <string name="use_dns_object_sum">جایگزینی کل بخش DNS با شیء زیر</string>
     <string name="use_mozilla_certs">استفاده از مخزن گواهی Mozilla</string>
+    <string name="use_network_gateway">استفاده از درگاه شبکه</string>
+    <string name="use_network_gateway_sum">اتصال به درگاه شبکهٔ فعلی به‌جای آدرس سرور</string>
+    <string name="network_gateway">درگاه شبکه</string>
     <string name="xray_use_system_ca">اعتماد به گواهی‌های سیستم در Xray</string>
     <string name="xray_use_system_ca_sum">Xray سرورها را فقط با گواهی‌های ریشه داخلی خودش تأیید می‌کند. این گزینه را روشن کنید تا به گواهی‌های ریشه سیستمی Android هم اعتماد شود؛ گواهی‌هایی که خودتان نصب کرده‌اید شامل نمی‌شوند. پروفایل یا پیکربندی Xray که خودش useSystemCA را تنظیم کند، مقدار خودش را نگه می‌دارد.</string>
     <string name="use_quic">استفاده از QUIC</string>
@@ -2895,6 +2898,7 @@
     <string name="endpoint_blocker_missing">پروفایل دیگر وجود ندارد</string>
     <string name="endpoint_blocker_no_server">پروفایل‌های %1$s یک آدرس سرور واحد برای جایگزینی ندارند</string>
     <string name="endpoint_blocker_realm">پروفایل‌های Hysteria2 با Realm آدرس سرور ثابتی برای جایگزینی ندارند</string>
+    <string name="endpoint_blocker_gateway">پروفایل‌های SOCKS که از درگاه شبکه استفاده می‌کنند آدرس سرور ثابتی برای جایگزینی ندارند</string>
     <string name="endpoint_log_own_address">%1$s به آدرس خودش وصل می‌شود: %2$s</string>
     <string name="resolver_iplist_gone">فهرست IP ریزالورها دیگر وجود ندارد</string>
     <string name="resolver_iplist_empty">فهرست IP ریزالورها «%1$s» خالی است</string>
@@ -2911,6 +2915,7 @@
     <string name="scan_base_tunnel_unusable">از پروفایل تونل DNS نمی‌توان برای یافتن ریزالور استفاده کرد</string>
     <string name="scan_blocker_no_server">پروفایل‌های %1$s سرور واحدی برای اسکن ندارند</string>
     <string name="scan_blocker_realm">پروفایل‌های Hysteria2 با Realm سرور ثابتی برای اسکن ندارند</string>
+    <string name="scan_blocker_gateway">پروفایل‌های SOCKS که از درگاه شبکه استفاده می‌کنند سرور ثابتی برای اسکن ندارند</string>
     <string name="scan_error_already_running">اسکن از قبل در حال اجراست</string>
     <string name="scan_error_gone">اسکن دیگر وجود ندارد</string>
     <string name="scan_error_profile_unusable">پروفایل این اسکن قابل استفاده نیست</string>

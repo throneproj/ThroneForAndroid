@@ -1448,6 +1448,9 @@
     <string name="use_dns_object">使用自定义 DNS 对象</string>
     <string name="use_dns_object_sum">用下方对象替换整个 DNS 部分</string>
     <string name="use_mozilla_certs">使用 Mozilla 证书库</string>
+    <string name="use_network_gateway">使用网络网关</string>
+    <string name="use_network_gateway_sum">连接当前网络的网关，而非服务器地址</string>
+    <string name="network_gateway">网络网关</string>
     <string name="xray_use_system_ca">在 Xray 中信任系统证书</string>
     <string name="xray_use_system_ca_sum">Xray 仅使用其内置根证书验证服务器。开启后还会信任 Android 系统根证书；你自行安装的证书不包含在内。自行设置了 useSystemCA 的配置或 Xray 配置会保留其自身的值。</string>
     <string name="use_quic">使用 QUIC</string>
@@ -2851,6 +2854,7 @@
     <string name="endpoint_blocker_missing">该配置已不存在</string>
     <string name="endpoint_blocker_no_server">%1$s 类型的配置没有可替换的单一服务器地址</string>
     <string name="endpoint_blocker_realm">使用 realm 的 Hysteria2 配置没有可替换的固定服务器地址</string>
+    <string name="endpoint_blocker_gateway">使用网络网关的 SOCKS 配置没有可替换的固定服务器地址</string>
     <string name="endpoint_log_own_address">%1$s 连接其自身地址：%2$s</string>
     <string name="resolver_iplist_gone">解析器 IP 列表已不存在</string>
     <string name="resolver_iplist_empty">解析器 IP 列表 \"%1$s\" 为空</string>
@@ -2866,6 +2870,7 @@
     <string name="scan_base_tunnel_unusable">该 DNS 隧道配置无法用于查找解析器</string>
     <string name="scan_blocker_no_server">%1$s 类型的配置没有可扫描的单一服务器</string>
     <string name="scan_blocker_realm">使用 realm 的 Hysteria2 配置没有可扫描的固定服务器</string>
+    <string name="scan_blocker_gateway">使用网络网关的 SOCKS 配置没有可扫描的固定服务器</string>
     <string name="scan_error_already_running">该扫描已在运行</string>
     <string name="scan_error_gone">该扫描已不存在</string>
     <string name="scan_error_profile_unusable">该扫描的配置无法使用</string>

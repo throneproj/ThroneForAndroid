@@ -1431,6 +1431,9 @@
     <string name="use_dns_object">Использовать пользовательский объект DNS</string>
     <string name="use_dns_object_sum">Заменить весь раздел DNS объектом ниже</string>
     <string name="use_mozilla_certs">Использовать хранилище сертификатов Mozilla</string>
+    <string name="use_network_gateway">Использовать шлюз сети</string>
+    <string name="use_network_gateway_sum">Подключаться к шлюзу текущей сети вместо адреса сервера</string>
+    <string name="network_gateway">Шлюз сети</string>
     <string name="xray_use_system_ca">Доверять системным сертификатам в Xray</string>
     <string name="xray_use_system_ca_sum">Xray проверяет серверы только по встроенным корневым сертификатам. Включите, чтобы также доверять системным корневым сертификатам Android; сертификаты, установленные вами самостоятельно, не учитываются. Профиль или конфигурация Xray, где useSystemCA задан явно, сохраняет своё значение.</string>
     <string name="use_quic">Использовать QUIC</string>
@@ -2953,6 +2956,7 @@
     <string name="endpoint_blocker_missing">Профиль больше не существует</string>
     <string name="endpoint_blocker_no_server">У профилей типа %1$s нет единого адреса сервера для замены</string>
     <string name="endpoint_blocker_realm">У профилей Hysteria2 с realm нет фиксированного адреса сервера для замены</string>
+    <string name="endpoint_blocker_gateway">У профилей SOCKS, использующих шлюз сети, нет фиксированного адреса сервера, который можно заменить</string>
     <string name="endpoint_log_own_address">%1$s подключается к собственному адресу: %2$s</string>
     <string name="resolver_iplist_gone">список IP резолверов больше не существует</string>
     <string name="resolver_iplist_empty">список IP резолверов «%1$s» пуст</string>
@@ -2971,6 +2975,7 @@
     <string name="scan_base_tunnel_unusable">Этот профиль DNS-туннеля нельзя использовать для поиска резолверов</string>
     <string name="scan_blocker_no_server">У профилей типа %1$s нет единого сервера для сканирования</string>
     <string name="scan_blocker_realm">У профилей Hysteria2 с realm нет фиксированного сервера для сканирования</string>
+    <string name="scan_blocker_gateway">У профилей SOCKS, использующих шлюз сети, нет фиксированного сервера для сканирования</string>
     <string name="scan_error_already_running">Сканирование уже выполняется</string>
     <string name="scan_error_gone">Сканирование больше не существует</string>
     <string name="scan_error_profile_unusable">Профиль сканирования нельзя использовать</string>

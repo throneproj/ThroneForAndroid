@@ -19,6 +19,7 @@ import io.nekohasekai.sagernet.outbound.types.Hysteria
 import io.nekohasekai.sagernet.outbound.types.Mieru
 import io.nekohasekai.sagernet.outbound.types.OpenConnect
 import io.nekohasekai.sagernet.outbound.types.OpenVpn
+import io.nekohasekai.sagernet.outbound.types.Socks
 import io.nekohasekai.sagernet.outbound.types.jsonIntOr
 
 /**
@@ -93,7 +94,7 @@ class EndpointResolution(
  */
 object EndpointSources {
 
-    enum class Serverless { None, Missing, NoServer, Realm }
+    enum class Serverless { None, Missing, NoServer, Realm, Gateway }
 
     /** Protocols::Serverless. */
     private val SERVERLESS_TYPES = setOf("autoselector", "tailscale", "dnstt", "masterdns", "direct", "custom", "extracore", "chain")
@@ -139,6 +140,7 @@ object EndpointSources {
         if (outbound.invalid) return Serverless.Missing
         if (outbound.isExtraCore() || outbound.isXrayFullConfig()) return Serverless.NoServer
         if (outbound is Hysteria && outbound.realmActive()) return Serverless.Realm
+        if (outbound is Socks && outbound.useGateway) return Serverless.Gateway
         return Serverless.None
     }
 
@@ -152,6 +154,7 @@ object EndpointSources {
         Serverless.Missing -> app.getString(R.string.endpoint_blocker_missing)
         Serverless.NoServer -> app.getString(R.string.endpoint_blocker_no_server, entity?.type.orEmpty())
         Serverless.Realm -> app.getString(R.string.endpoint_blocker_realm)
+        Serverless.Gateway -> app.getString(R.string.endpoint_blocker_gateway)
         Serverless.None -> ""
     }
 
