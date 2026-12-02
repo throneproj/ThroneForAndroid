@@ -333,7 +333,6 @@
     <string name="speed_test_confirm_title">运行速度测试？</string>
     <string name="speed_test_confirm_message">速度测试可能消耗大量流量。各配置将依次通过其自身代理进行测试。</string>
 
-    <string name="profile_share_config">配置</string>
     <string name="disconnect">断开连接</string>
     <string name="navigation_open_drawer">打开抽屉式导航栏</string>
     <string name="navigation_back">返回</string>
@@ -959,8 +958,6 @@
     <string name="profile_row_traffic">上传 %1$s，下载 %2$s</string>
     <string name="profile_row_upload">上传 %s</string>
     <string name="profiles_copy_links">复制链接</string>
-    <string name="profiles_copy_share_links">分享链接</string>
-    <string name="profiles_copy_throne_links">Throne 链接</string>
     <string name="qr_too_large">链接太多，无法放入一个二维码。</string>
     <string name="profiles_delete_failed">无法删除这些配置。</string>
     <string name="profiles_empty">此分组中没有配置</string>
@@ -988,6 +985,12 @@
     <string name="profiles_resolve_domain">解析域名</string>
     <string name="profiles_running_kept">已保留正在运行的配置。</string>
     <string name="profiles_select_all">全选</string>
+    <string name="profiles_invert_selection">反选</string>
+    <string name="share_qr_link">二维码和链接</string>
+    <string name="copy_link">复制链接</string>
+    <string name="copy_deep_link">复制深度链接</string>
+    <string name="deep_link">深度链接</string>
+    <string name="export_config">导出配置</string>
     <string name="profiles_show_out_ip">出口 IP</string>
     <string name="profiles_show_speed">速度</string>
     <string name="profiles_sort">排序</string>
@@ -1370,7 +1373,6 @@
     <string name="test_panel_title">%1$s · %2$s</string>
     <string name="test_panel_unnamed">配置 %d</string>
     <string name="test_panel_working">可用</string>
-    <string name="throne_link">Throne 链接</string>
     <string name="tls_fragment">TLS Client Hello 分片</string>
     <string name="tls_fragment_fallback_delay">分片回退延迟</string>
     <string name="tls_record_fragment">TLS 记录分片</string>

@@ -228,10 +228,11 @@ class ProfileItemMenu(private val host: ConfigurationFragment) {
         // a chain has no link of its own, only the config it starts (bf89f273)
         if (profile.isChain()) {
             popup.menu.removeItem(R.id.action_group_qr)
-            popup.menu.removeItem(R.id.action_group_clipboard)
+            popup.menu.removeItem(R.id.action_standard_clipboard)
+            popup.menu.removeItem(R.id.action_universal_clipboard)
         } else if (profile.exportLink().isEmpty()) {
             popup.menu.findItem(R.id.action_group_qr).subMenu?.removeItem(R.id.action_standard_qr)
-            popup.menu.findItem(R.id.action_group_clipboard).subMenu?.removeItem(R.id.action_standard_clipboard)
+            popup.menu.removeItem(R.id.action_standard_clipboard)
         }
         popup.setOnMenuItemClickListener { item ->
             try {
@@ -257,7 +258,7 @@ class ProfileItemMenu(private val host: ConfigurationFragment) {
      * Export configuration: the config is built off the main thread, then copied or, through the DataStore, written
      * to the file the user picks. A text too large for the clipboard offers the file instead.
      */
-    private fun exportConfiguration(profile: ProxyEntity, toFile: Boolean) {
+    fun exportConfiguration(profile: ProxyEntity, toFile: Boolean) {
         // A copy parses its own outbound, so the row's cached one is only ever touched on the main thread.
         val entity = profile.copy()
         host.launchIo {

@@ -334,7 +334,6 @@
     <string name="speed_test_confirm_title">Run speed test?</string>
     <string name="speed_test_confirm_message">Speed testing can use significant data. Profiles are tested one at a time through their own proxy.</string>
 
-    <string name="profile_share_config">پیکربندی</string>
     <string name="disconnect">قطع اتصال</string>
     <string name="navigation_open_drawer">باز کردن کشوی پیمایش</string>
     <string name="navigation_back">بازگشت</string>
@@ -962,8 +961,6 @@
     <string name="profile_row_traffic">بارگذاری %1$s، دانلود %2$s</string>
     <string name="profile_row_upload">بارگذاری %s</string>
     <string name="profiles_copy_links">کپی پیوندها</string>
-    <string name="profiles_copy_share_links">پیوندهای اشتراک‌گذاری</string>
-    <string name="profiles_copy_throne_links">پیوندهای Throne</string>
     <string name="qr_too_large">پیوندها در یک کد QR جا نمی‌شوند.</string>
     <string name="profiles_delete_failed">حذف پروفایل‌ها ممکن نشد.</string>
     <string name="profiles_empty">پروفایلی در این گروه نیست</string>
@@ -991,6 +988,12 @@
     <string name="profiles_resolve_domain">حل کردن دامنه</string>
     <string name="profiles_running_kept">پروفایل در حال اجرا نگه داشته شد.</string>
     <string name="profiles_select_all">انتخاب همه</string>
+    <string name="profiles_invert_selection">وارونه‌کردن انتخاب</string>
+    <string name="share_qr_link">کد QR و پیوند</string>
+    <string name="copy_link">کپی پیوند</string>
+    <string name="copy_deep_link">کپی پیوند عمیق</string>
+    <string name="deep_link">پیوند عمیق</string>
+    <string name="export_config">استخراج پیکربندی</string>
     <string name="profiles_show_out_ip">IP خروجی</string>
     <string name="profiles_show_speed">سرعت</string>
     <string name="profiles_sort">مرتب‌سازی</string>
@@ -1373,7 +1376,6 @@
     <string name="test_panel_title">%1$s · %2$s</string>
     <string name="test_panel_unnamed">پروفایل %d</string>
     <string name="test_panel_working">کار می‌کند</string>
-    <string name="throne_link">پیوند Throne</string>
     <string name="tls_fragment">قطعه‌بندی ClientHello TLS</string>
     <string name="tls_fragment_fallback_delay">تأخیر بازگشت قطعه‌بندی</string>
     <string name="tls_record_fragment">قطعه‌بندی رکورد TLS</string>

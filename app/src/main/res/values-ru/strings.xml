@@ -312,7 +312,6 @@
     <string name="speed_test_confirm_title">Run speed test?</string>
     <string name="speed_test_confirm_message">Speed testing can use significant data. Profiles are tested one at a time through their own proxy.</string>
 
-    <string name="profile_share_config">Конфигурация</string>
     <string name="disconnect">Отключиться</string>
     <string name="navigation_open_drawer">Открыть панель навигации</string>
     <string name="navigation_back">Назад</string>
@@ -942,8 +941,6 @@
     <string name="profile_row_traffic">Отдано %1$s, получено %2$s</string>
     <string name="profile_row_upload">Отправка %s</string>
     <string name="profiles_copy_links">Копировать ссылки</string>
-    <string name="profiles_copy_share_links">Ссылки для обмена</string>
-    <string name="profiles_copy_throne_links">Ссылки Throne</string>
     <string name="qr_too_large">Ссылки не помещаются в один QR-код.</string>
     <string name="profiles_delete_failed">Не удалось удалить профили.</string>
     <string name="profiles_empty">В этой группе нет профилей</string>
@@ -971,6 +968,12 @@
     <string name="profiles_resolve_domain">Разрешить домен</string>
     <string name="profiles_running_kept">Работающий профиль сохранён.</string>
     <string name="profiles_select_all">Выбрать все</string>
+    <string name="profiles_invert_selection">Инвертировать выбор</string>
+    <string name="share_qr_link">QR-код и ссылка</string>
+    <string name="copy_link">Копировать ссылку</string>
+    <string name="copy_deep_link">Копировать deep link</string>
+    <string name="deep_link">Deep link</string>
+    <string name="export_config">Экспортировать конфиг</string>
     <string name="profiles_show_out_ip">Выходной IP</string>
     <string name="profiles_show_speed">Скорость</string>
     <string name="profiles_sort">Сортировка</string>
@@ -1353,7 +1356,6 @@
     <string name="test_panel_title">%1$s · %2$s</string>
     <string name="test_panel_unnamed">Профиль %d</string>
     <string name="test_panel_working">Работает</string>
-    <string name="throne_link">Ссылка Throne</string>
     <string name="tls_fragment">Фрагментация TLS Client Hello</string>
     <string name="tls_fragment_fallback_delay">Задержка отката фрагментации</string>
     <string name="tls_record_fragment">Фрагментация записей TLS</string>

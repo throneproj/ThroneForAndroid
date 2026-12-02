@@ -188,7 +188,6 @@
         install one, such as Material Files.</string>
     <!-- profile -->
     <string name="profile_config">Profile config</string>
-    <string name="profile_share_config">Configuration</string>
     <string name="delete">Remove</string>
     <string name="share_qr_nfc">QR code</string>
     <string name="add_profile_methods_scan_qr_code">Scan QR code</string>
@@ -626,7 +625,6 @@
     <string name="action_masque">MASQUE</string>
     <string name="action_openvpn">OpenVPN</string>
     <string name="action_openconnect">OpenConnect</string>
-    <string name="throne_link">Throne link</string>
     <string name="edit_as_json">Edit as JSON</string>
     <string name="raw_json_invalid">The JSON is not a valid profile of this type</string>
     <string name="project_website">Project website</string>
@@ -1300,6 +1298,12 @@
         <item quantity="other">%d selected</item>
     </plurals>
     <string name="profiles_select_all">Select all</string>
+    <string name="profiles_invert_selection">Invert selection</string>
+    <string name="share_qr_link">QR code and link</string>
+    <string name="copy_link">Copy link</string>
+    <string name="copy_deep_link">Copy deep link</string>
+    <string name="deep_link">Deep link</string>
+    <string name="export_config">Export config</string>
     <string name="profiles_move_to_group">Move to group</string>
     <string name="import_target_subscription">This group is a subscription: its next update removes profiles imported into it. Select another group, then import again.</string>
     <string name="import_target_archived">This group is archived. Select another group, then import again.</string>
@@ -1311,8 +1315,6 @@
         <item quantity="other">Moved %1$d profiles to %2$s</item>
     </plurals>
     <string name="profiles_copy_links">Copy links</string>
-    <string name="profiles_copy_share_links">Share links</string>
-    <string name="profiles_copy_throne_links">Throne links</string>
     <string name="qr_too_large">The links do not fit in one QR code.</string>
     <plurals name="profiles_copied">
         <item quantity="one">Copied %d item</item>
