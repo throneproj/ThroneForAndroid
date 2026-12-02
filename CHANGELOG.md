@@ -1,3 +1,26 @@
+#### 2.1.1
+
+* Add Use network gateway to SOCKS profiles **1**
+* Add Bypass WARP as a routing rule outbound **2**
+* Allow Xray configs as routing rule outbounds
+* Import several files or zips at once and open .ovpn and .conf files with Throne
+* Allow importing and moving profiles into subscription groups
+* Accept .json rule-sets
+* Add Traffic to Show in rows
+* Show the node of WARP endpoints and filter the finder by node
+* Retry the WARP endpoint finder with longer timeouts when it finds nothing
+* Mark URL tests taken while the network was down as Unknown
+* Improve the subscription card and allow hiding it
+* Update sing-box
+* Fix speed test upload showing -0.01Kbps through Xray profiles
+* Fixes and Improvements
+
+**1**:
+Connects to the current network's gateway, e.g. a phone sharing its hotspot with Allow connections from the LAN on.
+
+**2**:
+Like Proxy, but skips WARP while it is on.
+
 #### 2.1.0
 
 * Add WARP endpoint finder **1**
