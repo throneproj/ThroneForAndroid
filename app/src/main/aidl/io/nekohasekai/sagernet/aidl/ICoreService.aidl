@@ -53,9 +53,11 @@ interface ICoreService {
   // IP scanner (desktop ScanManager, see ScanEngine). Saved resolver scans run under their id, WARP finder runs under
   // ids from -1 down. startScan blocks for the checks and returns {"error","targetsChanged"}; mode is StartMode.code.
   String startScan(long scanId, int mode);
-  // The stored profile profileId, or with draftType set an editor's unsaved outbound (draftJson) in group gid; returns
-  // {"id","error"}, id < 0 on success.
-  String startWarpFinder(long profileId, String draftType, String draftJson, long gid);
+  // The stored profile profileId, or with draftType set an editor's unsaved outbound (draftJson) in group gid;
+  // nodeFilter is the node filter's text (see NodeFilter). Returns {"id","error"}, id < 0 on success.
+  String startWarpFinder(long profileId, String draftType, String draftJson, long gid, String nodeFilter);
+  // A running finder's node filter, from its next check on.
+  void setWarpFinderNodeFilter(long id, String nodeFilter);
   // Pauses a saved scan or stops a finder run; the run reports through onState when it has stopped.
   void pauseScan(long id);
   // persist false (a backup restore): no run writes to the database any more.

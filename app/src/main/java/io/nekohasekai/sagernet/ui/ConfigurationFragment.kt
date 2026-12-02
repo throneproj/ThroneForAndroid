@@ -45,6 +45,7 @@ import io.nekohasekai.sagernet.ktx.needReload
 import io.nekohasekai.sagernet.ktx.onMainDispatcher
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
 import io.nekohasekai.sagernet.ktx.runOnMainDispatcher
+import io.nekohasekai.sagernet.ui.profiles.GroupActions
 import io.nekohasekai.sagernet.ui.profiles.GroupMenu
 import io.nekohasekai.sagernet.ui.profiles.ProfileImports
 import io.nekohasekai.sagernet.ui.profiles.ProfileItemMenu
@@ -231,7 +232,7 @@ class ConfigurationFragment : ToolbarFragment(R.layout.layout_group_list),
         runtimeStatus.applyInsetPadding(horizontal = true)
         // the panel keeps its content above the navigation bar, the stats bar and the FAB itself
         panelContainer.applyInsetMargin(horizontal = true)
-        val card = SubscriptionInfoCard(view.findViewById(R.id.subscription_card))
+        val card = SubscriptionInfoCard(view.findViewById(R.id.subscription_card)) { GroupActions.hideCard(this, it.id) }
         card.view.applyInsetMargin(horizontal = true)
         infoCard = card
         header = ProfilesHeader(

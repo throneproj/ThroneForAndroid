@@ -52,7 +52,7 @@ constructor(
             timeout?.apply {
                 var newTimeout = text?.toString()?.toIntOrNull()
                 if (newTimeout == null || newTimeout <= 0) {
-                    newTimeout = 3000
+                    newTimeout = 5000
                 }
                 DataStore.urlTestTimeoutMs = newTimeout
             }

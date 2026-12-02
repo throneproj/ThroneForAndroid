@@ -114,8 +114,8 @@ data class SubscriptionOptions(
     var typeExclude: List<String> = emptyList(),
     /** Exit countries by IP test ("HK,JP" keeps, "!RU" drops), stored normalized; see CountryRules. */
     var countryFilter: String = "",
-    /** Android-only: the subscription info card above the profiles; stored only when off. */
-    var showInfoCard: Boolean = true,
+    /** The info card above the profiles, closed from its own button; not a filter, so never a refresh. */
+    var hideCard: Boolean = false,
 ) : Parcelable {
 
     fun toJson(): JsonObject {
@@ -141,7 +141,7 @@ data class SubscriptionOptions(
         if (nameExclude.isNotEmpty()) json["name_exclude"] = nameExclude
         if (typeExclude.isNotEmpty()) json["type_exclude"] = JsonArray().also { a -> typeExclude.forEach { a.add(it) } }
         if (countryFilter.isNotEmpty()) json["country_filter"] = countryFilter
-        if (!showInfoCard) json["show_info_card"] = false
+        if (hideCard) json["hide_card"] = true
         return json
     }
 
@@ -182,7 +182,8 @@ data class SubscriptionOptions(
                 nameExclude = json.string("name_exclude"),
                 typeExclude = typeIds(json.array("type_exclude").strings()),
                 countryFilter = json.string("country_filter"),
-                showInfoCard = !json.isBool("show_info_card") || json.bool("show_info_card"),
+                // show_info_card: Android's own switch before the desktop added hide_card.
+                hideCard = json.bool("hide_card") || (json.isBool("show_info_card") && !json.bool("show_info_card")),
             )
         }
 

@@ -124,6 +124,9 @@ class RouteRuleActivity : ThemedActivity(R.layout.layout_config_settings), OnPre
     /** Every server profile as (id, "[group] name"). */
     private var servers: List<Pair<Long, String>> = emptyList()
 
+    /** The label of the rule's own server when [servers] leaves it out (an auto selector), so it is not shown as missing. */
+    private var heldServer: String? = null
+
     /** The rule-set list, so rule_set names are judged while editing. */
     private var catalog: RuleSetCatalog? = null
 
@@ -162,6 +165,8 @@ class RouteRuleActivity : ThemedActivity(R.layout.layout_config_settings), OnPre
         lifecycleScope.launch {
             withContext(Dispatchers.IO) {
                 servers = RouteServers.list()
+                val own = rule.outbound_id
+                if (own > 0 && servers.none { it.first == own }) heldServer = RouteServers.label(own)
                 catalog = RouteManager.catalog()
                 PackageCache.awaitLoadSync()
                 if (fresh) {
@@ -528,7 +533,7 @@ class RouteRuleActivity : ThemedActivity(R.layout.layout_config_settings), OnPre
         }
 
         /**
-         * proxy, direct, block, Proxy without exit (warp-bypass, explained while chosen), then every server as
+         * proxy, direct, block, Bypass WARP (warp-bypass, explained while chosen), then every server as
          * "[group] name"; stored values outside that list stay selectable.
          */
         private fun setupOutbounds() {
@@ -547,7 +552,8 @@ class RouteRuleActivity : ThemedActivity(R.layout.layout_config_settings), OnPre
             if (current == OutboundIds.HIJACK_DNS) add("hijack-dns", OutboundIds.HIJACK_DNS)
             for ((id, label) in host.servers) add(label, id)
             if (current > 0 && host.servers.none { it.first == current }) {
-                add(getString(R.string.route_rule_missing_server, current), current)
+                val held = host.heldServer.takeIf { current == host.rule.outbound_id }
+                add(held ?: getString(R.string.route_rule_missing_server, current), current)
             }
             pref.entries = entries.toTypedArray()
             pref.entryValues = values.toTypedArray()

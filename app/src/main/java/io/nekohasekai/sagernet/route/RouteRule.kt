@@ -1,10 +1,13 @@
 package io.nekohasekai.sagernet.route
 
 import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.database.GroupRepo
 import io.nekohasekai.sagernet.database.ProfileManager
+import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.database.RouteManager
 import io.nekohasekai.sagernet.outbound.Outbound
 import io.nekohasekai.sagernet.outbound.QtStrings
+import io.nekohasekai.sagernet.outbound.config.ProfileGroup
 import io.nekohasekai.sagernet.outbound.config.ProfileProvider
 import io.nekohasekai.sagernet.outbound.config.TypeAccess
 import io.nekohasekai.sagernet.outbound.json.JsonArray
@@ -37,12 +40,22 @@ data class RuleIssue(
  */
 class RuleEnv(@JvmField val catalog: RuleSetCatalog? = null, @JvmField val profiles: ProfileProvider? = null) {
     companion object {
-        /** The stored profiles, each read once; the profile database allows main-thread reads. */
+        /** The stored profiles and their groups, each read once; the profile database allows main-thread reads. */
         @JvmStatic
-        fun storedProfiles(): ProfileProvider {
-            val cache = HashMap<Long, Outbound?>()
-            return ProfileProvider { id ->
-                if (cache.containsKey(id)) cache[id] else ProfileManager.getProfile(id)?.outbound.also { cache[id] = it }
+        fun storedProfiles(): ProfileProvider = object : ProfileProvider {
+            private val rows = HashMap<Long, ProxyEntity?>()
+            private val groups = HashMap<Long, ProfileGroup?>()
+
+            private fun row(id: Long): ProxyEntity? =
+                if (rows.containsKey(id)) rows[id] else ProfileManager.getProfile(id).also { rows[id] = it }
+
+            override fun get(id: Long): Outbound? = row(id)?.outbound
+
+            override fun groupOf(id: Long): ProfileGroup? {
+                val groupId = row(id)?.groupId ?: return null
+                if (groups.containsKey(groupId)) return groups[groupId]
+                return GroupRepo.get(groupId)?.let { ProfileGroup(it.landingProxyId, it.frontProxyId, it.displayName()) }
+                    .also { groups[groupId] = it }
             }
         }
 
@@ -712,7 +725,15 @@ class RouteRule {
             if (profiles == null) return ""
             val ent = profiles.get(id) ?: return vtr(R.string.validation_route_outbound_missing)
             val name = ent.displayName()
+            if (ent.isXrayFullConfig()) {
+                val group = profiles.groupOf(id)
+                if (group != null && (group.landingProxyId > 0 || group.frontProxyId > 0)) {
+                    return vtr(R.string.validation_route_outbound_xray_full_config_group)
+                }
+                return ""
+            }
             if (unroutable(ent)) return vtr(R.string.validation_route_outbound_unroutable, name)
+            if (ent.type == "autoselector") return vtr(R.string.validation_route_outbound_selector)
             if (ent.type != "chain") return ""
             val hops = TypeAccess.chainHops(ent)
             if (hops.isEmpty()) return vtr(R.string.validation_route_outbound_chain_empty, name)

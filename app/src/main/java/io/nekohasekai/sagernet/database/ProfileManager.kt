@@ -44,7 +44,7 @@ object ProfileManager {
     )
 
     /** Why a group takes no imported or moved profiles: ImportService::CheckTarget's refusals and MoveToGroup's [BUSY]. */
-    enum class TargetRefusal { NOT_FOUND, ARCHIVED, SUBSCRIPTION, BUSY }
+    enum class TargetRefusal { NOT_FOUND, ARCHIVED, BUSY }
 
     /** The result of [moveToGroup]: how many profiles moved, or why none did. */
     class MoveOutcome(@JvmField val moved: Int, @JvmField val refusal: TargetRefusal? = null)
@@ -148,16 +148,12 @@ object ProfileManager {
     }
 
     /**
-     * ImportService::CheckTarget: null when group [groupId] takes imported or moved profiles. An archived group takes
-     * none, nor does a subscription, whose next update would delete them.
+     * ImportService::CheckTarget: null when group [groupId] takes imported or moved profiles; an archived group takes
+     * none.
      */
     fun checkTarget(groupId: Long): TargetRefusal? {
         val group = GroupRepo.get(groupId) ?: return TargetRefusal.NOT_FOUND
-        return when {
-            group.archive -> TargetRefusal.ARCHIVED
-            group.isSubscription -> TargetRefusal.SUBSCRIPTION
-            else -> null
-        }
+        return if (group.archive) TargetRefusal.ARCHIVED else null
     }
 
     // ------------------------------------------------------------------------------------------------ add
@@ -333,10 +329,11 @@ object ProfileManager {
     // ------------------------------------------------------------------------------------------------ order
 
     /**
-     * The group's list becomes [ids] (Group::profiles = ids): positions 0..n-1 in that order; members missing from
-     * [ids] follow in their current order, ids of other groups are ignored. An unsorted group keeps its manual
-     * arrangement (custom_order), the members it lacks following it in that order. A wholesale rewrite knows nothing
-     * of pins, so the pinned profiles return to the head (NormalizePins).
+     * A subscription refresh's order (GroupUpdater.cpp): the group's list becomes [ids] (Group::profiles = ids),
+     * positions 0..n-1 in that order; members missing from [ids] follow in their current order, ids of other groups
+     * are ignored. The same order becomes the arrangement (custom_order = profiles), otherwise a saved one would hold
+     * every arrival back at the end; under a kept sort it is what ending the sort restores. Pins stay the user's and
+     * return to the head (NormalizePins).
      */
     suspend fun setOrder(groupId: Long, ids: List<Long>) {
         SagerDatabase.instance.runInTransaction {
@@ -344,10 +341,9 @@ object ProfileManager {
             val members = current.mapTo(HashSet(current.size * 2)) { it.id }
             val wanted = ids.distinct().filter { it in members }
             val wantedSet = wanted.toHashSet()
-            var order = wanted + current.mapNotNull { row -> row.id.takeIf { it !in wantedSet } }
-            val group = SagerDatabase.groupDao.getById(groupId)
-            if (group != null && !group.keepsSorted()) order = orderedMembers(group.customOrder, order)
+            val order = wanted + current.mapNotNull { row -> row.id.takeIf { it !in wantedSet } }
             writeOrder(current, order)
+            SagerDatabase.groupDao.setCustomOrderJson(groupId, ProxyGroup.customOrderToJson(order))
             normalizePinsLocked(groupId)
         }
         GroupRepo.postReload(groupId)
@@ -419,10 +415,10 @@ object ProfileManager {
 
     /**
      * ProfileService::MoveToGroup: [profileIds] to the end of group [groupId] in the given order, refused for a target
-     * [checkTarget] refuses. Refused too while the subscription of a group they leave is [updating] (queued or running):
-     * the refresh rewrites its group from a snapshot, which would bring a moved profile back or delete it. Moving a
-     * profile the running config uses gives the reload hint, as that config was built with the old group's proxies,
-     * routing and endpoint.
+     * [checkTarget] refuses. Refused too while the subscription of a group they leave, or of the target, is [updating]
+     * (queued or running): the refresh rewrites its group from a snapshot, which would bring a moved profile back or
+     * delete it. Moving a profile the running config uses gives the reload hint, as that config was built with the old
+     * group's proxies, routing and endpoint.
      */
     suspend fun moveToGroup(profileIds: List<Long>, groupId: Long, updating: Collection<Long>): MoveOutcome {
         checkTarget(groupId)?.let { return MoveOutcome(0, it) }
@@ -436,7 +432,7 @@ object ProfileManager {
                 chunk.filterTo(movable) { it in outside }
             }
             for (chunk in movable.chunked(CHUNK)) sources.addAll(dao.groupsOf(chunk))
-            if (sources.any { it in busy }) return@Callable TargetRefusal.BUSY
+            if (movable.isNotEmpty() && (groupId in busy || sources.any { it in busy })) return@Callable TargetRefusal.BUSY
             var order = dao.nextOrder(groupId)
             for (id in movable) {
                 dao.setGroup(id, groupId, order++)

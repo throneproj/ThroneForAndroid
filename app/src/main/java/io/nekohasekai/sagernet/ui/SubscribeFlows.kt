@@ -29,8 +29,8 @@ import java.util.zip.ZipInputStream
 /**
  * The desktop's import entry points (mainwindow_deeplink.cpp): pasted, scanned or shared text
  * (import_or_handle_deeplink, import_text), the throne:// deep links and the "Add this subscription?" prompt.
- * Imports go to group [gid] of each call, the current group when it is negative; an archived or subscription group
- * takes none (importTargetAccepted).
+ * Imports go to group [gid] of each call, the current group when it is negative; an archived group takes none
+ * (importTargetAccepted).
  */
 object SubscribeFlows {
 

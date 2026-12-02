@@ -967,10 +967,8 @@
     <string name="profiles_more_options">更多选项</string>
     <string name="profiles_move_down">下移</string>
     <string name="profiles_move_to_group">移动到分组</string>
-    <string name="import_target_subscription">这个分组是订阅：下次更新会移除导入到其中的配置。请选择另一个分组，然后重新导入。</string>
     <string name="import_target_archived">这个分组已归档。请选择另一个分组，然后重新导入。</string>
     <string name="import_target_gone">这个分组不再存在。</string>
-    <string name="profiles_move_target_subscription">订阅分组的下次更新会移除移动到其中的配置。请选择另一个分组。</string>
     <string name="profiles_move_source_updating">这个分组的订阅正在更新。请在更新完成后重试。</string>
     <string name="profiles_move_up">上移</string>
     <string name="profiles_no_duplicates">未发现重复配置。</string>
@@ -1145,8 +1143,8 @@
     <string name="route_rule_ip_version">IP 版本</string>
     <string name="route_rule_lines_hint">每行一条</string>
     <string name="route_rule_missing_server">服务器缺失（#%d）</string>
-    <string name="route_outbound_no_exit">不经出口的代理</string>
-    <string name="route_outbound_no_exit_hint">仅在开启出口（设置 › 路由 › 出口）时与“代理”不同：这些网站会跳过出口，经由所选配置发出。</string>
+    <string name="route_outbound_no_exit">绕过 WARP</string>
+    <string name="route_outbound_no_exit_hint">与“代理”相同，但在 WARP 开启时绕过 WARP。</string>
     <string name="route_rule_name">名称</string>
     <string name="route_rule_network">网络</string>
     <string name="route_rule_no_drop">不丢弃</string>
@@ -1807,8 +1805,7 @@
     <string name="subs_filtered_out">已过滤掉 %1$d 个配置。</string>
     <string name="subs_filtered_all_aborted">%1$s 的过滤器会移除订阅的全部 %2$d 个配置，因此分组保持不变。</string>
     <string name="subs_filter_ignored">已忽略无效的名称过滤器 %1$s：%2$s</string>
-    <string name="grp_show_info_card">订阅信息卡片</string>
-    <string name="grp_show_info_card_tip">在配置列表上方显示流量、到期时间、服务商链接及其公告</string>
+    <string name="grp_hide_card">隐藏订阅卡片</string>
     <string name="subs_announcement_from">来自 %1$s 的公告：%2$s</string>
     <string name="subinfo_support">技术支持</string>
     <string name="subinfo_expired">已过期</string>
@@ -1820,6 +1817,8 @@
     <string name="subinfo_no_app">没有可打开 %s 的应用</string>
     <string name="subinfo_details">订阅详情</string>
     <string name="subinfo_details_new">订阅详情，有新公告</string>
+    <string name="subinfo_hide">隐藏卡片</string>
+    <string name="subinfo_hide_tip">隐藏此卡片；可在分组设置中重新显示</string>
     <string name="subinfo_label_provider">服务商</string>
     <string name="subinfo_label_traffic">流量</string>
     <string name="subinfo_traffic_used">已用 %1$s / %2$s（%3$d%%）</string>
@@ -2485,6 +2484,7 @@
     <string name="validation_route_outbound_invalid">不是有效的出站；请选择其他出站。</string>
     <string name="validation_route_outbound_missing">该出站配置已不存在；请选择其他出站。</string>
     <string name="validation_route_outbound_unroutable">路由规则不能使用 \"%1$s\"：不支持额外核心配置和完整配置。请选择其他出站。</string>
+    <string name="validation_route_outbound_xray_full_config_group">用于路由规则的完整 Xray 配置不能带有组的前置或落地代理。</string>
     <string name="validation_route_outbound_chain_empty">链 \"%1$s\" 没有任何跳；请选择其他出站。</string>
     <string name="validation_route_outbound_chain_hop">路由规则不能使用链 \"%1$s\"：它的某一跳缺失、是另一条链、是额外核心配置或完整配置。请选择其他出站。</string>
     <string name="validation_route_port_range_field">范围应填入 port_range，写成 1000:2000 这样。</string>
@@ -2773,6 +2773,7 @@
     <string name="chain_step_selector">包含自动选择的链无法逐跳测试；请改为测试其成员</string>
     <string name="autosel_status_paused_upstream">自动选择已暂停——无网络连接，或其前方的链跳已断开（保留 %d 个配置）</string>
     <string name="autosel_notice_exhausted_upstream">所有运行中的配置经由其前方的跳均已停止工作——正用下一批候选重建。</string>
+    <string name="validation_route_outbound_selector">自动选择器配置档不能用作路由规则出站。它们本身太重，无法用作辅助出站。</string>
     <string name="validation_route_outbound_chain_selector">路由规则不能使用链 \"%1$s\"：它包含自动选择，因此只能被启动。请选择其他出站。</string>
     <string name="route_outbound_chain_selector">路由配置将流量发送到 %1$s，而它包含自动选择；这样的链只能被启动，不能用于路由规则</string>
     <string name="xray_full_config_tag_clash">自定义 Xray 配置使用了标签 \"%1$s\"，而 Throne 也会为另一个 Xray 配置生成这个标签；请在自定义配置中将其重命名</string>
@@ -3164,7 +3165,12 @@
     <string name="scan_finder_placeholder">可用的端点会显示在这里</string>
     <string name="scan_finder_search_again">重新搜索</string>
     <string name="scan_finder_use">使用端点</string>
+    <string name="scan_finder_filter">筛选</string>
+    <string name="scan_finder_filter_hint">节点，例如 FRA 或 !DME</string>
+    <string name="scan_finder_filter_tip">不符合筛选条件的端点显示为灰色，搜索继续进行。</string>
+    <string name="scan_finder_all_filtered">找到的端点都不符合节点筛选条件</string>
     <string name="scan_column_endpoint">端点</string>
+    <string name="scan_column_node">节点</string>
     <string name="scan_column_address">地址</string>
     <string name="scan_column_port">端口</string>
     <string name="scan_column_loss">丢包</string>

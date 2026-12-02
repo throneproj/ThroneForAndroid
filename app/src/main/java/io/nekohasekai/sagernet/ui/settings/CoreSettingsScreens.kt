@@ -232,7 +232,7 @@ class TestingSettingsFragment : SettingsScreenFragment(R.xml.settings_testing) {
         fun problems(concurrency: String, timeout: String): List<String> = listOf(
             // The desktop allows 0, but the stored setting must be positive: the dialog would save 0 as 5.
             R.string.test_concurrency to Validation.int(concurrency, 1, 499, Empty.Required),
-            R.string.connection_test_timeout to SettingChecks.millis(timeout, 3000, zeroIsDefault = true),
+            R.string.connection_test_timeout to SettingChecks.millis(timeout, 5000, zeroIsDefault = true),
         ).filter { it.second.isNotEmpty() }.map { vtr(R.string.validation_form_issue, getString(it.first), it.second) }
 
         val save = urlTest.onPreferenceChangeListener

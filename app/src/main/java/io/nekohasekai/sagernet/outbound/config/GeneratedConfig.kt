@@ -10,7 +10,7 @@ package io.nekohasekai.sagernet.outbound.config
  * - [xrayDnsStrategy]: `xray_outbound_dns_strategy` ([io.nekohasekai.sagernet.outbound.BuildContext.xrayOutboundDomainStrategy])
  *   when any Xray instance runs, else "".
  * - [xrayFullConfigs]: opaque custom Xray full configs, one instance each: test candidates, or the members of a
- *   started auto-selector.
+ *   started auto-selector and the route rule outbounds.
  * - [outboundTags] / [tagToProfileId]: the ingress tag of every built test candidate (`proxy-<id>-0`,
  *   `xrayfull-<id>-0`) and its profile id (test builds only).
  * - [fullConfigs]: custom `fullconfig` test candidates passed through with their `inbounds` emptied, by profile id.

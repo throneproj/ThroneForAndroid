@@ -369,6 +369,7 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var warpApiTlsFragment by SettingsRegistry.WARP_API_TLS_FRAGMENT
     var warpApiTlsRecordFragment by SettingsRegistry.WARP_API_TLS_RECORD_FRAGMENT
     var warpApiTlsFragmentFallbackDelay by SettingsRegistry.WARP_API_TLS_FRAGMENT_FALLBACK_DELAY
+    var warpFinderNodeFilter by SettingsRegistry.WARP_FINDER_NODE_FILTER
 
     // core
     var logLevel by SettingsRegistry.LOG_LEVEL

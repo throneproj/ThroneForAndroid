@@ -37,14 +37,16 @@ internal class WarpFinderRun(
 
     private class Target(val address: String, val port: Int)
 
-    /** [port] is the one probed; [entryPort] the one asked for. */
-    private class Candidate(
+    /** [port] is the one probed; [entryPort] the one asked for. [node] and [confirmedMs] are set by the data check. */
+    private data class Candidate(
         val address: String,
         val port: Int,
         val entryPort: Int,
         val sent: Int,
         val answered: Int,
         val handshakeMs: Int,
+        val node: String = "",
+        val confirmedMs: Long = -1L,
     )
 
     /** One /24, a smaller IPv4 range, or an IPv6 prefix sampled at random; [port] 0 = the ports discovery found. */
@@ -96,8 +98,9 @@ internal class WarpFinderRun(
 
     // The best confirmation of each address, best first.
     private val hits = ArrayList<Candidate>()
+
+    // Hits outside the node filter included: any of them proves data flows on this network.
     private val confirmedAddresses = HashSet<String>()
-    private var lastConfirmMs = -1L
     private var networkUpAtMs = -1L
 
     // Budget spent when the search ended.
@@ -119,6 +122,9 @@ internal class WarpFinderRun(
 
     @Volatile
     private var tickStop = false
+
+    @Volatile
+    private var nodeFilter = NodeFilter()
 
     private val lock = Any()
     private val live = ScanLiveState(running = true, stage = str(R.string.scan_stage_preparing), total = BUDGET_SECONDS)
@@ -144,6 +150,10 @@ internal class WarpFinderRun(
         state.stopping = stop.get()
         if (searching) state.tested = budgetCursor()
         state
+    }
+
+    override fun setNodeFilter(filter: NodeFilter) {
+        nodeFilter = filter
     }
 
     private fun run() {
@@ -604,6 +614,7 @@ internal class WarpFinderRun(
             request.url = testUrl
             request.maxConcurrency = batch.size
             request.timeoutMs = dataTimeoutMs()
+            request.traceColo = true
 
             awaitVpn()
             if (stop.get()) return ""
@@ -630,7 +641,7 @@ internal class WarpFinderRun(
                 if (index !in batch.indices || index in reported) continue
                 reported.add(index)
                 when {
-                    item.error.isEmpty() -> confirmed.add(batch[index])
+                    item.error.isEmpty() -> confirmed.add(batch[index].copy(node = nodeOf(item.colo)))
                     isAborted(item.error) -> aborted = true
                     else -> failed.add(batch[index])
                 }
@@ -638,7 +649,7 @@ internal class WarpFinderRun(
             for (index in build.tagToTarget.values) if (index !in reported) aborted = true
             if (!stop.get() && VpnWindow.disturbed(mark)) {
                 // The failures prove nothing; they are checked again once the VPN settled.
-                batch.filterTo(pending) { candidate -> confirmed.none { it === candidate } }
+                batch.filterTo(pending) { candidate -> confirmed.none { it.address == candidate.address } }
                 return ""
             }
             unconfirmed.addAll(failed)
@@ -651,36 +662,49 @@ internal class WarpFinderRun(
 
     private fun storeConfirmed(confirmed: List<Candidate>) {
         if (confirmed.isEmpty()) return
-        for (candidate in confirmed) {
-            if (confirmedAddresses.add(candidate.address)) lastConfirmMs = elapsedMs()
-        }
+        val now = elapsedMs()
+        for (candidate in confirmed) confirmedAddresses.add(candidate.address)
         pushLog(plural(R.plurals.scan_warp_log_confirmed, confirmed.size))
-        addHits(confirmed)
+        addHits(confirmed.map { it.copy(confirmedMs = now) })
     }
 
     private fun addHits(confirmed: List<Candidate>) {
         for (candidate in confirmed) {
             val index = hits.indexOfFirst { it.address == candidate.address }
-            if (index < 0) hits.add(candidate) else if (better(candidate, hits[index])) hits[index] = candidate
+            if (index < 0) {
+                hits.add(candidate)
+            } else if (better(candidate, hits[index])) {
+                hits[index] = candidate.copy(confirmedMs = hits[index].confirmedMs)
+            }
         }
         hits.sortWith(BETTER)
-        val entries = hits.map(::entryOf)
+        val found = hits.map(::hitOf)
         synchronized(lock) {
-            live.found = entries.size
-            live.hits = entries
+            live.found = found.size
+            live.hits = found
         }
         hooks.results()
     }
 
+    // The filter can change mid-run, so hits outside it are counted out on every check.
     private fun stopRuleMet(): Boolean {
-        if (confirmedAddresses.size >= STOP_AFTER) return true
+        val filter = nodeFilter
+        var usable = 0
+        var lastUsableMs = -1L
+        for (hit in hits) {
+            if (!filter.passes(hit.node)) continue
+            usable++
+            lastUsableMs = maxOf(lastUsableMs, hit.confirmedMs)
+        }
+        if (usable >= STOP_AFTER) return true
         val elapsed = elapsedMs()
         if (elapsed >= BUDGET_MS) return true
+        // A hit outside the filter still shows the fast pace works here.
         if (!slow && confirmedAddresses.isEmpty() && (elapsed >= FAST_PASS_MS || unconfirmed.size >= FAST_DATA_FAILURES)) {
             return true
         }
         // Quiet only once every handshake winner has had its data check.
-        return lastConfirmMs >= 0 && pending.isEmpty() && elapsed - lastConfirmMs >= QUIET_MS
+        return lastUsableMs >= 0 && pending.isEmpty() && elapsed - lastUsableMs >= QUIET_MS
     }
 
     private fun elapsedMs(): Long = now() - clockStartMs
@@ -954,8 +978,13 @@ internal class WarpFinderRun(
             return (100.0 * maxOf(0, candidate.sent - candidate.answered) / candidate.sent).roundToInt()
         }
 
-        private fun entryOf(candidate: Candidate): IpListEntry =
-            IpListEntry(candidate.address, candidate.port, maxOf(candidate.handshakeMs, 0), lossPct(candidate))
+        private fun hitOf(candidate: Candidate): WarpHit = WarpHit(
+            IpListEntry(candidate.address, candidate.port, maxOf(candidate.handshakeMs, 0), lossPct(candidate)),
+            candidate.node,
+        )
+
+        // A colo is three letters; anything else from the core is dropped.
+        private fun nodeOf(colo: String): String = if (colo.length == 3 && colo.all { it in 'A'..'Z' }) colo else ""
 
         private fun str(id: Int): String = app.getString(id)
 

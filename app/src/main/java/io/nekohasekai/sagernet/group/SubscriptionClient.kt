@@ -114,16 +114,14 @@ object SubscriptionClient {
      */
     fun importRefusal(gid: Long): String? {
         val target = if (gid > 0) gid else GroupRepo.currentId()
-        return ProfileManager.checkTarget(target)?.let { refusalText(it, move = false) }
+        return ProfileManager.checkTarget(target)?.let { refusalText(it) }
     }
 
-    /** The text of a [ProfileManager.TargetRefusal]; a [move] says so where the desktop's move menu does. */
-    fun refusalText(refusal: ProfileManager.TargetRefusal, move: Boolean): String = app.getString(
+    /** The text of a [ProfileManager.TargetRefusal] (ImportTargetRefusalText, moveRefusalText). */
+    fun refusalText(refusal: ProfileManager.TargetRefusal): String = app.getString(
         when (refusal) {
             ProfileManager.TargetRefusal.NOT_FOUND -> R.string.import_target_gone
             ProfileManager.TargetRefusal.ARCHIVED -> R.string.import_target_archived
-            ProfileManager.TargetRefusal.SUBSCRIPTION ->
-                if (move) R.string.profiles_move_target_subscription else R.string.import_target_subscription
             ProfileManager.TargetRefusal.BUSY -> R.string.profiles_move_source_updating
         }
     )

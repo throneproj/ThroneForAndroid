@@ -85,7 +85,8 @@ data class ProxyGroup(
 
     /**
      * Group::custom_order: the manual arrangement of the members, pinned ones included. An unsorted group lists it
-     * first and the members it lacks after it; a kept sort saves the arrangement here to go back to.
+     * first and the members it lacks after it; a kept sort saves the arrangement here to go back to, and a
+     * subscription refresh resets it to the subscription's order.
      */
     @get:Ignore
     val customOrder: List<Long> get() = parsePinned(customOrderJson)

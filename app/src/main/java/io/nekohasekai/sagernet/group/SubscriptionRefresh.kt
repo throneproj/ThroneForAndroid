@@ -224,7 +224,7 @@ internal object SubscriptionRefresh {
         }
 
         SubscriptionRouteRebind.rebind(gid, removed, snapshot.routeNames)
-        // The subscription's own order replaced a sorted group's above (an unsorted one keeps its arrangement).
+        // The subscription's order replaced the list and the arrangement above; a kept sort places the rows again.
         if (disturbed.isNotEmpty() || ProfileManager.memberIds(gid) != snapshot.membersBefore) GroupSort.resortLater(gid)
         // Stamped only once the update went through, so an interrupted one is retried instead of counting as fresh.
         if (!urlChanged(gid, url)) {

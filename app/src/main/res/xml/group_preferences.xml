@@ -65,11 +65,9 @@
             app:title="@string/grp_import_sub_route" />
 
         <SwitchPreference
-            app:defaultValue="true"
             app:icon="@drawable/ic_device_data_usage"
-            app:key="groupSubShowInfoCard"
-            app:summary="@string/grp_show_info_card_tip"
-            app:title="@string/grp_show_info_card" />
+            app:key="groupSubHideCard"
+            app:title="@string/grp_hide_card" />
 
         <Preference
             app:icon="@drawable/ic_baseline_expand_more_24"

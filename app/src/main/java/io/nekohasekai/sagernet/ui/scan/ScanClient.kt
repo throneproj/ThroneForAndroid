@@ -5,6 +5,7 @@ import io.nekohasekai.sagernet.aidl.ICoreService
 import io.nekohasekai.sagernet.aidl.IScanCallback
 import io.nekohasekai.sagernet.bg.CoreServiceClient
 import io.nekohasekai.sagernet.bg.scan.StartMode
+import io.nekohasekai.sagernet.bg.scan.WarpHit
 import io.nekohasekai.sagernet.database.GroupSort
 import io.nekohasekai.sagernet.database.ProfileManager
 import io.nekohasekai.sagernet.database.ProxyEntity
@@ -36,6 +37,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
@@ -92,8 +95,8 @@ object ScanClient {
         val warpJunk: Boolean,
         /** Finders: MASQUE answered only over HTTP/2, apply with the HTTP/2 fallback. */
         val warpHttp2: Boolean,
-        /** Finders: confirmed endpoints, best first. */
-        val hits: List<IpListEntry>,
+        /** Finders: confirmed endpoints, best first, those outside the node filter included. */
+        val hits: List<WarpHit>,
         /** The core session's counters. */
         val probed: Long,
         val probePassed: Long,
@@ -136,6 +139,10 @@ object ScanClient {
     // the map updates, so a report racing the forget loses either way.
     private val forgotten: MutableSet<Long> = ConcurrentHashMap.newKeySet()
 
+    // Each finder's newest filter not yet sent; the sends go one at a time, so an older text never lands last.
+    private val nodeFilters = ConcurrentHashMap<Long, String>()
+    private val nodeFilterMutex = Mutex()
+
     init {
         scope.launch {
             combine(mutableRuns.subscriptionCount, mutableResults.subscriptionCount) { a, b -> a + b }
@@ -161,14 +168,31 @@ object ScanClient {
         }
     }
 
-    /** A WARP search for stored profile [profileId]; the profile itself is changed only by [applyWarpEndpoint]. */
-    suspend fun startWarpFinder(profileId: Long): FinderStart = finder { it.startWarpFinder(profileId, "", "", 0L) }
+    /**
+     * A WARP search for stored profile [profileId] that runs until enough hits pass [nodeFilter] (its text); the profile
+     * itself is changed only by [applyWarpEndpoint].
+     */
+    suspend fun startWarpFinder(profileId: Long, nodeFilter: String): FinderStart =
+        finder { it.startWarpFinder(profileId, "", "", 0L, nodeFilter) }
 
     /** A WARP search for an editor's unsaved [draft]: its type, outbound, id (0 for a new profile) and group. */
-    suspend fun startWarpFinder(draft: ProxyEntity): FinderStart {
+    suspend fun startWarpFinder(draft: ProxyEntity, nodeFilter: String): FinderStart {
         val type = draft.type
         val json = draft.outbound.exportToJson().toCompact()
-        return finder { it.startWarpFinder(draft.id, type, json, draft.groupId) }
+        return finder { it.startWarpFinder(draft.id, type, json, draft.groupId, nodeFilter) }
+    }
+
+    /** ScanManager::SetWarpFinderNodeFilter for finder run [id]; the last of quick changes is the one that stays. */
+    fun setWarpFinderNodeFilter(id: Long, nodeFilter: String) {
+        if (id >= 0) return
+        nodeFilters[id] = nodeFilter
+        scope.launch {
+            nodeFilterMutex.withLock {
+                nodeFilters.remove(id)?.let { text ->
+                    runCatching { CoreServiceClient.call { it.setWarpFinderNodeFilter(id, text) } }.onFailure { Logs.w(it) }
+                }
+            }
+        }
     }
 
     private suspend fun finder(block: (ICoreService) -> String?): FinderStart = withContext(Dispatchers.IO) {
@@ -191,6 +215,7 @@ object ScanClient {
     fun forgetWarpFinder(id: Long) {
         if (id >= 0) return
         forgotten.add(id)
+        nodeFilters.remove(id)
         mutableRuns.update { it - id }
         launchCall { it.forgetWarpFinder(id) }
     }
@@ -278,11 +303,12 @@ object ScanClient {
 
     private fun parse(obj: JsonObject?): RunState? {
         if (obj == null || !obj.isNumber("id")) return null
-        val hits = ArrayList<IpListEntry>()
+        val hits = ArrayList<WarpHit>()
         for (item in obj.array("hits")) {
             if (item !is JsonObject) continue
             val loss = if (item.isNumber("lossPct")) item.int("lossPct") else -1
-            hits.add(IpListEntry(item.string("cidr"), item.int("port"), item.int("latencyMs"), loss))
+            val entry = IpListEntry(item.string("cidr"), item.int("port"), item.int("latencyMs"), loss)
+            hits.add(WarpHit(entry, item.string("node")))
         }
         return RunState(
             id = obj.integer("id"),

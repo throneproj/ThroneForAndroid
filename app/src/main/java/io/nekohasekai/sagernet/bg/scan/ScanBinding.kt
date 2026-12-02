@@ -135,8 +135,13 @@ internal class QueryScanResponse(obj: JsonObject) {
     @JvmField val urlPassed: Long = obj.integer("url_passed")
 }
 
-/** One result of ScanURLTest. */
-internal class ScanUrlResult(@JvmField val outboundTag: String, @JvmField val latencyMs: Int, @JvmField val error: String)
+/** One result of ScanURLTest; [colo]: the Cloudflare data center that served it, "" when unknown. */
+internal class ScanUrlResult(
+    @JvmField val outboundTag: String,
+    @JvmField val latencyMs: Int,
+    @JvmField val error: String,
+    @JvmField val colo: String = "",
+)
 
 /** libcore ScanCheckNetworkResponse. */
 internal class ScanNetworkCheck(@JvmField val up: Boolean, @JvmField val error: String, @JvmField val systemResolvers: List<String>)
@@ -179,7 +184,9 @@ internal object ScanBinding {
         val text = Mobile.scanURLTest(CoreRuntime.platform, sessionId, request, labelArray.toCompact(), warmLatency)
         val obj = JsonInput.parseObjectOrNull(text) ?: error("malformed scan URL test response")
         return obj.array("results").mapNotNull { item ->
-            (item as? JsonObject)?.let { ScanUrlResult(it.string("outbound_tag"), it.int("latency_ms"), it.string("error")) }
+            (item as? JsonObject)?.let {
+                ScanUrlResult(it.string("outbound_tag"), it.int("latency_ms"), it.string("error"), it.string("colo"))
+            }
         }
     }
 

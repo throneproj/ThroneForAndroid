@@ -7,12 +7,14 @@ import io.nekohasekai.sagernet.outbound.OutboundFactory
 import io.nekohasekai.sagernet.outbound.common.DnsTunnels
 import io.nekohasekai.sagernet.outbound.common.TLS_UNSAFE_FINGERPRINT
 import io.nekohasekai.sagernet.outbound.common.stripXrayDialerState
+import io.nekohasekai.sagernet.outbound.common.xrayDialerProxyTags
 import io.nekohasekai.sagernet.outbound.common.xrayDownloadLeg
 import io.nekohasekai.sagernet.outbound.common.xrayNetworks
 import io.nekohasekai.sagernet.outbound.json.JsonArray
 import io.nekohasekai.sagernet.outbound.json.JsonInput
 import io.nekohasekai.sagernet.outbound.json.JsonObject
 import io.nekohasekai.sagernet.outbound.json.JsonWriter
+import io.nekohasekai.sagernet.outbound.json.jsonObjectOf
 import io.nekohasekai.sagernet.outbound.link.Base64Strict
 import io.nekohasekai.sagernet.outbound.link.LinkCodec
 import io.nekohasekai.sagernet.outbound.link.LinkParser
@@ -628,9 +630,42 @@ object ProfileImport {
                 accept(custom, custom != null, ArrayList()) { xrayConfigSource(cfg.string("remarks"), 1) }
                 return
             }
-            for ((i, o) in outbounds.withIndex()) {
-                val out = o as? JsonObject ?: continue
-                xrayOutbound(out, i + 1)
+            // An outbound another one dials through is a link of that chain, not a server of its own.
+            val objects = outbounds.map { it as? JsonObject ?: JsonObject() }
+            val dialers = objects.map { xrayDialerProxyTags(it) }
+            val byTag = HashMap<String, Int>()
+            val linked = HashSet<String>()
+            for ((i, out) in objects.withIndex()) {
+                val tag = out.string("tag")
+                dialers[i].filterTo(linked) { it != tag }
+                if (tag.isNotEmpty()) byTag.putIfAbsent(tag, i)
+            }
+            for ((i, out) in objects.withIndex()) {
+                val index = i + 1
+                val tag = out.string("tag")
+                if (out.isEmpty() || isXrayInfraProtocol(out.string("protocol"))) continue
+                if (tag.isNotEmpty() && tag in linked) continue
+                val chain = JsonArray.of(out)
+                val seen = hashSetOf(tag)
+                val pending = ArrayDeque(dialers[i])
+                while (pending.isNotEmpty()) {
+                    val next = pending.removeFirst()
+                    if (next in seen) continue
+                    val at = byTag[next] ?: continue
+                    seen.add(next)
+                    chain.add(objects[at])
+                    pending.addAll(dialers[at])
+                }
+                if (chain.size == 1) {
+                    xrayOutbound(out, index)
+                    continue
+                }
+                // Only the outbounds go: with no routing Xray sends everything to the first one, the head of the chain.
+                val custom = Custom()
+                custom.subtype = Custom.CUSTOM_XRAY_FULL_CONFIG
+                custom.config = JsonWriter.writeIndented(jsonObjectOf("outbounds" to chain))
+                if (tag.isNotEmpty()) custom.name = tag
+                accept(custom, true, ArrayList()) { xraySource(tag, index) }
             }
         }
 
@@ -680,10 +715,9 @@ object ProfileImport {
         }
 
         /**
-         * #88 (Android only): an outbound that dials through a sibling (`sockopt.dialerProxy`, `proxySettings.tag`)
-         * only runs next to it, so the config stays one profile when it has exactly one egress: a proxy outbound no
-         * sibling dials through. Several egresses sharing a dialer (a fragmenting freedom, say) are separate servers
-         * and split as on the desktop.
+         * #88 (Android only): a config whose one egress (a proxy outbound no sibling dials through) dials through a
+         * sibling (`sockopt.dialerProxy`, `proxySettings.tag`) stays one profile, routing included. Otherwise it splits
+         * as on the desktop: each egress becomes a profile, with its dialerProxy chain as an outbounds-only full config.
          */
         private fun keepsWhole(outbounds: JsonArray): Boolean {
             val objects = outbounds.mapNotNull { it as? JsonObject }

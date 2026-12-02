@@ -88,9 +88,10 @@ internal class DomainSelectors {
 
 /**
  * RouteOutboundGroup (generate.cpp): a route outbound's hops wrapped in the landing / front proxy of [group], the
- * route outbound's own group, which a deleted hop then names.
+ * route outbound's own group, which a deleted hop then names. [ownXrayInstance]: the outbound is a custom Xray full
+ * config, which runs in an Xray instance of its own.
  */
-internal class RouteOutboundGroup(val hopIds: List<Long>, val group: ChainGroup?)
+internal class RouteOutboundGroup(val hopIds: List<Long>, val group: ChainGroup?, val ownXrayInstance: Boolean = false)
 
 /**
  * BuildPrerequisites (generate.cpp:137-171) as far as Android generates them: no DNS-server hijack selectors, no

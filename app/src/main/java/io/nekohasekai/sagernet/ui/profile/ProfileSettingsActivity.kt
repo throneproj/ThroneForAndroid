@@ -325,9 +325,7 @@ abstract class ProfileSettingsActivity<T : Outbound>(
             DataStore.editingId == 0L || ProfileManager.runningProfileId() != DataStore.editingId
         menu.findItem(R.id.action_move)?.apply {
             // The picker always offers "New group".
-            if (DataStore.editingId != 0L // not new profile
-                && SagerDatabase.groupDao.getById(DataStore.editingGroup)?.isSubscription == false
-            ) isVisible = true
+            if (DataStore.editingId != 0L) isVisible = true // not new profile
         }
         menu.findItem(R.id.action_create_shortcut)?.apply {
             if (Build.VERSION.SDK_INT >= 26 && DataStore.editingId != 0L) {
@@ -478,7 +476,7 @@ abstract class ProfileSettingsActivity<T : Outbound>(
                             if (created) SelectionMode.editGroup(activity, target)
                             activity.finish()
                         } else {
-                            Toast.makeText(activity, SubscriptionClient.refusalText(refusal, move = true), Toast.LENGTH_LONG).show()
+                            Toast.makeText(activity, SubscriptionClient.refusalText(refusal), Toast.LENGTH_LONG).show()
                         }
                     }
                 }

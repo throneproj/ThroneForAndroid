@@ -101,7 +101,7 @@ class GroupSettingsActivity : ThemedActivity(R.layout.layout_config_settings), O
         private const val KEY_SUBSCRIPTION = "groupSubscription"
         private const val KEY_SKIP_AUTO_UPDATE = "groupSkipAutoUpdate"
         private const val KEY_IMPORT_ROUTE = "groupImportSubRoute"
-        private const val KEY_SHOW_INFO_CARD = "groupSubShowInfoCard"
+        private const val KEY_HIDE_CARD = "groupSubHideCard"
         private const val KEY_ADVANCED_TOGGLE = "groupAdvancedToggle"
         private val ADVANCED_CATEGORIES = listOf("groupAdvancedRequest", "groupAdvancedUpdate", "groupAdvancedAfterUpdate")
         private const val KEY_USER_AGENT = "groupSubUserAgent"
@@ -394,7 +394,7 @@ class GroupSettingsActivity : ThemedActivity(R.layout.layout_config_settings), O
         store.putString(KEY_ROUTE, initialRoute)
         store.putBoolean(KEY_SKIP_AUTO_UPDATE, group.skipAutoUpdate)
         store.putBoolean(KEY_IMPORT_ROUTE, group.importSubRoute)
-        store.putBoolean(KEY_SHOW_INFO_CARD, group.subOptions.showInfoCard)
+        store.putBoolean(KEY_HIDE_CARD, group.subOptions.hideCard)
         val options = group.subOptions
         store.putString(KEY_USER_AGENT, options.userAgent)
         store.putString(KEY_TLS_VERSION, overrideIndex(options.tlsVersion?.value))
@@ -494,7 +494,7 @@ class GroupSettingsActivity : ThemedActivity(R.layout.layout_config_settings), O
             nameExclude = text(KEY_NAME_EXCLUDE),
             typeExclude = (SubscriptionNameFilter.PROTOCOLS.map { it.id } + unknownTypes).filter { it in ticked },
             countryFilter = CountryRules.normalize(text(KEY_COUNTRY_FILTER)),
-            showInfoCard = store.getBoolean(KEY_SHOW_INFO_CARD, true),
+            hideCard = flag(KEY_HIDE_CARD),
         )
     }
 

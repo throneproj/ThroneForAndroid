@@ -14,6 +14,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
 import androidx.core.view.isVisible
+import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -23,6 +24,9 @@ import androidx.lifecycle.viewModelScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.bg.scan.NodeFilter
+import io.nekohasekai.sagernet.bg.scan.WarpHit
+import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.ProfileManager
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.databinding.LayoutScanEntryRowBinding
@@ -73,6 +77,10 @@ class WarpFinderActivity : ThemedActivity() {
         private const val KEY_STARTED_AT = "startedAt"
         private const val KEY_SELECTED = "selected"
         private const val KEY_BY_USER = "byUser"
+        private const val KEY_FILTER = "filter"
+
+        // Rows outside the node filter: the text at Material's disabled emphasis.
+        private const val MUTED_ALPHA = 97
 
         private fun key(entry: IpListEntry) = entry.cidr + "|" + entry.port
 
@@ -149,7 +157,7 @@ class WarpFinderActivity : ThemedActivity() {
                 state[KEY_SELECTED] = value
             }
 
-        /** Until the user picks a row, the selection follows the best endpoint. */
+        /** Until the user picks a row, the selection follows the best endpoint the filter passes. */
         var selectionByUser: Boolean
             get() = state[KEY_BY_USER] ?: false
             set(value) {
@@ -158,9 +166,17 @@ class WarpFinderActivity : ThemedActivity() {
 
         val startedAt: Long get() = state[KEY_STARTED_AT] ?: SystemClock.elapsedRealtime()
 
+        /** The node filter's text as typed. */
+        val filterText: String get() = state[KEY_FILTER] ?: ""
+
+        var nodeFilter = NodeFilter()
+            private set
+
         fun attach(request: Request) {
             if (this.request != null) return
             this.request = request
+            if (state.get<String>(KEY_FILTER) == null) state[KEY_FILTER] = DataStore.warpFinderNodeFilter
+            nodeFilter = NodeFilter.parse(filterText)
             if (origin.value == null) viewModelScope.launch {
                 state[KEY_ORIGIN] = withContext(Dispatchers.IO) {
                     overrideOrigin(request.draft ?: ProfileManager.getProfile(request.profileId))
@@ -184,12 +200,14 @@ class WarpFinderActivity : ThemedActivity() {
             state[KEY_STARTED_AT] = SystemClock.elapsedRealtime()
             starting.value = true
             val current = ++generation
+            val sent = nodeFilter
+            val text = filterText
             // Not in viewModelScope: a run started after the screen closed must still be forgotten.
             runOnMainDispatcher {
                 val result = if (request.draft != null) {
-                    ScanClient.startWarpFinder(request.draft)
+                    ScanClient.startWarpFinder(request.draft, text)
                 } else {
-                    ScanClient.startWarpFinder(request.profileId)
+                    ScanClient.startWarpFinder(request.profileId, text)
                 }
                 if (cleared || current != generation) {
                     if (result.id < 0) ScanClient.forgetWarpFinder(result.id)
@@ -198,6 +216,8 @@ class WarpFinderActivity : ThemedActivity() {
                 starting.value = false
                 if (result.id < 0) {
                     state[KEY_RUN] = result.id
+                    // Edited while the start was on its way.
+                    if (nodeFilter != sent) ScanClient.setWarpFinderNodeFilter(result.id, filterText)
                 } else {
                     state[KEY_ERROR] = result.error.ifEmpty { app.getString(R.string.scan_finder_start_failed) }
                 }
@@ -207,6 +227,23 @@ class WarpFinderActivity : ThemedActivity() {
         fun stop() {
             val id = runId.value
             if (id < 0) ScanClient.stop(id)
+        }
+
+        /** DialogWarpFinder::filterChanged; false when the filter itself stayed the same. */
+        fun setFilter(text: String): Boolean {
+            state[KEY_FILTER] = text
+            val filter = NodeFilter.parse(text)
+            if (filter == nodeFilter) return false
+            nodeFilter = filter
+            val id = runId.value
+            if (id < 0) ScanClient.setWarpFinderNodeFilter(id, text)
+            return true
+        }
+
+        /** DialogWarpFinder::done: the filter stays for the next search. */
+        fun saveFilter() {
+            val text = filterText.trim()
+            if (DataStore.warpFinderNodeFilter != text) DataStore.warpFinderNodeFilter = text
         }
 
         fun forget() {
@@ -243,7 +280,7 @@ class WarpFinderActivity : ThemedActivity() {
             setHomeAsUpIndicator(R.drawable.baseline_arrow_back_24)
         }
         binding.body.applyInsetPadding(horizontal = true)
-        binding.buttons.applyInsetPadding(bottom = true, horizontal = true)
+        binding.buttons.applyInsetPadding(bottom = true, horizontal = true, ime = true)
         statusColors = binding.status.textColors
         ViewCompat.setTooltipText(binding.lossColumn, getString(R.string.scan_column_loss_tip))
         binding.hits.layoutManager = LinearLayoutManager(this)
@@ -253,6 +290,8 @@ class WarpFinderActivity : ThemedActivity() {
 
         request = requestOf(intent)
         model.attach(request)
+        binding.filter.setText(model.filterText)
+        binding.filter.doAfterTextChanged { if (model.setFilter(it?.toString().orEmpty())) render() }
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -275,7 +314,10 @@ class WarpFinderActivity : ThemedActivity() {
     }
 
     override fun onDestroy() {
-        if (isFinishing) model.forget()
+        if (isFinishing) {
+            model.forget()
+            model.saveFilter()
+        }
         super.onDestroy()
     }
 
@@ -303,8 +345,10 @@ class WarpFinderActivity : ThemedActivity() {
         val stopping = state != null && state.running && state.stopping
         val hits = state?.hits.orEmpty()
         val found = hits.size
+        val filter = model.nodeFilter
+        val usable = hits.count { filter.passes(it.node) }
 
-        adapter.show(hits)
+        adapter.show(hits, filter)
 
         var color = 0
         val status = when {
@@ -319,15 +363,17 @@ class WarpFinderActivity : ThemedActivity() {
                 state?.stage?.takeIf { it.isNotEmpty() } ?: getString(R.string.scan_stage_preparing)
             }
 
-            found > 0 -> {
+            usable > 0 -> {
                 val seconds = if (state != null && state.total > 0) {
                     minOf(state.tested, state.total)
                 } else {
                     (SystemClock.elapsedRealtime() - model.startedAt) / 1000
                 }
                 color = ContextCompat.getColor(this, R.color.material_green_500)
-                resources.getQuantityString(R.plurals.scan_finder_found_in, found, found, seconds)
+                resources.getQuantityString(R.plurals.scan_finder_found_in, usable, usable, seconds)
             }
+
+            found > 0 -> getString(R.string.scan_finder_all_filtered)
 
             lost -> {
                 color = getColorAttr(R.attr.colorError)
@@ -360,7 +406,7 @@ class WarpFinderActivity : ThemedActivity() {
                 binding.progress.setProgressCompat(ScannerUi.permille(tested, total), false)
                 binding.progressText.text = getString(R.string.scan_progress_seconds, tested, total)
             }
-            binding.found.text = resources.getQuantityString(R.plurals.scan_finder_found, found, found)
+            binding.found.text = resources.getQuantityString(R.plurals.scan_finder_found, usable, usable)
         }
 
         val notices = ArrayList<String>()
@@ -390,7 +436,7 @@ class WarpFinderActivity : ThemedActivity() {
 
     // DialogWarpFinder::useSelected
     private fun useSelected() {
-        val entry = adapter.selected() ?: return
+        val entry = adapter.selected()?.entry ?: return
         val state = live
         val choice = Choice(
             request.profileId, entry, state?.warpJunk == true, state?.warpHttp2 == true, !model.origin.value.isNullOrEmpty(),
@@ -410,25 +456,34 @@ class WarpFinderActivity : ThemedActivity() {
         finish()
     }
 
-    private class HitHolder(val binding: LayoutScanEntryRowBinding) : RecyclerView.ViewHolder(binding.root)
+    private class HitHolder(val binding: LayoutScanEntryRowBinding) : RecyclerView.ViewHolder(binding.root) {
+        val columns = listOf(binding.address, binding.port, binding.first, binding.second)
+        val plainColors: ColorStateList = binding.address.textColors
+        val mutedColors: ColorStateList = plainColors.withAlpha(MUTED_ALPHA)
+    }
 
     private inner class HitAdapter : RecyclerView.Adapter<HitHolder>() {
-        private var hits: List<IpListEntry> = emptyList()
+        // In row order: hits outside the node filter last.
+        private var hits: List<WarpHit> = emptyList()
+        private var filter = NodeFilter()
         private var selected = -1
 
-        fun selected(): IpListEntry? = hits.getOrNull(selected)
+        fun selected(): WarpHit? = hits.getOrNull(selected)
 
-        // DialogWarpFinder::showHits
-        fun show(next: List<IpListEntry>) {
-            if (next == hits) return
+        // DialogWarpFinder::showHits: hits outside the filter sink below the rest; each part stays best first.
+        fun show(next: List<WarpHit>, nextFilter: NodeFilter) {
+            val (passing, outside) = next.partition { nextFilter.passes(it.node) }
+            val ordered = passing + outside
+            if (ordered == hits && nextFilter == filter) return
             val keep = if (model.selectionByUser) model.selectedKey else null
-            hits = next
-            selected = if (keep != null) next.indexOfFirst { key(it) == keep } else -1
+            hits = ordered
+            filter = nextFilter
+            selected = if (keep != null) ordered.indexOfFirst { key(it.entry) == keep } else -1
             if (selected < 0) {
                 model.selectionByUser = false
-                selected = if (next.isEmpty()) -1 else 0
+                selected = if (passing.isEmpty()) -1 else 0
             }
-            model.selectedKey = selected()?.let { key(it) }
+            model.selectedKey = selected()?.let { key(it.entry) }
             @Suppress("NotifyDataSetChanged")
             notifyDataSetChanged()
         }
@@ -437,14 +492,13 @@ class WarpFinderActivity : ThemedActivity() {
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): HitHolder {
             val holder = HitHolder(LayoutScanEntryRowBinding.inflate(LayoutInflater.from(parent.context), parent, false))
-            holder.binding.port.isVisible = false
             holder.itemView.setOnClickListener {
                 val position = holder.bindingAdapterPosition
                 if (position == RecyclerView.NO_POSITION || position == selected) return@setOnClickListener
                 val previous = selected
                 selected = position
                 model.selectionByUser = true
-                model.selectedKey = selected()?.let { key(it) }
+                model.selectedKey = selected()?.let { key(it.entry) }
                 if (previous >= 0) notifyItemChanged(previous)
                 notifyItemChanged(position)
                 this@WarpFinderActivity.binding.use.isEnabled = true
@@ -454,11 +508,16 @@ class WarpFinderActivity : ThemedActivity() {
 
         override fun onBindViewHolder(holder: HitHolder, position: Int) {
             val hit = hits[position]
+            val entry = hit.entry
             val context = holder.itemView.context
             val unknown = "—"
-            holder.binding.address.text = if (hit.port > 0) Hosts.displayAddress(hit.cidr, hit.port) else hit.cidr
-            holder.binding.first.text = if (hit.latencyMs > 0) context.getString(R.string.scan_value_ms, hit.latencyMs) else unknown
-            holder.binding.second.text = if (hit.lossPct >= 0) context.getString(R.string.scan_value_percent, hit.lossPct) else unknown
+            holder.binding.address.text = if (entry.port > 0) Hosts.displayAddress(entry.cidr, entry.port) else entry.cidr
+            // The port column shows the node here.
+            holder.binding.port.text = hit.node.ifEmpty { unknown }
+            holder.binding.first.text = if (entry.latencyMs > 0) context.getString(R.string.scan_value_ms, entry.latencyMs) else unknown
+            holder.binding.second.text = if (entry.lossPct >= 0) context.getString(R.string.scan_value_percent, entry.lossPct) else unknown
+            val colors = if (filter.passes(hit.node)) holder.plainColors else holder.mutedColors
+            for (column in holder.columns) column.setTextColor(colors)
             holder.itemView.setBackgroundColor(if (position == selected) highlight(context) else 0)
         }
     }

@@ -36,10 +36,10 @@ import java.util.Locale
  * info button, the same on every card; the tab already names the group, so the name shows only when there is neither a
  * quota nor an expiry. A tap on the card opens a sheet with everything the provider sent (its title, the announcement,
  * the portal and support links) and the update schedule. It is wanted for a subscription whose last fetch said
- * something, unless the group turned it off (Android-only SubscriptionOptions.showInfoCard); [ProfilesHeader] shows it,
- * and hides it with the header in a compact height.
+ * something, unless the group hid it (SubscriptionOptions.hideCard, set by the × through [onHide]); [ProfilesHeader]
+ * shows it, and hides it with the header in a compact height.
  */
-internal class SubscriptionInfoCard(val view: View) {
+internal class SubscriptionInfoCard(val view: View, private val onHide: (ProxyGroup) -> Unit) {
 
     companion object {
         private val QUOTA_UNITS = arrayOf("B", "KB", "MB", "GB", "TB", "PB", "EB")
@@ -153,6 +153,7 @@ internal class SubscriptionInfoCard(val view: View) {
     private val details: View = view.findViewById(R.id.sub_card_details)
     private val detailsIcon: ImageView = view.findViewById(R.id.sub_card_details_icon)
     private val detailsDot: View = view.findViewById(R.id.sub_card_details_dot)
+    private val close: View = view.findViewById(R.id.sub_card_close)
     private val quotaBar: LinearProgressIndicator = view.findViewById(R.id.sub_card_quota_bar)
 
     private val secondary = context.getColorAttr(android.R.attr.textColorSecondary)
@@ -175,11 +176,13 @@ internal class SubscriptionInfoCard(val view: View) {
         quotaBar.trackColor = ColorUtils.setAlphaComponent(context.getColorAttr(android.R.attr.textColorPrimary), 0x1F)
         view.setOnClickListener { showDetails() }
         details.setOnClickListener { showDetails() }
+        TooltipCompat.setTooltipText(close, context.getString(R.string.subinfo_hide_tip))
+        close.setOnClickListener { group?.let(onHide) }
     }
 
     /** [group]: the current tab's, null for none (the picker). Also redraws the time left. */
     fun bind(group: ProxyGroup?) {
-        wanted = group != null && group.isSubscription && group.subOptions.showInfoCard && render(group, group.subInfo)
+        wanted = group != null && group.isSubscription && !group.subOptions.hideCard && render(group, group.subInfo)
         this.group = group.takeIf { wanted }
     }
 

@@ -253,6 +253,22 @@ fun setXrayDialerProxy(outbound: JsonObject, tag: String) {
     }
 }
 
+/** XrayDialerProxyTags: the tags of the outbounds an Xray outbound dials through, its XHTTP download leg included. */
+fun xrayDialerProxyTags(outbound: JsonObject): List<String> {
+    val tags = ArrayList<String>()
+    fun collect(holders: List<XrayNode>) {
+        xrayEditLive(holders, "sockopt", false) { sockopts ->
+            val tag = xrayLast(sockopts, "dialerProxy", false).first as? String ?: ""
+            if (tag.isNotEmpty() && tag !in tags) tags.add(tag)
+        }
+    }
+    xrayEditLive(xrayRoot(outbound.copy()), "streamSettings", false) { streams ->
+        collect(streams)
+        if (xrayDialsXhttp(streams)) xrayEditDownloadLeg(streams, ::collect)
+    }
+    return tags
+}
+
 /** BindXrayDownloadLeg: binds the XHTTP download leg of an Xray outbound to [iface] unless it names an interface of its own. */
 fun bindXrayDownloadLeg(outbound: JsonObject, iface: String) {
     if (iface.isEmpty()) return

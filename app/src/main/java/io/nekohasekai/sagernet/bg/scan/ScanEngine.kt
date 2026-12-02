@@ -219,16 +219,23 @@ object ScanEngine {
 
     /**
      * ScanManager::StartWarpFinder for the stored profile [profileId], or for an editor's unsaved draft when [draftType]
-     * is set ([draftJson] its outbound, in group [groupId]). Returns the run id (< 0) and "", or 0 and the error.
+     * is set ([draftJson] its outbound, in group [groupId]); [nodeFilter] is the filter's text (see [NodeFilter.parse]).
+     * Returns the run id (< 0) and "", or 0 and the error.
      */
-    fun startWarpFinder(profileId: Long, draftType: String, draftJson: String, groupId: Long): Pair<Long, String> {
+    fun startWarpFinder(
+        profileId: Long,
+        draftType: String,
+        draftJson: String,
+        groupId: Long,
+        nodeFilter: String,
+    ): Pair<Long, String> {
         val profile = try {
             if (draftType.isNotEmpty()) draft(profileId, draftType, draftJson, groupId) else ProfileManager.getProfile(profileId)
         } catch (e: Exception) {
             Logs.w(e)
             null
         }
-        return startWarpFinder(profile)
+        return startWarpFinder(profile, NodeFilter.parse(nodeFilter))
     }
 
     private fun draft(profileId: Long, type: String, json: String, groupId: Long): ProxyEntity? {
@@ -239,7 +246,7 @@ object ScanEngine {
     }
 
     /** A one-off WARP search on a deep copy of [profile]; it writes nothing (a deleted default WARP list is put back). */
-    fun startWarpFinder(profile: ProxyEntity?): Pair<Long, String> {
+    fun startWarpFinder(profile: ProxyEntity?, nodeFilter: NodeFilter): Pair<Long, String> {
         ensureStarted()
         val base = ScanProfiles.cloneWarpScanBase(profile)
         val copy = base.profile ?: return 0L to base.error
@@ -249,6 +256,7 @@ object ScanEngine {
         synchronized(lock) {
             id = nextFinderId--
             run = WarpFinderRun(id, copy, seeds, hooksFor(id))
+            run.setNodeFilter(nodeFilter)
             runs[id] = run
             infos[id] = RunInfo(true, base.sourceId, copy.displayName())
             onRunAddedLocked()
@@ -256,6 +264,13 @@ object ScanEngine {
         publish(id)
         run.start()
         return id to ""
+    }
+
+    /** ScanManager::SetWarpFinderNodeFilter: the run keeps searching until enough hits pass [nodeFilter] (the text). */
+    fun setWarpFinderNodeFilter(id: Long, nodeFilter: String) {
+        if (id >= 0) return
+        val run = synchronized(lock) { runs[id] } ?: return
+        run.setNodeFilter(NodeFilter.parse(nodeFilter))
     }
 
     /** ScanManager::ForgetWarpFinder: stops the run if it still runs and drops its state. */
@@ -280,8 +295,8 @@ object ScanEngine {
      * The state of run [id] as JSON, or of saved scan [id] from its row when it does not run; null for an unknown
      * finder. Keys: id, kind ("resolver" | "warp"), scanId (-1 for finders), profileId, label, running, stopping,
      * status (IpScan.Status code; finders: Running, then Completed or Failed), stage, tested, total, found, removed,
-     * log (newest last), error, warpJunk, warpHttp2, hits ([{cidr, port, latencyMs, lossPct}], best first), probed,
-     * probePassed, urlTested, urlPassed, resultListId.
+     * log (newest last), error, warpJunk, warpHttp2, hits ([{cidr, port, latencyMs, lossPct, node}], best first),
+     * probed, probePassed, urlTested, urlPassed, resultListId.
      */
     fun stateJson(id: Long): String? {
         ensureStarted()
@@ -325,7 +340,13 @@ object ScanEngine {
         for (line in state.log) log.add(line)
         val hits = JsonArray()
         for (hit in state.hits) {
-            hits.add(jsonObjectOf("cidr" to hit.cidr, "port" to hit.port, "latencyMs" to hit.latencyMs, "lossPct" to hit.lossPct))
+            val entry = hit.entry
+            hits.add(
+                jsonObjectOf(
+                    "cidr" to entry.cidr, "port" to entry.port, "latencyMs" to entry.latencyMs, "lossPct" to entry.lossPct,
+                    "node" to hit.node,
+                )
+            )
         }
         return jsonObjectOf(
             "id" to id,

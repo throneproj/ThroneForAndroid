@@ -25,6 +25,42 @@ class StartResult(@JvmField val error: String = "", @JvmField val targetsChanged
     val ok: Boolean get() = error.isEmpty() && !targetsChanged
 }
 
+/** Scanner::WarpHit: [node] is the Cloudflare data center the data check reached, e.g. "FRA"; empty when unknown. */
+data class WarpHit(@JvmField val entry: IpListEntry, @JvmField val node: String = "")
+
+/** Scanner::NodeFilter: "fra ams !dme"; a node must start with an include, if any, and with no exclude. Upper case. */
+data class NodeFilter(
+    @JvmField val include: List<String> = emptyList(),
+    @JvmField val exclude: List<String> = emptyList(),
+) {
+    val isActive: Boolean get() = include.isNotEmpty() || exclude.isNotEmpty()
+
+    /** Scanner::NodePasses: prefixes match as a search does, so "D" covers DME. An unknown node passes only an empty filter. */
+    fun passes(node: String): Boolean {
+        if (!isActive) return true
+        if (node.isEmpty()) return false
+        return (include.isEmpty() || include.any { node.startsWith(it) }) && exclude.none { node.startsWith(it) }
+    }
+
+    companion object {
+        private val SEPARATORS = Regex("[\\s,;]+")
+
+        /** Scanner::ParseNodeFilter. */
+        @JvmStatic
+        fun parse(text: String): NodeFilter {
+            val include = ArrayList<String>()
+            val exclude = ArrayList<String>()
+            for (part in text.uppercase().split(SEPARATORS)) {
+                val word = part.trimStart('!')
+                if (word.isEmpty()) continue
+                val words = if (part.startsWith('!')) exclude else include
+                if (word !in words) words.add(word)
+            }
+            return NodeFilter(include, exclude)
+        }
+    }
+}
+
 /**
  * Scanner::ScanLiveState, plus the core session's counters (QueryScan) and the result list a resolver run writes.
  * Copied whole under the run's lock; the lists are replaced, never changed in place.
@@ -43,8 +79,8 @@ data class ScanLiveState(
     @JvmField var warpJunk: Boolean = false,
     /** WARP runs: MASQUE over HTTP/3 got no answer, HTTP/2 did. */
     @JvmField var warpHttp2: Boolean = false,
-    /** Finder runs only: confirmed endpoints, best first. */
-    @JvmField var hits: List<IpListEntry> = emptyList(),
+    /** Finder runs only: confirmed endpoints, best first, those outside the node filter included. */
+    @JvmField var hits: List<WarpHit> = emptyList(),
     @JvmField var probed: Long = 0L,
     @JvmField var probePassed: Long = 0L,
     @JvmField var urlTested: Long = 0L,
@@ -85,6 +121,9 @@ internal interface ScanRun {
     val isFinalized: Boolean
 
     fun liveState(): ScanLiveState
+
+    /** Finder runs: hits outside the filter do not count toward the stop rules. Any thread. */
+    fun setNodeFilter(filter: NodeFilter) {}
 }
 
 /**

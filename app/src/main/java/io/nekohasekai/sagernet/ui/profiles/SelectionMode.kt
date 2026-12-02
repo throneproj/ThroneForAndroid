@@ -291,7 +291,7 @@ class SelectionMode(private val host: ConfigurationFragment) {
                     if (created) SelectionMode.editGroup(requireContext(), target)
                 }
                 snackbar(
-                    if (refusal != null) SubscriptionClient.refusalText(refusal, move = true)
+                    if (refusal != null) SubscriptionClient.refusalText(refusal)
                     else resources.getQuantityString(R.plurals.profiles_moved, outcome.moved, outcome.moved, target.displayName())
                 ).show()
             }
@@ -358,8 +358,8 @@ class SelectionMode(private val host: ConfigurationFragment) {
     companion object {
 
         /**
-         * The "Move to group" menu (mainwindow_menus.cpp): the [groups] a move may target (not [sourceGid], not archived,
-         * not a subscription), then "New group", which asks for a name and adds a basic group. [onPicked] gets the
+         * The "Move to group" menu (mainwindow_menus.cpp): the [groups] a move may target (not [sourceGid], not
+         * archived), then "New group", which asks for a name and adds a basic group. [onPicked] gets the
          * target off the main thread, and whether "New group" just created it. The subscription queue's states are
          * watched from the menu on (within [scope]), so the move knows which groups are updating.
          */
@@ -370,7 +370,7 @@ class SelectionMode(private val host: ConfigurationFragment) {
             sourceGid: Long,
             onPicked: suspend (target: ProxyGroup, created: Boolean) -> Unit,
         ) {
-            val targets = groups.filter { it.id != sourceGid && !it.archive && !it.isSubscription }
+            val targets = groups.filter { it.id != sourceGid && !it.archive }
             val watch = scope.launch { SubscriptionClient.states.collect {} }
             var picked = false
             fun pick(created: Boolean, target: suspend () -> ProxyGroup) = runOnDefaultDispatcher {

@@ -21,7 +21,7 @@ import io.nekohasekai.sagernet.route.RuleSets
 /** Display texts shared by the routing screens. Action and field tokens are the sing-box / desktop names. */
 internal object RouteTexts {
 
-    /** proxy, direct, block, "Proxy without exit" for warp-bypass, the server's name from [servers], or "missing server". */
+    /** proxy, direct, block, "Bypass WARP" for warp-bypass, the server's name from [servers], or "missing server". */
     fun outboundName(context: Context, id: Long, servers: Map<Long, String>): String = when (id) {
         OutboundIds.PROXY, OutboundIds.DIRECT, OutboundIds.BLOCK -> OutboundIds.toName(id)
         OutboundIds.WARP_BYPASS -> context.getString(R.string.route_outbound_no_exit)
@@ -179,6 +179,13 @@ internal object RouteServers {
             false
         }
         observing
+    }
+
+    /** "[group] name" of an existing profile [list] leaves out, so a rule already using an auto selector still names it. */
+    fun label(id: Long): String? {
+        val profile = ProfileManager.getProfile(id) ?: return null
+        val group = SagerDatabase.groupDao.getById(profile.groupId) ?: return null
+        return "[" + group.displayName() + "] " + profile.displayName()
     }
 
     /** The display names of the server profiles among [ids]; missing ones are left out. */

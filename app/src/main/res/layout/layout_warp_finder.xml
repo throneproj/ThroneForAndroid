@@ -88,6 +88,27 @@
                 android:textAppearance="?attr/textAppearanceBody2"
                 android:visibility="gone" />
 
+            <com.google.android.material.textfield.TextInputLayout
+                android:id="@+id/filter_layout"
+                style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:hint="@string/scan_finder_filter"
+                app:endIconMode="clear_text"
+                app:helperText="@string/scan_finder_filter_tip"
+                app:placeholderText="@string/scan_finder_filter_hint">
+
+                <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/filter"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:imeOptions="actionDone"
+                    android:inputType="text|textCapCharacters|textNoSuggestions"
+                    android:singleLine="true" />
+
+            </com.google.android.material.textfield.TextInputLayout>
+
             <com.google.android.material.card.MaterialCardView
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
@@ -114,6 +135,15 @@
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
                             android:text="@string/scan_column_endpoint"
+                            android:textAppearance="?attr/textAppearanceCaption"
+                            android:textColor="?android:attr/textColorSecondary" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:gravity="end"
+                            android:minWidth="56dp"
+                            android:text="@string/scan_column_node"
                             android:textAppearance="?attr/textAppearanceCaption"
                             android:textColor="?android:attr/textColorSecondary" />
 

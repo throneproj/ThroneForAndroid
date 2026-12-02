@@ -970,10 +970,8 @@
     <string name="profiles_more_options">گزینه‌های بیشتر</string>
     <string name="profiles_move_down">انتقال به پایین</string>
     <string name="profiles_move_to_group">انتقال به گروه</string>
-    <string name="import_target_subscription">این گروه یک اشتراک است: به‌روزرسانی بعدی، پروفایل‌هایی را که در آن وارد شده‌اند حذف می‌کند. گروه دیگری را انتخاب کنید و سپس دوباره وارد کنید.</string>
     <string name="import_target_archived">این گروه بایگانی شده است. گروه دیگری را انتخاب کنید و سپس دوباره وارد کنید.</string>
     <string name="import_target_gone">این گروه دیگر وجود ندارد.</string>
-    <string name="profiles_move_target_subscription">به‌روزرسانی بعدی یک گروه اشتراک، پروفایل‌هایی را که به آن منتقل شده‌اند حذف می‌کند. گروه دیگری را انتخاب کنید.</string>
     <string name="profiles_move_source_updating">اشتراک این گروه در حال به‌روزرسانی است. پس از پایان آن دوباره تلاش کنید.</string>
     <string name="profiles_move_up">انتقال به بالا</string>
     <string name="profiles_no_duplicates">پروفایل تکراری یافت نشد.</string>
@@ -1148,8 +1146,8 @@
     <string name="route_rule_ip_version">نسخه IP</string>
     <string name="route_rule_lines_hint">یک ورودی در هر خط</string>
     <string name="route_rule_missing_server">سرور مفقود (#%d)</string>
-    <string name="route_outbound_no_exit">پراکسی بدون خروجی</string>
-    <string name="route_outbound_no_exit_hint">فقط وقتی یک خروجی روشن است با «پراکسی» فرق دارد (تنظیمات › مسیریابی › خروجی): این سایت‌ها آن را دور می‌زنند و از پروفایل انتخاب‌شده خارج می‌شوند.</string>
+    <string name="route_outbound_no_exit">دور زدن WARP</string>
+    <string name="route_outbound_no_exit_hint">مانند «پراکسی»، اما وقتی WARP روشن است آن را دور می‌زند.</string>
     <string name="route_rule_name">نام</string>
     <string name="route_rule_network">شبکه</string>
     <string name="route_rule_no_drop">بدون رهاکردن</string>
@@ -1836,8 +1834,7 @@
     <string name="subs_filtered_out">%1$d پروفایل فیلتر شد.</string>
     <string name="subs_filtered_all_aborted">فیلترهای %1$s همه %2$d پروفایل اشتراک را حذف می‌کنند، بنابراین گروه بدون تغییر ماند.</string>
     <string name="subs_filter_ignored">فیلتر نام نامعتبر %1$s نادیده گرفته شد: %2$s</string>
-    <string name="grp_show_info_card">کارت اطلاعات اشتراک</string>
-    <string name="grp_show_info_card_tip">نمایش ترافیک، تاریخ انقضا، پیوندهای ارائه‌دهنده و اطلاعیه آن بالای پروفایل‌ها</string>
+    <string name="grp_hide_card">پنهان کردن کارت اشتراک</string>
     <string name="subs_announcement_from">اطلاعیه از %1$s: %2$s</string>
     <string name="subinfo_support">پشتیبانی</string>
     <string name="subinfo_expired">منقضی‌شده</string>
@@ -1849,6 +1846,8 @@
     <string name="subinfo_no_app">هیچ برنامه‌ای نمی‌تواند %s را باز کند</string>
     <string name="subinfo_details">جزئیات اشتراک</string>
     <string name="subinfo_details_new">جزئیات اشتراک، اطلاعیه جدید</string>
+    <string name="subinfo_hide">پنهان کردن کارت</string>
+    <string name="subinfo_hide_tip">پنهان کردن این کارت؛ در تنظیمات گروه می‌توان دوباره نمایشش داد</string>
     <string name="subinfo_label_provider">ارائه‌دهنده</string>
     <string name="subinfo_label_traffic">ترافیک</string>
     <string name="subinfo_traffic_used">%1$s از %2$s مصرف شده (%3$d%%)</string>
@@ -2523,6 +2522,7 @@
     <string name="validation_route_outbound_invalid">خروجی معتبر نیست؛ یکی دیگر انتخاب کنید.</string>
     <string name="validation_route_outbound_missing">پروفایل خروجی دیگر وجود ندارد؛ یکی دیگر انتخاب کنید.</string>
     <string name="validation_route_outbound_unroutable">قوانین مسیریابی نمی‌توانند از \"%1$s\" استفاده کنند: پروفایل‌های Extra Core و پیکربندی‌های کامل پشتیبانی نمی‌شوند. خروجی دیگری انتخاب کنید.</string>
+    <string name="validation_route_outbound_xray_full_config_group">پیکربندی کامل Xray در یک قانون مسیریابی نمی‌تواند پروکسی ورودی یا خروجی گروه داشته باشد.</string>
     <string name="validation_route_outbound_chain_empty">زنجیره \"%1$s\" هیچ گامی ندارد؛ خروجی دیگری انتخاب کنید.</string>
     <string name="validation_route_outbound_chain_hop">قوانین مسیریابی نمی‌توانند از زنجیره \"%1$s\" استفاده کنند: یکی از گام‌های آن وجود ندارد، یا زنجیره دیگر، پروفایل Extra Core یا پیکربندی کامل است. خروجی دیگری انتخاب کنید.</string>
     <string name="validation_route_port_range_field">محدوده در port_range قرار می‌گیرد و مانند 1000:2000 نوشته می‌شود.</string>
@@ -2814,6 +2814,7 @@
     <string name="chain_step_selector">زنجیره‌های دارای انتخابگر خودکار را نمی‌توان گام به گام آزمایش کرد؛ به‌جای آن اعضای آن را آزمایش کنید</string>
     <string name="autosel_status_paused_upstream">انتخابگر خودکار متوقف — بدون اتصال شبکه، یا گام‌های زنجیره در جلوی آن از کار افتاده‌اند (%d پروفایل نگه داشته شد)</string>
     <string name="autosel_notice_exhausted_upstream">همه پروفایل‌های در حال اجرا از طریق گام‌های جلوی آن از کار افتادند — بازسازی با نامزدهای بعدی.</string>
+    <string name="validation_route_outbound_selector">پروفایل‌های انتخابگر خودکار را نمی‌توان به‌عنوان خروجی قانون مسیریابی استفاده کرد. این پروفایل‌ها ذاتاً سنگین‌تر از آن هستند که به‌عنوان خروجی کمکی استفاده شوند.</string>
     <string name="validation_route_outbound_chain_selector">قوانین مسیریابی نمی‌توانند از زنجیره \"%1$s\" استفاده کنند: این زنجیره یک انتخابگر خودکار دارد، پس فقط قابل اجراست. خروجی دیگری انتخاب کنید.</string>
     <string name="route_outbound_chain_selector">پروفایل مسیریابی ترافیک را به %1$s می‌فرستد که یک انتخابگر خودکار دارد؛ چنین زنجیره‌ای فقط قابل اجراست و نمی‌توان آن را در قوانین مسیریابی به کار برد</string>
     <string name="xray_full_config_tag_clash">پیکربندی سفارشی Xray از برچسب «%1$s» استفاده می‌کند که Throne آن را برای یک پروفایل Xray دیگر هم می‌سازد؛ نام آن را در پیکربندی سفارشی تغییر دهید</string>
@@ -3240,7 +3241,12 @@
     <string name="scan_finder_placeholder">نقطه‌های پایانی کارآمد اینجا نمایش داده می‌شوند</string>
     <string name="scan_finder_search_again">جستجوی دوباره</string>
     <string name="scan_finder_use">استفاده از نقطه پایانی</string>
+    <string name="scan_finder_filter">فیلتر</string>
+    <string name="scan_finder_filter_hint">گره‌ها، مثلاً FRA یا !DME</string>
+    <string name="scan_finder_filter_tip">نقاط پایانی بیرون از فیلتر خاکستری می‌شوند و جستجو ادامه می‌یابد.</string>
+    <string name="scan_finder_all_filtered">همهٔ نقاط پایانی پیداشده بیرون از فیلتر گره‌ها هستند</string>
     <string name="scan_column_endpoint">نقطه پایانی</string>
+    <string name="scan_column_node">گره</string>
     <string name="scan_column_address">آدرس</string>
     <string name="scan_column_port">پورت</string>
     <string name="scan_column_loss">اتلاف</string>

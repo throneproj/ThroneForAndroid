@@ -24,8 +24,11 @@ internal class ChainRequest(
     val singToXrayPort: Int = -1,
     val xrayToSingPort: Int = -1,
     val xrayFullConfigPort: Int = -1,
-    /** Drops the user's own inbounds from a custom Xray full config (siblings would repeat the ports). */
-    val soleXrayInbound: Boolean = false,
+    /**
+     * A custom Xray full config that ends the chain runs beside other Xray instances: it goes to
+     * [BuildState.xrayFullConfigs] instead of the single Xray slot, without what would clash with another instance.
+     */
+    val sideXrayInstance: Boolean = false,
     /** Hop 0 is the WARP hop: it becomes `proxy` dialing through hop 1, which becomes `warp-bypass`. */
     val warpWrap: Boolean = false,
     val origin: HopOrigin = HopOrigin.NONE,
@@ -64,6 +67,9 @@ internal class HopChainOptions(
 internal class MemberBridges(val singToXray: Boolean, val xrayToSing: Boolean, val xrayFullConfig: Boolean) {
     val count: Int get() = (if (singToXray) 1 else 0) + (if (xrayToSing) 1 else 0) + (if (xrayFullConfig) 1 else 0)
 }
+
+/** The top-level keys of a side instance's config that would clash with another Xray instance, lower-cased. */
+private val SIDE_INSTANCE_ISOLATED_KEYS = setOf("inbounds", "api", "metrics", "reverse", "env", "geodata")
 
 /** chainScan (generate.cpp:1204-1213). */
 private class ChainScan {
@@ -340,16 +346,25 @@ internal class ChainBuilder(
                 "destOverride" to JsonArray.of("http", "tls", "quic"),
                 "routeOnly" to false,
             )
+            // Reads the listener inbounds, so it must run before they are dropped.
             Custom.routeXrayListenerRulesViaBridge(userXrayConfig)
+            if (req.sideXrayInstance) {
+                // Only what clashes with another instance goes; routing, balancers and observatories stay.
+                for (key in userXrayConfig.keys()) if (key.lowercase() in SIDE_INSTANCE_ISOLATED_KEYS) userXrayConfig.remove(key)
+            }
             val inbounds = JsonArray()
             inbounds.add(bridgeInbound)
-            if (!state.forTest && !req.soleXrayInbound) for (item in userXrayConfig.array("inbounds")) inbounds.add(item)
+            if (!state.forTest) for (item in userXrayConfig.array("inbounds")) inbounds.add(item)
             userXrayConfig["inbounds"] = inbounds
             if (ctx.xrayUseSystemCA) {
                 for (outbound in userXrayConfig.array("outbounds")) if (outbound is JsonObject) useXraySystemCA(outbound)
             }
-            state.xrayConfig = userXrayConfig
-            state.isXrayNeeded = true
+            if (req.sideXrayInstance) {
+                state.xrayFullConfigs.add(userXrayConfig.toCompact())
+            } else {
+                state.xrayConfig = userXrayConfig
+                state.isXrayNeeded = true
+            }
         }
 
         val initialSingHops = ArrayList<Hop>()

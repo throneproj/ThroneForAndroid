@@ -968,8 +968,8 @@
     <string name="route_rule_action">Action</string>
     <string name="route_rule_outbound">Outbound</string>
     <string name="route_rule_missing_server">Missing server (#%d)</string>
-    <string name="route_outbound_no_exit">Proxy without exit</string>
-    <string name="route_outbound_no_exit_hint">Only differs from Proxy while an exit is on (Settings › Routing › Exit): these sites skip it and leave through the selected profile.</string>
+    <string name="route_outbound_no_exit">Bypass WARP</string>
+    <string name="route_outbound_no_exit_hint">Like Proxy, but skips WARP while it is on.</string>
     <string name="route_rule_reject_method">Reject method</string>
     <string name="route_rule_strategy">Resolve strategy</string>
     <string name="route_rule_override_destination">Override destination</string>
@@ -1305,10 +1305,8 @@
     <string name="deep_link">Deep link</string>
     <string name="export_config">Export config</string>
     <string name="profiles_move_to_group">Move to group</string>
-    <string name="import_target_subscription">This group is a subscription: its next update removes profiles imported into it. Select another group, then import again.</string>
     <string name="import_target_archived">This group is archived. Select another group, then import again.</string>
     <string name="import_target_gone">This group no longer exists.</string>
-    <string name="profiles_move_target_subscription">A subscription group\'s next update removes profiles moved into it. Choose another group.</string>
     <string name="profiles_move_source_updating">This group\'s subscription is being updated. Try again when it finishes.</string>
     <plurals name="profiles_moved">
         <item quantity="one">Moved %1$d profile to %2$s</item>
@@ -1985,8 +1983,7 @@
     <string name="subs_filtered_all_aborted">The filters of %1$s remove all %2$d profiles of the subscription, so the group was left unchanged.</string>
     <string name="subs_filter_ignored">Ignored the invalid name filter %1$s: %2$s</string>
 
-    <string name="grp_show_info_card">Subscription info card</string>
-    <string name="grp_show_info_card_tip">Show the traffic, the expiry, the provider\'s links and its announcement above the profiles</string>
+    <string name="grp_hide_card">Hide subscription card</string>
     <string name="subs_announcement_from">Announcement from %1$s: %2$s</string>
     <string name="subinfo_support">Support</string>
     <string name="subinfo_expired">Expired</string>
@@ -1998,6 +1995,8 @@
     <string name="subinfo_no_app">No app can open %s</string>
     <string name="subinfo_details">Subscription details</string>
     <string name="subinfo_details_new">Subscription details, new announcement</string>
+    <string name="subinfo_hide">Hide card</string>
+    <string name="subinfo_hide_tip">Hide this card; the group\'s settings can show it again</string>
     <string name="subinfo_label_provider">Provider</string>
     <string name="subinfo_label_traffic">Traffic</string>
     <string name="subinfo_traffic_used">%1$s of %2$s used (%3$d%%)</string>
@@ -2680,6 +2679,7 @@
     <string name="validation_route_outbound_invalid">Not a valid outbound; pick another one.</string>
     <string name="validation_route_outbound_missing">The outbound profile no longer exists; pick another one.</string>
     <string name="validation_route_outbound_unroutable">Routing rules cannot use \"%1$s\": extra core profiles and full configs are not supported. Pick another outbound.</string>
+    <string name="validation_route_outbound_xray_full_config_group">An Xray full config used in a routing rule cannot have a group front or landing proxy.</string>
     <string name="validation_route_outbound_chain_empty">The chain \"%1$s\" has no hops; pick another outbound.</string>
     <string name="validation_route_outbound_chain_hop">Routing rules cannot use the chain \"%1$s\": a hop of it is missing, another chain, an extra core profile or a full config. Pick another outbound.</string>
     <string name="validation_route_port_range_field">A range goes in port_range, written like 1000:2000.</string>
@@ -2972,6 +2972,7 @@
     <string name="chain_step_selector">Chains with an auto selector cannot be tested hop by hop; test its members instead</string>
     <string name="autosel_status_paused_upstream">Auto selector paused — no network connection, or the chain hops in front of it are down (%d profiles held)</string>
     <string name="autosel_notice_exhausted_upstream">Every running profile stopped working through the hops in front of it — rebuilding with the next candidates.</string>
+    <string name="validation_route_outbound_selector">Autoselector profiles cannot be used as route rule outbound. They are inherently too heavy to be used as auxiliary outbounds.</string>
     <string name="validation_route_outbound_chain_selector">Routing rules cannot use the chain \"%1$s\": it holds an auto selector, so it can only be started. Pick another outbound.</string>
     <string name="route_outbound_chain_selector">The routing profile sends traffic to %1$s, which holds an auto selector; such a chain can only be started, not used in routing rules</string>
     <string name="xray_full_config_tag_clash">The custom Xray config uses the tag \"%1$s\", which Throne also generates for another Xray profile; rename it in the custom config</string>
@@ -3405,7 +3406,12 @@
     <string name="scan_finder_placeholder">Working endpoints appear here</string>
     <string name="scan_finder_search_again">Search again</string>
     <string name="scan_finder_use">Use endpoint</string>
+    <string name="scan_finder_filter">Filter</string>
+    <string name="scan_finder_filter_hint">Nodes, e.g. FRA or !DME</string>
+    <string name="scan_finder_filter_tip">Endpoints outside the filter turn gray and the search goes on.</string>
+    <string name="scan_finder_all_filtered">Every endpoint found is outside the node filter</string>
     <string name="scan_column_endpoint">Endpoint</string>
+    <string name="scan_column_node">Node</string>
     <string name="scan_column_address">Address</string>
     <string name="scan_column_port">Port</string>
     <string name="scan_column_loss">Loss</string>

@@ -950,10 +950,8 @@
     <string name="profiles_more_options">Другие параметры</string>
     <string name="profiles_move_down">Переместить вниз</string>
     <string name="profiles_move_to_group">Переместить в группу</string>
-    <string name="import_target_subscription">Эта группа — подписка: при следующем обновлении импортированные в неё профили будут удалены. Выберите другую группу и импортируйте снова.</string>
     <string name="import_target_archived">Эта группа в архиве. Выберите другую группу и импортируйте снова.</string>
     <string name="import_target_gone">Этой группы больше не существует.</string>
-    <string name="profiles_move_target_subscription">При следующем обновлении группы-подписки перемещённые в неё профили будут удалены. Выберите другую группу.</string>
     <string name="profiles_move_source_updating">Подписка этой группы обновляется. Повторите попытку, когда обновление завершится.</string>
     <string name="profiles_move_up">Переместить вверх</string>
     <string name="profiles_no_duplicates">Дублирующиеся профили не найдены.</string>
@@ -1128,8 +1126,8 @@
     <string name="route_rule_ip_version">Версия IP</string>
     <string name="route_rule_lines_hint">По одной записи в строке</string>
     <string name="route_rule_missing_server">Сервер отсутствует (#%d)</string>
-    <string name="route_outbound_no_exit">Прокси без выхода</string>
-    <string name="route_outbound_no_exit_hint">Отличается от «Прокси» только при включённом выходе (Настройки › Маршрутизация › Выход): эти сайты идут в обход него и выходят через выбранный профиль.</string>
+    <string name="route_outbound_no_exit">В обход WARP</string>
+    <string name="route_outbound_no_exit_hint">Как «Прокси», но в обход WARP, пока он включён.</string>
     <string name="route_rule_name">Имя</string>
     <string name="route_rule_network">Сеть</string>
     <string name="route_rule_no_drop">Без drop</string>
@@ -1864,8 +1862,7 @@
     <string name="subs_filtered_out">Отфильтровано профилей: %1$d.</string>
     <string name="subs_filtered_all_aborted">Фильтры группы %1$s отсеивают все профили подписки (%2$d), поэтому группа оставлена без изменений.</string>
     <string name="subs_filter_ignored">Проигнорирован недопустимый фильтр имён %1$s: %2$s</string>
-    <string name="grp_show_info_card">Карточка сведений о подписке</string>
-    <string name="grp_show_info_card_tip">Показывать трафик, срок действия, ссылки провайдера и его объявление над профилями</string>
+    <string name="grp_hide_card">Скрыть карточку подписки</string>
     <string name="subs_announcement_from">Объявление от %1$s: %2$s</string>
     <string name="subinfo_support">Поддержка</string>
     <string name="subinfo_expired">Истекла</string>
@@ -1877,6 +1874,8 @@
     <string name="subinfo_no_app">Нет приложения, способного открыть %s</string>
     <string name="subinfo_details">Сведения о подписке</string>
     <string name="subinfo_details_new">Сведения о подписке, новое объявление</string>
+    <string name="subinfo_hide">Скрыть карточку</string>
+    <string name="subinfo_hide_tip">Скрыть эту карточку; вернуть её можно в настройках группы</string>
     <string name="subinfo_label_provider">Провайдер</string>
     <string name="subinfo_label_traffic">Трафик</string>
     <string name="subinfo_traffic_used">Использовано %1$s из %2$s (%3$d%%)</string>
@@ -2569,6 +2568,7 @@
     <string name="validation_route_outbound_invalid">Недопустимый исходящий; выберите другой.</string>
     <string name="validation_route_outbound_missing">Профиль исходящего больше не существует; выберите другой.</string>
     <string name="validation_route_outbound_unroutable">Правила маршрутизации не могут использовать «%1$s»: профили с дополнительным ядром и полные конфигурации не поддерживаются. Выберите другой исходящий.</string>
+    <string name="validation_route_outbound_xray_full_config_group">Полную конфигурацию Xray можно использовать в правиле только без входного и выходного прокси группы.</string>
     <string name="validation_route_outbound_chain_empty">В цепочке «%1$s» нет звеньев; выберите другой исходящий.</string>
     <string name="validation_route_outbound_chain_hop">Правила маршрутизации не могут использовать цепочку «%1$s»: одно из её звеньев отсутствует, является другой цепочкой, профилем с дополнительным ядром или полной конфигурацией. Выберите другой исходящий.</string>
     <string name="validation_route_port_range_field">Диапазон указывается в port_range в виде 1000:2000.</string>
@@ -2866,6 +2866,7 @@
     <string name="chain_step_selector">Цепочки с автовыбором нельзя проверить по звеньям; проверьте вместо этого его участников</string>
     <string name="autosel_status_paused_upstream">Автовыбор на паузе — нет сетевого соединения или звенья цепочки перед ним не работают (удерживается %d проф.)</string>
     <string name="autosel_notice_exhausted_upstream">Все запущенные профили перестали работать через звенья перед ним — пересборка со следующими кандидатами.</string>
+    <string name="validation_route_outbound_selector">Профили автовыбора нельзя использовать как outbound правила маршрутизации. Они по своей природе слишком тяжелые для вспомогательных outbound.</string>
     <string name="validation_route_outbound_chain_selector">Правила маршрутизации не могут использовать цепочку «%1$s»: в ней есть автовыбор, поэтому её можно только запустить. Выберите другой исходящий.</string>
     <string name="route_outbound_chain_selector">Профиль маршрутизации направляет трафик в %1$s, где есть автовыбор; такую цепочку можно только запустить, но не использовать в правилах маршрутизации</string>
     <string name="xray_full_config_tag_clash">Пользовательская конфигурация Xray использует тег «%1$s», который Throne также создаёт для другого профиля Xray; переименуйте его в пользовательской конфигурации</string>
@@ -3362,7 +3363,12 @@
     <string name="scan_finder_placeholder">Здесь появятся рабочие конечные точки</string>
     <string name="scan_finder_search_again">Искать снова</string>
     <string name="scan_finder_use">Использовать</string>
+    <string name="scan_finder_filter">Фильтр</string>
+    <string name="scan_finder_filter_hint">Узлы, например FRA или !DME</string>
+    <string name="scan_finder_filter_tip">Конечные точки вне фильтра становятся серыми, а поиск продолжается.</string>
+    <string name="scan_finder_all_filtered">Все найденные конечные точки вне фильтра узлов</string>
     <string name="scan_column_endpoint">Конечная точка</string>
+    <string name="scan_column_node">Узел</string>
     <string name="scan_column_address">Адрес</string>
     <string name="scan_column_port">Порт</string>
     <string name="scan_column_loss">Потери</string>
