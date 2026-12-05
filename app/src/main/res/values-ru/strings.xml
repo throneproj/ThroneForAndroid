@@ -3339,6 +3339,8 @@
     <string name="resolver_iplist_title">Список IP</string>
     <string name="resolver_iplist_hint">Резолверы из этого списка IP используются после строк выше. Порт по умолчанию: 53.</string>
     <string name="resolver_iplist_missing">Этот список IP больше не существует, поэтому резолверы из него не добавляются.</string>
+    <string name="resolver_limit_warning">Используются только первые %1$s резолверов.</string>
+    <string name="resolver_limit_warning_masterdns">Используются только первые %1$s резолверов: MasterDNS берёт не более %2$s пар из домена и резолвера.</string>
     <string name="scan_finder_title">Найти конечную точку WARP</string>
     <string name="scan_finder_sum">Поиск конечной точки WARP, работающей в этой сети.</string>
     <string name="scan_finder_sum_not_warp">Только для профилей Cloudflare WARP.</string>

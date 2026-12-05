@@ -10,6 +10,7 @@ import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.outbound.QtStrings
 import io.nekohasekai.sagernet.outbound.common.DnsTunnelChecks
+import io.nekohasekai.sagernet.outbound.common.ResolverFlavor
 import io.nekohasekai.sagernet.outbound.types.Dnstt
 import io.nekohasekai.sagernet.outbound.types.DnsttChecks
 import io.nekohasekai.sagernet.outbound.types.dnsTunnelNumberText
@@ -68,7 +69,7 @@ class DnsttSettingsActivity : BindingSettingsActivity<Dnstt>() {
     private var selectedMode = MODE_CLASSIC
     private var payloadRow: Preference? = null
     private var defaultRows: List<Preference> = emptyList()
-    private val resolverList = ResolverListRow(KEY_RESOLVER_LIST)
+    private val resolverList = ResolverListRow(KEY_RESOLVER_LIST, ResolverFlavor.Dnstt)
 
     private fun native() = selectedMode == MODE_VAYDNS
 
@@ -135,6 +136,7 @@ class DnsttSettingsActivity : BindingSettingsActivity<Dnstt>() {
 
         onMenu(KEY_MODE) { selected ->
             selectedMode = selected.ifEmpty { MODE_CLASSIC }
+            resolverList.flavor = if (selectedMode == MODE_CLASSIC) ResolverFlavor.Dnstt else ResolverFlavor.VayDns
             setVisible(native(), "record_type", "client_id_size")
             setVisible(selectedMode != MODE_CLASSIC, "max_qname_len")
             for (row in defaultRows) row.refreshSummary()
@@ -198,7 +200,7 @@ class DnsttSettingsActivity : BindingSettingsActivity<Dnstt>() {
         bind("client_id_size", Validation.Rules.int(0, 253))
         bind("max_qname_len", Validation.Rules.int(0, 253))
         bind(KEY_RPS) { text -> if (text.isEmpty() || RPS_TEXT.matches(text)) "" else vtr(R.string.validation_must_be_number) }
-        resolverList.bindValidation(this)
+        resolverList.bindValidation(this, "resolvers.lines")
     }
 
     companion object {

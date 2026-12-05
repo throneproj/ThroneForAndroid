@@ -6,6 +6,7 @@ import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
+import io.nekohasekai.sagernet.outbound.common.ResolverFlavor
 import io.nekohasekai.sagernet.outbound.types.MasterDns
 import io.nekohasekai.sagernet.outbound.types.MasterDnsChecks
 import io.nekohasekai.sagernet.ui.ValidationForm
@@ -19,7 +20,7 @@ class MasterDnsSettingsActivity : BindingSettingsActivity<MasterDns>() {
     override fun createEntity() = MasterDns()
     override val preferencesResource = R.xml.masterdns_preferences
 
-    private val resolverList = ResolverListRow("resolver_list")
+    private val resolverList = ResolverListRow("resolver_list", ResolverFlavor.MasterDns)
 
     init {
         pbm.text("name")
@@ -87,7 +88,7 @@ class MasterDnsSettingsActivity : BindingSettingsActivity<MasterDns>() {
         for (key in arrayOf("mtu_min_upload", "mtu_max_upload", "mtu_min_download", "mtu_max_download", "mtu_test_retries", "mtu_test_parallelism")) {
             bind(key, Validation.Rules.int(0, Int.MAX_VALUE.toLong()))
         }
-        resolverList.bindValidation(this)
+        resolverList.bindValidation(this, "resolvers.lines", "domains")
     }
 
     companion object {

@@ -3147,6 +3147,8 @@
     <string name="resolver_iplist_title">IP 列表</string>
     <string name="resolver_iplist_hint">此 IP 列表中的解析器，在上方各行之后使用。默认端口：53。</string>
     <string name="resolver_iplist_missing">此 IP 列表已不存在，因此不会添加任何解析器。</string>
+    <string name="resolver_limit_warning">仅使用前 %1$s 个解析器。</string>
+    <string name="resolver_limit_warning_masterdns">仅使用前 %1$s 个解析器：MasterDNS 最多使用 %2$s 个域名与解析器的组合。</string>
     <string name="scan_finder_title">查找 WARP 端点</string>
     <string name="scan_finder_sum">搜索在此网络上可用的 WARP 端点。</string>
     <string name="scan_finder_sum_not_warp">仅适用于 Cloudflare WARP 配置。</string>

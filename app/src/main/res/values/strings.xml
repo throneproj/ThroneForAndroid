@@ -3384,6 +3384,8 @@
     <string name="resolver_iplist_title">IP list</string>
     <string name="resolver_iplist_hint">Resolvers from this IP list, used after the lines above. Default port: 53.</string>
     <string name="resolver_iplist_missing">This IP list no longer exists, so it adds no resolvers.</string>
+    <string name="resolver_limit_warning">Only the first %1$s resolvers are used.</string>
+    <string name="resolver_limit_warning_masterdns">Only the first %1$s resolvers are used: MasterDNS takes at most %2$s pairs of domain and resolver.</string>
 
     <!-- WARP finder and resolver scan screens -->
     <string name="scan_finder_title">Find WARP endpoint</string>

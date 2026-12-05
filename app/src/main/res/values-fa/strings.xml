@@ -3221,6 +3221,8 @@
     <string name="resolver_iplist_title">فهرست IP</string>
     <string name="resolver_iplist_hint">ریزالورهای این فهرست IP پس از خطوط بالا به کار می‌روند. پورت پیش‌فرض: 53.</string>
     <string name="resolver_iplist_missing">این فهرست IP دیگر وجود ندارد، بنابراین ریزالوری اضافه نمی‌کند.</string>
+    <string name="resolver_limit_warning">فقط %1$s ریزالور نخست به کار می‌روند.</string>
+    <string name="resolver_limit_warning_masterdns">فقط %1$s ریزالور نخست به کار می‌روند: MasterDNS حداکثر %2$s جفت دامنه و ریزالور را به کار می‌گیرد.</string>
     <string name="scan_finder_title">یافتن نقطه پایانی WARP</string>
     <string name="scan_finder_sum">جستجوی یک نقطه پایانی WARP که روی این شبکه کار کند.</string>
     <string name="scan_finder_sum_not_warp">فقط برای پروفایل‌های Cloudflare WARP.</string>

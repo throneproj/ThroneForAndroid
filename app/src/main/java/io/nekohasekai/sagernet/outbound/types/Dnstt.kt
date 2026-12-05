@@ -599,7 +599,7 @@ class Dnstt : Outbound("dnstt") {
         obj["type"] = "dnstt"
         obj.merge(baseBuild(ctx))
         writeCommon(obj)
-        val built = ResolverSources.build(resolvers, ResolverFlavor.Dnstt, displayTypeAndName(), ctx)
+        val built = ResolverSources.build(resolvers, if (mode == "vaydns") ResolverFlavor.VayDns else ResolverFlavor.Dnstt, displayTypeAndName(), ctx)
         if (built.error.isNotEmpty()) return BuildResult(JsonObject(), built.error)
         if (tcp_fallback) {
             for (resolver in built.resolvers) {

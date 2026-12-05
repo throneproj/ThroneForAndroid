@@ -6,6 +6,7 @@ import androidx.preference.PreferenceFragmentCompat
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.outbound.common.ResolverChecks
+import io.nekohasekai.sagernet.outbound.common.ResolverFlavor
 import io.nekohasekai.sagernet.outbound.common.XrayChecks
 import io.nekohasekai.sagernet.outbound.common.XrayKcp
 import io.nekohasekai.sagernet.outbound.common.XrayXDrive
@@ -164,7 +165,7 @@ class XrayVlessSettingsActivity : BindingSettingsActivity<XrayVless>() {
     /** Set once the screen exists: re-reads the finalmask the JSON editor may have changed. */
     private var finalmaskEdited: (() -> Unit)? = null
 
-    private val xdnsResolverList = ResolverListRow(XDNS_RESOLVER_LIST)
+    private val xdnsResolverList = ResolverListRow(XDNS_RESOLVER_LIST, ResolverFlavor.Xdns)
 
     override fun onResume() {
         finalmaskEdited?.invoke()
@@ -350,7 +351,7 @@ class XrayVlessSettingsActivity : BindingSettingsActivity<XrayVless>() {
             XrayChecks.xrayKCPMaxSendingWindow(cached("$STREAM.kcp.maxSendingWindow"), cached("$STREAM.kcp.mtu"))
         }
         bindLines(XDNS_RESOLVERS, ResolverChecks::xdnsLine)
-        xdnsResolverList.bindValidation(this)
+        xdnsResolverList.bindValidation(this, XDNS_RESOLVERS)
         addRule(listOf("encryption", "$STREAM.network")) {
             XrayVlessChecks.xrayXDriveEncryption(cached("encryption"), cached("$STREAM.network"))
         }
