@@ -272,6 +272,53 @@ object ResolverSources {
         return if (line.bits < 127) total - 1 else total
     }
 
+    // A MasterDns line's addresses as the core walks them. IPv4 sits in the IPv4-mapped space, as the core unmaps it.
+    private class Span(val high: ULong, val first: ULong, val last: ULong)
+
+    private fun span(line: Line): Span? {
+        val hostBits = if (line.kind == Kind.Range) (if (line.v6) 128 else 32) - line.bits else 0
+        if (hostBits !in 0..16) return null
+        var high = 0uL
+        var low = 0uL
+        val v4: Boolean
+        if (line.v6) {
+            val bytes = Hosts.parseIpv6(line.host) ?: return null
+            for (i in 0 until 8) high = high shl 8 or (bytes[i].toULong() and 0xFFuL)
+            for (i in 8 until 16) low = low shl 8 or (bytes[i].toULong() and 0xFFuL)
+            v4 = high == 0uL && low shr 32 == 0xFFFFuL
+        } else {
+            low = 0xFFFFuL shl 32 or (Hosts.parseIpv4(line.host) ?: return null).toULong()
+            v4 = true
+        }
+        val hostMask = (1uL shl hostBits) - 1uL
+        var first = low and hostMask.inv()
+        var last = first or hostMask
+        if (hostBits > 1) {
+            first++
+            if (v4) last--
+        }
+        return Span(high, first, last)
+    }
+
+    // The core keeps the first resolvers by IP, whatever their port, so overlaps count once.
+    private fun distinct(spans: MutableList<Span>): Long {
+        spans.sortWith(compareBy<Span>({ it.high }, { it.first }))
+        var count = 0L
+        var i = 0
+        while (i < spans.size) {
+            val high = spans[i].high
+            val first = spans[i].first
+            var last = spans[i].last
+            i++
+            while (i < spans.size && spans[i].high == high && spans[i].first <= last) {
+                last = maxOf(last, spans[i].last)
+                i++
+            }
+            count += (last - first).toLong() + 1
+        }
+        return count
+    }
+
     private fun rangeLimit(line: Line, limit: Long): String {
         if (line.kind != Kind.Range || rangeHosts(line) <= limit) return ""
         val small = limit <= DNSTT_RANGE_HOSTS
@@ -368,8 +415,7 @@ object ResolverSources {
         val cap = if (masterDns) 0 else limit(flavor)
         val dnstt = isDnstt(flavor)
         var pastLimit = 0L
-        val masterDnsHosts = HashSet<String>()
-        var masterDnsCount = 0L
+        val masterDnsSpans = ArrayList<Span>()
         fun full() = cap > 0 && resolvers.size >= cap
         fun add(value: Any, key: String): Boolean {
             if (key in seen) return true
@@ -387,11 +433,7 @@ object ResolverSources {
             val text = hostPort(target, line.v6, line.port)
             if (text in seen) return
             add(text, text)
-            if (line.kind == Kind.Range) {
-                masterDnsCount += rangeHosts(line)
-            } else if (masterDnsHosts.add(line.host)) {
-                masterDnsCount++
-            }
+            span(line)?.let { masterDnsSpans.add(it) }
         }
 
         fun invalid(raw: String, error: String) = ResolverBuild(resolvers, "$owner: the resolver \"${raw.trim()}\" is invalid: $error")
@@ -469,7 +511,7 @@ object ResolverSources {
             if (problem.isNotEmpty()) logOnce(source.ipListId, "$owner: $problem")
         }
 
-        if (masterDns) pastLimit = maxOf(masterDnsCount - limit(flavor, domains), 0L)
+        if (masterDns) pastLimit = maxOf(distinct(masterDnsSpans) - limit(flavor, domains), 0L)
         if (resolvers.isEmpty() && flavor != ResolverFlavor.Xdns) {
             if (dnstt) resolvers.add(jsonObjectOf("type" to "system")) else resolvers.add("system")
         }
