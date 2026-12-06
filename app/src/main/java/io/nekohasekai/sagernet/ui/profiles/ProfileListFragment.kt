@@ -324,7 +324,9 @@ class ProfileListFragment : Fragment(R.layout.layout_profile_list) {
 
             override fun clearView(recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder) {
                 super.clearView(recyclerView, viewHolder)
-                adapter.endDrag()
+                // ItemTouchHelper calls this during a layout when the dragged row is detached; ending the drag
+                // notifies the rows, which RecyclerView only allows after the layout.
+                if (recyclerView.isComputingLayout) recyclerView.post { adapter.endDrag() } else adapter.endDrag()
             }
         }).also { it.attachToRecyclerView(list) }
     }
