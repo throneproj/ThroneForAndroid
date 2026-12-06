@@ -2785,6 +2785,7 @@
     <string name="service_category_other">其他</string>
     <string name="validation_chain_selector_twice">一条链只能包含一个自动选择。</string>
     <string name="validation_chain_selector_custom">自动选择不能与自定义配置位于同一条链中。</string>
+    <string name="validation_selector_group_custom">自动选择所在分组不能将额外核心配置或自定义配置用作前置代理或落地代理。</string>
     <string name="chain_step_selector">包含自动选择的链无法逐跳测试；请改为测试其成员</string>
     <string name="autosel_status_paused_upstream">自动选择已暂停——无网络连接，或其前方的链跳已断开（保留 %d 个配置）</string>
     <string name="autosel_notice_exhausted_upstream">所有运行中的配置经由其前方的跳均已停止工作——正用下一批候选重建。</string>

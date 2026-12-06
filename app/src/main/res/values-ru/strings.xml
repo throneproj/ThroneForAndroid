@@ -2878,6 +2878,7 @@
     <string name="service_category_other">Другое</string>
     <string name="validation_chain_selector_twice">В цепочке может быть только один автовыбор.</string>
     <string name="validation_chain_selector_custom">Автовыбор не может находиться в одной цепочке с пользовательской конфигурацией.</string>
+    <string name="validation_selector_group_custom">Группа автовыбора не может использовать профиль с доп. ядром или пользовательскую конфигурацию как фронтовый или посадочный прокси.</string>
     <string name="chain_step_selector">Цепочки с автовыбором нельзя проверить по звеньям; проверьте вместо этого его участников</string>
     <string name="autosel_status_paused_upstream">Автовыбор на паузе — нет сетевого соединения или звенья цепочки перед ним не работают (удерживается %d проф.)</string>
     <string name="autosel_notice_exhausted_upstream">Все запущенные профили перестали работать через звенья перед ним — пересборка со следующими кандидатами.</string>

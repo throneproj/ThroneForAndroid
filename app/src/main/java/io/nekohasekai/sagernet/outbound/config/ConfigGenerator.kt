@@ -44,24 +44,27 @@ class ConfigGenerator @JvmOverloads constructor(
 
     /**
      * The config for the started profile [profileId]; [landingProxyId] becomes the exit and [frontProxyId] the
-     * entry of the main chain when > 0 (the group's landing / front proxy, generate.cpp:1815-1832). An auto-selector
-     * ignores both: each member is built with the landing / front proxy of the tracked group it came from, the one its
-     * plan checked it against. The bridge ports go to [ports], which the box running the config closes; without one
+     * entry of the main chain when > 0 (the landing / front proxy of its group [groupId], generate.cpp:1815-1832). An
+     * auto-selector also builds each member with the landing / front proxy of the tracked group it came from, the one
+     * its plan checked it against. The bridge ports go to [ports], which the box running the config closes; without one
      * they are leased for the build only. [groupName] names the group when its landing / front proxy is gone.
      */
     @JvmOverloads
     fun build(
         profileId: Long, landingProxyId: Long = -1, frontProxyId: Long = -1, ports: PortLease? = null, groupName: String = "",
+        groupId: Long = -1,
     ): GeneratedConfig {
         val lease = ports ?: PortLease()
         try {
-            return buildLeased(profileId, landingProxyId, frontProxyId, lease, groupName)
+            return buildLeased(profileId, landingProxyId, frontProxyId, lease, groupName, groupId)
         } finally {
             if (ports == null) lease.close()
         }
     }
 
-    private fun buildLeased(profileId: Long, landingProxyId: Long, frontProxyId: Long, ports: PortLease, groupName: String): GeneratedConfig {
+    private fun buildLeased(
+        profileId: Long, landingProxyId: Long, frontProxyId: Long, ports: PortLease, groupName: String, groupId: Long,
+    ): GeneratedConfig {
         val reads = RecordingProfiles(profiles)
         val profile = reads.get(profileId) ?: return GeneratedConfig.failure("Profile $profileId does not exist")
         if (profile.invalid) return GeneratedConfig.failure("Profile $profileId has a type this build cannot use: ${profile.type}")
@@ -98,8 +101,8 @@ class ConfigGenerator @JvmOverloads constructor(
             selectorHop != null -> AutoSelectorPlanner(routing.selectors, clock).plan(selectorHop.first, selectorHop.second)
             else -> null
         }
-        val landing = if (profile is AutoSelector) -1L else landingProxyId
-        val front = if (profile is AutoSelector) -1L else frontProxyId
+        val landing = landingProxyId
+        val front = frontProxyId
 
         calculatePrerequisites(state, chains, reads, profile, route, landing, front, plan)
         if (state.failed) return GeneratedConfig.failure(state.error)
@@ -109,7 +112,7 @@ class ConfigGenerator @JvmOverloads constructor(
         buildCertificateSection(state)
         buildInboundSection(state)
         val origin = HopOrigin(profile, listOf(ChainGroup(groupName, landing, front)))
-        buildOutboundsSection(state, chains, reads, profile, profileId, landing, front, plan, selectorHop, origin)
+        buildOutboundsSection(state, chains, reads, profile, profileId, groupId, landing, front, plan, selectorHop, origin)
         if (state.failed) return GeneratedConfig.failure(state.error)
         buildDnsSection(state, useDnsObj = true)
         buildRouteSection(state, route)
@@ -300,8 +303,8 @@ class ConfigGenerator @JvmOverloads constructor(
     }
 
     /**
-     * The landing / front proxies the main path dials: the given pair (none for a started auto-selector) and, with an
-     * auto-selector started or as a chain hop, those of the groups its built members came from, each once.
+     * The landing / front proxies the main path dials: the given pair and, with an auto-selector started or as a chain
+     * hop, those of the groups its built members came from, each once.
      */
     private fun groupProxyIds(landingProxyId: Long, frontProxyId: Long, plan: AutoSelectorPlan?): Collection<Long> {
         val ids = linkedSetOf(frontProxyId, landingProxyId)
@@ -804,12 +807,16 @@ class ConfigGenerator @JvmOverloads constructor(
      * outbound, then bridges and `direct`. [origin] names a deleted hop of the main and route chains.
      */
     private fun buildOutboundsSection(
-        state: BuildState, chains: ChainBuilder, reads: ProfileProvider, profile: Outbound, profileId: Long,
+        state: BuildState, chains: ChainBuilder, reads: ProfileProvider, profile: Outbound, profileId: Long, groupId: Long,
         landingProxyId: Long, frontProxyId: Long, plan: AutoSelectorPlan?, selectorHop: Pair<Long, AutoSelector>?,
         origin: HopOrigin,
     ) {
         val warpWrap = ExitHop.wraps(settings)
-        if (profile is AutoSelector && plan != null) {
+        // Members of the selector's own group carry its front themselves, so only a landing or other groups need a wrap.
+        val groupWrapsSelector = profile is AutoSelector &&
+            (landingProxyId > 0 || (frontProxyId > 0 && !profile.drawsOnlyFrom(groupId)))
+        val aroundSelector = if (profile is AutoSelector && groupWrapsSelector) profileId to profile else selectorHop
+        if (profile is AutoSelector && plan != null && !groupWrapsSelector) {
             // With an exit in front every member sits behind the single `proxy`-tagged exit outbound, so the group takes warp-bypass.
             val request = SelectorGroupRequest(if (warpWrap) Tags.WARP_BYPASS else Tags.PROXY, landsOnProxy = warpWrap)
             buildAutoSelectorGroup(state, chains, reads, profile, profileId, plan, request)
@@ -818,9 +825,10 @@ class ConfigGenerator @JvmOverloads constructor(
                 buildExitInFrontOfSelector(state)
                 if (state.failed) return
             }
-        } else if (selectorHop != null && plan != null) {
+        } else if (aroundSelector != null && plan != null) {
             buildChainAroundSelector(
-                state, chains, reads, profile, selectorHop.first, selectorHop.second, plan, landingProxyId, frontProxyId, warpWrap, origin,
+                state, chains, reads, profile, aroundSelector.first, aroundSelector.second, plan, groupId, landingProxyId, frontProxyId,
+                warpWrap, origin,
             )
             if (state.failed) return
         } else {
@@ -886,6 +894,8 @@ class ConfigGenerator @JvmOverloads constructor(
         val upstreamResolvesViaDns: Boolean = false,
         /** Bytes land on WARP or the exit hops rather than on a member. */
         val landsOnProxy: Boolean = false,
+        /** The group whose landing (and, with an upstream, front) already wraps the whole selector. */
+        val outerGid: Long = -1,
     ) {
         /** Set when a member's outermost hop looks hostnames up via DNS rules. */
         var headsResolveViaDns = false
@@ -895,14 +905,16 @@ class ConfigGenerator @JvmOverloads constructor(
      * buildChainAroundSelector (generate.cpp): a chain with an auto-selector hop. The hops above the selector and the
      * group's front proxy are built once as `upstream-<n>`, which every member's chain detours into; the hops below it,
      * the group's landing proxy and WARP are the main chain, whose last hop detours into the group. The group is
-     * `auto-selector`, or `proxy` / `warp-bypass` when nothing but WARP is below it.
+     * `auto-selector`, or `proxy` / `warp-bypass` when nothing but WARP is below it. A selector started on its own is a
+     * chain of one, wrapped only by its group [groupId]'s front and landing.
      */
     private fun buildChainAroundSelector(
         state: BuildState, chains: ChainBuilder, reads: ProfileProvider, chain: Outbound, selectorId: Long,
-        selector: AutoSelector, plan: AutoSelectorPlan, landingProxyId: Long, frontProxyId: Long, warpWrap: Boolean,
+        selector: AutoSelector, plan: AutoSelectorPlan, groupId: Long, landingProxyId: Long, frontProxyId: Long, warpWrap: Boolean,
         origin: HopOrigin,
     ) {
-        val list = TypeAccess.chainHops(chain)
+        val standalone = chain === selector
+        val list = if (standalone) listOf(selectorId) else TypeAccess.chainHops(chain)
         val at = list.indexOf(selectorId)
         val exitIds = ArrayList<Long>()
         if (warpWrap) exitIds.add(WarpHop.PROFILE_ID)
@@ -910,7 +922,8 @@ class ConfigGenerator @JvmOverloads constructor(
         for (i in list.size - 1 downTo at + 1) exitIds.add(list[i])
         val upstreamIds = ArrayList<Long>()
         for (i in at - 1 downTo 0) upstreamIds.add(list[i])
-        if (frontProxyId > 0) upstreamIds.add(frontProxyId)
+        // Members of this group alone keep the front in their own wrap, which is how their tests reach them.
+        if (frontProxyId > 0 && (upstreamIds.isNotEmpty() || !selector.drawsOnlyFrom(groupId))) upstreamIds.add(frontProxyId)
 
         for (id in exitIds + upstreamIds) {
             if (id == WarpHop.PROFILE_ID) continue
@@ -924,7 +937,7 @@ class ConfigGenerator @JvmOverloads constructor(
                 return
             }
             if (hop.isExtraCore() || TypeAccess.isCustomFullConfig(hop) || hop.isXrayFullConfig()) {
-                state.error = vtr(R.string.validation_chain_selector_custom)
+                state.error = vtr(if (standalone) R.string.validation_selector_group_custom else R.string.validation_chain_selector_custom)
                 return
             }
         }
@@ -943,7 +956,7 @@ class ConfigGenerator @JvmOverloads constructor(
             onlyWarp -> Tags.WARP_BYPASS
             else -> Tags.CHAIN_SELECTOR
         }
-        val request = SelectorGroupRequest(groupTag, upstreamTag, upstreamResolvesViaDns, landsOnProxy = exitIds.isNotEmpty())
+        val request = SelectorGroupRequest(groupTag, upstreamTag, upstreamResolvesViaDns, landsOnProxy = exitIds.isNotEmpty(), outerGid = groupId)
         buildAutoSelectorGroup(state, chains, reads, selector, selectorId, plan, request)
         if (state.failed || exitIds.isEmpty()) return
         chains.buildOutboundChain(
@@ -956,7 +969,8 @@ class ConfigGenerator @JvmOverloads constructor(
 
     /**
      * buildAutoSelectorGroup (:1622-1776): per member of the plan's build a chain `[landing?, member, front?]` with
-     * the landing / front proxy of the member's own group ([AutoSelectorPlan.groupOf]) under `pool-<i>` (ingress
+     * the landing / front proxy of the member's own group ([AutoSelectorPlan.groupOf]), minus what the hops around the
+     * whole selector already hold for [SelectorGroupRequest.outerGid], under `pool-<i>` (ingress
      * `pool-<i>-0`) with the bridge ports reserved in one batch, custom Xray full configs each in
      * its own instance, then the core `auto-selector` outbound [SelectorGroupRequest.groupTag] over the
      * members with the warm health of fresh results and the pin. Through an upstream every member chain detours into
@@ -985,10 +999,12 @@ class ConfigGenerator @JvmOverloads constructor(
             val member = plan.member(id) ?: continue
             val memberGroup = plan.groupOf(id) ?: continue
             if (reads.get(id) == null) continue
+            // Wrapping it again would put the same hop in the path twice.
+            val outerGroup = memberGroup.id == request.outerGid
             val hopIds = ArrayList<Long>()
-            if (memberGroup.landingProxyId > 0) hopIds.add(memberGroup.landingProxyId)
+            if (memberGroup.landingProxyId > 0 && !outerGroup) hopIds.add(memberGroup.landingProxyId)
             hopIds.add(id)
-            if (memberGroup.frontProxyId > 0) hopIds.add(memberGroup.frontProxyId)
+            if (memberGroup.frontProxyId > 0 && !(outerGroup && viaUpstream)) hopIds.add(memberGroup.frontProxyId)
             if (viaUpstream && !chains.fitsBeforeUpstream(hopIds)) {
                 unfitForUpstream++
                 continue

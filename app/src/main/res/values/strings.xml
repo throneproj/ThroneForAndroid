@@ -2984,6 +2984,7 @@
     <string name="service_category_other">Other</string>
     <string name="validation_chain_selector_twice">A chain can hold only one auto selector.</string>
     <string name="validation_chain_selector_custom">An auto selector cannot share a chain with a custom config.</string>
+    <string name="validation_selector_group_custom">An auto selector\'s group cannot use an extra core profile or a custom config as its front or landing proxy.</string>
     <string name="chain_step_selector">Chains with an auto selector cannot be tested hop by hop; test its members instead</string>
     <string name="autosel_status_paused_upstream">Auto selector paused — no network connection, or the chain hops in front of it are down (%d profiles held)</string>
     <string name="autosel_notice_exhausted_upstream">Every running profile stopped working through the hops in front of it — rebuilding with the next candidates.</string>

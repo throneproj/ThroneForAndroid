@@ -60,13 +60,13 @@ object AutoSelectorProfiles {
     }
 
     /**
-     * SelectorBehindHops (AutoSelectorPlan.cpp): a chain whose selector hop [selector] has hops above it, or a group
-     * front proxy, so its members dial through fixed hops and a direct test says nothing about them.
+     * SelectorBehindHops (AutoSelectorPlan.cpp): the started [profile]'s selector [selector] has chain hops above it, or
+     * a group front proxy that members from other groups dial through, so a direct test says nothing about them.
      */
     fun selectorBehindHops(profile: ProxyEntity, selector: ProxyEntity): Boolean {
-        if (!profile.isChain()) return false
-        if (profile.requireChain().list.indexOf(selector.id) > 0) return true
-        return (SagerDatabase.groupDao.getById(profile.groupId)?.frontProxyId ?: -1L) > 0
+        if (profile.isChain() && profile.requireChain().list.indexOf(selector.id) > 0) return true
+        if ((SagerDatabase.groupDao.getById(profile.groupId)?.frontProxyId ?: -1L) <= 0) return false
+        return (selector.outbound as? AutoSelector)?.drawsOnlyFrom(profile.groupId) != true
     }
 
     /**

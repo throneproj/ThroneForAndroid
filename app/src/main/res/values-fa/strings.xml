@@ -2826,6 +2826,7 @@
     <string name="service_category_other">سایر</string>
     <string name="validation_chain_selector_twice">یک زنجیره فقط می‌تواند یک انتخابگر خودکار داشته باشد.</string>
     <string name="validation_chain_selector_custom">انتخابگر خودکار نمی‌تواند با پیکربندی سفارشی در یک زنجیره باشد.</string>
+    <string name="validation_selector_group_custom">گروه انتخابگر خودکار نمی‌تواند از نمایهٔ هستهٔ اضافی یا پیکربندی سفارشی به‌عنوان پراکسی جلویی یا پراکسی فرود استفاده کند.</string>
     <string name="chain_step_selector">زنجیره‌های دارای انتخابگر خودکار را نمی‌توان گام به گام آزمایش کرد؛ به‌جای آن اعضای آن را آزمایش کنید</string>
     <string name="autosel_status_paused_upstream">انتخابگر خودکار متوقف — بدون اتصال شبکه، یا گام‌های زنجیره در جلوی آن از کار افتاده‌اند (%d پروفایل نگه داشته شد)</string>
     <string name="autosel_notice_exhausted_upstream">همه پروفایل‌های در حال اجرا از طریق گام‌های جلوی آن از کار افتادند — بازسازی با نامزدهای بعدی.</string>

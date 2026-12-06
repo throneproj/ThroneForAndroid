@@ -73,7 +73,7 @@ object CoreConfigs {
         val dns = routing.profile?.activeDns()
         val settings = SettingsMapper.generatorSettings(dns).copy(deferRuleSets = deferRuleSets)
         val generated = EndpointSources.scope {
-            generator(routing, settings, dns).build(profile.id, landing, front, ports, groupName)
+            generator(routing, settings, dns).build(profile.id, landing, front, ports, groupName, profile.groupId)
         }
         if (!generated.ok) error(generated.error ?: "config generation failed")
         return generated

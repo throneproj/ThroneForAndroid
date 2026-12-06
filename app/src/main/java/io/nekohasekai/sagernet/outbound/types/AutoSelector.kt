@@ -101,6 +101,9 @@ class AutoSelector : Outbound("autoselector") {
 
     val prioritized: Boolean get() = strategy == STRATEGY_PRIORITY
 
+    /** SelectorDrawsOnlyFrom (AutoSelectorPlan.cpp): every tracked group is [gid], so the members are tested behind its front proxy too. */
+    fun drawsOnlyFrom(gid: Long): Boolean = gids.isNotEmpty() && gids.all { it == gid }
+
     /** autoSelector::TierLabel: index tiers.size names the members that match no tier. */
     fun tierLabel(index: Int): String = tiers.getOrNull(index)?.label() ?: vtr(R.string.autosel_tier_everything_else)
 
