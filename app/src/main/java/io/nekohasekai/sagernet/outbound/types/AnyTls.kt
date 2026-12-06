@@ -39,13 +39,13 @@ class AnyTls : Outbound("anytls") {
         if (serverPort == 0) serverPort = 443
         if (q.has("idle_session_check_interval")) {
             idle_session_check_interval =
-                importDuration("idle_session_check_interval", q.value("idle_session_check_interval"), idle_session_check_interval)
+                importDuration("idle_session_check_interval", q.valueFully("idle_session_check_interval"), idle_session_check_interval)
         }
         if (q.has("idle_session_timeout")) {
-            idle_session_timeout = importDuration("idle_session_timeout", q.value("idle_session_timeout"), idle_session_timeout)
+            idle_session_timeout = importDuration("idle_session_timeout", q.valueFully("idle_session_timeout"), idle_session_timeout)
         }
         if (q.has("min_idle_session")) {
-            val value = q.value("min_idle_session").trim()
+            val value = QtStrings.trimmed(q.valueFully("min_idle_session"))
             if (acceptOptional("min_idle_session", Validation.int(value, 0, Int.MAX_VALUE.toLong()), value)) {
                 min_idle_session = QtStrings.toInt(value)
             }
@@ -153,7 +153,7 @@ class AnyTls : Outbound("anytls") {
     private companion object {
         /** anyTlsImportDuration: the trimmed value when it is a duration, else [current] (reported). */
         fun importDuration(key: String, raw: String, current: String): String {
-            val value = raw.trim()
+            val value = QtStrings.trimmed(raw)
             return if (acceptOptional(key, Validation.duration(value), value)) value else current
         }
     }

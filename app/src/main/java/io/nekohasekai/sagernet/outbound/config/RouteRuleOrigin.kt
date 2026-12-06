@@ -2,8 +2,7 @@ package io.nekohasekai.sagernet.outbound.config
 
 /**
  * RouteRuleOriginKind (include/configs/RouteRuleOrigin.h) as far as Android emits route rules: no raw profiles, extra
- * cores, system DNS, auxiliary endpoints, L3 bridge, tunnel gate or Tor rules. [id] is the wire name between the
- * processes.
+ * cores, system DNS, auxiliary endpoints, L3 bridge or Tor rules. [id] is the wire name between the processes.
  */
 enum class RouteRuleOriginKind(val id: String) {
     PROFILE_RULE("profile_rule"),
@@ -13,6 +12,7 @@ enum class RouteRuleOriginKind(val id: String) {
     DNS_HIJACK("dns_hijack"),
     DNS_INBOUND_REJECT("dns_inbound_reject"),
     AD_BLOCK("adblock"),
+    TUNNEL_GATE("tunnel_gate"),
     BLOCK_FINAL("block_final");
 
     companion object {

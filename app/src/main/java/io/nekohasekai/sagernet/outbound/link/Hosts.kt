@@ -1,70 +1,8 @@
 package io.nekohasekai.sagernet.outbound.link
 
-import java.text.Normalizer
+import android.icu.text.IDNA
+import io.nekohasekai.sagernet.outbound.QtStrings
 import java.util.Locale
-
-/** RFC 3492 Punycode encoder (the ACE form of one IDN label, without the "xn--" prefix). */
-object Punycode {
-    private const val BASE = 36
-    private const val T_MIN = 1
-    private const val T_MAX = 26
-    private const val SKEW = 38
-    private const val DAMP = 700
-    private const val INITIAL_BIAS = 72
-    private const val INITIAL_N = 128
-
-    @JvmStatic
-    fun encode(input: List<Int>): String {
-        val out = StringBuilder()
-        for (cp in input) if (cp < 0x80) out.append(cp.toChar())
-        val basicCount = out.length
-        var handled = basicCount
-        if (basicCount > 0) out.append('-')
-        var n = INITIAL_N
-        var delta = 0
-        var bias = INITIAL_BIAS
-        while (handled < input.size) {
-            var m = Int.MAX_VALUE
-            for (cp in input) if (cp >= n && cp < m) m = cp
-            delta += (m - n) * (handled + 1)
-            n = m
-            for (cp in input) {
-                if (cp < n) delta++
-                if (cp == n) {
-                    var q = delta
-                    var k = BASE
-                    while (true) {
-                        val t = if (k <= bias) T_MIN else if (k >= bias + T_MAX) T_MAX else k - bias
-                        if (q < t) break
-                        out.append(digit(t + (q - t) % (BASE - t)))
-                        q = (q - t) / (BASE - t)
-                        k += BASE
-                    }
-                    out.append(digit(q))
-                    bias = adapt(delta, handled + 1, handled == basicCount)
-                    delta = 0
-                    handled++
-                }
-            }
-            delta++
-            n++
-        }
-        return out.toString()
-    }
-
-    private fun adapt(delta0: Int, numPoints: Int, firstTime: Boolean): Int {
-        var delta = if (firstTime) delta0 / DAMP else delta0 / 2
-        delta += delta / numPoints
-        var k = 0
-        while (delta > ((BASE - T_MIN) * T_MAX) / 2) {
-            delta /= BASE - T_MIN
-            k += BASE
-        }
-        return k + (BASE - T_MIN + 1) * delta / (delta + SKEW)
-    }
-
-    private fun digit(d: Int): Char = if (d < 26) ('a' + d) else ('0' + (d - 26))
-}
 
 /**
  * Host handling with QUrl's rules: hostname validation, IPv4/IPv6 canonical forms, IDN to ACE.
@@ -73,10 +11,10 @@ object Punycode {
  */
 object Hosts {
 
-    /** toAceHost (utils.cpp:74-93): per element of a comma list; ASCII hosts untouched; unconvertible names untouched. */
+    /** toAceHost (utils.cpp): per element of a comma list; ASCII hosts untouched; unconvertible names untouched. */
     @JvmStatic
     fun toAceHost(host: String): String {
-        if (host.contains(',')) return host.split(',').joinToString(",") { toAceHost(it.trim()) }
+        if (host.contains(',')) return host.split(',').joinToString(",") { toAceHost(QtStrings.trimmed(it)) }
         if (isAscii(host)) return host
         val ace = toAce(host)
         return if (ace.isEmpty()) host else ace
@@ -93,11 +31,15 @@ object Hosts {
     @JvmStatic
     fun normalizeHost(raw: String, percentDecode: Boolean): String? {
         if (raw.isEmpty()) return ""
+        // QUrl looks for the brackets before it decodes, so an escaped bracket makes no IPv6 literal.
+        if (raw.startsWith("[")) {
+            return normalizeBracketed(if (percentDecode) LinkCodec.decodeFully(LinkCodec.tolerant(raw)) else raw)
+        }
         val host = if (percentDecode) LinkCodec.decodeFully(LinkCodec.tolerant(raw)) else raw
-        if (host.startsWith("[")) return normalizeBracketed(host)
         if (!host.contains('%')) {
             parseIpv4(host)?.let { return formatIpv4(it) }
-            normalizeName(host)?.let { return it }
+            // QUrl parses the mapped name as IPv4 again: fullwidth digits and stops can make one.
+            normalizeName(host)?.let { ace -> return parseIpv4(ace)?.let { formatIpv4(it) } ?: ace }
         }
         // QUrl::setHost retries an unbracketed value as an IPv6 literal
         return if (!percentDecode) normalizeBracketed("[$host]") else null
@@ -147,7 +89,7 @@ object Hosts {
      */
     @JvmStatic
     fun isPrivateHost(host: String): Boolean {
-        var bare = host.trim().lowercase().replace("[", "").replace("]", "")
+        var bare = QtStrings.trimmed(host).lowercase().replace("[", "").replace("]", "")
         if (bare.endsWith(".")) bare = bare.dropLast(1)
         if (bare.isEmpty()) return false
 
@@ -209,39 +151,47 @@ object Hosts {
     // qt_ACE_do with ForbidLeadingDot: one trailing dot allowed, labels of 1-63 LDH/underscore characters
     // without leading or trailing hyphen, non-ASCII labels converted to ACE and everything lower-cased.
     private fun normalizeName(host: String): String? {
-        if (host.isEmpty() || host.startsWith(".")) return null
-        val trailingDot = host.endsWith(".")
-        val body = if (trailingDot) host.substring(0, host.length - 1) else host
+        if (host.isEmpty()) return null
+        val mapped = if (isAscii(host)) host.lowercase(Locale.ROOT) else (uts46Map(host) ?: return null)
+        if (mapped.isEmpty() || mapped.startsWith(".")) return null
+        val trailingDot = mapped.endsWith(".")
+        val body = if (trailingDot) mapped.substring(0, mapped.length - 1) else mapped
         val labels = body.split('.')
         val out = ArrayList<String>(labels.size)
         for (label in labels) {
             if (label.isEmpty() || label.startsWith("-") || label.endsWith("-")) return null
-            val converted = if (isAscii(label)) label.lowercase() else (toAceLabel(label) ?: return null)
+            val converted = if (isAscii(label)) label else (toAceLabel(label) ?: return null)
             if (!isValidAsciiLabel(converted)) return null
             out.add(converted)
         }
         return out.joinToString(".") + (if (trailingDot) "." else "")
     }
 
-    // UTS #46 style mapping (NFKC + lower case, deviation characters such as U+00DF kept) followed by RFC 3492
-    // Punycode, which is what QUrl::toAce does; java.net.IDN would apply IDNA2003 (fass.de, no emoji labels).
+    // QUrl's IDNA is UTS #46 nontransitional (U+00DF kept), ContextJ checked, '_' allowed (no STD3 rules);
+    // java.net.IDN would apply IDNA2003 (fass.de, no emoji labels).
+    private val UTS46: IDNA by lazy {
+        IDNA.getUTS46Instance(IDNA.NONTRANSITIONAL_TO_ASCII or IDNA.NONTRANSITIONAL_TO_UNICODE or IDNA.CHECK_CONTEXTJ)
+    }
+
+    // The label errors that qt_ACE_do checks per label, more loosely for an ASCII one ("ab--cd" stays valid).
+    private val LABEL_ERRORS = setOf(
+        IDNA.Error.EMPTY_LABEL, IDNA.Error.LABEL_TOO_LONG, IDNA.Error.DOMAIN_NAME_TOO_LONG,
+        IDNA.Error.LEADING_HYPHEN, IDNA.Error.TRAILING_HYPHEN, IDNA.Error.HYPHEN_3_4,
+    )
+
+    // The whole host mapped before it is split: the ideographic and fullwidth full stops become '.', ignored
+    // characters (soft hyphen, zero-width space) drop out, Σ becomes σ; null for a disallowed character or a ZWJ/ZWNJ
+    // outside a joining context.
+    private fun uts46Map(host: String): String? {
+        val info = IDNA.Info()
+        val mapped = UTS46.nameToUnicode(host, StringBuilder(), info).toString()
+        return if (info.errors.all { it in LABEL_ERRORS }) mapped else null
+    }
+
     private fun toAceLabel(label: String): String? {
-        val mapped = Normalizer.normalize(label, Normalizer.Form.NFKC).lowercase(Locale.ROOT)
-        if (isAscii(mapped)) return mapped
-        val codePoints = ArrayList<Int>()
-        var i = 0
-        while (i < mapped.length) {
-            val cp = mapped.codePointAt(i)
-            i += Character.charCount(cp)
-            if (cp < 0x80) {
-                val c = cp.toChar()
-                if (!(c in 'a'..'z' || c in '0'..'9' || c == '-' || c == '_')) return null
-            } else if (Character.isWhitespace(cp) || Character.isISOControl(cp) || Character.isSpaceChar(cp)) {
-                return null
-            }
-            codePoints.add(cp)
-        }
-        return "xn--" + Punycode.encode(codePoints)
+        val info = IDNA.Info()
+        val ace = UTS46.labelToASCII(label, StringBuilder(), info).toString()
+        return if (info.hasErrors()) null else ace
     }
 
     private fun isValidAsciiLabel(label: String): Boolean {

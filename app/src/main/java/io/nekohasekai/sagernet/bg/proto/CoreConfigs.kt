@@ -1,6 +1,5 @@
 package io.nekohasekai.sagernet.bg.proto
 
-import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.database.ProxyGroup
 import io.nekohasekai.sagernet.database.RouteManager
@@ -91,7 +90,7 @@ object CoreConfigs {
             val (landing, front, groupName) = groups.getOrPut(groupId) { groupProxies(groupId) }
             TestCandidate(id, landing, front, groupName)
         }
-        val dns = RouteManager.customDns(DataStore.currentRouteId)
+        val dns = RouteManager.customDns(RouteManager.resolveRouteId(-1L))
         return EndpointSources.scope {
             generator(settings = SettingsMapper.generatorSettings(dns), dns = dns).buildTest(candidates, ports)
         }
@@ -103,7 +102,7 @@ object CoreConfigs {
      */
     fun buildChainStepTest(hops: List<Long>, groupId: Long, ports: PortLease? = null): ChainStepBuild {
         val (landing, front, _) = groupProxies(groupId)
-        val dns = RouteManager.customDns(DataStore.currentRouteId)
+        val dns = RouteManager.customDns(RouteManager.resolveRouteId(-1L))
         val routing = RoutingInput(
             RoutingInput.DEFAULT.profile, RoutingInput.DEFAULT.catalog, memberCheck = SettingsMapper.memberCheck(),
         )

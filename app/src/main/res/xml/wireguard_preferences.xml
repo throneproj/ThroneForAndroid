@@ -56,8 +56,10 @@
             app:title="@string/mtu"
             app:defaultValue="1420"
             app:useSimpleSummaryProvider="true" />
+        <!-- Kept bound so an imported value round-trips; Android's build drops it. -->
         <SwitchPreference
             app:icon="@drawable/ic_action_settings"
+            app:isPreferenceVisible="false"
             app:key="system"
             app:title="@string/wireguard_system" />
         <EditTextPreference

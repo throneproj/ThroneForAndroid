@@ -7,6 +7,10 @@ import io.nekohasekai.sagernet.outbound.link.Hosts
 import io.nekohasekai.sagernet.outbound.types.Custom
 import io.nekohasekai.sagernet.outbound.types.Dnstt
 import io.nekohasekai.sagernet.outbound.types.MasterDns
+import io.nekohasekai.sagernet.outbound.types.OpenConnect
+import io.nekohasekai.sagernet.outbound.types.OpenVpn
+import io.nekohasekai.sagernet.outbound.types.TUNNEL_DNS_NONE
+import io.nekohasekai.sagernet.outbound.types.TUNNEL_DNS_STRICT
 import java.util.TreeMap
 
 /** The tag vocabulary of generate.cpp:43-74. */
@@ -20,6 +24,7 @@ internal object Tags {
     const val DNS_LOCAL = "dns-local"
     const val DNS_FAKE = "dns-fake"
     const val DNS_HOSTS = "dns-hosts"
+    const val DNS_VPN_PREFIX = "dns-vpn"
     const val DNS_ECH_PREFIX = "dns-ech"
 
     const val DNS_IN = "dns-in"
@@ -147,6 +152,15 @@ internal class BuildState(val forTest: Boolean, val ports: PortLease) {
     /** ECH query name -> the hop's own resolver, key-sorted like the desktop's QMap (generate.cpp:209). */
     val echResolvers = TreeMap<String, String>()
 
+    /** OpenVPN / OpenConnect hop tag -> "openvpn" | "openconnect" while its tunnel DNS is on, key-sorted like the desktop's QMap. */
+    val vpnEndpointTags = TreeMap<String, String>()
+
+    /** The tunnel whose DNS takes every query that would go to dns-remote; the last strict main hop wins. */
+    var vpnStrictTag = ""
+
+    /** The tunnels that carry only their advertised routes: as route.final they get the gate rules. */
+    val vpnGateTags = ArrayList<String>()
+
     // BuildConfigResult (generate.h:35-51)
     val coreConfig = JsonObject()
     var xrayConfig = JsonObject()
@@ -189,6 +203,19 @@ internal class BuildState(val forTest: Boolean, val ports: PortLease) {
             val name = Hosts.toAceHost(domain.trim()).lowercase().removeSuffix(".")
             if (name.isNotEmpty() && !dnsTunnelDomains.contains(name)) dnsTunnelDomains.add(name)
         }
+    }
+
+    /** buildSingboxChain's VPN-endpoint collection (generate_chain.cpp) for a hop rules can name; no auxiliary hops on Android. */
+    fun collectVpnEndpoint(tag: String, hop: Outbound) {
+        val (tunnelDns, gated) = when (hop) {
+            is OpenVpn -> hop.tunnel_dns to hop.only_advertised_routes
+            is OpenConnect -> hop.tunnel_dns to hop.only_advertised_routes
+            else -> return
+        }
+        if (tunnelDns != TUNNEL_DNS_NONE) vpnEndpointTags[tag] = hop.type
+        // Only the main profile owns the remote queries; a routing-rule tunnel keeps to the names it claims.
+        if (tunnelDns == TUNNEL_DNS_STRICT && (tag == Tags.PROXY || tag == Tags.WARP_BYPASS)) vpnStrictTag = tag
+        if (gated) vpnGateTags.add(tag)
     }
 
     /** bridgeIngressMismatch (generate.cpp:209-213). */

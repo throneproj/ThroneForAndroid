@@ -663,10 +663,7 @@
     <string name="congestion_control">Управление перегрузкой</string>
     <string name="custom_config_type">Тип конфигурации</string>
     <string name="custom_inbound">Пользовательский входящий</string>
-    <string name="dial_bind_interface">Привязка к интерфейсу</string>
     <string name="dial_connect_timeout">Тайм-аут подключения</string>
-    <string name="dial_inet4_bind_address">Адрес привязки IPv4</string>
-    <string name="dial_inet6_bind_address">Адрес привязки IPv6</string>
     <string name="dial_reuse_addr">Повторное использование адреса</string>
     <string name="dial_settings">Настройки набора</string>
     <string name="dial_tcp_fast_open">TCP Fast Open</string>
@@ -1088,6 +1085,7 @@
     <string name="route_profiles_sum">Создание, редактирование, импорт и загрузка маршрутизирующих профилей</string>
     <string name="route_raw_not_usable">Необработанные маршрутизирующие профили из Throne desktop нельзя использовать на Android.</string>
     <string name="route_raw_notice">Этот необработанный маршрутизирующий профиль создан в Throne desktop. Он сохранён без изменений, чтобы резервные копии вернули его на рабочий стол; Android не может его редактировать или использовать.</string>
+    <string name="route_raw_fallback_log">Необработанный маршрутизирующий профиль «%1$s» из Throne desktop нельзя использовать на Android; вместо него используется «%2$s».</string>
     <string name="route_raw_summary">Исходный (Throne desktop) · только чтение</string>
     <string name="route_raw_view">Просмотр</string>
     <string name="route_refresh_repo">Обновить список репозиториев</string>
@@ -2106,6 +2104,7 @@
     <string name="validation_import_tag_warning">[предупреждение]</string>
     <string name="validation_clash_expected_int">Ожидалось целое число; проигнорировано.</string>
     <string name="validation_clash_expected_bool">Ожидалось true или false; проигнорировано.</string>
+    <string name="validation_clash_expected_text">Ожидался текст; проигнорировано.</string>
     <string name="validation_import_singbox_endpoint_index">Конечная точка sing-box №%1$s</string>
     <string name="validation_import_singbox_endpoint_named">Конечная точка sing-box «%1$s»</string>
     <string name="validation_import_singbox_outbound_index">Исходящий sing-box №%1$s</string>
@@ -2134,6 +2133,7 @@
     <string name="validation_import_xray_rename">Переименуйте этот ключ в «%1$s»: Throne читает только такое написание, поэтому значение проигнорировано.</string>
     <string name="validation_import_xray_verbatim">Импортировано как пользовательский исходящий Xray, чтобы сохранить %1$s, что профиль VLESS отбросил бы.</string>
     <string name="validation_import_json_syntax">Недопустимый JSON: %1$s в строке %2$s, столбце %3$s.</string>
+    <string name="validation_import_json_unrecognized">Это не конфигурация sing-box, Xray, SIP008 или Clash.</string>
     <string name="validation_import_unparsed">Не удалось разобрать.</string>
     <string name="validation_import_empty_object">Пустой объект.</string>
     <string name="validation_import_missing_type">Отсутствует «type».</string>
@@ -2146,6 +2146,16 @@
     <string name="validation_import_clash_doc_reason">Не удалось прочитать конфигурацию Clash: %1$s.</string>
     <string name="validation_import_clash_doc">Не удалось прочитать конфигурацию Clash.</string>
     <string name="validation_import_clash_unsupported">Неподдерживаемый тип Clash «%1$s».</string>
+    <string name="validation_import_core_clash_network">сеть Clash «%1$s» не удалось преобразовать</string>
+    <string name="validation_import_core_http_header_tls">sing-box не может отправлять необработанный HTTP-заголовок TCP поверх TLS</string>
+    <string name="validation_import_core_xhttp">XHTTP работает только в ядре Xray и только для VLESS</string>
+    <string name="validation_import_core_singbox_transport">в sing-box нет транспорта «%1$s»</string>
+    <string name="validation_import_core_xray_config_outbound">исходящий %1$s: %2$s</string>
+    <string name="validation_import_core_xray_protocol">в Xray нет исходящего «%1$s»</string>
+    <string name="validation_import_core_xray_transport">в Xray нет транспорта «%1$s»</string>
+    <string name="validation_import_core_xray_reality">Xray поддерживает REALITY только поверх RAW, XHTTP и gRPC</string>
+    <string name="validation_import_core_xray_security">в Xray нет режима безопасности «%1$s»</string>
+    <string name="validation_import_core_xray_masque">Xray использует транспорт masque только в исходящем masque</string>
     <string name="validation_import_wg_no_private_key">В разделе [Interface] нет PrivateKey.</string>
     <string name="validation_import_wg_no_public_key">В разделе [Peer] нет PublicKey.</string>
     <string name="validation_import_kind_wireguard">Конфигурация WireGuard</string>
@@ -2214,6 +2224,7 @@
     <string name="validation_transport_quic_tls">Транспорту QUIC нужен TLS. Включите параметр «Включить TLS».</string>
     <string name="validation_transport_quic_reality">REALITY не работает с транспортом QUIC. Очистите ключ REALITY или выберите другой транспорт.</string>
     <string name="validation_transport_quic_utls">uTLS не используется с транспортом QUIC.</string>
+    <string name="validation_transport_clash_network">Неизвестная сеть, поэтому транспорт не используется. Используйте tcp, ws, http, h2 или grpc.</string>
     <string name="validation_mux_brutal_needs_custom">TCP Brutal работает только с пользовательским мультиплексированием. Установите «Мультиплекс» в «Пользовательский».</string>
     <string name="validation_mux_brutal_both_speeds">TCP Brutal нужны обе скорости; отсутствующая отправляется как 1 Мбит/с.</string>
     <string name="validation_quic_receive_window">Окно приёма должно быть целым числом байт или размером вроде 8m, поэтому оно проигнорировано.</string>
@@ -2225,6 +2236,7 @@
     <string name="validation_xray_download_port">Должен быть номер порта от 1 до 65535, записанный без кавычек, например \"port\": 443.</string>
     <string name="validation_xray_headers_pairs">Заголовки должны чередовать имена и значения, разделённые знаком |, например User-Agent|curl, поэтому они проигнорированы.</string>
     <string name="validation_xray_extra_invalid">Значение extra не является допустимым объектом JSON, поэтому оно проигнорировано.</string>
+    <string name="validation_xray_extra_top_level_ignored">Рядом с extra Xray читает только host, path и mode, поэтому эти ключи проигнорированы.</string>
     <string name="validation_xray_finalmask_json">Значение finalmask не является допустимым JSON (%1$s), поэтому оно проигнорировано.</string>
     <string name="validation_xray_finalmask_object">Значение finalmask должно быть объектом JSON, поэтому оно проигнорировано.</string>
     <string name="validation_xray_network">Throne не поддерживает транспорт Xray «%1$s». Используйте raw, xhttp, ws, httpupgrade, grpc, kcp или xdrive.</string>
@@ -2348,6 +2360,8 @@
     <string name="validation_wg_signature_hex">&lt;b&gt; требует чётное число шестнадцатеричных цифр, например &lt;b 0x1a2b&gt;.</string>
     <string name="validation_wg_signature_length">&lt;%1$s&gt; требует целое число байт, например &lt;%1$s 16&gt;.</string>
     <string name="validation_wg_signature_unknown">Неизвестный тег &lt;%1$s&gt;. Используйте &lt;b 0x...&gt;, &lt;r N&gt;, &lt;rc N&gt;, &lt;rd N&gt;, &lt;dz N&gt;, &lt;t&gt;, &lt;d&gt; или &lt;ds&gt;.</string>
+    <string name="validation_wg_signature_line_break">Не должно содержать переносов строк.</string>
+    <string name="validation_system_interface_android">Недоступно на Android: используется встроенный сетевой стек</string>
     <string name="validation_wg_unknown_setting">Неизвестная настройка, игнорируется.</string>
     <string name="validation_wg_peer_sections">Используется только последний из %1$s разделов [Peer].</string>
     <string name="validation_wg_allowed_ips_ignored">Игнорируется; Throne направляет весь трафик этого профиля через туннель.</string>
@@ -2495,10 +2509,10 @@
     <string name="validation_vmess_tls_mode">Неподдерживаемый режим TLS; ссылка VMess может использовать только tls или none.</string>
     <string name="validation_vless_flow_udp443">sing-box не поддерживает xtls-rprx-vision-udp443; используйте xtls-rprx-vision или тип VLESS для Xray.</string>
     <string name="validation_vless_flow_vision">XTLS Vision работает только с TLS или REALITY напрямую поверх TCP: включите TLS и установите сеть tcp либо очистите flow.</string>
-    <string name="validation_trojan_no_tls">В ссылке не заданы ни security, ни sni, поэтому профиль подключается без TLS, а большинство серверов Trojan это отклоняют.</string>
     <string name="validation_socks_version_unknown">Неизвестная версия SOCKS, поэтому использована SOCKS5. Используйте 4, 4a или 5.</string>
     <string name="validation_socks_v4_password">SOCKS4 не передаёт пароль, поэтому он игнорируется.</string>
     <string name="validation_socks_username_missing">Укажите также имя пользователя; без него пароль не отправляется.</string>
+    <string name="validation_clash_socks_tls">Исходящий SOCKS в sing-box не может работать поверх TLS.</string>
     <string name="validation_http_headers_unpaired">Заголовки должны чередовать имена и значения, разделённые запятыми, например User-Agent,curl, поэтому они проигнорированы.</string>
     <string name="validation_ssh_link_item_base64">Запись, не являющаяся допустимым base64, проигнорирована.</string>
     <string name="validation_ssh_public_key">Это открытый ключ; вставьте закрытый — блок, начинающийся с -----BEGIN и заканчивающийся строкой PRIVATE KEY-----.</string>
@@ -2817,6 +2831,7 @@
     <string name="route_tester_resolve">Разрешение домена (Throne)</string>
     <string name="route_tester_dns_hijack">Перехват DNS (Throne)</string>
     <string name="route_tester_dns_in_guard">Защита входящего DNS (Throne)</string>
+    <string name="route_tester_tunnel_gate">Фильтр туннеля (Throne)</string>
     <string name="route_tester_block_final">Блокировать остальное (Throne)</string>
     <string name="route_tester_action_route_to">Маршрут на %1$s</string>
     <string name="route_tester_action_bypass_to">Обход на %1$s</string>
@@ -2953,7 +2968,6 @@
         <item quantity="many">Список IP %1$s обновлён (%2$d записей)</item>
         <item quantity="other">Список IP %1$s обновлён (%2$d записей)</item>
     </plurals>
-    <string name="endpoint_origin_group_address">фиксированный адрес группы</string>
     <string name="endpoint_origin_list">список IP «%1$s»</string>
     <string name="endpoint_problem_list_empty">Список IP «%1$s» пуст</string>
     <string name="endpoint_blocker_missing">Профиль больше не существует</string>
@@ -3323,19 +3337,11 @@
     <string name="iplist_none">Нет</string>
     <string name="endpoint_server_address">Адрес сервера</string>
     <string name="endpoint_source">Источник</string>
-    <string name="endpoint_mode_inherit">Как в группе</string>
     <string name="endpoint_mode_own">Собственный адрес</string>
     <string name="endpoint_mode_list">Список IP</string>
-    <string name="endpoint_group_mode_own">Собственные адреса профилей</string>
-    <string name="endpoint_group_mode_address">Фиксированный адрес</string>
     <string name="endpoint_ip_list">Список IP</string>
-    <string name="endpoint_fixed_address">Фиксированный адрес</string>
-    <string name="endpoint_fixed_address_hint">Хост или IP-адрес</string>
-    <string name="endpoint_fixed_address_invalid">Введите имя хоста или IP-адрес без порта.</string>
     <string name="endpoint_hint_connects">Подключение к %1$s (%2$s).</string>
     <string name="endpoint_hint_own_used">%1$s, поэтому используется собственный адрес профиля.</string>
-    <string name="endpoint_group_hint_connects">Профили подключаются к %1$s (%2$s).</string>
-    <string name="endpoint_group_hint_own_used">%1$s, поэтому профили используют собственные адреса.</string>
     <string name="resolver_iplist_title">Список IP</string>
     <string name="resolver_iplist_hint">Резолверы из этого списка IP используются после строк выше. Порт по умолчанию: 53.</string>
     <string name="resolver_iplist_missing">Этот список IP больше не существует, поэтому резолверы из него не добавляются.</string>

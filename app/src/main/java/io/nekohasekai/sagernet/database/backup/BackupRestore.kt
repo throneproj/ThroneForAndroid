@@ -90,8 +90,8 @@ object BackupRestore {
                 if (choice.ipLists) {
                     ScannerStartup.ensureDefaults()
                     IpListUpdater.schedule()
+                    EndpointSources.invalidateDisplayCache()
                 }
-                if (choice.profiles || choice.ipLists) EndpointSources.invalidateDisplayCache()
             }
             return warnings
         } finally {
@@ -481,6 +481,8 @@ object BackupRestore {
                 db.execSQL("DELETE FROM `$PROFILES`")
                 db.execSQL("DELETE FROM `$GROUPS`")
                 insertRows(db, GROUPS, staged.groups!!)
+                // Groups have no endpoint source (SagerDatabase 22 -> 23); older backups may still carry one.
+                db.execSQL("UPDATE `$GROUPS` SET `endpoint_json` = '{}' WHERE `endpoint_json` != '{}'")
                 insertRows(db, PROFILES, staged.profiles!!)
             }
             if (choice.routes) {
@@ -602,10 +604,10 @@ object BackupRestore {
 
     /**
      * Database.cpp:568-591: the ids kept in settings must name existing rows, and one this phone kept for a table the
-     * backup replaced now names an unrelated row. So `current_group` (else the first tab), `current_route_id` (a
-     * non-raw profile, else the first one) and the selected / last profile (a desktop backup's `remember_id` when it
-     * names a restored profile, else none) follow the replaced tables; `inbound_address` goes back to loopback unless
-     * LAN access was already on.
+     * backup replaced now names an unrelated row. So `current_group` (else the first tab), `current_route_id` (a raw
+     * profile too, which RouteManager.current stands in for; else the first non-raw one, else the first one) and the
+     * selected / last profile (a desktop backup's `remember_id` when it names a restored profile, else none) follow the
+     * replaced tables; `inbound_address` goes back to loopback unless LAN access was already on.
      */
     private fun fixSelection(
         db: SupportSQLiteDatabase,
@@ -652,10 +654,11 @@ object BackupRestore {
         }
 
         if (choice.routes || choice.settings) {
+            val all = ids("SELECT `id` FROM `$ROUTE_PROFILES` ORDER BY `id`")
             val usable = ids("SELECT `id` FROM `$ROUTE_PROFILES` WHERE `is_raw` = 0 ORDER BY `id`")
             val key = SettingsRegistry.CURRENT_ROUTE_ID.key
             val stale = choice.routes && !choice.settings
-            if (stale || id(key) !in usable) writeSetting(db, key, usable.firstOrNull()?.toString())
+            if (stale || id(key) !in all) writeSetting(db, key, (usable.firstOrNull() ?: all.firstOrNull())?.toString())
         }
 
         if (choice.settings && !lanWasOn) {

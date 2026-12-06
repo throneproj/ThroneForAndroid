@@ -108,9 +108,21 @@ object LinkCodec {
     @JvmStatic
     fun tolerant(s: String): String = if (hasInvalidPercent(s)) s.replace("%", "%25") else s
 
-    /** FullyDecoded: every escape decoded, invalid UTF-8 bytes become U+FFFD one by one. */
+    /**
+     * QUrl::fromPercentEncoding() and PercentDecodeLenient (utils.cpp) on valid escapes: every escape decoded,
+     * invalid UTF-8 bytes become U+FFFD one by one.
+     */
     @JvmStatic
-    fun decodeFully(raw: String): String {
+    fun decodeFully(raw: String): String = decode(raw, nonCharacters = true)
+
+    /**
+     * The FullyDecoded getters of QUrl and QUrlQuery: as [decodeFully], except that QUrl leaves a noncharacter
+     * (U+FDD0..U+FDEF, U+xFFFE, U+xFFFF) encoded, so each of its bytes becomes U+FFFD as well.
+     */
+    @JvmStatic
+    fun decodeComponent(raw: String): String = decode(raw, nonCharacters = false)
+
+    private fun decode(raw: String, nonCharacters: Boolean): String {
         val sb = StringBuilder(raw.length)
         var i = 0
         while (i < raw.length) {
@@ -125,7 +137,7 @@ object LinkCodec {
                 i += 3
                 continue
             }
-            val consumed = decodeUtf8Escape(raw, i, sb)
+            val consumed = decodeUtf8Escape(raw, i, sb, nonCharacters)
             if (consumed > 0) {
                 i += consumed
             } else {
@@ -138,7 +150,8 @@ object LinkCodec {
 
     /**
      * PrettyDecoded as QUrlQuery stores and returns query keys/values: see [PRETTY_DECODE]; kept escapes are
-     * upper-cased, raw control characters are encoded, valid UTF-8 escape sequences are decoded.
+     * upper-cased, raw control characters are encoded, valid UTF-8 escape sequences are decoded unless they spell a
+     * noncharacter.
      */
     @JvmStatic
     fun decodePretty(raw: String): String {
@@ -158,7 +171,7 @@ object LinkCodec {
                 i += 3
                 continue
             }
-            val consumed = decodeUtf8Escape(raw, i, sb)
+            val consumed = decodeUtf8Escape(raw, i, sb, nonCharacters = false)
             if (consumed > 0) {
                 i += consumed
             } else {
@@ -169,8 +182,40 @@ object LinkCodec {
         return sb.toString()
     }
 
+    /**
+     * QUrl::path(QUrl::EncodeDelimiters) from the path as written: unreserved escapes, %20 and valid UTF-8 decode;
+     * other escapes stay (upper-cased); raw controls and " < > \ ^ ` { | } are encoded.
+     */
+    @JvmStatic
+    fun encodePathDelimiters(rawPath: String): String {
+        val raw = tolerant(rawPath)
+        val sb = StringBuilder(raw.length)
+        var i = 0
+        while (i < raw.length) {
+            val b = escapeAt(raw, i)
+            if (b < 0) {
+                val c = raw[i]
+                if (c.code < 0x20 || c.code == 0x7F || c in "\"<>\\^`{|}") appendEscape(sb, c.code) else sb.append(c)
+                i++
+            } else if (b < 0x80) {
+                val c = b.toChar()
+                if (isAlnum(c) || c in " -._~") sb.append(c) else appendEscape(sb, b)
+                i += 3
+            } else {
+                val consumed = decodeUtf8Escape(raw, i, sb, nonCharacters = false)
+                if (consumed > 0) {
+                    i += consumed
+                } else {
+                    appendEscape(sb, b)
+                    i += 3
+                }
+            }
+        }
+        return sb.toString()
+    }
+
     // Decodes one strictly valid UTF-8 sequence written as consecutive escapes; returns the characters consumed or 0.
-    private fun decodeUtf8Escape(s: String, start: Int, sb: StringBuilder): Int {
+    private fun decodeUtf8Escape(s: String, start: Int, sb: StringBuilder, nonCharacters: Boolean): Int {
         val b0 = escapeAt(s, start)
         val need = when (b0) {
             in 0xC2..0xDF -> 2
@@ -199,6 +244,7 @@ object LinkCodec {
             if (b < lo || b > hi) return 0
             cp = (cp shl 6) or (b and 0x3F)
         }
+        if (!nonCharacters && (cp in 0xFDD0..0xFDEF || (cp and 0xFFFE) == 0xFFFE)) return 0
         sb.appendCodePoint(cp)
         return 3 * need
     }

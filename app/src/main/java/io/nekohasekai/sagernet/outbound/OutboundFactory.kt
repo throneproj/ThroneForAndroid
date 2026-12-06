@@ -125,7 +125,7 @@ object OutboundFactory {
         Protocol("vless", listOf("vless://"), listOf("vless"), listOf("vless")),
         Protocol("trojan", listOf("trojan://"), listOf("trojan"), listOf("trojan")),
         Protocol("anytls", listOf("anytls://"), listOf("anytls"), listOf("anytls")),
-        Protocol("mieru", listOf("mierus://", "mieru://"), listOf("mieru"), emptyList()),
+        Protocol("mieru", listOf("mierus://", "mieru://"), listOf("mieru"), listOf("mieru")),
         Protocol("snell", listOf("snell://"), listOf("snell"), listOf("snell")),
         Protocol("hysteria", listOf("hysteria://", "hysteria2://", "hy2://"), listOf("hysteria", "hysteria2"), listOf("hysteria", "hysteria2")),
         Protocol("tuic", listOf("tuic://"), listOf("tuic"), listOf("tuic")),
@@ -163,11 +163,11 @@ object OutboundFactory {
 
     /** linkEnablesTls (utils.cpp): the Tls.parseFromLink rule, a known security value, else an sni/peer unless security is explicitly off. */
     private fun linkEnablesTls(query: LinkQuery): Boolean {
-        val security = query.value("security").trim().lowercase()
+        val security = QtStrings.trimmed(query.valueFully("security")).lowercase()
         if (security == "tls" || security == "true" || security == "1" || security == "reality") return true
         if (security == "none" || security == "false" || security == "0") return false
         // parseFromLink reads sni first and lets peer overwrite it.
-        val serverName = if (query.has("peer")) query.value("peer") else query.value("sni")
+        val serverName = QtStrings.trimmed(query.valueFully(if (query.has("peer")) "peer" else "sni"))
         return serverName.isNotEmpty()
     }
 
@@ -207,9 +207,9 @@ object OutboundFactory {
         val url = LinkParser.parse(link)
         if (!url.isValid) return false
         val query = url.query
-        val transport = normalizeXrayNetwork(query.value("type"))
-        val encryption = query.value("encryption")
-        val reality = query.value("security").trim().lowercase() == "reality"
+        val transport = normalizeXrayNetwork(QtStrings.trimmed(query.valueFully("type")))
+        val encryption = query.valueFully("encryption")
+        val reality = QtStrings.trimmed(query.valueFully("security")).lowercase() == "reality"
         val xrayOnly = query.has("fm") ||
             query.has("finalmask") ||
             // sing-box has no counterpart to verifyPeerCertByName
@@ -217,14 +217,14 @@ object OutboundFactory {
             // sing-box rejects the CBC suites `cs` is used for; Xray accepts them with fp=unsafe
             query.has("cs") ||
             // sing-box VLESS takes only "" and xtls-rprx-vision
-            query.value("flow").trim().lowercase() == "xtls-rprx-vision-udp443" ||
+            QtStrings.trimmed(query.valueFully("flow")).lowercase() == "xtls-rprx-vision-udp443" ||
             (encryption.isNotEmpty() && encryption != "none") ||
-            query.value("extra").isNotEmpty() ||
+            query.valueFully("extra").isNotEmpty() ||
             // sing-box REALITY cannot verify the ML-DSA-65 signature
-            (reality && query.value("pqv").isNotBlank())
+            (reality && QtStrings.trimmed(query.valueFully("pqv")).isNotEmpty())
         // sing-box's http transport speaks the raw HTTP header only in plaintext; TLS (which a bare sni also enables) turns it into h2
         val rawHttpOverTls = (transport.isEmpty() || transport == "raw") &&
-            query.value("headerType") == "http" &&
+            query.valueFully("headerType") == "http" &&
             linkEnablesTls(query)
         return useXrayVless(VlessTraits(transport, reality, xrayOnly, rawHttpOverTls), preference)
     }
@@ -252,7 +252,7 @@ object OutboundFactory {
         // ExportJsonLink emits the url-safe alphabet, which the standard decoder rejects whenever '-' or '_' occurs
         if ((dataBytes == null || dataBytes.isEmpty()) && throneAdd) dataBytes = Base64Strict.decode(url.path.drop(1), urlSafe = true)
         if (dataBytes == null || dataBytes.isEmpty()) return null
-        val data = JsonInput.parseObject(String(dataBytes, Charsets.UTF_8))
+        val data = JsonInput.parseObject(dataBytes)
         if (data.isEmpty()) return null
         return fromJson(data)
     }
@@ -273,7 +273,9 @@ object OutboundFactory {
         val outbound = if (line.startsWith("vless://") && useXrayVless(line, preference)) newByType("xrayvless")
         else if (line.startsWith("dnst://") && DnsTunnels.linkTransport(line) == "masterdns") newByType("masterdns")
         else newByType(profileType)
-        if (!outbound.parseFromLink(line)) return null
+        // Go splits the user-info at the last '@', LinkParser at the first; the DNS tunnel links are parsed by hand.
+        val parseText = if (profileType == "dnstt" || profileType == "masterdns") line else LinkParser.escapeUserInfoAts(line)
+        if (!outbound.parseFromLink(parseText)) return null
         return outbound
     }
 }

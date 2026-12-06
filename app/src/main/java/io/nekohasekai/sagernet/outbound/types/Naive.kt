@@ -77,7 +77,7 @@ class Naive : Outbound("naive") {
 
     /** naive::ParseFromLink: `naive+quic://` selects QUIC; only sni/certificates/fragment/ECH of the TLS block are read. */
     override fun parseFromLink(link: String): Boolean {
-        val escaped = escapeUserInfoAts(link)
+        val escaped = LinkParser.escapeUserInfoAts(link)
         val url = LinkParser.parse(escaped)
         if (!url.isValid) return false
         val q = url.query
@@ -85,9 +85,9 @@ class Naive : Outbound("naive") {
         username = url.userName
         password = url.password
         if (serverPort == 0) serverPort = 443
-        if (q.has("uot")) uot = q.value("uot") == "true" || QtStrings.toInt(q.value("uot")) > 0
+        if (q.has("uot")) uot = q.valueFully("uot") == "true" || QtStrings.toInt(q.valueFully("uot")) > 0
         if (q.has("insecure-concurrency")) {
-            val value = q.value("insecure-concurrency").trim()
+            val value = QtStrings.trimmed(q.valueFully("insecure-concurrency"))
             if (keep("insecure-concurrency", value, Validation.Rules.int(0, Int.MAX_VALUE.toLong()))) {
                 insecure_concurrency = maxOf(0, QtStrings.toInt(value))
             }
@@ -96,16 +96,16 @@ class Naive : Outbound("naive") {
         if (url.scheme == "naive+quic") {
             quic = true
             if (q.has("congestion_control")) {
-                val value = legacyComboValue(q.value("congestion_control"), naiveCongestionControls)
+                val value = legacyComboValue(q.valueFully("congestion_control"), naiveCongestionControls)
                 if (keep("congestion_control", value, Validation.Rules.oneOf(naiveCongestionControls))) congestion_control = value
             }
         }
         tls.enabled = true
-        if (q.has("sni")) tls.server_name = q.value("sni")
+        if (q.has("sni")) tls.server_name = QtStrings.trimmed(q.valueFully("sni"))
         if (q.has("tls_certificate")) tls.certificate = QtStrings.splitSkipEmpty(q.valueFully("tls_certificate"), ",")
         if (q.has("tls_certificate_path")) tls.certificate_path = q.valueFully("tls_certificate_path")
         if (q.has("tls_fragment")) {
-            tls.fragment = q.value("tls_fragment") == "true"
+            tls.fragment = q.valueFully("tls_fragment") == "true"
             tls.fragment_unspecified = false
         }
         tls.ech.parseFromLink(url)
@@ -234,26 +234,6 @@ class Naive : Outbound("naive") {
             }
             if (keepFragment && tls.contains("fragment")) kept["fragment"] = tls["fragment"]
             return kept
-        }
-
-        // naive.cpp:12-30: Go's net/url (Husi, naive's own tooling) splits the user-info at the last '@', QUrl at the first
-        private fun escapeUserInfoAts(link: String): String {
-            val schemeEnd = link.indexOf("://")
-            if (schemeEnd < 0) return link
-            val from = schemeEnd + 3
-            var authEnd = link.length
-            for (i in from until link.length) {
-                val c = link[i]
-                if (c == '/' || c == '?' || c == '#') {
-                    authEnd = i
-                    break
-                }
-            }
-            val lastAt = link.lastIndexOf('@', authEnd - 1)
-            if (lastAt < from) return link
-            val userInfo = link.substring(from, lastAt)
-            if (!userInfo.contains('@')) return link
-            return link.substring(0, from) + userInfo.replace("@", "%40") + link.substring(lastAt)
         }
 
         // naive.cpp parseExtraHeaders reads the FullyEncoded item, turns every '+' into a space (form encoding, as Husi

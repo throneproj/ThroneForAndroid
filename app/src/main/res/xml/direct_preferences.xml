@@ -10,21 +10,6 @@
         app:key="dialCategory"
         app:title="@string/dial_settings">
         <EditTextPreference
-            app:icon="@drawable/ic_baseline_nat_24"
-            app:key="dial.bind_interface"
-            app:title="@string/dial_bind_interface"
-            app:useSimpleSummaryProvider="true" />
-        <EditTextPreference
-            app:icon="@drawable/ic_baseline_domain_24"
-            app:key="dial.inet4_bind_address"
-            app:title="@string/dial_inet4_bind_address"
-            app:useSimpleSummaryProvider="true" />
-        <EditTextPreference
-            app:icon="@drawable/ic_baseline_domain_24"
-            app:key="dial.inet6_bind_address"
-            app:title="@string/dial_inet6_bind_address"
-            app:useSimpleSummaryProvider="true" />
-        <EditTextPreference
             app:icon="@drawable/ic_baseline_timelapse_24"
             app:key="dial.connect_timeout"
             app:title="@string/dial_connect_timeout"

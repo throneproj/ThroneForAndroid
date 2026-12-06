@@ -58,7 +58,7 @@ class Http : Outbound("http") {
         }
         // some providers set only the password (http://:token@host); the username must equal it
         if (username.isEmpty() && password.isNotEmpty()) username = password
-        if (q.has("path")) path = q.value("path")
+        if (q.has("path")) path = q.valueFully("path")
         val rawHeaders = q.value("headers")
         if (rawHeaders.isNotEmpty()) {
             // A comma inside a name or value stays escaped in the PrettyDecoded value, so items decode after the split.
@@ -68,7 +68,7 @@ class Http : Outbound("http") {
                 headers = ArrayList()
             }
         }
-        if (url.scheme == "https" || q.value("security") == "tls") {
+        if (url.scheme == "https" || q.valueFully("security") == "tls") {
             tls.parseFromLink(url)
             tls.enabled = true
         }
@@ -83,6 +83,7 @@ class Http : Outbound("http") {
         baseParseFromClash(proxy)
         username = proxy.string("username")
         password = proxy.string("password")
+        for ((key, value) in proxy.stringMap("headers")) headers.addAll(listOf(key, value))
         tls.parseFromClash(node, clashTlsOn(proxy))
         return true
     }

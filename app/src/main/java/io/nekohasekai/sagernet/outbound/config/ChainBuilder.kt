@@ -71,6 +71,12 @@ internal class MemberBridges(val singToXray: Boolean, val xrayToSing: Boolean, v
 /** The top-level keys of a side instance's config that would clash with another Xray instance, lower-cased. */
 private val SIDE_INSTANCE_ISOLATED_KEYS = setOf("inbounds", "api", "metrics", "reverse", "env", "geodata")
 
+/** The endpoint types whose switch (the key) opens a TUN device of their own, as the pinned core's options name it. */
+private val SYSTEM_STACK_ENDPOINTS = mapOf(
+    "wireguard" to "system", "openvpn-client" to "system", "openvpn-server" to "system", "openconnect" to "system",
+    "masque" to "system", "masque-client" to "system", "masque-server" to "system", "tailscale" to "system_interface",
+)
+
 /** chainScan (generate.cpp:1204-1213). */
 private class ChainScan {
     var hopCount = 0
@@ -454,12 +460,16 @@ internal class ChainBuilder(
             if (opts.warpWrap && idx == 1) tag = Tags.WARP_BYPASS
             if (opts.markIngress && idx == 0) state.singIngressTags.add(tag)
             val hop = hops[idx]
+            // Only the head hop (and the exit's wrapped outbound) gets a tag rules can name.
+            if (idx == 0 || (opts.warpWrap && idx == 1)) state.collectVpnEndpoint(tag, hop.outbound)
             val result = hop.outbound.buildChecked(ctx)
             if (!result.ok) {
                 state.error += result.error
                 return
             }
             val obj = result.json
+            // A system interface needs a TUN only the VpnService may open; the userspace stack runs the same endpoint.
+            if (TypeAccess.asCustom(hop.outbound) != null) SYSTEM_STACK_ENDPOINTS[obj.string("type")]?.let { obj.remove(it) }
             obj["tag"] = tag
             state.collectEchQueryName(hop.outbound)
             state.collectDnsTunnelDomains(hop.outbound)

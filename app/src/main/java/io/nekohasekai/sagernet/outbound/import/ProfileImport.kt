@@ -4,8 +4,10 @@ import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.outbound.BuildContext
 import io.nekohasekai.sagernet.outbound.Outbound
 import io.nekohasekai.sagernet.outbound.OutboundFactory
+import io.nekohasekai.sagernet.outbound.QtStrings
 import io.nekohasekai.sagernet.outbound.common.DnsTunnels
 import io.nekohasekai.sagernet.outbound.common.TLS_UNSAFE_FINGERPRINT
+import io.nekohasekai.sagernet.outbound.common.setXrayDialerProxy
 import io.nekohasekai.sagernet.outbound.common.stripXrayDialerState
 import io.nekohasekai.sagernet.outbound.common.xrayDialerProxyTags
 import io.nekohasekai.sagernet.outbound.common.xrayDownloadLeg
@@ -13,6 +15,7 @@ import io.nekohasekai.sagernet.outbound.common.xrayNetworks
 import io.nekohasekai.sagernet.outbound.json.JsonArray
 import io.nekohasekai.sagernet.outbound.json.JsonInput
 import io.nekohasekai.sagernet.outbound.json.JsonObject
+import io.nekohasekai.sagernet.outbound.json.JsonValues
 import io.nekohasekai.sagernet.outbound.json.JsonWriter
 import io.nekohasekai.sagernet.outbound.json.jsonObjectOf
 import io.nekohasekai.sagernet.outbound.link.Base64Strict
@@ -24,7 +27,6 @@ import io.nekohasekai.sagernet.outbound.types.OpenVpn
 import io.nekohasekai.sagernet.outbound.types.Shadowsocks
 import io.nekohasekai.sagernet.outbound.types.WireGuard
 import io.nekohasekai.sagernet.outbound.types.XrayVless
-import io.nekohasekai.sagernet.ui.json.engine.JsonTree
 import io.nekohasekai.sagernet.validation.Issue
 import io.nekohasekai.sagernet.validation.ParseDiag
 import io.nekohasekai.sagernet.validation.Severity
@@ -441,22 +443,24 @@ object ProfileImport {
                 }
             }
 
-            if (text[0] == '{' || text[0] == '[') {
-                // QJsonDocument::fromJson rejects trailing content, which org.json would silently ignore
-                if (Scan.matchingClose(text, 0) == text.length - 1) {
-                    val value = JsonInput.parseValue(text)
-                    if (value is JsonObject || value is JsonArray) {
-                        json(value, text)
+            if (text[0] == '{' || text[0] == '[' || text[0] == '/') {
+                // sing-box and Xray read their configs through a comment filter.
+                val stripped = Scan.stripJsonComments(text)
+                val body = Scan.trim(stripped)
+                if (body.isNotEmpty() && (body[0] == '{' || body[0] == '[')) {
+                    val parsed = JsonInput.parse(stripped)
+                    if (parsed.value != null) {
+                        json(parsed.value, body)
                         return
                     }
-                }
-                // Whole documents only: the per-line split of a broken one would repeat the error for every brace line.
-                if (needParse && looksLikeJson(text)) {
-                    val before = produced.size
-                    val reportedBefore = reports.size
-                    documentBody(text, needParse, depth, overrideName)
-                    if (produced.size == before && reports.size == reportedBefore) reportJsonSyntax(text)
-                    return
+                    // Whole documents only: the per-line split of a broken one would repeat the error for every brace line.
+                    if (needParse && looksLikeJson(body)) {
+                        val before = produced.size
+                        val reportedBefore = reports.size
+                        documentBody(text, needParse, depth, overrideName)
+                        if (produced.size == before && reports.size == reportedBefore) reportJsonSyntax(stripped, parsed)
+                        return
+                    }
                 }
             }
 
@@ -495,12 +499,14 @@ object ProfileImport {
             link(text, depth, overrideName)
         }
 
-        private fun reportJsonSyntax(text: String) {
-            val result = JsonTree.parse(text)
-            if (result.ok) return
-            val lineColumn = JsonTree.lineColumn(text, result.errorSpan.offset)
-            val message = vtr(R.string.validation_import_json_syntax, result.error, lineColumn[0].toString(), lineColumn[1].toString())
-            reportDocument("", listOf(parserError(message)))
+        private fun reportJsonSyntax(text: String, parsed: JsonInput.Result) {
+            reportDocument("", listOf(parserError(jsonSyntaxMessage(text, parsed))))
+        }
+
+        /** jsonSyntaxMessage (SubscriptionParser.cpp): Qt's error text; the column counts UTF-8 bytes, as on the desktop. */
+        private fun jsonSyntaxMessage(text: String, parsed: JsonInput.Result): String {
+            val lineColumn = JsonInput.lineColumn(text, parsed.offset)
+            return vtr(R.string.validation_import_json_syntax, JsonInput.errorString(parsed.error), lineColumn[0].toString(), lineColumn[1].toString())
         }
 
         /** Parser::json (SubscriptionParser.cpp): Xray first, its configs share the `outbounds` wrapper with sing-box. */
@@ -518,8 +524,11 @@ object ProfileImport {
             val subType = singBoxSubType(doc)
             if (subType == SingBoxSubType.OutboundObject) {
                 val tag = (doc as JsonObject).string("tag")
-                val custom = Custom.fromSingBoxOutboundText(text)
-                accept(custom, custom != null, ArrayList()) { singBoxSource(false, tag, 1) }
+                // The text as given, as the desktop stores it.
+                val custom = Custom()
+                custom.subtype = Custom.CUSTOM_OUTBOUND
+                custom.config = text
+                accept(custom, true, ArrayList()) { singBoxSource(false, tag, 1) }
                 return
             }
             if (subType != SingBoxSubType.Invalid) {
@@ -527,7 +536,16 @@ object ProfileImport {
                 return
             }
 
-            if (text.contains("version") && text.contains("servers")) sip008(doc)
+            if (text.contains("version") && text.contains("servers")) {
+                sip008(doc)
+                return
+            }
+            // mihomo loads JSON configs too: YAML is a superset of JSON.
+            if ((doc as? JsonObject)?.get("proxies") is JsonArray) {
+                clash(text)
+                return
+            }
+            reportDocument("", listOf(parserError(vtr(R.string.validation_import_json_unrecognized))))
         }
 
         /** getSingBoxSubType (SubscriptionParser.cpp). */
@@ -613,6 +631,7 @@ object ProfileImport {
             if (type == XraySubType.ConfigJsonArray) {
                 for ((i, c) in (doc as JsonArray).withIndex()) {
                     val cfg = c as? JsonObject ?: continue
+                    xrayProxySettingsToDialers(cfg.array("outbounds"))
                     val custom = Custom.fromXrayFullConfig(cfg) ?: continue
                     val remarks = cfg.string("remarks")
                     accept(custom, true, ArrayList()) { xrayConfigSource(remarks, i + 1) }
@@ -624,6 +643,7 @@ object ProfileImport {
                 XraySubType.OutboundJsonArray -> doc as JsonArray
                 else -> return
             }
+            xrayProxySettingsToDialers(outbounds)
             if (type == XraySubType.OutboundInJson && keepsWhole(outbounds)) {
                 val cfg = doc as JsonObject
                 val custom = Custom.fromXrayFullConfig(cfg)
@@ -714,19 +734,28 @@ object ProfileImport {
             accept(custom, true, verbatimIssues, source)
         }
 
+        /** xrayProxySettingsToDialers (SubscriptionParser.cpp): the pinned Xray refuses proxySettings; its tag becomes the dialerProxy. */
+        private fun xrayProxySettingsToDialers(outbounds: JsonArray) {
+            for (o in outbounds) {
+                val out = o as? JsonObject ?: continue
+                if (!out.contains("proxySettings")) continue
+                val tag = out.obj("proxySettings").string("tag")
+                out.remove("proxySettings")
+                if (tag.isNotEmpty() && xrayDialerProxyTags(out).isEmpty()) setXrayDialerProxy(out, tag)
+            }
+        }
+
         /**
          * #88 (Android only): a config whose one egress (a proxy outbound no sibling dials through) dials through a
-         * sibling (`sockopt.dialerProxy`, `proxySettings.tag`) stays one profile, routing included. Otherwise it splits
-         * as on the desktop: each egress becomes a profile, with its dialerProxy chain as an outbounds-only full config.
+         * sibling ([xrayDialerProxyTags]) stays one profile, routing included. Otherwise it splits as on the desktop:
+         * each egress becomes a profile, with its dialerProxy chain as an outbounds-only full config.
          */
         private fun keepsWhole(outbounds: JsonArray): Boolean {
             val objects = outbounds.mapNotNull { it as? JsonObject }
             val tags = objects.mapNotNullTo(HashSet()) { o -> o.string("tag").takeIf { it.isNotEmpty() } }
             val targeted = HashSet<String>()
             for (out in objects) {
-                val dialer = out.obj("streamSettings").obj("sockopt").string("dialerProxy")
-                val proxy = out.obj("proxySettings").string("tag")
-                for (target in arrayOf(dialer, proxy)) if (target.isNotEmpty() && target in tags) targeted.add(target)
+                for (target in xrayDialerProxyTags(out)) if (target in tags) targeted.add(target)
             }
             if (targeted.isEmpty()) return false
             val egresses = objects.count { out ->
@@ -827,17 +856,20 @@ object ProfileImport {
         /** clashUsesXrayVless (SubscriptionParser.cpp): the vless:// rule ([OutboundFactory.useXrayVless]) over a Clash entry. */
         private fun clashUsesXrayVless(proxy: ClashProxy): Boolean {
             if (proxy.type != "vless") return false
-            val flow = proxy.string("flow").trim().lowercase()
-            val encryption = proxy.string("encryption")
-            val network = proxy.string("network")
-            val traits = OutboundFactory.VlessTraits(
-                // Not normalizeXrayNetwork: XrayStreamSetting.parseFromClash folds only tcp.
-                transport = if (network == "tcp") "raw" else network,
-                reality = proxy.bool("tls") && proxy.obj("reality-opts").string("public-key").isNotEmpty(),
-                // sing-box VLESS rejects the vision-udp443 flow; Xray accepts it.
-                xrayOnly = (encryption.isNotEmpty() && encryption != "none") ||
-                    !(flow.isEmpty() || flow == "none" || flow == "xtls-rprx-vision"),
-            )
+            // The desktop reads the decoded struct here; the parse reads these fields again and reports them once.
+            val traits = ParseDiag.scoped(ArrayList()) {
+                val flow = QtStrings.trimmed(proxy.string("flow")).lowercase()
+                val encryption = proxy.string("encryption")
+                val network = proxy.string("network")
+                OutboundFactory.VlessTraits(
+                    // Not normalizeXrayNetwork: XrayStreamSetting.parseFromClash folds only tcp.
+                    transport = if (network == "tcp") "raw" else network,
+                    reality = proxy.bool("tls") && proxy.obj("reality-opts").string("public-key").isNotEmpty(),
+                    // sing-box VLESS rejects the vision-udp443 flow; Xray accepts it.
+                    xrayOnly = (encryption.isNotEmpty() && encryption != "none") ||
+                        !(flow.isEmpty() || flow == "none" || flow == "xtls-rprx-vision"),
+                )
+            }
             return OutboundFactory.useXrayVless(traits, preference)
         }
 
@@ -949,8 +981,10 @@ object ProfileImport {
             } else {
                 OutboundFactory.newByType(profileType)
             }
+            // Go splits the user-info at the last '@', LinkParser at the first; the DNS tunnel links are parsed by hand.
+            val parseText = if (profileType == "dnstt" || profileType == "masterdns") line else LinkParser.escapeUserInfoAts(line)
             val issues = ArrayList<Issue>()
-            val parsed = ParseDiag.scoped(issues) { outbound.parseFromLink(line) }
+            val parsed = ParseDiag.scoped(issues) { outbound.parseFromLink(parseText) }
             if (parsed && profileType == "wireguard") setNameIfEmpty(outbound, overrideName)
             accept(outbound, parsed, issues) { linkSource(line, outbound) }
         }
@@ -979,7 +1013,7 @@ object ProfileImport {
                 damaged(vtr(R.string.validation_import_link_damaged_base64))
                 return
             }
-            val data = JsonInput.parseObject(String(dataBytes, Charsets.UTF_8))
+            val data = JsonInput.parseObject(dataBytes)
             if (data.isEmpty()) {
                 damaged(vtr(R.string.validation_import_link_damaged_object))
                 return
@@ -1031,15 +1065,20 @@ object ProfileImport {
             }
             val data = uncompressVpnPayload(decoded) ?: decoded
 
-            val before = produced.size
-            val reportedBefore = reports.size
             val text = String(data, Charsets.UTF_8)
             val trimmed = Scan.trim(text)
-            val doc = if (trimmed.startsWith("{") && Scan.matchingClose(trimmed, 0) == trimmed.length - 1) {
-                JsonInput.parseObjectOrNull(trimmed)
-            } else {
-                null
+            var doc: JsonObject? = null
+            // A JSON payload is the export itself, so a broken one reports why instead of being read as a config.
+            if (trimmed.startsWith("{")) {
+                val parsed = JsonInput.parse(Scan.trim(data))
+                if (parsed.value == null) {
+                    report(source, false, listOf(parserError(jsonSyntaxMessage(trimmed, parsed))))
+                    return
+                }
+                doc = parsed.value as JsonObject
             }
+            val before = produced.size
+            val reportedBefore = reports.size
             if (doc != null && doc.contains("containers")) {
                 var jsonName = doc.string("description").trim()
                 if (jsonName.isEmpty()) jsonName = doc.string("name").trim()
@@ -1052,21 +1091,28 @@ object ProfileImport {
                     val containerObj = container as? JsonObject ?: continue
                     val containerType = containerObj.string("container").trim()
 
-                    for (key in containerObj.keys()) {
+                    for (key in containerObj.sortedKeys()) {
                         val protoObj = containerObj[key] as? JsonObject ?: continue
-                        val conf = when (val lastConfig = protoObj["last_config"]) {
+                        var conf = ""
+                        var settings = JsonObject()
+                        when (val lastConfig = protoObj["last_config"]) {
                             is String -> {
-                                val inner = JsonInput.parseObjectOrNull(lastConfig)
-                                if (inner != null && inner.contains("config")) inner.string("config") else lastConfig
+                                settings = JsonInput.parseObject(lastConfig)
+                                conf = if (settings.contains("config")) settings.string("config") else lastConfig
                             }
 
-                            is JsonObject -> lastConfig.string("config")
-                            else -> ""
+                            is JsonObject -> {
+                                settings = lastConfig
+                                conf = settings.string("config")
+                            }
                         }
                         if (conf.isEmpty()) continue
 
                         val isWireGuard = hasWireGuardSections(conf)
-                        if (isWireGuard) wgCount++
+                        if (isWireGuard) {
+                            conf = withLastConfigMtu(conf, settings["mtu"])
+                            wgCount++
+                        }
                         entries.add(VpnConfigEntry(conf, containerType, isWireGuard))
                     }
                 }
@@ -1167,11 +1213,43 @@ object ProfileImport {
         }
     }
 
-    private val OPENCONNECT_CLI = Regex("""(?:^|\s)--protocol[= ](?:anyconnect|nc|gp|pulse|f5|fortinet)\b""")
-    private val OPENCONNECT_FILE = Regex("""[ \t]*protocol[ \t]*=[ \t]*(?:anyconnect|nc|gp|pulse|f5|fortinet)[ \t]*""")
+    // PCRE2's ASCII \s and \b spelled out: Android's ICU engine reads them as Unicode.
+    private val OPENCONNECT_CLI = Regex("""(?:^|[ \t\n\u000B\f\r])--protocol[= ](?:anyconnect|nc|gp|pulse|f5|fortinet)(?![A-Za-z0-9_])""")
+    private val OPENCONNECT_FILE = Regex("""[ \t]*protocol(?:[ \t]*=[ \t]*|[ \t]+)(?:anyconnect|nc|gp|pulse|f5|fortinet)[ \t]*""")
 
-    /** hasWireGuardSections (SubscriptionParser.cpp:103-106): shared by document and vpnLink so both agree on what a WireGuard conf is. */
-    private fun hasWireGuardSections(text: String): Boolean = text.contains("[Interface]") && text.contains("[Peer]")
+    /** hasWireGuardSections (SubscriptionParser.cpp): shared by document and vpnLink so both agree on what a WireGuard conf is. */
+    private fun hasWireGuardSections(text: String): Boolean {
+        var iface = false
+        var peer = false
+        var at = text.indexOf('[')
+        while (at >= 0 && !(iface && peer)) {
+            iface = iface || Scan.startsWithNoCase(text, at, "[interface]")
+            peer = peer || Scan.startsWithNoCase(text, at, "[peer]")
+            at = text.indexOf('[', at + 1)
+        }
+        return iface && peer
+    }
+
+    /**
+     * withLastConfigMtu (SubscriptionParser.cpp): AmneziaVPN keeps the MTU in last_config's `mtu` (a string in its
+     * exports), not in the INI it carries; the INI gets it as `MTU = <mtu>` after [Interface] unless it has one.
+     */
+    private fun withLastConfigMtu(conf: String, mtuValue: Any?): String {
+        val mtu = if (mtuValue is String) QtStrings.toInt(mtuValue) else JsonValues.toInt(mtuValue)
+        if (mtu <= 0) return conf
+        val lines = conf.split('\n').toMutableList()
+        var interfaceLine = -1
+        for ((i, raw) in lines.withIndex()) {
+            val comment = raw.indexOf('#')
+            val line = QtStrings.trimmed(if (comment < 0) raw else raw.substring(0, comment))
+            if (interfaceLine < 0 && line.equals("[Interface]", ignoreCase = true)) interfaceLine = i
+            val eq = line.indexOf('=')
+            if (eq > 0 && QtStrings.trimmed(line.substring(0, eq)).equals("MTU", ignoreCase = true)) return conf
+        }
+        if (interfaceLine < 0) return conf
+        lines.add(interfaceLine + 1, "MTU = $mtu")
+        return lines.joinToString("\n")
+    }
 
     // PCRE2's \s and \w spelled out: Unicode-wide where the desktop sets UseUnicodePropertiesOption, ASCII elsewhere.
     // java.util.regex (ASCII by default) and Android's ICU engine (Unicode) would each get one of them wrong.
@@ -1279,6 +1357,41 @@ object ProfileImport {
             return s.substring(start, end)
         }
 
+        /** scan::trim on raw bytes, which may hold malformed UTF-8 that a String would replace. */
+        fun trim(b: ByteArray): ByteArray {
+            fun space(i: Int) = isSpace((b[i].toInt() and 0xFF).toChar())
+            fun nbsp(i: Int) = b[i] == 0xC2.toByte() && b[i + 1] == 0xA0.toByte()
+            var start = 0
+            var end = b.size
+            while (true) {
+                start += when {
+                    start < end && space(start) -> 1
+                    end - start >= 2 && nbsp(start) -> 2
+                    end - start >= 3 && b[start] == 0xEF.toByte() && b[start + 1] == 0xBB.toByte() && b[start + 2] == 0xBF.toByte() -> 3
+                    else -> break
+                }
+            }
+            while (true) {
+                end -= when {
+                    end > start && space(end - 1) -> 1
+                    end - start >= 2 && nbsp(end - 2) -> 2
+                    else -> break
+                }
+            }
+            return b.copyOfRange(start, end)
+        }
+
+        /** scan::startsWithNoCase at [offset]: only ASCII letters fold, unlike Kotlin's ignoreCase. */
+        fun startsWithNoCase(s: String, offset: Int, lowerPrefix: String): Boolean {
+            if (s.length - offset < lowerPrefix.length) return false
+            for (i in lowerPrefix.indices) {
+                var c = s[offset + i]
+                if (c in 'A'..'Z') c += 'a' - 'A'
+                if (c != lowerPrefix[i]) return false
+            }
+            return true
+        }
+
         /** scan::matchingClose: the index of the bracket closing the one at [open], honouring JSON string escapes; -1 when unbalanced. */
         fun matchingClose(s: String, open: Int): Int {
             var depth = 0
@@ -1303,6 +1416,42 @@ object ProfileImport {
                 i++
             }
             return -1
+        }
+
+        /**
+         * scan::stripJsonComments: `//` and `/* */` comments outside JSON strings, as sing-box and Xray skip them. Each
+         * code point of a comment becomes one space and line breaks stay, so both apps give the same text and lines.
+         */
+        fun stripJsonComments(s: String): String {
+            if (s.indexOf('/') < 0) return s
+            val out = StringBuilder(s.length)
+            var inString = false
+            var i = 0
+            while (i < s.length) {
+                val c = s[i]
+                if (inString) {
+                    out.append(c)
+                    if (c == '\\' && i + 1 < s.length) out.append(s[++i]) else if (c == '"') inString = false
+                    i++
+                    continue
+                }
+                if (c == '/' && i + 1 < s.length && (s[i + 1] == '/' || s[i + 1] == '*')) {
+                    val block = s[i + 1] == '*'
+                    val found = if (block) s.indexOf("*/", i + 2) else s.indexOf('\n', i + 2)
+                    val end = if (found < 0) s.length else if (block) found + 2 else found
+                    for (j in i until end) {
+                        val ch = s[j]
+                        if (ch == '\n' || ch == '\r') out.append(ch)
+                        else if (!(Character.isLowSurrogate(ch) && j > i && Character.isHighSurrogate(s[j - 1]))) out.append(' ')
+                    }
+                    i = end
+                    continue
+                }
+                if (c == '"') inString = true
+                out.append(c)
+                i++
+            }
+            return out.toString()
         }
 
         /** scan::forEachLine: the segments of QString::split('\n'); [fn] returns false to stop. */

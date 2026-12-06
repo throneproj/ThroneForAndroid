@@ -4,6 +4,7 @@ import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.outbound.BuildContext
 import io.nekohasekai.sagernet.outbound.BuildResult
 import io.nekohasekai.sagernet.outbound.Outbound
+import io.nekohasekai.sagernet.outbound.QtStrings
 import io.nekohasekai.sagernet.outbound.common.Tls
 import io.nekohasekai.sagernet.outbound.json.JsonObject
 import io.nekohasekai.sagernet.outbound.link.LinkBuilder
@@ -41,7 +42,7 @@ class ShadowTls : Outbound("shadowtls") {
         if (!url.isValid) return false
         val q = url.query
         super.parseFromLink(url)
-        val raw = q.value("version").trim()
+        val raw = QtStrings.trimmed(q.valueFully("version"))
         if (raw.isNotEmpty()) {
             val parsed = Validation.toInt(raw)
             if (parsed == null || parsed < 0 || parsed > 3) {

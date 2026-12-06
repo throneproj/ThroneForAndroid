@@ -140,13 +140,13 @@ class Ssh : Outbound("ssh") {
         super.parseFromLink(url)
         if (q.has("user")) user = q.valueFully("user")
         if (q.has("password")) password = q.valueFully("password")
-        val privateKeyB64 = q.value("private_key")
+        val privateKeyB64 = q.valueFully("private_key")
         if (privateKeyB64.isNotEmpty()) private_key = String(Base64Strict.decodeLenient(privateKeyB64), Charsets.UTF_8)
         if (q.has("private_key_path")) private_key_path = q.valueFully("private_key_path")
         if (q.has("private_key_passphrase")) private_key_passphrase = q.valueFully("private_key_passphrase")
-        host_key.addAll(sshLinkItems(q.value("host_key"), "host_key"))
-        host_key_algorithms.addAll(sshLinkItems(q.value("host_key_algorithms"), "host_key_algorithms"))
-        if (q.has("client_version")) client_version = q.valueFully("client_version").trim()
+        host_key.addAll(sshLinkItems(q.valueFully("host_key"), "host_key"))
+        host_key_algorithms.addAll(sshLinkItems(q.valueFully("host_key_algorithms"), "host_key_algorithms"))
+        if (q.has("client_version")) client_version = QtStrings.trimmed(q.valueFully("client_version"))
         if (!q.has("user") && url.userName.isNotEmpty()) user = url.userName
         if (!q.has("password") && url.password.isNotEmpty()) password = url.password
         return server.isNotEmpty()
@@ -159,8 +159,13 @@ class Ssh : Outbound("ssh") {
         baseParseFromClash(proxy)
         user = proxy.string("username")
         password = proxy.string("password")
+        // mihomo reads a value without "PRIVATE KEY" in it as a key file path.
         val key = proxy.string("private-key")
-        if (key.isNotEmpty()) private_key = key
+        if (key.contains("PRIVATE KEY")) {
+            private_key = key
+        } else if (key.isNotEmpty()) {
+            private_key_path = key
+        }
         val passphrase = proxy.string("private-key-passphrase")
         if (passphrase.isNotEmpty()) private_key_passphrase = passphrase
         proxy.strings("host-key").map { it.trim() }.filterTo(host_key) { it.isNotEmpty() }

@@ -4,7 +4,6 @@ import androidx.room.InvalidationTracker
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.IpListSchema
 import io.nekohasekai.sagernet.database.ProxyEntity
-import io.nekohasekai.sagernet.database.ProxyGroup
 import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.app
@@ -24,22 +23,19 @@ import io.nekohasekai.sagernet.outbound.types.jsonIntOr
 
 /**
  * Configs::EndpointSource (EndpointSource.h/.cpp): where a profile's server address comes from when its config is
- * built. Stored as `endpoint_json` on profiles and groups; `{}` is [Mode.Inherit].
+ * built. Stored as the profiles' `endpoint_json`; `{}` is [Mode.Inherit]. Groups have none (their column stays `{}`).
  */
 data class EndpointSource(
     @JvmField val mode: Mode = Mode.Inherit,
-    /** [Mode.Address] only (groups): a host without a port. */
-    @JvmField val address: String = "",
     /** [Mode.IpList] only. */
     @JvmField val ipListId: Long = -1L,
 ) {
-    /** Inherit: a profile follows its group; on a group it changes nothing. */
-    enum class Mode { Inherit, Own, Address, IpList }
+    /** Inherit and Own both dial the profile's own address; Own is what escapes an IP list. */
+    enum class Mode { Inherit, Own, IpList }
 
     fun toJson(): JsonObject = when (mode) {
         Mode.Inherit -> JsonObject()
         Mode.Own -> jsonObjectOf("mode" to "own")
-        Mode.Address -> jsonObjectOf("mode" to "address", "address" to address)
         Mode.IpList -> jsonObjectOf("mode" to "list", "list" to ipListId)
     }
 
@@ -51,11 +47,6 @@ data class EndpointSource(
         fun fromJson(obj: JsonObject): EndpointSource {
             when (obj.string("mode")) {
                 "own" -> return EndpointSource(Mode.Own)
-                "address" -> {
-                    val address = obj.string("address").trim()
-                    if (address.isNotEmpty()) return EndpointSource(Mode.Address, address = address)
-                }
-
                 "list" -> {
                     val id = jsonIntOr(obj, "list", -1)
                     if (id >= 0) return EndpointSource(Mode.IpList, ipListId = id.toLong())
@@ -101,7 +92,6 @@ object EndpointSources {
 
     private class BuildCache {
         @JvmField val lists = HashMap<Long, EndpointResolution>()
-        @JvmField val groups = HashMap<Long, EndpointSource>()
         @JvmField val loggedLists = HashSet<Long>()
     }
 
@@ -109,16 +99,15 @@ object EndpointSources {
 
     private val displayLock = Any()
     private val displayLists = HashMap<Long, EndpointResolution>()
-    private val displayGroups = HashMap<Long, EndpointSource>()
 
     // The display cache is only trusted while an observer clears it on every change.
     @Volatile
     private var watching = false
 
     /**
-     * GenerateEndpointScope: builds [block] runs on this thread resolve each IP list and group once and log a list's
-     * problem once; it is a [ResolverSources.scope] too. Nested scopes share the outermost; without one every lookup
-     * reads afresh and logs nothing.
+     * GenerateEndpointScope: builds [block] runs on this thread resolve each IP list once and log its problem once;
+     * it is a [ResolverSources.scope] too. Nested scopes share the outermost; without one every lookup reads afresh
+     * and logs nothing.
      */
     @JvmStatic
     fun <T> scope(block: () -> T): T {
@@ -158,38 +147,9 @@ object EndpointSources {
         Serverless.None -> ""
     }
 
-    /** A group's own source. Profiles read in light rows carry no source: [effective] needs the full row. */
-    @JvmStatic
-    fun groupSource(groupId: Long): EndpointSource = groupSource(groupId, display = false)
-
-    private fun groupSource(groupId: Long, display: Boolean): EndpointSource {
-        val cache = current.get()
-        cache?.groups?.get(groupId)?.let { return it }
-        val cached = display && watching
-        if (cached) synchronized(displayLock) { displayGroups[groupId] }?.let { return it }
-        val group = SagerDatabase.groupDao.getById(groupId)
-        val source = if (group != null) EndpointSource.fromJsonText(group.endpointJson) else EndpointSource()
-        cache?.groups?.put(groupId, source)
-        if (cached) synchronized(displayLock) { displayGroups[groupId] = source }
-        return source
-    }
-
-    /** EffectiveEndpointSource: the profile's own source, or its group's while it inherits. */
-    @JvmStatic
-    fun effective(entity: ProxyEntity): EndpointSource = effective(entity, display = false)
-
-    private fun effective(entity: ProxyEntity, display: Boolean): EndpointSource {
-        val own = EndpointSource.fromJsonText(entity.endpointJson)
-        if (own.mode != EndpointSource.Mode.Inherit) return own
-        return groupSource(entity.groupId, display)
-    }
-
-    /** ResolveEndpointSource: what [source] makes a profile dial; Inherit and Own supply nothing. */
+    /** ResolveEndpointSource: what [source] makes a profile dial; only an IP list supplies an address. */
     @JvmStatic
     fun resolve(source: EndpointSource): EndpointResolution {
-        if (source.mode == EndpointSource.Mode.Address) {
-            return EndpointResolution(source.address.trim(), 0, app.getString(R.string.endpoint_origin_group_address))
-        }
         if (source.mode != EndpointSource.Mode.IpList) return EndpointResolution()
         val cache = current.get()
         cache?.lists?.get(source.ipListId)?.let { return it }
@@ -278,15 +238,15 @@ object EndpointSources {
         cloneWithServer(entity.type, entity.outbound, address, port)
 
     /**
-     * generateEndpointApply: the outbound a config build uses for [entity], a clone dialing its effective source's
-     * address, else its own. Inside a [scope] a source that supplies nothing is logged once per IP list.
+     * generateEndpointApply: the outbound a config build uses for [entity], a clone dialing its IP list's best
+     * address, else its own. Inside a [scope] a list that supplies nothing is logged once.
      */
     @JvmStatic
     fun apply(entity: ProxyEntity): Outbound {
         val outbound = entity.outbound
         if (serverlessReason(entity.type, outbound) != Serverless.None) return outbound
-        val source = effective(entity)
-        if (source.mode != EndpointSource.Mode.Address && source.mode != EndpointSource.Mode.IpList) return outbound
+        val source = EndpointSource.fromJsonText(entity.endpointJson)
+        if (source.mode != EndpointSource.Mode.IpList) return outbound
         val resolution = resolve(source)
         if (resolution.address.isNotEmpty()) return cloneWithServer(entity.type, outbound, resolution.address, resolution.port) ?: outbound
         val cache = current.get()
@@ -299,8 +259,7 @@ object EndpointSources {
     // generateDisplayEndpoint
     private fun displayEndpoint(entity: ProxyEntity): EndpointResolution {
         if (serverlessReason(entity.type, entity.outbound) != Serverless.None) return EndpointResolution()
-        val source = effective(entity, display = true)
-        if (source.mode == EndpointSource.Mode.Address) return EndpointResolution(source.address.trim())
+        val source = EndpointSource.fromJsonText(entity.endpointJson)
         if (source.mode != EndpointSource.Mode.IpList) return EndpointResolution()
         val cached = watching
         if (cached) synchronized(displayLock) { displayLists[source.ipListId] }?.let { return it }
@@ -336,14 +295,11 @@ object EndpointSources {
     /** InvalidateEndpointDisplayCache: [watch] calls it on every change; call it after changes it cannot see. */
     @JvmStatic
     fun invalidateDisplayCache() {
-        synchronized(displayLock) {
-            displayLists.clear()
-            displayGroups.clear()
-        }
+        synchronized(displayLock) { displayLists.clear() }
     }
 
     /**
-     * Turns the display cache on in this process, cleared whenever the IP lists or the groups change in either process.
+     * Turns the display cache on in this process, cleared whenever the IP lists change in either process.
      * Blocking: call it off the main thread.
      */
     @JvmStatic
@@ -351,7 +307,7 @@ object EndpointSources {
         synchronized(this) {
             if (watching) return
             SagerDatabase.instance.invalidationTracker.addObserver(
-                object : InvalidationTracker.Observer(arrayOf(IpListSchema.LISTS, IpListSchema.ENTRIES, ProxyGroup.TABLE)) {
+                object : InvalidationTracker.Observer(arrayOf(IpListSchema.LISTS, IpListSchema.ENTRIES)) {
                     override fun onInvalidated(tables: Set<String>) = invalidateDisplayCache()
                 }
             )

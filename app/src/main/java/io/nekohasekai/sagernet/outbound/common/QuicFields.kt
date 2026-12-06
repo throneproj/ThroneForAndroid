@@ -70,7 +70,7 @@ class QuicFields {
         val q = url.query
         fun checked(key: String, current: String, rule: (String) -> String): String {
             if (!q.has(key)) return current
-            val value = q.value(key).trim()
+            val value = QtStrings.trimmed(q.valueFully(key))
             return if (acceptOptional(key, rule(value), value)) value else current
         }
         idle_timeout = checked("quic_idle_timeout", idle_timeout) { Validation.duration(it) }
@@ -79,11 +79,11 @@ class QuicFields {
         connection_receive_window = checked("quic_connection_receive_window", connection_receive_window) { Validation.memoryBytes(it, true) }
         max_concurrent_streams = readQueryInt(q, "quic_max_concurrent_streams", max_concurrent_streams)
         if (q.has("quic_initial_packet_size")) {
-            val value = q.value("quic_initial_packet_size").trim()
+            val value = QtStrings.trimmed(q.valueFully("quic_initial_packet_size"))
             if (acceptOptional("quic_initial_packet_size", QuicChecks.quicInitialPacketSize(value), value)) initial_packet_size = QtStrings.toInt(value)
         }
         if (q.has("quic_disable_path_mtu_discovery")) {
-            disable_path_mtu_discovery = q.value("quic_disable_path_mtu_discovery") == "true"
+            disable_path_mtu_discovery = q.valueFully("quic_disable_path_mtu_discovery") == "true"
             disable_path_mtu_discovery_unspecified = false
         } else {
             disable_path_mtu_discovery_unspecified = true

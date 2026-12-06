@@ -438,6 +438,7 @@ class RouteTesterActivity : ThemedActivity() {
         RouteRuleOriginKind.DNS_HIJACK -> getString(R.string.route_tester_dns_hijack)
         RouteRuleOriginKind.DNS_INBOUND_REJECT -> getString(R.string.route_tester_dns_in_guard)
         RouteRuleOriginKind.AD_BLOCK -> getString(R.string.route_tester_adblock)
+        RouteRuleOriginKind.TUNNEL_GATE -> getString(R.string.route_tester_tunnel_gate)
         RouteRuleOriginKind.BLOCK_FINAL -> getString(R.string.route_tester_block_final)
     }
 

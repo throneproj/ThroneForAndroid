@@ -66,7 +66,7 @@ data class ProxyEntity(
     @ColumnInfo(name = "test_error") var testError: String? = null,
     /** The desktop's `service_checks`: the results of the per-service reachability checks. */
     @ColumnInfo(name = "service_checks", defaultValue = "") var serviceChecks: String = "",
-    /** The desktop's `endpoint_json`: where the server address comes from (EndpointSource), `{}` = follow the group. */
+    /** The desktop's `endpoint_json`: where the server address comes from (EndpointSource), `{}` = its own. */
     @ColumnInfo(name = "endpoint_json", defaultValue = "{}") var endpointJson: String = "{}",
 ) : Parcelable {
 

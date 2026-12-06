@@ -559,9 +559,6 @@
     <string name="trusttunnel_client_random">Client random</string>
     <string name="trusttunnel_health_check">Health check</string>
     <string name="dial_settings">Dial settings</string>
-    <string name="dial_bind_interface">Bind interface</string>
-    <string name="dial_inet4_bind_address">IPv4 bind address</string>
-    <string name="dial_inet6_bind_address">IPv6 bind address</string>
     <string name="dial_connect_timeout">Connect timeout</string>
     <string name="dial_tcp_fast_open">TCP Fast Open</string>
     <string name="dial_tcp_multi_path">Multipath TCP</string>
@@ -1808,6 +1805,7 @@
     <string name="route_raw_view">View</string>
     <string name="route_raw_not_usable">Raw routing profiles from Throne desktop cannot be used on Android.</string>
     <string name="route_raw_notice">This raw routing profile was made on Throne desktop. It is kept unchanged so that backups give it back to the desktop; Android cannot edit or use it.</string>
+    <string name="route_raw_fallback_log">The raw routing profile \"%1$s\" from Throne desktop cannot be used on Android; routing with \"%2$s\" instead.</string>
     <plurals name="route_endpoints_notice">
         <item quantity="one">%d desktop endpoint profile (OpenVPN / OpenConnect) is kept with this routing profile but not run on Android.</item>
         <item quantity="other">%d desktop endpoint profiles (OpenVPN / OpenConnect) are kept with this routing profile but not run on Android.</item>
@@ -2225,6 +2223,7 @@
     <string name="validation_import_tag_warning">[warning]</string>
     <string name="validation_clash_expected_int">Expected a whole number; ignored.</string>
     <string name="validation_clash_expected_bool">Expected true or false; ignored.</string>
+    <string name="validation_clash_expected_text">Expected text; ignored.</string>
     <string name="validation_import_singbox_endpoint_index">sing-box endpoint #%1$s</string>
     <string name="validation_import_singbox_endpoint_named">sing-box endpoint \"%1$s\"</string>
     <string name="validation_import_singbox_outbound_index">sing-box outbound #%1$s</string>
@@ -2249,6 +2248,7 @@
     <string name="validation_import_xray_rename">Rename this key to \"%1$s\": Throne reads only that spelling, so its value was ignored.</string>
     <string name="validation_import_xray_verbatim">Imported as a custom Xray outbound to keep %1$s, which a VLESS profile would drop.</string>
     <string name="validation_import_json_syntax">Not valid JSON: %1$s at line %2$s, column %3$s.</string>
+    <string name="validation_import_json_unrecognized">Not a sing-box, Xray, SIP008 or Clash config.</string>
     <string name="validation_import_unparsed">Could not be parsed.</string>
     <string name="validation_import_empty_object">Empty object.</string>
     <string name="validation_import_missing_type">Missing \"type\".</string>
@@ -2261,6 +2261,16 @@
     <string name="validation_import_clash_doc_reason">Could not read the Clash config: %1$s.</string>
     <string name="validation_import_clash_doc">Could not read the Clash config.</string>
     <string name="validation_import_clash_unsupported">Unsupported Clash type \"%1$s\".</string>
+    <string name="validation_import_core_clash_network">the Clash network \"%1$s\" could not be converted</string>
+    <string name="validation_import_core_http_header_tls">sing-box cannot send the raw TCP HTTP header over TLS</string>
+    <string name="validation_import_core_xhttp">XHTTP runs only in the Xray core, for VLESS</string>
+    <string name="validation_import_core_singbox_transport">sing-box has no \"%1$s\" transport</string>
+    <string name="validation_import_core_xray_config_outbound">outbound %1$s: %2$s</string>
+    <string name="validation_import_core_xray_protocol">Xray has no \"%1$s\" outbound</string>
+    <string name="validation_import_core_xray_transport">Xray has no \"%1$s\" transport</string>
+    <string name="validation_import_core_xray_reality">Xray runs REALITY only over RAW, XHTTP and gRPC</string>
+    <string name="validation_import_core_xray_security">Xray has no \"%1$s\" security</string>
+    <string name="validation_import_core_xray_masque">Xray runs the masque transport only in a masque outbound</string>
     <string name="validation_import_wg_no_private_key">The [Interface] section has no PrivateKey.</string>
     <string name="validation_import_wg_no_public_key">The [Peer] section has no PublicKey.</string>
     <string name="validation_import_kind_wireguard">WireGuard config</string>
@@ -2327,6 +2337,7 @@
     <string name="validation_transport_quic_tls">The QUIC transport needs TLS. Turn on Enable TLS.</string>
     <string name="validation_transport_quic_reality">REALITY does not work with the QUIC transport. Clear the REALITY key, or choose another transport.</string>
     <string name="validation_transport_quic_utls">uTLS is not used with the QUIC transport.</string>
+    <string name="validation_transport_clash_network">Unknown network, so no transport is used. Use tcp, ws, http, h2 or grpc.</string>
     <string name="validation_mux_brutal_needs_custom">TCP Brutal only works with a custom multiplex. Set Multiplex to Custom.</string>
     <string name="validation_mux_brutal_both_speeds">TCP Brutal needs both speeds; a missing one is sent as 1 Mbps.</string>
     <string name="validation_quic_receive_window">The receive window must be a whole number of bytes or a size such as 8m, so it was ignored.</string>
@@ -2338,6 +2349,7 @@
     <string name="validation_xray_download_port">Must be a port number from 1 to 65535, written without quotes, for example \"port\": 443.</string>
     <string name="validation_xray_headers_pairs">The headers must alternate names and values separated by |, for example User-Agent|curl, so they were ignored.</string>
     <string name="validation_xray_extra_invalid">The extra value is not a valid JSON object, so it was ignored.</string>
+    <string name="validation_xray_extra_top_level_ignored">Xray reads only host, path and mode next to extra, so these keys were ignored.</string>
     <string name="validation_xray_finalmask_json">The finalmask value is not valid JSON (%1$s), so it was ignored.</string>
     <string name="validation_xray_finalmask_object">The finalmask value must be a JSON object, so it was ignored.</string>
     <string name="validation_xray_network">Throne does not support the Xray transport \"%1$s\". Use raw, xhttp, ws, httpupgrade, grpc, kcp or xdrive.</string>
@@ -2459,6 +2471,8 @@
     <string name="validation_wg_signature_hex">&lt;b&gt; needs an even number of hex digits, for example &lt;b 0x1a2b&gt;.</string>
     <string name="validation_wg_signature_length">&lt;%1$s&gt; needs a whole number of bytes, for example &lt;%1$s 16&gt;.</string>
     <string name="validation_wg_signature_unknown">Unknown tag &lt;%1$s&gt;. Use &lt;b 0x...&gt;, &lt;r N&gt;, &lt;rc N&gt;, &lt;rd N&gt;, &lt;dz N&gt;, &lt;t&gt;, &lt;d&gt; or &lt;ds&gt;.</string>
+    <string name="validation_wg_signature_line_break">Must not contain line breaks.</string>
+    <string name="validation_system_interface_android">Not available on Android: the built-in network stack is used</string>
     <string name="validation_wg_unknown_setting">Unknown setting, ignored.</string>
     <string name="validation_wg_peer_sections">Only the last of the %1$s [Peer] sections is used.</string>
     <string name="validation_wg_allowed_ips_ignored">Ignored; Throne sends all traffic of this profile through the tunnel.</string>
@@ -2606,10 +2620,10 @@
     <string name="validation_vmess_tls_mode">Unsupported TLS mode; a VMess link can use only tls or none.</string>
     <string name="validation_vless_flow_udp443">sing-box does not support xtls-rprx-vision-udp443; use xtls-rprx-vision, or the Xray VLESS type.</string>
     <string name="validation_vless_flow_vision">XTLS Vision works only with TLS or REALITY directly over TCP: turn on TLS and set the network to tcp, or clear the flow.</string>
-    <string name="validation_trojan_no_tls">The link sets neither security nor sni, so the profile connects without TLS, which most Trojan servers refuse.</string>
     <string name="validation_socks_version_unknown">Unknown SOCKS version, so SOCKS5 was used. Use 4, 4a or 5.</string>
     <string name="validation_socks_v4_password">SOCKS4 sends no password, so it is ignored.</string>
     <string name="validation_socks_username_missing">Enter a user name too; without one the password is not sent.</string>
+    <string name="validation_clash_socks_tls">sing-box\'s SOCKS outbound cannot run over TLS.</string>
     <string name="validation_http_headers_unpaired">The headers must alternate names and values separated by commas, for example User-Agent,curl, so they were ignored.</string>
     <string name="validation_ssh_link_item_base64">An entry that is not valid base64 was ignored.</string>
     <string name="validation_ssh_public_key">This is a public key; paste the private key, the block that starts with -----BEGIN and ends with PRIVATE KEY-----.</string>
@@ -2838,6 +2852,7 @@
     <string name="route_tester_dns_hijack">DNS hijack (Throne)</string>
     <string name="route_tester_dns_in_guard">DNS inbound guard (Throne)</string>
     <string name="route_tester_adblock" translatable="false">AdBlock</string>
+    <string name="route_tester_tunnel_gate">Tunnel gate (Throne)</string>
     <string name="route_tester_block_final">Block the rest (Throne)</string>
     <string name="route_tester_action_route_to">Route to %1$s</string>
     <string name="route_tester_action_bypass_to">Bypass to %1$s</string>
@@ -3054,7 +3069,6 @@
         <item quantity="one">IP list %1$s updated (%2$d entry)</item>
         <item quantity="other">IP list %1$s updated (%2$d entries)</item>
     </plurals>
-    <string name="endpoint_origin_group_address">the group\'s fixed address</string>
     <string name="endpoint_origin_list">IP list \"%1$s\"</string>
     <string name="endpoint_problem_list_empty">The IP list \"%1$s\" is empty</string>
     <string name="endpoint_blocker_missing">The profile no longer exists</string>
@@ -3368,19 +3382,11 @@
     <string name="iplist_none">None</string>
     <string name="endpoint_server_address">Server address</string>
     <string name="endpoint_source">Source</string>
-    <string name="endpoint_mode_inherit">Inherit from group</string>
     <string name="endpoint_mode_own">Own address</string>
     <string name="endpoint_mode_list">IP list</string>
-    <string name="endpoint_group_mode_own">Profiles\' own addresses</string>
-    <string name="endpoint_group_mode_address">Fixed address</string>
     <string name="endpoint_ip_list">IP list</string>
-    <string name="endpoint_fixed_address">Fixed address</string>
-    <string name="endpoint_fixed_address_hint">Host or IP address</string>
-    <string name="endpoint_fixed_address_invalid">Enter a host name or an IP address, without a port.</string>
     <string name="endpoint_hint_connects">Connects to %1$s (%2$s).</string>
     <string name="endpoint_hint_own_used">%1$s, so the profile\'s own address is used.</string>
-    <string name="endpoint_group_hint_connects">Profiles connect to %1$s (%2$s).</string>
-    <string name="endpoint_group_hint_own_used">%1$s, so profiles use their own addresses.</string>
     <string name="resolver_iplist_title">IP list</string>
     <string name="resolver_iplist_hint">Resolvers from this IP list, used after the lines above. Default port: 53.</string>
     <string name="resolver_iplist_missing">This IP list no longer exists, so it adds no resolvers.</string>

@@ -197,7 +197,8 @@ object BackupExport {
 
     /**
      * Every row but the device-local keys; the selection as the desktop reads it: `current_group` the group shown,
-     * `current_route_id` the profile in use, `remember_id` the selected (else last started) profile.
+     * `current_route_id` the profile chosen (a raw one too, which the desktop builds), `remember_id` the selected (else
+     * last started) profile.
      */
     private fun exportedSettings(
         stored: Map<String, String>,
@@ -213,7 +214,7 @@ object BackupExport {
         if (group != null) out[SettingsRegistry.CURRENT_GROUP.key] = group.toString()
 
         val usable = routes.filter { !it.second }.map { it.first }
-        val route = id(SettingsRegistry.CURRENT_ROUTE_ID.key)?.takeIf { it in usable }
+        val route = id(SettingsRegistry.CURRENT_ROUTE_ID.key)?.takeIf { id -> routes.any { it.first == id } }
             ?: usable.firstOrNull() ?: routes.firstOrNull()?.first
         if (route != null) out[SettingsRegistry.CURRENT_ROUTE_ID.key] = route.toString()
 

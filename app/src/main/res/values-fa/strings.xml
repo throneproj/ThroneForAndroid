@@ -683,10 +683,7 @@
     <string name="congestion_control">کنترل ازدحام</string>
     <string name="custom_config_type">نوع پیکربندی</string>
     <string name="custom_inbound">ورودی سفارشی</string>
-    <string name="dial_bind_interface">واسط اتصال</string>
     <string name="dial_connect_timeout">مهلت اتصال</string>
-    <string name="dial_inet4_bind_address">آدرس اتصال IPv4</string>
-    <string name="dial_inet6_bind_address">آدرس اتصال IPv6</string>
     <string name="dial_reuse_addr">استفاده مجدد از آدرس</string>
     <string name="dial_settings">تنظیمات اتصال</string>
     <string name="dial_tcp_fast_open">TCP Fast Open</string>
@@ -1108,6 +1105,7 @@
     <string name="route_profiles_sum">ایجاد، ویرایش، درون‌ریزی و دانلود پروفایل‌های مسیریابی</string>
     <string name="route_raw_not_usable">پروفایل‌های مسیریابی خام از دسکتاپ Throne را نمی‌توان روی اندروید استفاده کرد.</string>
     <string name="route_raw_notice">این پروفایل مسیریابی خام روی دسکتاپ Throne ساخته شده است. بدون تغییر نگه داشته می‌شود تا پشتیبان‌ها آن را به دسکتاپ بازگردانند؛ اندروید نمی‌تواند آن را ویرایش یا استفاده کند.</string>
+    <string name="route_raw_fallback_log">پروفایل مسیریابی خام «%1$s» از دسکتاپ Throne را نمی‌توان روی اندروید استفاده کرد؛ به‌جای آن با «%2$s» مسیریابی می‌شود.</string>
     <string name="route_raw_summary">خام (دسکتاپ Throne) · فقط‌خواندنی</string>
     <string name="route_raw_view">مشاهده</string>
     <string name="route_refresh_repo">تازه‌سازی فهرست مخزن</string>
@@ -2068,6 +2066,7 @@
     <string name="validation_import_tag_warning">[هشدار]</string>
     <string name="validation_clash_expected_int">عدد صحیح انتظار می‌رفت؛ نادیده گرفته شد.</string>
     <string name="validation_clash_expected_bool">true یا false انتظار می‌رفت؛ نادیده گرفته شد.</string>
+    <string name="validation_clash_expected_text">متن انتظار می‌رفت؛ نادیده گرفته شد.</string>
     <string name="validation_import_singbox_endpoint_index">نقطه پایانی sing-box #%1$s</string>
     <string name="validation_import_singbox_endpoint_named">نقطه پایانی sing-box \"%1$s\"</string>
     <string name="validation_import_singbox_outbound_index">خروجی sing-box #%1$s</string>
@@ -2092,6 +2091,7 @@
     <string name="validation_import_xray_rename">نام این کلید را به \"%1$s\" تغییر دهید: Throne فقط همان املا را می‌خواند، بنابراین مقدار آن نادیده گرفته شد.</string>
     <string name="validation_import_xray_verbatim">برای حفظ %1$s که پروفایل VLESS آن را حذف می‌کرد، به‌عنوان خروجی سفارشی Xray درون‌ریزی شد.</string>
     <string name="validation_import_json_syntax">JSON معتبر نیست: %1$s در خط %2$s، ستون %3$s.</string>
+    <string name="validation_import_json_unrecognized">پیکربندی sing-box، Xray، SIP008 یا Clash نیست.</string>
     <string name="validation_import_unparsed">تجزیه نشد.</string>
     <string name="validation_import_empty_object">شیء خالی.</string>
     <string name="validation_import_missing_type">\"type\" وجود ندارد.</string>
@@ -2104,6 +2104,16 @@
     <string name="validation_import_clash_doc_reason">پیکربندی Clash خوانده نشد: %1$s.</string>
     <string name="validation_import_clash_doc">پیکربندی Clash خوانده نشد.</string>
     <string name="validation_import_clash_unsupported">نوع Clash پشتیبانی‌نشده \"%1$s\".</string>
+    <string name="validation_import_core_clash_network">شبکهٔ Clash «%1$s» قابل تبدیل نبود</string>
+    <string name="validation_import_core_http_header_tls">sing-box نمی‌تواند سرآیند خام HTTP روی TCP را از طریق TLS بفرستد</string>
+    <string name="validation_import_core_xhttp">XHTTP فقط در هستهٔ Xray و برای VLESS اجرا می‌شود</string>
+    <string name="validation_import_core_singbox_transport">sing-box انتقال «%1$s» را ندارد</string>
+    <string name="validation_import_core_xray_config_outbound">خروجی %1$s: %2$s</string>
+    <string name="validation_import_core_xray_protocol">Xray خروجی «%1$s» را ندارد</string>
+    <string name="validation_import_core_xray_transport">Xray انتقال «%1$s» را ندارد</string>
+    <string name="validation_import_core_xray_reality">Xray پروتکل REALITY را فقط روی RAW، XHTTP و gRPC اجرا می‌کند</string>
+    <string name="validation_import_core_xray_security">Xray امنیت «%1$s» را ندارد</string>
+    <string name="validation_import_core_xray_masque">Xray انتقال masque را فقط در خروجی masque اجرا می‌کند</string>
     <string name="validation_import_wg_no_private_key">بخش [Interface] فاقد PrivateKey است.</string>
     <string name="validation_import_wg_no_public_key">بخش [Peer] فاقد PublicKey است.</string>
     <string name="validation_import_kind_wireguard">پیکربندی WireGuard</string>
@@ -2170,6 +2180,7 @@
     <string name="validation_transport_quic_tls">انتقال QUIC به TLS نیاز دارد. «فعال‌سازی TLS» را روشن کنید.</string>
     <string name="validation_transport_quic_reality">REALITY با انتقال QUIC کار نمی‌کند. کلید REALITY را پاک کنید، یا انتقال دیگری انتخاب کنید.</string>
     <string name="validation_transport_quic_utls">uTLS با انتقال QUIC استفاده نمی‌شود.</string>
+    <string name="validation_transport_clash_network">شبکهٔ ناشناخته، بنابراین هیچ انتقالی استفاده نمی‌شود. از tcp، ws، http، h2 یا grpc استفاده کنید.</string>
     <string name="validation_mux_brutal_needs_custom">TCP Brutal فقط با مالتی‌پلکس سفارشی کار می‌کند. Multiplex را روی سفارشی بگذارید.</string>
     <string name="validation_mux_brutal_both_speeds">TCP Brutal به هر دو سرعت نیاز دارد؛ سرعت خالی به‌صورت 1 Mbps ارسال می‌شود.</string>
     <string name="validation_quic_receive_window">پنجره دریافت باید تعداد صحیحی بایت یا اندازه‌ای مانند 8m باشد، بنابراین نادیده گرفته شد.</string>
@@ -2181,6 +2192,7 @@
     <string name="validation_xray_download_port">باید یک شماره پورت از 1 تا 65535 باشد که بدون نقل‌قول نوشته می‌شود، مثلاً \"port\": 443.</string>
     <string name="validation_xray_headers_pairs">سرآیندها باید به‌صورت متناوب نام و مقدار باشند که با | از هم جدا می‌شوند، مثلاً User-Agent|curl، بنابراین نادیده گرفته شدند.</string>
     <string name="validation_xray_extra_invalid">مقدار extra یک شیء JSON معتبر نیست، بنابراین نادیده گرفته شد.</string>
+    <string name="validation_xray_extra_top_level_ignored">Xray در کنار extra فقط host، path و mode را می‌خواند، بنابراین این کلیدها نادیده گرفته شدند.</string>
     <string name="validation_xray_finalmask_json">مقدار finalmask یک JSON معتبر نیست (%1$s)، بنابراین نادیده گرفته شد.</string>
     <string name="validation_xray_finalmask_object">مقدار finalmask باید یک شیء JSON باشد، بنابراین نادیده گرفته شد.</string>
     <string name="validation_xray_network">Throne از روش انتقال Xray «%1$s» پشتیبانی نمی‌کند. از raw، xhttp، ws، httpupgrade، grpc، kcp یا xdrive استفاده کنید.</string>
@@ -2302,6 +2314,8 @@
     <string name="validation_wg_signature_hex">&lt;b&gt; به تعداد زوجی رقم hex نیاز دارد، مثلاً &lt;b 0x1a2b&gt;.</string>
     <string name="validation_wg_signature_length">&lt;%1$s&gt; به تعداد صحیحی بایت نیاز دارد، مثلاً &lt;%1$s 16&gt;.</string>
     <string name="validation_wg_signature_unknown">تگ ناشناخته &lt;%1$s&gt;. از &lt;b 0x...&gt;، &lt;r N&gt;، &lt;rc N&gt;، &lt;rd N&gt;، &lt;dz N&gt;، &lt;t&gt;، &lt;d&gt; یا &lt;ds&gt; استفاده کنید.</string>
+    <string name="validation_wg_signature_line_break">نباید شکست خط داشته باشد.</string>
+    <string name="validation_system_interface_android">در اندروید در دسترس نیست: پشتهٔ شبکهٔ داخلی استفاده می‌شود</string>
     <string name="validation_wg_unknown_setting">تنظیم ناشناخته، نادیده گرفته شد.</string>
     <string name="validation_wg_peer_sections">فقط آخرین بخش از %1$s بخش [Peer] استفاده می‌شود.</string>
     <string name="validation_wg_allowed_ips_ignored">نادیده گرفته شد؛ Throne تمام ترافیک این پروفایل را از تونل عبور می‌دهد.</string>
@@ -2449,10 +2463,10 @@
     <string name="validation_vmess_tls_mode">حالت TLS پشتیبانی‌نشده؛ پیوند VMess فقط می‌تواند tls یا none باشد.</string>
     <string name="validation_vless_flow_udp443">sing-box از xtls-rprx-vision-udp443 پشتیبانی نمی‌کند؛ از xtls-rprx-vision یا نوع VLESS (Xray) استفاده کنید.</string>
     <string name="validation_vless_flow_vision">XTLS Vision فقط با TLS یا REALITY مستقیماً روی TCP کار می‌کند: TLS را روشن کنید و شبکه را روی tcp بگذارید، یا flow را پاک کنید.</string>
-    <string name="validation_trojan_no_tls">پیوند نه security و نه sni را تنظیم کرده، بنابراین پروفایل بدون TLS وصل می‌شود، که بیشتر سرورهای Trojan آن را رد می‌کنند.</string>
     <string name="validation_socks_version_unknown">نسخه SOCKS ناشناخته، بنابراین SOCKS5 استفاده شد. از 4، 4a یا 5 استفاده کنید.</string>
     <string name="validation_socks_v4_password">SOCKS4 رمز عبور نمی‌فرستد، بنابراین نادیده گرفته می‌شود.</string>
     <string name="validation_socks_username_missing">نام کاربری را هم وارد کنید؛ بدون آن رمز عبور ارسال نمی‌شود.</string>
+    <string name="validation_clash_socks_tls">خروجی SOCKS در sing-box نمی‌تواند روی TLS اجرا شود.</string>
     <string name="validation_http_headers_unpaired">سرآیندها باید به‌صورت متناوب نام و مقدار باشند که با ویرگول از هم جدا می‌شوند، مثلاً User-Agent,curl، بنابراین نادیده گرفته شدند.</string>
     <string name="validation_ssh_link_item_base64">ورودی‌ای که base64 معتبر نبود نادیده گرفته شد.</string>
     <string name="validation_ssh_public_key">این یک کلید عمومی است؛ کلید خصوصی را بچسبانید، یعنی بلوکی که با -----BEGIN شروع می‌شود و به PRIVATE KEY----- ختم می‌شود.</string>
@@ -2682,6 +2696,7 @@
     <string name="route_tester_resolve">حل دامنه (Throne)</string>
     <string name="route_tester_dns_hijack">ربایش DNS (Throne)</string>
     <string name="route_tester_dns_in_guard">محافظ ورودی DNS (Throne)</string>
+    <string name="route_tester_tunnel_gate">دروازهٔ تونل (Throne)</string>
     <string name="route_tester_block_final">مسدود کردن بقیه (Throne)</string>
     <string name="route_tester_action_route_to">مسیر به %1$s</string>
     <string name="route_tester_action_bypass_to">دورزدن به %1$s</string>
@@ -2895,7 +2910,6 @@
         <item quantity="one">فهرست IP %1$s به‌روزرسانی شد (%2$d ورودی)</item>
         <item quantity="other">فهرست IP %1$s به‌روزرسانی شد (%2$d ورودی)</item>
     </plurals>
-    <string name="endpoint_origin_group_address">آدرس ثابت گروه</string>
     <string name="endpoint_origin_list">فهرست IP «%1$s»</string>
     <string name="endpoint_problem_list_empty">فهرست IP «%1$s» خالی است</string>
     <string name="endpoint_blocker_missing">پروفایل دیگر وجود ندارد</string>
@@ -3205,19 +3219,11 @@
     <string name="iplist_none">هیچ‌کدام</string>
     <string name="endpoint_server_address">آدرس سرور</string>
     <string name="endpoint_source">منبع</string>
-    <string name="endpoint_mode_inherit">پیروی از گروه</string>
     <string name="endpoint_mode_own">آدرس خود پروفایل</string>
     <string name="endpoint_mode_list">فهرست IP</string>
-    <string name="endpoint_group_mode_own">آدرس‌های خود پروفایل‌ها</string>
-    <string name="endpoint_group_mode_address">آدرس ثابت</string>
     <string name="endpoint_ip_list">فهرست IP</string>
-    <string name="endpoint_fixed_address">آدرس ثابت</string>
-    <string name="endpoint_fixed_address_hint">میزبان یا آدرس IP</string>
-    <string name="endpoint_fixed_address_invalid">یک نام میزبان یا آدرس IP، بدون پورت، وارد کنید.</string>
     <string name="endpoint_hint_connects">به %1$s (%2$s) وصل می‌شود.</string>
     <string name="endpoint_hint_own_used">%1$s، بنابراین آدرس خود پروفایل استفاده می‌شود.</string>
-    <string name="endpoint_group_hint_connects">پروفایل‌ها به %1$s (%2$s) وصل می‌شوند.</string>
-    <string name="endpoint_group_hint_own_used">%1$s، بنابراین پروفایل‌ها از آدرس‌های خودشان استفاده می‌کنند.</string>
     <string name="resolver_iplist_title">فهرست IP</string>
     <string name="resolver_iplist_hint">ریزالورهای این فهرست IP پس از خطوط بالا به کار می‌روند. پورت پیش‌فرض: 53.</string>
     <string name="resolver_iplist_missing">این فهرست IP دیگر وجود ندارد، بنابراین ریزالوری اضافه نمی‌کند.</string>

@@ -336,7 +336,7 @@ abstract class Outbound(@JvmField var type: String) {
     open fun parseFromLink(link: String): Boolean = parseFromLink(LinkParser.parse(link))
 
     /**
-     * outbound::ParseFromLink (Outbound.cpp:77-94) on an already parsed link: port (0 when absent or invalid),
+     * outbound::ParseFromLink (Outbound.cpp) on an already parsed link: port (0 when absent or invalid),
      * name from the fragment, the ACE host, and the dial fields. Subclasses call this with the link they parsed.
      */
     protected open fun parseFromLink(url: ParsedLink): Boolean {
@@ -348,6 +348,9 @@ abstract class Outbound(@JvmField var type: String) {
         }
         url.fragment?.let { name = it }
         server = url.host
+        // The core reads an IPv6 zone after a plain '%'; "%25" belongs to the URI form only (LinkParser decoded the zone).
+        val zone = server.indexOf("%25")
+        if (zone > 0 && server.contains(':')) server = server.substring(0, zone) + "%" + server.substring(zone + 3)
         dial.parseFromLink(url)
         return true
     }

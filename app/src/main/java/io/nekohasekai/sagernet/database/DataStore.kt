@@ -152,11 +152,19 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     // hopefully hashCode = mHandle doesn't change, currently this is true from KitKat to Nougat
     private val userIndex by lazy { Binder.getCallingUserHandle().hashCode() }
 
+    /**
+     * The default of a local listener's port: [setting]'s plus the Android user index, as Android users and work
+     * profiles share one network stack.
+     */
+    fun userPortDefault(setting: SettingsRegistry.IntSetting): Int = setting.default + userIndex
+
+    /** [setting]'s stored port; a missing row means [userPortDefault]. */
+    private fun userPort(setting: SettingsRegistry.IntSetting): Int =
+        configurationStore.getRaw(setting.key)?.let(setting::decode) ?: userPortDefault(setting)
+
     /** inbound_socks_port; a missing row means 2080 plus the Android user index. */
     var inboundSocksPort: Int
-        get() = configurationStore.getRaw(SettingsRegistry.INBOUND_SOCKS_PORT.key)
-            ?.let(SettingsRegistry.INBOUND_SOCKS_PORT::decode)
-            ?: (SettingsRegistry.INBOUND_SOCKS_PORT.default + userIndex)
+        get() = userPort(SettingsRegistry.INBOUND_SOCKS_PORT)
         set(value) = SettingsRegistry.INBOUND_SOCKS_PORT.write(configurationStore, value)
 
     var inboundAddress by SettingsRegistry.INBOUND_ADDRESS
@@ -175,9 +183,10 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     val allowLanAccess: Boolean
         get() = !SettingsRegistry.isLoopbackAddress(inboundAddress)
 
+    /** Stores the per-user ports the inbound screen's preferences read by key, which would show the plain default. */
     fun initGlobal() {
-        if (!configurationStore.contains(SettingsRegistry.INBOUND_SOCKS_PORT.key)) {
-            inboundSocksPort = inboundSocksPort
+        for (setting in listOf(SettingsRegistry.INBOUND_SOCKS_PORT, SettingsRegistry.CORE_DNS_IN_PORT)) {
+            if (!configurationStore.contains(setting.key)) setting.write(configurationStore, userPort(setting))
         }
     }
 
@@ -387,8 +396,15 @@ object DataStore : OnPreferenceDataStoreChangeListener {
         }
         set(value) = SettingsRegistry.CORE_BOX_API_SECRET.write(configurationStore, value)
 
-    var coreBoxApiPort by SettingsRegistry.CORE_BOX_API_PORT
-    var coreDnsInPort by SettingsRegistry.CORE_DNS_IN_PORT
+    /** core_box_api_port; a missing row means 9091 plus the Android user index. */
+    var coreBoxApiPort: Int
+        get() = userPort(SettingsRegistry.CORE_BOX_API_PORT)
+        set(value) = SettingsRegistry.CORE_BOX_API_PORT.write(configurationStore, value)
+
+    /** core_dns_in_port; a missing row means 5533 plus the Android user index. */
+    var coreDnsInPort: Int
+        get() = userPort(SettingsRegistry.CORE_DNS_IN_PORT)
+        set(value) = SettingsRegistry.CORE_DNS_IN_PORT.write(configurationStore, value)
     var xrayVlessPreference by SettingsRegistry.XRAY_VLESS_PREFERENCE
     var xrayGeoipUrl by SettingsRegistry.XRAY_GEOIP_URL
     var xrayGeositeUrl by SettingsRegistry.XRAY_GEOSITE_URL

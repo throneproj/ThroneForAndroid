@@ -60,18 +60,18 @@ class Snell : Outbound("snell") {
         psk = url.userName
         if (psk.isEmpty() && q.has("psk")) psk = q.valueFully("psk")
 
-        if (q.has("version")) version = QtStrings.toInt(q.value("version"))
+        if (q.has("version")) version = QtStrings.toInt(q.valueFully("version"))
         if (!supportedVersion(version)) return false
 
         if (q.has("userkey")) userkey = q.valueFully("userkey")
         if (q.has("reuse")) {
-            val raw = q.value("reuse")
+            val raw = q.valueFully("reuse")
             reuse = raw.isEmpty() || (raw != "0" && !raw.equals("false", ignoreCase = true))
         }
-        if (q.has("network")) network = importNetwork(q.value("network"))
-        if (q.has("obfs")) obfs_mode = importObfsMode(q.value("obfs"))
-        if (q.has("obfs-host")) obfs_host = q.valueFully("obfs-host").trim()
-        if (q.has("mode")) mode = q.value("mode").trim()
+        if (q.has("network")) network = importNetwork(q.valueFully("network"))
+        if (q.has("obfs")) obfs_mode = importObfsMode(q.valueFully("obfs"))
+        if (q.has("obfs-host")) obfs_host = QtStrings.trimmed(q.valueFully("obfs-host"))
+        if (q.has("mode")) mode = QtStrings.trimmed(q.valueFully("mode"))
         return true
     }
 
@@ -232,11 +232,11 @@ class Snell : Outbound("snell") {
             if (items.all { it == "tcp" || it == "udp" }) {
                 return if ("tcp" in items && "udp" in items) "" else items.firstOrNull() ?: ""
             }
-            ParseDiag.warn("network", vtr(R.string.validation_snell_network_unknown), raw.trim())
+            ParseDiag.warn("network", vtr(R.string.validation_snell_network_unknown), QtStrings.trimmed(raw))
             return ""
         }
 
         /** snellImportObfsMode: the core reads obfuscation modes case-insensitively; the editor lists them in lower case. */
-        private fun importObfsMode(raw: String): String = raw.trim().lowercase()
+        private fun importObfsMode(raw: String): String = QtStrings.trimmed(raw).lowercase()
     }
 }

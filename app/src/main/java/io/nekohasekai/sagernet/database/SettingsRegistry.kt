@@ -161,7 +161,7 @@ object SettingsRegistry {
 
     // ------------------------------------------------------------------------------------------------ inbound
 
-    /** Android adds the per-user offset on first use (DataStore.inboundSocksPort). */
+    /** Android adds the per-user offset while unset (DataStore.userPortDefault), as for the dns-in and API ports. */
     @JvmField val INBOUND_SOCKS_PORT = int("inbound_socks_port", 2080, SettingValidators::isPort)
     @JvmField val INBOUND_ADDRESS = string("inbound_address", LOOPBACK_ADDRESS) { it.isNotBlank() }
     @JvmField val DISABLE_MIXED_INBOUND = bool("disable_mixed_inbound", false)
@@ -396,11 +396,13 @@ object SettingsRegistry {
     @JvmField val CORE_BOX_CLASH_API_SECRET = string("core_box_clash_api_secret", "")
     /**
      * The sing-box API / dashboard port, sign-encoded like core_box_clash_api (at most 0 is off). Android serves the
-     * dashboard by default, where it stands in for the desktop's stats panels (desktop -9091).
+     * dashboard by default, where it stands in for the desktop's stats panels (desktop -9091), with the per-user
+     * offset while unset (DataStore.userPortDefault).
      */
     @JvmField val CORE_BOX_API_PORT = int("core_box_api_port", 9091) { it in -65535..65535 }
     /** Generated on first use when empty (SettingsRepo.cpp:15-19). */
     @JvmField val CORE_BOX_API_SECRET = string("core_box_api_secret", "")
+    /** Android adds the per-user offset while unset (DataStore.userPortDefault). */
     @JvmField val CORE_DNS_IN_PORT = int("core_dns_in_port", 5533, SettingValidators::isPort)
     /** 0 XHTTP only, 1 XHTTP and Reality, 2 all VLESS (Const.hpp:70-75). */
     @JvmField val XRAY_VLESS_PREFERENCE = int("xray_vless_preference", 1) { it in 0..2 }
@@ -484,16 +486,18 @@ object SettingsRegistry {
     @JvmStatic
     fun listenerPort(listener: Listener, read: (String) -> String? = DataStore.configurationStore::getRaw): Int? {
         fun <T> value(setting: Setting<T>): T = read(setting.key)?.let(setting::decode) ?: setting.default
+        fun userPort(setting: IntSetting): Int =
+            read(setting.key)?.let(setting::decode) ?: DataStore.userPortDefault(setting)
         return when (listener) {
             Listener.MIXED -> {
                 // disable_mixed_inbound only applies in VPN mode (DataStore.mixedInboundDisabled).
                 val vpn = (read(Key.SERVICE_MODE) ?: Key.MODE_VPN) == Key.MODE_VPN
                 if (value(DISABLE_MIXED_INBOUND) && vpn || value(RANDOM_INBOUND_PORT)) null
-                else read(INBOUND_SOCKS_PORT.key)?.let(INBOUND_SOCKS_PORT::decode) ?: DataStore.inboundSocksPort
+                else userPort(INBOUND_SOCKS_PORT)
             }
-            Listener.DNS_IN -> value(CORE_DNS_IN_PORT).takeIf { it > 0 }
+            Listener.DNS_IN -> userPort(CORE_DNS_IN_PORT).takeIf { it > 0 }
             Listener.CLASH_API -> value(CORE_BOX_CLASH_API).takeIf { it > 0 }
-            Listener.BOX_API -> value(CORE_BOX_API_PORT).takeIf { it > 0 }
+            Listener.BOX_API -> userPort(CORE_BOX_API_PORT).takeIf { it > 0 }
         }
     }
 

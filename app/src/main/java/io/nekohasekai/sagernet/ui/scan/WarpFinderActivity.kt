@@ -36,6 +36,7 @@ import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.ktx.getColorAttr
 import io.nekohasekai.sagernet.ktx.runOnMainDispatcher
 import io.nekohasekai.sagernet.outbound.link.Hosts
+import io.nekohasekai.sagernet.scan.EndpointSource
 import io.nekohasekai.sagernet.scan.EndpointSources
 import io.nekohasekai.sagernet.scan.IpListEntry
 import io.nekohasekai.sagernet.ui.ThemedActivity
@@ -89,7 +90,7 @@ class WarpFinderActivity : ThemedActivity() {
             if (entity == null || EndpointSources.overrideBlocker(entity).isNotEmpty()) {
                 ""
             } else {
-                val endpoint = EndpointSources.resolve(EndpointSources.effective(entity))
+                val endpoint = EndpointSources.resolve(EndpointSource.fromJsonText(entity.endpointJson))
                 if (endpoint.address.isEmpty()) "" else endpoint.origin
             }
         } catch (e: Exception) {

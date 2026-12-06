@@ -4,11 +4,12 @@ import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.ktx.app
+import io.nekohasekai.sagernet.outbound.QtStrings
+import io.nekohasekai.sagernet.outbound.json.JsonInput
+import io.nekohasekai.sagernet.outbound.json.JsonObject
 import io.nekohasekai.sagernet.outbound.link.Base64Strict
 import io.nekohasekai.sagernet.outbound.link.Hosts
 import io.nekohasekai.sagernet.outbound.link.LinkParser
-import io.nekohasekai.sagernet.ui.json.engine.JsonTree
-import io.nekohasekai.sagernet.ui.json.engine.JsonType
 import java.util.regex.Pattern
 import java.util.regex.PatternSyntaxException
 
@@ -816,15 +817,15 @@ object Validation {
 
     /** Optional '-', decimal digits only, overflow-checked. */
     @JvmStatic
-    fun toInt(text: String): Long? = parseLong(text.trim())
+    fun toInt(text: String): Long? = parseLong(QtStrings.trimmed(text))
 
     @JvmStatic
-    fun required(text: String): String = if (text.isNotBlank()) "" else vtr(R.string.validation_required)
+    fun required(text: String): String = if (QtStrings.trimmed(text).isNotEmpty()) "" else vtr(R.string.validation_required)
 
     @JvmStatic
     @JvmOverloads
     fun int(text: String, min: Long, max: Long, empty: Empty = Empty.Allowed): String {
-        val t = text.trim()
+        val t = QtStrings.trimmed(text)
         if (t.isEmpty()) return emptyMessage(empty)
         val v = parseLong(t) ?: return if (signedDigits(t)) rangeMessage(min, max) else vtr(R.string.validation_whole_number)
         if (v < min || v > max) return rangeMessage(min, max)
@@ -834,7 +835,7 @@ object Validation {
     @JvmStatic
     @JvmOverloads
     fun port(text: String, empty: Empty = Empty.Required): String {
-        val t = text.trim()
+        val t = QtStrings.trimmed(text)
         if (t.isEmpty()) return emptyMessage(empty)
         val v = parseLong(t)
         if (v == null || v < 1 || v > 65535) return portMessage()
@@ -844,7 +845,7 @@ object Validation {
     @JvmStatic
     @JvmOverloads
     fun portRange(text: String, style: PortRangeStyle = PortRangeStyle()): String {
-        val t = text.trim()
+        val t = QtStrings.trimmed(text)
         if (t.isEmpty()) return ""
         val colon = style.sep == RangeSep.Colon
         fun format() = vtr(if (colon) R.string.validation_port_range_colon_format else R.string.validation_port_range_dash_format)
@@ -884,7 +885,7 @@ object Validation {
     @JvmStatic
     @JvmOverloads
     fun intOrRange(text: String, min: Long, max: Long, empty: Empty = Empty.Allowed, allowReversed: Boolean = false): String {
-        val t = text.trim()
+        val t = QtStrings.trimmed(text)
         if (t.isEmpty()) return emptyMessage(empty)
         val negative = min < 0
         val dash = t.indexOf('-', if (negative && t.startsWith('-')) 1 else 0)
@@ -904,7 +905,7 @@ object Validation {
     /** sing common/json/badoption/internal/my_time/format.go ParseDuration, on UTF-8 bytes like the Go original. */
     @JvmStatic
     fun parseDurationNs(text: String): Long? {
-        val s = text.trim().toByteArray(Charsets.UTF_8)
+        val s = QtStrings.trimmed(text).toByteArray(Charsets.UTF_8)
         val n = s.size
         val kLimit: ULong = 1uL shl 63
         fun digitAt(k: Int) = s[k].toInt() in 48..57
@@ -975,7 +976,7 @@ object Validation {
     @JvmStatic
     @JvmOverloads
     fun duration(text: String, rule: DurationRule = DurationRule()): String {
-        val t = text.trim()
+        val t = QtStrings.trimmed(text)
         if (t.isEmpty()) return emptyMessage(rule.empty)
         val ns = parseDurationNs(t)
         if (ns == null) {
@@ -995,7 +996,7 @@ object Validation {
     @JvmStatic
     @JvmOverloads
     fun memoryBytes(text: String, allowBareInteger: Boolean, empty: Empty = Empty.Allowed): String {
-        val t = text.trim()
+        val t = QtStrings.trimmed(text)
         if (t.isEmpty()) return emptyMessage(empty)
         fun wholeNumber() = vtr(R.string.validation_memory_whole)
         fun tooLarge() = vtr(R.string.validation_memory_too_large)
@@ -1013,7 +1014,7 @@ object Validation {
         }
         if ((t[i] == '.' || t[i] == ',') && digitNext) return wholeNumber()
         val value = t.substring(0, i).toULongOrNull() ?: return tooLarge()
-        val unit = t.substring(i).trim()
+        val unit = QtStrings.trimmed(t.substring(i))
         val unitValue = MEMORY_UNITS[unit.lowercase()] ?: return vtr(R.string.validation_memory_unknown_unit, short(unit))
         if (value > ULong.MAX_VALUE / unitValue) return tooLarge()
         return ""
@@ -1023,7 +1024,7 @@ object Validation {
     @JvmStatic
     @JvmOverloads
     fun ip(text: String, family: Family = Family.Any, empty: Empty = Empty.Required): String {
-        val t = text.trim()
+        val t = QtStrings.trimmed(text)
         if (t.isEmpty()) return emptyMessage(empty)
         return checkIp(parseIp(t), family)
     }
@@ -1032,7 +1033,7 @@ object Validation {
     @JvmStatic
     @JvmOverloads
     fun cidr(text: String, family: Family = Family.Any, allowBareIp: Boolean = false, empty: Empty = Empty.Required): String {
-        val t = text.trim()
+        val t = QtStrings.trimmed(text)
         if (t.isEmpty()) return emptyMessage(empty)
         fun needPrefix() = vtr(R.string.validation_cidr_prefix)
         val slash = t.lastIndexOf('/')
@@ -1055,10 +1056,10 @@ object Validation {
     @JvmStatic
     @JvmOverloads
     fun host(text: String, empty: Empty = Empty.Required): String {
-        val t = text.trim()
+        val t = QtStrings.trimmed(text)
         if (t.isEmpty()) return emptyMessage(empty)
         if (t.contains("://")) return schemeMessage()
-        if (t.any { it.isWhitespace() }) return vtr(R.string.validation_no_spaces)
+        if (t.any { QtStrings.isSpace(it) }) return vtr(R.string.validation_no_spaces)
         if (t.any { it == '/' || it == '?' || it == '#' || it == '@' }) return vtr(R.string.validation_host_path)
         fun portOwnField() = vtr(R.string.validation_port_own_field)
         if (t.startsWith('[')) {
@@ -1094,7 +1095,7 @@ object Validation {
     @JvmStatic
     @JvmOverloads
     fun hostPort(text: String, portRequired: Boolean, empty: Empty = Empty.Required): String {
-        val t = text.trim()
+        val t = QtStrings.trimmed(text)
         if (t.isEmpty()) return emptyMessage(empty)
         if (t.contains("://")) return schemeMessage()
         fun bracketMessage() = vtr(R.string.validation_ipv6_brackets)
@@ -1131,7 +1132,7 @@ object Validation {
     @JvmStatic
     @JvmOverloads
     fun base64Key(text: String, bytes: Int, urlAlphabet: Boolean = false, padded: Boolean = true, empty: Empty = Empty.Required): String {
-        val t = text.trim()
+        val t = QtStrings.trimmed(text)
         if (t.isEmpty()) return emptyMessage(empty)
         val remainder = bytes % 3
         val dataChars = bytes / 3 * 4 + (if (remainder != 0) remainder + 1 else 0)
@@ -1157,7 +1158,7 @@ object Validation {
     @JvmStatic
     @JvmOverloads
     fun base64(text: String, empty: Empty = Empty.Allowed): String {
-        val t = text.trim()
+        val t = QtStrings.trimmed(text)
         if (t.isEmpty()) return emptyMessage(empty)
         var equals = 0
         while (equals < t.length && t[t.length - 1 - equals] == '=') equals++
@@ -1175,7 +1176,7 @@ object Validation {
     @JvmStatic
     @JvmOverloads
     fun hex(text: String, minChars: Int, maxChars: Int, evenLength: Boolean = true, empty: Empty = Empty.Allowed): String {
-        val t = text.trim()
+        val t = QtStrings.trimmed(text)
         if (t.isEmpty()) return emptyMessage(empty)
         if (!t.all(::hexDigit)) return vtr(R.string.validation_hex)
         if (evenLength && t.length % 2 != 0) return vtr(R.string.validation_even_length)
@@ -1188,7 +1189,7 @@ object Validation {
     @JvmStatic
     @JvmOverloads
     fun uuid(text: String, empty: Empty = Empty.Required): String {
-        val t = text.trim()
+        val t = QtStrings.trimmed(text)
         if (t.isEmpty()) return emptyMessage(empty)
         return if (gofrsUuid(t.toByteArray(Charsets.UTF_8))) "" else vtr(R.string.validation_uuid)
     }
@@ -1197,7 +1198,7 @@ object Validation {
     @JvmStatic
     @JvmOverloads
     fun xrayId(text: String, empty: Empty = Empty.Required): String {
-        val t = text.trim()
+        val t = QtStrings.trimmed(text)
         if (t.isEmpty()) return emptyMessage(empty)
         return if (xrayUuid(t.toByteArray(Charsets.UTF_8))) "" else vtr(R.string.validation_xray_id)
     }
@@ -1206,9 +1207,9 @@ object Validation {
     @JvmStatic
     @JvmOverloads
     fun url(text: String, schemes: List<String>, empty: Empty = Empty.Allowed): String {
-        val t = text.trim()
+        val t = QtStrings.trimmed(text)
         if (t.isEmpty()) return emptyMessage(empty)
-        if (t.any { it.isWhitespace() }) return vtr(R.string.validation_no_spaces)
+        if (t.any { QtStrings.isSpace(it) }) return vtr(R.string.validation_no_spaces)
         val url = LinkParser.parse(t)
         if (schemes.isNotEmpty() && schemes.none { it.equals(url.scheme, ignoreCase = true) }) {
             val shown = schemes.map { it.lowercase() + "://" }
@@ -1227,7 +1228,7 @@ object Validation {
     @JvmStatic
     @JvmOverloads
     fun oneOf(text: String, allowed: List<String>, empty: Empty = Empty.Allowed, ignoreCase: Boolean = false): String {
-        val t = text.trim()
+        val t = QtStrings.trimmed(text)
         if (t.isEmpty()) return emptyMessage(empty)
         if (allowed.any { it.equals(t, ignoreCase) }) return ""
         val shown = ArrayList<String>()
@@ -1245,7 +1246,7 @@ object Validation {
     @JvmStatic
     @JvmOverloads
     fun httpToken(text: String, empty: Empty = Empty.Allowed): String {
-        val t = text.trim()
+        val t = QtStrings.trimmed(text)
         if (t.isEmpty()) return emptyMessage(empty)
         return if (t.all(::httpTokenChar)) "" else vtr(R.string.validation_http_token)
     }
@@ -1253,7 +1254,7 @@ object Validation {
     /** Validity for Android's own regex engine (ICU behind java.util.regex), where the desktop asks PCRE. */
     @JvmStatic
     fun regex(pattern: String): String {
-        val t = pattern.trim()
+        val t = QtStrings.trimmed(pattern)
         if (t.isEmpty()) return ""
         return try {
             Pattern.compile(t)
@@ -1269,7 +1270,7 @@ object Validation {
      */
     @JvmStatic
     fun goRegex(pattern: String): String {
-        val t = pattern.trim()
+        val t = QtStrings.trimmed(pattern)
         regex(regexCopy(t)).let { if (it.isNotEmpty()) return it }
         return re2Unsupported(t)
     }
@@ -1277,13 +1278,13 @@ object Validation {
     @JvmStatic
     @JvmOverloads
     fun jsonObject(text: String, empty: Empty = Empty.Allowed): String {
-        if (text.isBlank()) return emptyMessage(empty)
-        val result = JsonTree.parse(text)
-        if (!result.ok) {
-            val lineColumn = JsonTree.lineColumn(text, result.errorSpan.offset)
-            return vtr(R.string.validation_json, result.error, lineColumn[0].toString(), lineColumn[1].toString())
+        if (QtStrings.trimmed(text).isEmpty()) return emptyMessage(empty)
+        val result = JsonInput.parse(text)
+        if (result.value == null) {
+            val lineColumn = JsonInput.lineColumn(text, result.offset, utf16 = true)
+            return vtr(R.string.validation_json, JsonInput.errorString(result.error), lineColumn[0].toString(), lineColumn[1].toString())
         }
-        if (result.root?.type != JsonType.Object) return vtr(R.string.validation_json_object)
+        if (result.value !is JsonObject) return vtr(R.string.validation_json_object)
         return ""
     }
 
@@ -1294,9 +1295,25 @@ object Validation {
             Split.Comma -> text.split(',')
             Split.Newline -> text.split('\n')
             Split.CommaOrNewline -> text.replace('\n', ',').split(',')
-            Split.Whitespace -> text.trim().split(Regex("\\s+"))
+            Split.Whitespace -> simplifiedWords(text)
         }
-        return parts.map { it.trim() }.filter { it.isNotEmpty() }
+        return parts.map { QtStrings.trimmed(it) }.filter { it.isNotEmpty() }
+    }
+
+    // QString::simplified().split(' '): runs of QChar::isSpace characters separate the words.
+    private fun simplifiedWords(text: String): List<String> {
+        val words = ArrayList<String>()
+        val word = StringBuilder()
+        for (c in text) {
+            if (!QtStrings.isSpace(c)) {
+                word.append(c)
+            } else if (word.isNotEmpty()) {
+                words.add(word.toString())
+                word.setLength(0)
+            }
+        }
+        if (word.isNotEmpty()) words.add(word.toString())
+        return words
     }
 
     /** The first bad item as "Item 2 ("x"): <message>", or "Item 2: <message>" without [echoItem] (for keys and other secrets). */

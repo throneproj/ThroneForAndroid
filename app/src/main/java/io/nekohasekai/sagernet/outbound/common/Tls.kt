@@ -33,7 +33,7 @@ const val TLS_UNSAFE_FINGERPRINT = "unsafe"
 
 /** splitCipherSuites (TLS.h): Xray's `cs` link value is colon separated; commas are accepted too. */
 fun splitCipherSuites(value: String): MutableList<String> =
-    value.replace(',', ':').split(':').map { it.trim() }.filterTo(ArrayList()) { it.isNotEmpty() }
+    value.replace(',', ':').split(':').map { QtStrings.trimmed(it) }.filterTo(ArrayList()) { it.isNotEmpty() }
 
 /** tlsSpoofMethods (TLS.h). */
 private val TLS_SPOOF_METHODS = listOf("", "wrong-sequence", "wrong-checksum", "wrong-ack", "wrong-md5", "wrong-timestamp")
@@ -68,7 +68,7 @@ const val TRI_STATE_OFF = 2
 private fun certificateSha256FromPcs(pcs: String, reportField: String = ""): MutableList<String> {
     val hashes = ArrayList<String>()
     for (item in QtStrings.splitSkipEmpty(pcs, ",")) {
-        val value = item.trim()
+        val value = QtStrings.trimmed(item)
         if (value.isEmpty()) continue
         val hex = value.replace(":", "")
         if (SHA256_HEX.matches(hex)) {
@@ -93,7 +93,7 @@ private fun tlsPemBlocks(lines: List<String>): TlsPemScan {
     val body = StringBuilder()
     var inside = false
     for (raw in lines.joinToString("\n").split('\n')) {
-        val line = raw.trim()
+        val line = QtStrings.trimmed(raw)
         if (!inside) {
             if (line.startsWith("-----BEGIN ") && line.endsWith("-----") && line.length > 16) {
                 label = line.substring(11, line.length - 5)
@@ -114,10 +114,10 @@ private fun tlsPemBlocks(lines: List<String>): TlsPemScan {
     return TlsPemScan(blocks, trailing)
 }
 
-private fun tlsHasText(lines: List<String>): Boolean = lines.any { it.isNotBlank() }
+private fun tlsHasText(lines: List<String>): Boolean = lines.any { QtStrings.trimmed(it).isNotEmpty() }
 
 /** tlsLinkList (TLS.cpp): link values trimmed, empty items dropped (an empty ALPN entry makes Go abort every handshake). */
-private fun tlsLinkList(value: String): MutableList<String> = value.split(',').map { it.trim() }.filterTo(ArrayList()) { it.isNotEmpty() }
+private fun tlsLinkList(value: String): MutableList<String> = value.split(',').map { QtStrings.trimmed(it) }.filterTo(ArrayList()) { it.isNotEmpty() }
 
 private fun tlsCipherSuiteRule(name: String): String = when (name) {
     in TLS_SECURE_CIPHER_SUITES -> ""
@@ -127,7 +127,7 @@ private fun tlsCipherSuiteRule(name: String): String = when (name) {
 
 /** tlsKnownCurves (TLS.cpp): unknown curves are dropped with a Warning. */
 private fun tlsKnownCurves(names: List<String>, field: String): MutableList<String> =
-    names.map { it.trim() }.filterTo(ArrayList()) { it.isNotEmpty() && acceptOptional(field, TlsChecks.tlsCurve(it), it) }
+    names.map { QtStrings.trimmed(it) }.filterTo(ArrayList()) { it.isNotEmpty() && acceptOptional(field, TlsChecks.tlsCurve(it), it) }
 
 /** tlsPemLines (TLS.cpp): PEM text kept one line per item, whether sing-box wrote it as one string or as a list. */
 private fun tlsPemLines(value: Any?, field: String): MutableList<String> =
@@ -137,7 +137,7 @@ private fun tlsPemLines(value: Any?, field: String): MutableList<String> =
 private fun pcsFromCertificateSha256(hashes: List<String>): String {
     val pcs = ArrayList<String>()
     for (hash in hashes) {
-        val raw = Base64Strict.decodeLenient(hash.trim())
+        val raw = Base64Strict.decodeLenient(QtStrings.trimmed(hash))
         if (raw.size != 32) continue
         val sb = StringBuilder(64)
         for (b in raw) {
@@ -153,16 +153,16 @@ private fun pcsFromCertificateSha256(hashes: List<String>): String {
 fun certificatePinsFromHex(pins: List<String>): MutableList<String> {
     val out = ArrayList<String>()
     for (pin in pins) {
-        if (pin.isBlank()) continue
+        if (QtStrings.trimmed(pin).isEmpty()) continue
         val converted = certificateSha256FromPcs(pin)
-        out.add(if (converted.size == 1 && !pin.contains(',')) converted[0] else pin.trim())
+        out.add(if (converted.size == 1 && !pin.contains(',')) converted[0] else QtStrings.trimmed(pin))
     }
     return out
 }
 
 /** ImportTlsFingerprint (TLS.cpp): the fingerprint as given, lower-cased when only its case was wrong, else empty with a Warning under [field]. */
 fun importTlsFingerprint(raw: String, field: String): String {
-    val fingerprint = raw.trim()
+    val fingerprint = QtStrings.trimmed(raw)
     val message = TlsChecks.singBoxFingerprint(fingerprint)
     if (message.isEmpty()) return fingerprint
     val lower = fingerprint.lowercase()
@@ -178,7 +178,7 @@ fun importTlsCipherSuites(names: List<String>, field: String): MutableList<Strin
 /** ImportRealityPublicKey (TLS.cpp): the key without the trailing = padding that sing-box and Xray (RawURLEncoding) refuse. */
 @Suppress("UNUSED_PARAMETER")
 fun importRealityPublicKey(raw: String, field: String): String {
-    val key = raw.trim()
+    val key = QtStrings.trimmed(raw)
     if (!key.endsWith('=')) return key
     val unpadded = key.trimEnd('=')
     if (unpadded.isEmpty() || TlsChecks.realityPublicKey(unpadded).isNotEmpty()) return key
@@ -186,7 +186,7 @@ fun importRealityPublicKey(raw: String, field: String): String {
 }
 
 /** IsClashNoFingerprint (TLS.cpp): mihomo's client-fingerprint "none", its way of turning uTLS off. */
-fun isClashNoFingerprint(fp: String): Boolean = fp.trim().equals("none", ignoreCase = true)
+fun isClashNoFingerprint(fp: String): Boolean = QtStrings.trimmed(fp).equals("none", ignoreCase = true)
 
 /** The Checks of TLS.h: an empty string when acceptable, else one sentence; shared by the editors and the import check. */
 object TlsChecks {
@@ -198,7 +198,7 @@ object TlsChecks {
 
     @JvmStatic
     fun singBoxFingerprint(fingerprint: String): String {
-        val t = fingerprint.trim()
+        val t = QtStrings.trimmed(fingerprint)
         if (t in SING_BOX_FINGERPRINTS) return ""
         return vtr(R.string.validation_tls_fingerprint_unknown, t)
     }
@@ -213,8 +213,8 @@ object TlsChecks {
 
     @JvmStatic
     fun tlsVersionOrder(minVersion: String, maxVersion: String): String {
-        val low = minVersion.trim()
-        val high = maxVersion.trim()
+        val low = QtStrings.trimmed(minVersion)
+        val high = QtStrings.trimmed(maxVersion)
         if (low.isEmpty() || high.isEmpty() || tlsVersion(low).isNotEmpty() || tlsVersion(high).isNotEmpty()) return ""
         // "1.0" to "1.3" order as text.
         if (low > high) return vtr(R.string.validation_tls_version_order)
@@ -228,7 +228,7 @@ object TlsChecks {
     @JvmStatic
     @JvmOverloads
     fun realityPublicKey(key: String, required: Boolean = false): String {
-        val t = key.trim()
+        val t = QtStrings.trimmed(key)
         if (t.isEmpty()) return if (required) vtr(R.string.validation_tls_reality_key_required) else ""
         val message = Validation.base64Key(t, 32, urlAlphabet = true, padded = false)
         if (message.isEmpty()) return ""
@@ -280,7 +280,7 @@ object TlsChecks {
 
     /** Only the profile's own spoof SNI: the global preset is not the profile's to check. */
     @JvmStatic
-    fun ownSpoofOn(spoof: String, spoofState: Int): Boolean = spoof.isNotBlank() && spoofState != TRI_STATE_OFF
+    fun ownSpoofOn(spoof: String, spoofState: Int): Boolean = QtStrings.trimmed(spoof).isNotEmpty() && spoofState != TRI_STATE_OFF
 
     @JvmStatic
     fun realityConflict(ech: Boolean, disableSni: Boolean, insecure: Boolean, spoof: Boolean): String = when {
@@ -301,10 +301,10 @@ object TlsChecks {
     /** [serverName] is the effective SNI: the TLS server name, else the server address. */
     @JvmStatic
     fun spoofServerName(spoof: String, serverName: String, disableSni: Boolean): String {
-        val fake = spoof.trim()
+        val fake = QtStrings.trimmed(spoof)
         if (fake.isEmpty()) return ""
         if (disableSni) return vtr(R.string.validation_tls_spoof_needs_sni)
-        var name = serverName.trim()
+        var name = QtStrings.trimmed(serverName)
         if (name.startsWith('[') && name.endsWith(']')) name = name.substring(1, name.length - 1)
         // sing-box common/tls/client.go: no SNI for an empty or IP server name.
         if (name.isEmpty() || Validation.ip(name).isEmpty()) return vtr(R.string.validation_tls_spoof_needs_domain)
@@ -333,7 +333,7 @@ class UTls {
         if (!url.isValid && !url.invalidPortOnly) return false
         val q = url.query
         if (q.has("fp")) {
-            val value = q.value("fp")
+            val value = q.valueFully("fp")
             fingerPrint = if (supported) importTlsFingerprint(value, "fp") else value
         }
         if (fingerPrint.isNotEmpty()) enabled = true
@@ -414,7 +414,7 @@ class Ech {
         @JvmStatic
         fun normalizeConfig(items: List<String>): MutableList<String> {
             if (items.any { it.contains("-----BEGIN") }) return ArrayList(items)
-            val joined = items.joinToString("").trim()
+            val joined = QtStrings.trimmed(items.joinToString(""))
             if (joined.isEmpty()) return ArrayList()
             return arrayListOf("-----BEGIN ECH CONFIGS-----", joined, "-----END ECH CONFIGS-----")
         }
@@ -422,13 +422,13 @@ class Ech {
 
     /** ECH::SetQueryTarget (TLS.cpp): `<domain>+<scheme://resolver>`, a bare resolver URL, or a bare domain. */
     fun setQueryTarget(target: String) {
-        val trimmed = target.trim()
+        val trimmed = QtStrings.trimmed(target)
         val schemeIdx = trimmed.indexOf("://")
         if (schemeIdx != -1) {
             val plusIdx = trimmed.indexOf('+')
             if (plusIdx > 0 && plusIdx < schemeIdx) {
-                serverName = trimmed.substring(0, plusIdx).trim()
-                resolver = trimmed.substring(plusIdx + 1).trim()
+                serverName = QtStrings.trimmed(trimmed.substring(0, plusIdx))
+                resolver = QtStrings.trimmed(trimmed.substring(plusIdx + 1))
             } else {
                 serverName = ""
                 resolver = trimmed
@@ -448,7 +448,7 @@ class Ech {
     /** ECH::ConfigBase64 (TLS.cpp): the config lines without the PEM armour. */
     fun configBase64(): String {
         val sb = StringBuilder()
-        for (line in config) if (!line.contains("-----")) sb.append(line.trim())
+        for (line in config) if (!line.contains("-----")) sb.append(QtStrings.trimmed(line))
         return sb.toString()
     }
 
@@ -459,17 +459,17 @@ class Ech {
         if (!url.isValid && !url.invalidPortOnly) return false
         val q = url.query
         if (q.has("ech")) {
-            val echVal = q.valueFully("ech").trim()
+            val echVal = QtStrings.trimmed(q.valueFully("ech"))
             enabled = echVal.isNotEmpty() && echVal != "0" && echVal != "false"
             if (enabled && echVal != "1" && echVal != "true") {
                 if (echVal.contains("://") || echVal.contains('.')) setQueryTarget(echVal)
                 else config = normalizeConfig(listOf(echVal))
             }
         }
-        if (q.has("ech_enabled")) enabled = q.value("ech_enabled") == "true"
-        if (q.has("ech_config")) config = normalizeConfig(QtStrings.splitSkipEmpty(q.value("ech_config"), ","))
-        if (q.has("ech_config_path")) config_path = q.value("ech_config_path")
-        if (q.has("ech_server_name")) serverName = q.value("ech_server_name")
+        if (q.has("ech_enabled")) enabled = q.valueFully("ech_enabled") == "true"
+        if (q.has("ech_config")) config = normalizeConfig(QtStrings.splitSkipEmpty(q.valueFully("ech_config"), ","))
+        if (q.has("ech_config_path")) config_path = q.valueFully("ech_config_path")
+        if (q.has("ech_server_name")) serverName = q.valueFully("ech_server_name")
         return true
     }
 
@@ -543,9 +543,9 @@ class Reality {
         val q = url.query
         if (q.has("pbk")) {
             enabled = true
-            public_key = importRealityPublicKey(q.value("pbk"), "pbk")
-            short_id = q.value("sid").trim()
-            if (q.value("pqv").isNotBlank()) ParseDiag.error("pqv", vtr(R.string.validation_tls_reality_pqv))
+            public_key = importRealityPublicKey(q.valueFully("pbk"), "pbk")
+            short_id = QtStrings.trimmed(q.valueFully("sid"))
+            if (QtStrings.trimmed(q.valueFully("pqv")).isNotEmpty()) ParseDiag.error("pqv", vtr(R.string.validation_tls_reality_pqv))
         }
         return true
     }
@@ -556,9 +556,9 @@ class Reality {
         if (obj.contains("enabled")) enabled = obj.bool("enabled")
         if (obj.contains("public_key")) {
             val key = obj.string("public_key")
-            public_key = if (ParseDiag.active()) importRealityPublicKey(key, "tls.reality.public_key") else key.trim()
+            public_key = if (ParseDiag.active()) importRealityPublicKey(key, "tls.reality.public_key") else QtStrings.trimmed(key)
         }
-        if (obj.contains("short_id")) short_id = obj.string("short_id").trim()
+        if (obj.contains("short_id")) short_id = QtStrings.trimmed(obj.string("short_id"))
         return true
     }
 
@@ -575,7 +575,7 @@ class Reality {
         if (publicKey.isEmpty()) return false
         enabled = true
         public_key = importRealityPublicKey(publicKey, "reality-opts.public-key")
-        short_id = opts.string("short-id").trim()
+        short_id = QtStrings.trimmed(opts.string("short-id"))
         return true
     }
 
@@ -656,6 +656,13 @@ class Tls {
         fragment_unspecified = state == 0
     }
 
+    /** TLS.h getSpoofState (0 = Keep Default, 1 = On, 2 = Off). */
+    fun getSpoofState(): Int = when {
+        spoof_enabled -> 1
+        spoof_unspecified -> 0
+        else -> TRI_STATE_OFF
+    }
+
     /** TLS::FragmentEffectivelyOn (TLS.cpp). */
     fun fragmentEffectivelyOn(ctx: BuildContext): Boolean {
         if (fragment) return true
@@ -672,7 +679,8 @@ class Tls {
 
     /**
      * TLS::Validate (TLS.cpp): the editor's TLS rules over the stored fields; [limited] mirrors outbound::LimitedTLS().
-     * The spoof checks are left out (D8), so [serverAddress], which only feeds the spoof SNI check, goes unused.
+     * Of the spoof checks only the stored method's is kept: the others judge the built spoof, which Android never
+     * emits (D8), so [serverAddress], which only feeds the spoof SNI check, goes unused.
      */
     @Suppress("UNUSED_PARAMETER")
     fun validate(issues: MutableList<Issue>, serverAddress: String, limited: Boolean, ctx: BuildContext) {
@@ -719,6 +727,9 @@ class Tls {
             issues.addIssue(Severity.Error, "tls.fragment_fallback_delay", Validation.duration(fragment_fallback_delay), fragment_fallback_delay)
         }
 
+        if (TlsChecks.ownSpoofOn(spoof, getSpoofState())) {
+            issues.addIssue(Severity.Error, "tls.spoof_method", TlsChecks.spoofMethod(spoof_method), spoof_method)
+        }
         if (reality.enabled || reality.public_key.isNotEmpty()) {
             issues.addIssue(Severity.Error, "tls.reality.public_key", TlsChecks.realityPublicKey(reality.public_key, true))
             issues.addIssue(Severity.Error, "tls.reality.short_id", TlsChecks.realityShortId(reality.short_id))
@@ -728,28 +739,25 @@ class Tls {
 
     fun parseFromLink(link: String): Boolean = parseFromLink(LinkParser.parse(link))
 
-    /**
-     * TLS::ParseFromLink (TLS.cpp). Values sing-box would refuse are dropped with a Warning; the spoof method is kept
-     * as given, since Android never emits spoof (D8).
-     */
+    /** TLS::ParseFromLink (TLS.cpp). Values sing-box would refuse are dropped with a Warning. */
     fun parseFromLink(url: ParsedLink): Boolean {
         if (!url.isValid && !url.invalidPortOnly) return false
         val q = url.query
         fun checked(key: String, current: String, rule: (String) -> String): String {
             if (!q.has(key)) return current
-            val value = q.value(key).trim()
+            val value = QtStrings.trimmed(q.valueFully(key))
             return if (acceptOptional(key, rule(value), value)) value else current
         }
         // An empty security= counts as absent, so an sni still turns TLS on.
-        val security = q.value("security").trim().lowercase()
+        val security = QtStrings.trimmed(q.valueFully("security")).lowercase()
         val securityOff = security == "none" || security == "false" || security == "0"
         if (security.isNotEmpty()) enabled = security == "tls" || security == "true" || security == "1" || security == "reality"
-        if (q.has("disable_sni")) disable_sni = q.value("disable_sni").replace("1", "true") == "true"
-        if (q.has("sni")) server_name = q.value("sni")
-        if (q.has("peer")) server_name = q.value("peer")
-        if (q.has("allowInsecure")) insecure = q.value("allowInsecure").replace("1", "true") == "true"
-        if (q.has("allow_insecure")) insecure = q.value("allow_insecure").replace("1", "true") == "true"
-        if (q.has("insecure")) insecure = q.value("insecure").replace("1", "true") == "true"
+        if (q.has("disable_sni")) disable_sni = q.valueFully("disable_sni").replace("1", "true") == "true"
+        if (q.has("sni")) server_name = QtStrings.trimmed(q.valueFully("sni"))
+        if (q.has("peer")) server_name = QtStrings.trimmed(q.valueFully("peer"))
+        if (q.has("allowInsecure")) insecure = q.valueFully("allowInsecure").replace("1", "true") == "true"
+        if (q.has("allow_insecure")) insecure = q.valueFully("allow_insecure").replace("1", "true") == "true"
+        if (q.has("insecure")) insecure = q.valueFully("insecure").replace("1", "true") == "true"
         if (q.has("alpn")) alpn = tlsLinkList(q.valueFully("alpn"))
         min_version = checked("tls_min_version", min_version) { TlsChecks.tlsVersion(it) }
         max_version = checked("tls_max_version", max_version) { TlsChecks.tlsVersion(it) }
@@ -758,39 +766,39 @@ class Tls {
         }
         if (q.has("cs")) cipher_suites = importTlsCipherSuites(splitCipherSuites(q.valueFully("cs")), "cs")
         if (q.has("tls_curve_preferences")) {
-            curve_preferences = tlsKnownCurves(QtStrings.split(q.value("tls_curve_preferences"), ","), "tls_curve_preferences")
+            curve_preferences = tlsKnownCurves(QtStrings.split(q.valueFully("tls_curve_preferences"), ","), "tls_curve_preferences")
         }
-        if (q.has("tls_certificate")) certificate = QtStrings.split(q.value("tls_certificate"), ",")
-        if (q.has("tls_certificate_path")) certificate_path = q.value("tls_certificate_path")
+        if (q.has("tls_certificate")) certificate = QtStrings.split(q.valueFully("tls_certificate"), ",")
+        if (q.has("tls_certificate_path")) certificate_path = q.valueFully("tls_certificate_path")
         if (q.has("pcs")) {
             certificate_sha256 = certificateSha256FromPcs(q.valueFully("pcs"), "pcs")
         } else if (q.has("pinSHA256") && url.scheme !in listOf("hysteria", "hysteria2", "hy2")) {
             // Hysteria parses its own pinSHA256, which also takes base64 and dash-separated hex.
             certificate_sha256 = certificateSha256FromPcs(q.valueFully("pinSHA256"), "pinSHA256")
         }
-        if (q.has("tls_certificate_public_key_sha256")) certificate_public_key_sha256 = tlsLinkList(q.value("tls_certificate_public_key_sha256"))
-        if (q.has("tls_client_certificate")) client_certificate = QtStrings.split(q.value("tls_client_certificate"), ",")
-        if (q.has("tls_client_certificate_path")) client_certificate_path = q.value("tls_client_certificate_path")
-        if (q.has("tls_client_key")) client_key = QtStrings.split(q.value("tls_client_key"), ",")
-        if (q.has("tls_client_key_path")) client_key_path = q.value("tls_client_key_path")
+        if (q.has("tls_certificate_public_key_sha256")) certificate_public_key_sha256 = tlsLinkList(q.valueFully("tls_certificate_public_key_sha256"))
+        if (q.has("tls_client_certificate")) client_certificate = QtStrings.split(q.valueFully("tls_client_certificate"), ",")
+        if (q.has("tls_client_certificate_path")) client_certificate_path = q.valueFully("tls_client_certificate_path")
+        if (q.has("tls_client_key")) client_key = QtStrings.split(q.valueFully("tls_client_key"), ",")
+        if (q.has("tls_client_key_path")) client_key_path = q.valueFully("tls_client_key_path")
         if (q.has("tls_fragment")) {
-            fragment = q.value("tls_fragment") == "true"
+            fragment = q.valueFully("tls_fragment") == "true"
             fragment_unspecified = false
         } else {
             fragment_unspecified = true
         }
         fragment_fallback_delay = checked("tls_fragment_fallback_delay", fragment_fallback_delay) { Validation.duration(it) }
-        if (q.has("tls_record_fragment")) record_fragment = q.value("tls_record_fragment") == "true"
-        if (q.has("tls_spoof")) spoof = q.value("tls_spoof").trim()
-        if (q.has("tls_spoof_method")) spoof_method = q.value("tls_spoof_method").trim()
+        if (q.has("tls_record_fragment")) record_fragment = q.valueFully("tls_record_fragment") == "true"
+        if (q.has("tls_spoof")) spoof = QtStrings.trimmed(q.valueFully("tls_spoof"))
+        spoof_method = checked("tls_spoof_method", spoof_method) { TlsChecks.spoofMethod(it) }
         if (q.has("tls_spoof_enabled")) {
-            spoof_enabled = q.value("tls_spoof_enabled") == "true"
+            spoof_enabled = q.valueFully("tls_spoof_enabled") == "true"
             spoof_unspecified = false
         } else {
             spoof_unspecified = true
         }
         if (q.has("tls_tricks")) {
-            tls_tricks = q.value("tls_tricks") == "true"
+            tls_tricks = q.valueFully("tls_tricks") == "true"
             tls_tricks_unspecified = false
         } else {
             tls_tricks_unspecified = true
@@ -814,7 +822,7 @@ class Tls {
         val importing = ParseDiag.active()
         fun checked(key: String, current: String, rule: (String) -> String): String {
             if (!obj.contains(key)) return current
-            val value = obj.string(key).trim()
+            val value = QtStrings.trimmed(obj.string(key))
             return if (!importing || acceptOptional("tls.$key", rule(value), value)) value else current
         }
         if (obj.contains("alpn")) {
@@ -854,7 +862,7 @@ class Tls {
         fragment_fallback_delay = checked("fragment_fallback_delay", fragment_fallback_delay) { Validation.duration(it) }
         if (obj.contains("record_fragment")) record_fragment = obj.bool("record_fragment")
         if (obj.contains("spoof")) spoof = obj.string("spoof")
-        if (obj.contains("spoof_method")) spoof_method = obj.string("spoof_method").trim()
+        spoof_method = checked("spoof_method", spoof_method) { TlsChecks.spoofMethod(it) }
         if (obj.contains("spoof_enabled")) {
             spoof_enabled = obj.bool("spoof_enabled")
             spoof_unspecified = false
@@ -884,7 +892,7 @@ class Tls {
         server_name = proxy.string("servername").ifEmpty { proxy.string("sni") }.ifEmpty { proxy.string("server") }
         insecure = proxy.bool("skip-cert-verify")
         for (s in proxy.strings("alpn")) {
-            val protocol = s.trim()
+            val protocol = QtStrings.trimmed(s)
             if (protocol.isNotEmpty()) alpn.add(protocol)
         }
         if (readPin) {

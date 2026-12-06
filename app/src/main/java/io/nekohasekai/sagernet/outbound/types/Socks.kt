@@ -43,11 +43,11 @@ class Socks : Outbound("socks") {
 
     /** parseSocksVersion (socks.cpp): build emits SOCKS5 for anything but 4, which is also the core's default. */
     private fun parseVersion(text: String) {
-        val value = text.trim().lowercase()
+        val value = QtStrings.trimmed(text).lowercase()
         socks4a = value == "4a"
         version = if (socks4a || value == "4") 4 else 5
         if (value.isNotEmpty() && version == 5 && value != "5") {
-            ParseDiag.warn("version", vtr(R.string.validation_socks_version_unknown), text.trim())
+            ParseDiag.warn("version", vtr(R.string.validation_socks_version_unknown), QtStrings.trimmed(text))
         }
     }
 
@@ -58,7 +58,7 @@ class Socks : Outbound("socks") {
         val q = url.query
         super.parseFromLink(url)
         if (q.has("version")) {
-            parseVersion(q.value("version"))
+            parseVersion(q.valueFully("version"))
         } else {
             if (url.scheme == "socks4" || url.scheme == "socks4a") version = 4
             if (url.scheme == "socks5") version = 5
@@ -76,8 +76,8 @@ class Socks : Outbound("socks") {
                 }
             }
         }
-        if (q.has("uot")) uot = q.value("uot") == "true" || QtStrings.toInt(q.value("uot")) > 0
-        if (q.has("gateway")) useGateway = q.value("gateway") == "true" || QtStrings.toInt(q.value("gateway")) > 0
+        if (q.has("uot")) uot = q.valueFully("uot") == "true" || QtStrings.toInt(q.valueFully("uot")) > 0
+        if (q.has("gateway")) useGateway = q.valueFully("gateway") == "true" || QtStrings.toInt(q.valueFully("gateway")) > 0
         if (serverPort == 0) serverPort = 1080
         return server.isNotEmpty() || useGateway
     }
@@ -89,6 +89,8 @@ class Socks : Outbound("socks") {
         baseParseFromClash(proxy)
         username = proxy.string("username")
         password = proxy.string("password")
+        // mihomo wraps the connection in TLS; the core's SOCKS outbound has no TLS options
+        if (proxy.bool("tls")) ParseDiag.error("tls", vtr(R.string.validation_clash_socks_tls))
         return true
     }
 

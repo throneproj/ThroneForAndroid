@@ -65,7 +65,7 @@ data class ProxyGroup(
     @ColumnInfo(name = "pinned_json", defaultValue = "[]") var pinnedJson: String = "[]",
     /** Group::show_services: the rows show the service checks' results (1c4d920a). */
     @ColumnInfo(name = "show_services", defaultValue = "1") var showServices: Boolean = true,
-    /** Group::endpoint, the EndpointSource JSON: `{}`, `{"mode":"own"}`, an address or an IP list. */
+    /** Always `{}`: groups have no endpoint source (f7dfa97c). Kept, as dropping the column would rebuild the table. */
     @ColumnInfo(name = "endpoint_json", defaultValue = "{}") var endpointJson: String = "{}",
     /** Group::visible_columns, bits of [VisibleColumns]; change it with [updateVisibleColumns]. */
     @ColumnInfo(name = "visible_columns", defaultValue = "79") var visibleColumns: Int = VisibleColumns.DEFAULT,

@@ -1,9 +1,11 @@
 package io.nekohasekai.sagernet.outbound.import
 
+import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.outbound.Outbound
 import io.nekohasekai.sagernet.outbound.common.Transport
 import io.nekohasekai.sagernet.outbound.json.JsonObject
 import io.nekohasekai.sagernet.outbound.types.Custom
+import io.nekohasekai.sagernet.validation.vtr
 
 /**
  * Issue #63 (Android only): a node the core it would run in rejects, or that the parse silently turned into plain
@@ -27,12 +29,13 @@ internal object CoreSupport {
     /** outboundConfigLoader; Xray matches protocols lower-cased. */
     private val XRAY_PROTOCOLS = setOf(
         "block", "blackhole", "loopback", "direct", "freedom", "http", "shadowsocks", "socks", "vless", "vmess",
-        "trojan", "hysteria", "dns", "wireguard",
+        "trojan", "hysteria", "masque", "dns", "wireguard",
     )
 
     /** TransportProtocol.Build: h2, h3, http and quic are removed, anything else unknown (custom Xray outbounds). */
     private val XRAY_NETWORKS = setOf(
-        "raw", "tcp", "xhttp", "splithttp", "kcp", "mkcp", "grpc", "ws", "websocket", "httpupgrade", "hysteria", "xdrive",
+        "raw", "tcp", "xhttp", "splithttp", "kcp", "mkcp", "grpc", "ws", "websocket", "httpupgrade", "hysteria", "masque",
+        "xdrive",
     )
 
     /** StreamConfig.Build: REALITY only over RAW, XHTTP and gRPC. */
@@ -58,19 +61,19 @@ internal object CoreSupport {
         val network = proxy.string("network").lowercase()
         if (network.isEmpty() || network == "tcp") return null
         if (CLASH_NETWORKS[network]?.contains(outbound.getTransport().type) == true) return null
-        return transportTypeProblem(network) ?: "the Clash network \"$network\" could not be converted"
+        return transportTypeProblem(network) ?: vtr(R.string.validation_import_core_clash_network, network)
     }
 
     private fun transportProblem(transport: Transport, tls: Boolean): String? {
         // with TLS on, sing-box's http transport speaks HTTP/2 (v2rayhttp/client.go), which a raw-header server does not
-        if (transport.type == "http" && transport.rawHttpHeader && tls) return "sing-box cannot send the raw TCP HTTP header over TLS"
+        if (transport.type == "http" && transport.rawHttpHeader && tls) return vtr(R.string.validation_import_core_http_header_tls)
         return null
     }
 
     private fun transportTypeProblem(type: String): String? = when {
         type in SING_BOX_TRANSPORTS -> null
-        type == "xhttp" || type == "splithttp" -> "XHTTP runs only in the Xray core, for VLESS"
-        else -> "sing-box has no \"$type\" transport"
+        type == "xhttp" || type == "splithttp" -> vtr(R.string.validation_import_core_xhttp)
+        else -> vtr(R.string.validation_import_core_singbox_transport, type)
     }
 
     private fun customProblem(custom: Custom): String? = when (custom.subtype) {
@@ -79,25 +82,28 @@ internal object CoreSupport {
         // Xray refuses the whole config when one outbound does not build
         Custom.CUSTOM_XRAY_FULL_CONFIG -> custom.configObject().array("outbounds").withIndex().firstNotNullOfOrNull { (i, o) ->
             val out = o as? JsonObject ?: return@firstNotNullOfOrNull null
-            xrayOutboundProblem(out)?.let { "outbound ${out.string("tag").ifEmpty { "#${i + 1}" }}: $it" }
+            xrayOutboundProblem(out)?.let { vtr(R.string.validation_import_core_xray_config_outbound, out.string("tag").ifEmpty { "#${i + 1}" }, it) }
         }
         else -> null
     }
 
     private fun xrayOutboundProblem(out: JsonObject): String? {
         val protocol = out.string("protocol")
-        if (protocol.lowercase() !in XRAY_PROTOCOLS) return "Xray has no \"$protocol\" outbound"
+        if (protocol.lowercase() !in XRAY_PROTOCOLS) return vtr(R.string.validation_import_core_xray_protocol, protocol)
         val stream = out.obj("streamSettings")
         // `method` overrides `network`
         val network = (if (stream.contains("method")) stream.string("method") else stream.string("network"))
             .lowercase().ifEmpty { "raw" }
-        if (network !in XRAY_NETWORKS) return "Xray has no \"$network\" transport"
-        return xraySecurityProblem(stream.string("security"), network)
+        if (network !in XRAY_NETWORKS) return vtr(R.string.validation_import_core_xray_transport, network)
+        xraySecurityProblem(stream.string("security"), network)?.let { return it }
+        // xray.go: only the masque outbound builds over the masque transport
+        if (network == "masque" && protocol.lowercase() != "masque") return vtr(R.string.validation_import_core_xray_masque)
+        return null
     }
 
     private fun xraySecurityProblem(security: String, network: String): String? = when (security.lowercase()) {
         "", "none", "tls" -> null
-        "reality" -> if (network.lowercase() in XRAY_REALITY_NETWORKS) null else "Xray runs REALITY only over RAW, XHTTP and gRPC"
-        else -> "Xray has no \"$security\" security"
+        "reality" -> if (network.lowercase() in XRAY_REALITY_NETWORKS) null else vtr(R.string.validation_import_core_xray_reality)
+        else -> vtr(R.string.validation_import_core_xray_security, security)
     }
 }

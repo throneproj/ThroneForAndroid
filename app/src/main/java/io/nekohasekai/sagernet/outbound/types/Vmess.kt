@@ -35,16 +35,16 @@ val vmessSecurity = listOf("auto", "none", "zero", "aes-128-gcm", "chacha20-poly
 
 /** The core matches security names exactly. */
 private fun vmessImportSecurity(raw: String): String {
-    val value = raw.trim().lowercase()
+    val value = QtStrings.trimmed(raw).lowercase()
     if (value.isEmpty()) return "auto"
     if (value in vmessSecurity) return value
-    ParseDiag.warn("security", vtr(R.string.validation_vmess_security_unknown), raw.trim())
+    ParseDiag.warn("security", vtr(R.string.validation_vmess_security_unknown), QtStrings.trimmed(raw))
     return "auto"
 }
 
 /** Throne's own links write none for the empty encoding. */
 private fun vmessImportPacketEncoding(raw: String): String {
-    val value = raw.trim()
+    val value = QtStrings.trimmed(raw)
     if (value == "none") return ""
     if (value in vPacketEncoding) return value
     ParseDiag.warn("packet_encoding", vtr(R.string.validation_vmess_packet_encoding_unknown), value)
@@ -94,14 +94,14 @@ class Vmess : Outbound("vmess") {
         super.parseFromLink(url)
         uuid = url.userName
         if (serverPort == 0) serverPort = 443
-        security = vmessImportSecurity(q.value("encryption"))
+        security = vmessImportSecurity(q.valueFully("encryption"))
         transport.parseFromLink(url)
         tls.parseFromLink(url)
         multiplex.parseFromLink(url)
-        if (q.has("alterId")) alter_id = QtStrings.toInt(q.value("alterId"))
-        if (q.has("globalPadding")) global_padding = q.value("globalPadding") == "true"
-        if (q.has("authenticatedLength")) authenticated_length = q.value("authenticatedLength") == "true"
-        if (q.has("packetEncoding")) packet_encoding = vmessImportPacketEncoding(q.value("packetEncoding"))
+        if (q.has("alterId")) alter_id = QtStrings.toInt(q.valueFully("alterId"))
+        if (q.has("globalPadding")) global_padding = q.valueFully("globalPadding") == "true"
+        if (q.has("authenticatedLength")) authenticated_length = q.valueFully("authenticatedLength") == "true"
+        if (q.has("packetEncoding")) packet_encoding = vmessImportPacketEncoding(q.valueFully("packetEncoding"))
         return !(uuid.isEmpty() || server.isEmpty())
     }
 
@@ -122,14 +122,14 @@ class Vmess : Outbound("vmess") {
         if (net == "grpc") transport.service_name = objN.string("path") else transport.path = objN.string("path")
         if (rawHttp) {
             transport.method = "GET"
-            transport.path = QtStrings.sectionFirstSkipEmpty(transport.path, ',').trim()
+            transport.path = QtStrings.trimmed(QtStrings.sectionFirstSkipEmpty(transport.path, ','))
         }
         transport.rawHttpHeader = rawHttp
 
         val scy = objN.string("scy")
         if (scy.isNotEmpty()) security = vmessImportSecurity(scy)
 
-        val tlsStr = objN.string("tls").trim()
+        val tlsStr = QtStrings.trimmed(objN.string("tls"))
         if (tlsStr.isNotEmpty() && !tlsStr.equals("tls", ignoreCase = true) && !tlsStr.equals("none", ignoreCase = true)) {
             ParseDiag.error("tls", vtr(R.string.validation_vmess_tls_mode), tlsStr)
         }
@@ -140,7 +140,7 @@ class Vmess : Outbound("vmess") {
             val insecure = if (objN.contains("insecure")) objN.variantString("insecure") else objN.variantString("allowInsecure")
             tls.insecure = insecure == "1" || insecure == "true"
             val fingerprint = objN.string("fp")
-            if (fingerprint.isNotBlank()) {
+            if (QtStrings.trimmed(fingerprint).isNotEmpty()) {
                 tls.utls.fingerPrint = importTlsFingerprint(fingerprint, "fp")
                 tls.utls.enabled = tls.utls.fingerPrint.isNotEmpty()
             }
@@ -157,9 +157,9 @@ class Vmess : Outbound("vmess") {
             if (tls.enabled) tls.parseFromLink(extraLink)
             dial.parseFromLink(extraLink)
             val extraQuery = LinkParser.parseQuery(extra)
-            if (extraQuery.has("globalPadding")) global_padding = extraQuery.value("globalPadding") == "true"
-            if (extraQuery.has("authenticatedLength")) authenticated_length = extraQuery.value("authenticatedLength") == "true"
-            if (extraQuery.has("packetEncoding")) packet_encoding = vmessImportPacketEncoding(extraQuery.value("packetEncoding"))
+            if (extraQuery.has("globalPadding")) global_padding = extraQuery.valueFully("globalPadding") == "true"
+            if (extraQuery.has("authenticatedLength")) authenticated_length = extraQuery.valueFully("authenticatedLength") == "true"
+            if (extraQuery.has("packetEncoding")) packet_encoding = vmessImportPacketEncoding(extraQuery.valueFully("packetEncoding"))
         }
 
         return !(uuid.isEmpty() || server.isEmpty())
@@ -174,7 +174,11 @@ class Vmess : Outbound("vmess") {
         val cipher = proxy.string("cipher")
         if (cipher.isNotEmpty()) security = vmessImportSecurity(cipher)
         alter_id = proxy.int("alterId")
+        global_padding = proxy.bool("global-padding")
+        authenticated_length = proxy.bool("authenticated-length")
         packet_encoding = vmessImportPacketEncoding(proxy.string("packet-encoding"))
+        // mihomo turns packet-addr off when xudp is on
+        if (proxy.bool("xudp")) packet_encoding = "xudp"
         tls.parseFromClash(node, clashTlsOn(proxy))
         transport.parseFromClash(proxy)
         multiplex.parseFromClash(proxy)

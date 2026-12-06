@@ -30,7 +30,7 @@ import java.io.StringReader
 /** Import only: an optional value the core would refuse is dropped with a warning; DB loads and clones keep it. */
 private fun ocReadChecked(obj: JsonObject, key: String, current: String, rule: Rule): String {
     if (!obj.contains(key)) return current
-    val value = obj.string(key).trim()
+    val value = QtStrings.trimmed(obj.string(key))
     return if (!ParseDiag.active() || acceptOptional(key, rule(value), value)) value else current
 }
 
@@ -61,7 +61,7 @@ object OpenConnectChecks {
     /** The core parses [OpenConnect.composeServer] with net/url and refuses a query or fragment. */
     @JvmStatic
     fun openConnectServerPath(text: String): String {
-        val path = text.trim()
+        val path = VpnFileImport.trimmed(text)
         if (path.contains('?') || path.contains('#')) return vtr(R.string.validation_oc_server_path_query)
         var i = path.indexOf('%')
         while (i >= 0) {
@@ -84,7 +84,7 @@ object OpenConnectChecks {
     /** sing-openconnect parsePeerFingerprint. */
     @JvmStatic
     fun openConnectFingerprint(line: String): String {
-        val value = line.trim()
+        val value = QtStrings.trimmed(line)
         if (value.isEmpty()) return ""
         var encoded = value
         var maximum = 40
@@ -128,15 +128,15 @@ object OpenConnectChecks {
     /** Warning: sing-openconnect NewClient raises a shorter interval to 2s. */
     @JvmStatic
     fun openConnectDpdFloor(text: String): String {
-        val ns = Validation.parseDurationNs(text.trim()) ?: 0L
+        val ns = Validation.parseDurationNs(QtStrings.trimmed(text)) ?: 0L
         if (ns <= 0 || ns >= 2000000000L) return ""
         return vtr(R.string.validation_oc_dpd_floor)
     }
 
     @JvmStatic
     fun openConnectCertificatePair(certificate: List<String>, certificatePath: String, key: List<String>, keyPath: String): String {
-        val hasCertificate = certificate.isNotEmpty() || certificatePath.isNotBlank()
-        val hasKey = key.isNotEmpty() || keyPath.isNotBlank()
+        val hasCertificate = certificate.isNotEmpty() || QtStrings.trimmed(certificatePath).isNotEmpty()
+        val hasKey = key.isNotEmpty() || QtStrings.trimmed(keyPath).isNotEmpty()
         if (hasCertificate == hasKey) return ""
         return vtr(if (hasCertificate) R.string.validation_oc_certificate_needs_key else R.string.validation_oc_key_needs_certificate)
     }
@@ -214,7 +214,7 @@ class OpenConnect : Outbound("openconnect") {
         /** OpenConnectToken::ParseFromJson. */
         fun parseFromJson(obj: JsonObject): Boolean {
             if (obj.isEmpty()) return false
-            if (obj.contains("mode")) mode = obj.string("mode").trim()
+            if (obj.contains("mode")) mode = QtStrings.trimmed(obj.string("mode"))
             if (obj.contains("secret")) secret = obj.string("secret")
             if (obj.contains("secret_path")) secret_path = obj.string("secret_path")
             if (obj.contains("pin")) pin = obj.string("pin")
@@ -496,7 +496,7 @@ class OpenConnect : Outbound("openconnect") {
         fun build(ctx: BuildContext): JsonObject {
             val obj = exportToJson()
             if (peer_fingerprint.isNotEmpty()) {
-                val fingerprints = peer_fingerprint.map { it.trim() }.filter { it.isNotEmpty() }
+                val fingerprints = peer_fingerprint.map { QtStrings.trimmed(it) }.filter { it.isNotEmpty() }
                 if (fingerprints.isEmpty()) {
                     obj.remove("peer_fingerprint")
                 } else {
@@ -566,7 +566,7 @@ class OpenConnect : Outbound("openconnect") {
         if (obj.contains("server")) setServerUrl(obj.string("server"))
         if (obj.contains("server_path")) server_path = obj.string("server_path")
 
-        if (obj.contains("flavor")) flavor = obj.string("flavor").trim()
+        if (obj.contains("flavor")) flavor = QtStrings.trimmed(obj.string("flavor"))
         if (obj.contains("username")) username = obj.string("username")
         if (obj.contains("password")) password = obj.string("password")
         if (obj.contains("auth_group")) auth_group = obj.string("auth_group")
@@ -691,6 +691,8 @@ class OpenConnect : Outbound("openconnect") {
                 OpenConnectChecks.openConnectFormEntry(entry.form_id, entry.submission_key, entry.name, entry.value, entry.promote),
             )
         }
+        // Android-only: build drops the flag.
+        if (system) report("system", vtr(R.string.validation_system_interface_android), severity = Severity.Warning)
     }
 
     /** openconnect::ExportToJson. */
@@ -823,7 +825,7 @@ class OpenConnect : Outbound("openconnect") {
             }
             if (entries.isNotEmpty()) obj["form_entries"] = entries
         }
-        if (system) obj["system"] = true
+        // No `system` on Android: the app cannot open a system TUN, so the core runs the endpoint on its userspace stack.
         if (interface_name.isNotEmpty()) obj["name"] = interface_name
         if (udp_timeout.isNotEmpty()) obj["udp_timeout"] = udp_timeout
         if (udp_mapping.isNotEmpty()) obj["udp_mapping"] = udp_mapping
@@ -855,7 +857,8 @@ class OpenConnect : Outbound("openconnect") {
         if (!parsed.isValid || parsed.host.isEmpty()) return
         server = parsed.host
         if (parsed.port > 0) serverPort = parsed.port
-        server_path = parsed.path
+        // composeServer re-emits the path, so escaped delimiters such as %3F and %2F stay escaped.
+        server_path = parsed.pathEncodeDelimiters()
         if (server_path == "/") server_path = ""
     }
 
@@ -976,13 +979,24 @@ class OpenConnect : Outbound("openconnect") {
             argv.addAll(VpnFileImport.tokenize(joined.toString()))
         } else {
             for (line in body.split('\n')) {
-                val tokens = VpnFileImport.tokenize(line)
-                if (tokens.isEmpty()) continue
-                if (tokens[0].contains('=')) argv.add("--" + tokens[0])
-                else if (tokens.size > 1) argv.add("--" + tokens[0] + "=" + tokens.subList(1, tokens.size).joinToString(" "))
+                if (VpnFileImport.tokenize(line).isEmpty()) continue
+                // OpenConnect's next_option(): the name ends at whitespace or '=', then whitespace and one '=' are skipped.
+                val text = VpnFileImport.trimmed(line)
+                var from = 0
+                while (from < text.length && !VpnFileImport.isSpace(text[from]) && text[from] != '=') from++
+                val name = text.substring(0, from)
+                var equals = false
+                while (from < text.length && (VpnFileImport.isSpace(text[from]) || (text[from] == '=' && !equals))) {
+                    if (text[from] == '=') equals = true
+                    from++
+                }
+                val value = VpnFileImport.tokenize(text.substring(from)).joinToString(" ")
+                if (equals || value.isNotEmpty()) argv.add("--$name=$value")
+                // An empty argument keeps the walk from taking the next line as the value.
+                else if (name in OcImport.OPTION_HAS_VALUE) argv.add("--$name=")
+                else if (name in OcImport.FLAGS || name in OcImport.IGNORED) argv.add("--$name")
                 // A lone word that names no option is the bare server address.
-                else if (tokens[0] in OcImport.OPTION_HAS_VALUE || tokens[0] in OcImport.FLAGS || tokens[0] in OcImport.IGNORED) argv.add("--" + tokens[0])
-                else argv.add(tokens[0])
+                else argv.add(name)
             }
         }
         if (argv.isEmpty()) {

@@ -189,8 +189,8 @@ class RouteProfile {
 
     /**
      * Whether the rule's sites and addresses may become DNS rules and tun routes that hold on every network for
-     * every app. Unlike the desktop, inverted rules (their values are what they do NOT match), app rules and
-     * network-dependent rules are left out; the route rule alone decides for them.
+     * every app (routeRuleUnconditional, RouteProfile.cpp): inverted rules (their values are what they do NOT match),
+     * app rules and network-dependent rules are left out; the route rule alone decides for them.
      */
     private fun unconditional(rule: RouteRule): Boolean =
         !rule.invert && !rule.matchesByApp() && rule.networkConditions().isEmpty()

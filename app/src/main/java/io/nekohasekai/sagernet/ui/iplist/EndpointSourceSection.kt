@@ -22,10 +22,10 @@ import kotlinx.coroutines.withContext
 
 /**
  * EditAdvanced's Server Address box (edit_advanced.cpp loadEndpoint / syncEndpoint), appended to every profile editor:
- * Inherit from group, Own address or an IP list, and what the choice makes the profile dial. A profile without a single
- * server address to replace shows why instead, and only while a source would otherwise apply to it.
+ * the profile's own address or an IP list, and what the choice makes the profile dial. A profile without a single
+ * server address to replace shows why instead, and only while it names an IP list.
  */
-class EndpointSourceSection(private val fragment: PreferenceFragmentCompat, private val groupId: Long) {
+class EndpointSourceSection(private val fragment: PreferenceFragmentCompat) {
 
     companion object {
         const val KEY_MODE = "profileEndpointMode"
@@ -38,8 +38,8 @@ class EndpointSourceSection(private val fragment: PreferenceFragmentCompat, priv
         /** [KEY_BLOCKER] of a profile no source applies to: the section stays hidden. */
         private const val SILENT = "-"
 
+        /** "Own address": stored as Inherit (`{}`), like the desktop's combo; a stored Own shows as it too. */
         const val MODE_INHERIT = "inherit"
-        const val MODE_OWN = "own"
         const val MODE_LIST = "list"
 
         /** Fills the profile cache for a freshly opened editor; [entity] is null for a new profile. Blocking. */
@@ -49,30 +49,16 @@ class EndpointSourceSection(private val fragment: PreferenceFragmentCompat, priv
             val json = entity?.endpointJson ?: "{}"
             val source = EndpointSource.fromJsonText(json)
             store.putString(KEY_LOADED, json)
-            store.putString(
-                KEY_MODE,
-                when (source.mode) {
-                    EndpointSource.Mode.Own -> MODE_OWN
-                    EndpointSource.Mode.IpList -> MODE_LIST
-                    else -> MODE_INHERIT
-                },
-            )
-            store.putString(KEY_LIST, if (source.mode == EndpointSource.Mode.IpList) source.ipListId.toString() else "-1")
+            val usesList = source.mode == EndpointSource.Mode.IpList
+            store.putString(KEY_MODE, if (usesList) MODE_LIST else MODE_INHERIT)
+            store.putString(KEY_LIST, if (usesList) source.ipListId.toString() else "-1")
             val blocker = try {
                 EndpointSources.overrideBlocker(ProxyEntity(groupId = groupId).putOutbound(outbound))
             } catch (e: Exception) {
                 Logs.w(e)
                 ""
             }
-            val applies = when (source.mode) {
-                EndpointSource.Mode.Own -> false
-                EndpointSource.Mode.Inherit -> EndpointSources.groupSource(groupId).mode.let {
-                    it == EndpointSource.Mode.Address || it == EndpointSource.Mode.IpList
-                }
-
-                else -> true
-            }
-            store.putString(KEY_BLOCKER, if (blocker.isEmpty()) "" else if (applies) blocker else SILENT)
+            store.putString(KEY_BLOCKER, if (blocker.isEmpty()) "" else if (usesList) blocker else SILENT)
             // The section offers "IP list" from the first frame only when it knows the lists.
             if (blocker.isEmpty()) {
                 try {
@@ -90,15 +76,13 @@ class EndpointSourceSection(private val fragment: PreferenceFragmentCompat, priv
             if (!store.getString(KEY_BLOCKER).isNullOrEmpty()) return null
             val loaded = EndpointSource.fromJsonText(store.getString(KEY_LOADED) ?: "{}")
             val shown = when (store.getString(KEY_MODE)) {
-                MODE_OWN -> EndpointSource(EndpointSource.Mode.Own)
                 MODE_LIST -> store.getString(KEY_LIST)?.toLongOrNull()?.takeIf { it >= 0 }
                     ?.let { EndpointSource(EndpointSource.Mode.IpList, ipListId = it) } ?: EndpointSource()
 
                 else -> EndpointSource()
             }
-            // A group's kind of source on a profile shows as Inherit (the desktop's combo has no entry for it); it is
-            // kept until another source is picked.
-            val loadedShown = if (loaded.mode == EndpointSource.Mode.Address) EndpointSource() else loaded
+            // A stored Own dials the own address like Inherit, so it is kept until an IP list is picked.
+            val loadedShown = if (loaded.mode == EndpointSource.Mode.Own) EndpointSource() else loaded
             return if (shown == loadedShown) null else shown.toJsonText()
         }
 
@@ -169,8 +153,8 @@ class EndpointSourceSection(private val fragment: PreferenceFragmentCompat, priv
         val context = mode.context
         val current = mode.value ?: MODE_INHERIT
         val offerList = current == MODE_LIST || listMenu?.choices()?.isNotEmpty() == true
-        val entries = arrayListOf<CharSequence>(context.getString(R.string.endpoint_mode_inherit), context.getString(R.string.endpoint_mode_own))
-        val values = arrayListOf<CharSequence>(MODE_INHERIT, MODE_OWN)
+        val entries = arrayListOf<CharSequence>(context.getString(R.string.endpoint_mode_own))
+        val values = arrayListOf<CharSequence>(MODE_INHERIT)
         if (offerList) {
             entries.add(context.getString(R.string.endpoint_mode_list))
             values.add(MODE_LIST)
@@ -200,16 +184,13 @@ class EndpointSourceSection(private val fragment: PreferenceFragmentCompat, priv
 
     /** The WARP finder's "use the profile's own address": the found endpoint is the profile's own. */
     fun useOwn() {
-        if (active) modeRow?.value = MODE_OWN
+        if (active) modeRow?.value = MODE_INHERIT
     }
 
     private fun hintText(mode: String, listId: Long): String {
+        if (mode != MODE_LIST || listId < 0) return ""
         val resolution: EndpointResolution = try {
-            when (mode) {
-                MODE_LIST -> if (listId >= 0) EndpointSources.resolve(EndpointSource(EndpointSource.Mode.IpList, ipListId = listId)) else return ""
-                MODE_INHERIT -> EndpointSources.resolve(EndpointSources.groupSource(groupId))
-                else -> return ""
-            }
+            EndpointSources.resolve(EndpointSource(EndpointSource.Mode.IpList, ipListId = listId))
         } catch (e: Exception) {
             Logs.w(e)
             return ""

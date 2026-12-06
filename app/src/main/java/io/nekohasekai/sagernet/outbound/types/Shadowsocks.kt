@@ -38,13 +38,29 @@ private fun shadowsocksDecodeBase64(text: String): String =
     Base64Strict.decodeToString(text, urlSafe = true).ifEmpty { Base64Strict.decodeToString(text) }
 
 /** The core matches method names exactly; links and subscriptions often upper-case them. */
-private fun shadowsocksMethodName(method: String): String = method.trim().lowercase()
+private fun shadowsocksMethodName(method: String): String = QtStrings.trimmed(method).lowercase()
 
 /** simple-obfs and Clash's obfs are the obfs-local plugin the core registers. */
 private fun shadowsocksPluginName(plugin: String): String {
-    val name = plugin.trim()
+    val name = QtStrings.trimmed(plugin)
     return if (name == "simple-obfs" || name == "obfs") "obfs-local" else name
 }
+
+/** shadowsocks-android's legacy pattern: the method ends at the first ':' and the password at the last '@', unescaped. */
+private val LEGACY_PATTERN = Regex("(.+?):(.*)@(.+?):(\\d+)", RegexOption.DOT_MATCHES_ALL)
+
+/** A value for the plugin argument parser: its separators and the backslash itself are escaped. */
+private fun shadowsocksPluginValue(value: String): String {
+    val out = StringBuilder()
+    for (c in value) {
+        if (c == '\\' || c == ';' || c == '=') out.append('\\')
+        out.append(c)
+    }
+    return out.toString()
+}
+
+/** mihomo's Host for both Clash plugins when the entry sets none; the core would send cloudfront.com or none. */
+private fun clashPluginHost(host: String): String = host.ifEmpty { "bing.com" }
 
 /** The Checks of shadowsocks.h. */
 object ShadowsocksChecks {
@@ -84,12 +100,12 @@ object ShadowsocksChecks {
     private fun atoi(text: String): Boolean {
         val plus = text.startsWith('+')
         val rest = if (plus) text.substring(1) else text
-        return rest == rest.trim() && !(plus && rest.startsWith('-')) && Validation.toInt(rest) != null
+        return rest == QtStrings.trimmed(rest) && !(plus && rest.startsWith('-')) && Validation.toInt(rest) != null
     }
 
     private fun keyMessage(key: String, bytes: Int): String {
         // The core decodes the key as written, so a space anywhere breaks it.
-        if (key.any { it.isWhitespace() }) return vtr(R.string.validation_no_spaces)
+        if (key.any { QtStrings.isSpace(it) }) return vtr(R.string.validation_no_spaces)
         return Validation.base64Key(key, bytes)
     }
 
@@ -145,6 +161,7 @@ class Shadowsocks : Outbound("shadowsocks") {
     /** shadowsocks::ParseFromLink (shadowsocks.cpp): method and password are left to [validate]. */
     override fun parseFromLink(link: String): Boolean {
         val url: ParsedLink
+        var legacyUserInfo: Pair<String, String>? = null
         if (QtStrings.substrBefore(link, "#").contains("@")) {
             url = LinkParser.parse(link)
         } else {
@@ -153,6 +170,12 @@ class Shadowsocks : Outbound("shadowsocks") {
             if (linkN.isEmpty()) {
                 ParseDiag.error("userinfo", vtr(R.string.validation_ss_link_format))
                 return false
+            }
+            LEGACY_PATTERN.matchEntire(linkN)?.let { match ->
+                legacyUserInfo = match.groupValues[1] to match.groupValues[2]
+                var host = match.groupValues[3]
+                if (host.contains(':') && !host.startsWith('[')) host = "[$host]"
+                linkN = host + ":" + match.groupValues[4]
             }
             if (link.contains("#")) linkN += "#" + QtStrings.substrAfter(link, "#")
             url = LinkParser.parse("https://$linkN")
@@ -163,8 +186,8 @@ class Shadowsocks : Outbound("shadowsocks") {
         super.parseFromLink(url)
 
         // a percent-encoded "method%3Apassword" (SIP002 plain form) is split after decoding; base64 never holds a ':'
-        val (linkMethod, linkPassword) = url.userInfoPair()
-        if (linkPassword.isEmpty()) {
+        val (linkMethod, linkPassword) = legacyUserInfo ?: url.userInfoPair()
+        if (legacyUserInfo == null && linkPassword.isEmpty()) {
             // traditional format: "method:password" base64 in the username
             val methodPassword = shadowsocksDecodeBase64(url.userName)
             if (methodPassword.isEmpty()) {
@@ -186,9 +209,9 @@ class Shadowsocks : Outbound("shadowsocks") {
 
         val pluginSpec = q.valueFully("plugin")
         plugin = shadowsocksPluginName(QtStrings.substrBefore(pluginSpec, ";"))
-        plugin_opts = if (pluginSpec.contains(';')) QtStrings.substrAfter(pluginSpec, ";").trim() else ""
-        if (q.has("plugin-opts")) plugin_opts = q.valueFully("plugin-opts").trim()
-        if (q.has("uot")) uot = q.value("uot") == "true" || QtStrings.toInt(q.value("uot")) > 0
+        plugin_opts = if (pluginSpec.contains(';')) QtStrings.trimmed(QtStrings.substrAfter(pluginSpec, ";")) else ""
+        if (q.has("plugin-opts")) plugin_opts = QtStrings.trimmed(q.valueFully("plugin-opts"))
+        if (q.has("uot")) uot = q.valueFully("uot") == "true" || QtStrings.toInt(q.valueFully("uot")) > 0
         // the desktop hands the original text to the multiplex parser (not a valid URL in the v2rayN form)
         multiplex.parseFromLink(link)
 
@@ -212,16 +235,17 @@ class Shadowsocks : Outbound("shadowsocks") {
                 plugin = "v2ray-plugin"
                 val items = ArrayList<String>()
                 if (opts.bool("tls")) items.add("tls")
-                opts.string("host").takeIf { it.isNotEmpty() }?.let { items.add("host=$it") }
-                opts.string("path").takeIf { it.isNotEmpty() }?.let { items.add("path=$it") }
-                opts.string("mode").takeIf { it.isNotEmpty() }?.let { items.add("mode=$it") }
-                if (opts.bool("mux")) items.add("mux")
+                items.add("host=" + shadowsocksPluginValue(clashPluginHost(opts.string("host"))))
+                opts.string("path").takeIf { it.isNotEmpty() }?.let { items.add("path=" + shadowsocksPluginValue(it)) }
+                opts.string("mode").takeIf { it.isNotEmpty() }?.let { items.add("mode=" + shadowsocksPluginValue(it)) }
+                // mihomo's mux defaults to on, as the core's does
+                if (opts.present("mux")) items.add(if (opts.bool("mux")) "mux" else "mux=0")
                 plugin_opts = items.joinToString(";")
             } else {
                 plugin = "obfs-local"
                 val items = ArrayList<String>()
-                opts.string("mode").takeIf { it.isNotEmpty() }?.let { items.add("obfs=$it") }
-                opts.string("host").takeIf { it.isNotEmpty() }?.let { items.add("obfs-host=$it") }
+                opts.string("mode").takeIf { it.isNotEmpty() }?.let { items.add("obfs=" + shadowsocksPluginValue(it)) }
+                items.add("obfs-host=" + shadowsocksPluginValue(clashPluginHost(opts.string("host"))))
                 plugin_opts = items.joinToString(";")
             }
         }
@@ -257,7 +281,7 @@ class Shadowsocks : Outbound("shadowsocks") {
         if (obj.contains("method")) method = shadowsocksMethodName(obj.string("method"))
         if (obj.contains("password")) password = obj.string("password")
         if (obj.contains("plugin")) plugin = shadowsocksPluginName(obj.string("plugin"))
-        if (obj.contains("plugin_opts")) plugin_opts = obj.string("plugin_opts").trim()
+        if (obj.contains("plugin_opts")) plugin_opts = QtStrings.trimmed(obj.string("plugin_opts"))
         if (obj.contains("uot")) {
             if (obj.isBool("uot")) uot = obj.bool("uot")
             if (obj.isObject("uot")) uot = obj.obj("uot").bool("enabled")

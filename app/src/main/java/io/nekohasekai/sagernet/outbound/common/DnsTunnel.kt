@@ -10,9 +10,6 @@ import io.nekohasekai.sagernet.outbound.link.LinkCodec
 import io.nekohasekai.sagernet.outbound.types.Dnstt
 import io.nekohasekai.sagernet.outbound.types.MasterDns
 import io.nekohasekai.sagernet.outbound.types.XrayVless
-import io.nekohasekai.sagernet.ui.json.engine.JsonTree
-import io.nekohasekai.sagernet.ui.json.engine.JsonType
-import io.nekohasekai.sagernet.ui.json.engine.JsonValue
 import io.nekohasekai.sagernet.validation.ParseDiag
 import io.nekohasekai.sagernet.validation.Validation
 import io.nekohasekai.sagernet.validation.jsonStringList
@@ -117,27 +114,6 @@ object DnsTunnels {
         else -> ""
     }
 
-    /**
-     * QJsonDocument::fromJson(...).object(): null unless [text] is one strict JSON object. JsonTree checks the grammar;
-     * a leading zero or '+' must be refused here because org.json reads "010" as octal.
-     */
-    @JvmStatic
-    fun strictJsonObject(text: String): JsonObject? {
-        val root = JsonTree.parse(text).root ?: return null
-        if (root.type != JsonType.Object || hasLooseNumber(root, text)) return null
-        return JsonInput.parseValue(text) as? JsonObject
-    }
-
-    private fun hasLooseNumber(value: JsonValue, text: String): Boolean = when (value.type) {
-        JsonType.Number -> {
-            val raw = text.substring(value.span.offset, value.span.end).removePrefix("-")
-            raw.startsWith('+') || (raw.length > 1 && raw[0] == '0' && raw[1].isDigit())
-        }
-        JsonType.Array -> value.elements.any { hasLooseNumber(it, text) }
-        JsonType.Object -> value.members.any { hasLooseNumber(it, text) }
-        else -> false
-    }
-
     private fun formDecode(text: String): String = LinkCodec.decodeFully(text.replace('+', ' '))
 
     private fun decode(link: String, full: Boolean): DnstDecode {
@@ -145,11 +121,11 @@ object DnsTunnels {
         if (link.length > MAX_LINK_SIZE) return fail(vtr(R.string.validation_link_too_long))
         if (!link.startsWith("dnst://", ignoreCase = true)) return fail(vtr(R.string.validation_dnst_not_link))
         val out = DnstLink()
-        var rest = link.substring(7).trim()
+        var rest = QtStrings.trimmed(link.substring(7))
         var fragment = ""
         val hash = rest.indexOf('#')
         if (hash >= 0) {
-            fragment = LinkCodec.decodeFully(rest.substring(hash + 1)).trim()
+            fragment = QtStrings.trimmed(LinkCodec.decodeFully(rest.substring(hash + 1)))
             rest = rest.substring(0, hash)
         }
         var query = ""
@@ -162,26 +138,26 @@ object DnsTunnels {
         if (rest.contains('/')) {
             val parts = rest.split('/')
             out.tag = fragment
-            out.domain = LinkCodec.decodeFully(parts.getOrElse(0) { "" }).trim()
-            out.transport = LinkCodec.decodeFully(parts.getOrElse(1) { "" }).trim().lowercase()
-            out.backend = LinkCodec.decodeFully(parts.getOrElse(2) { "" }).trim().lowercase()
+            out.domain = QtStrings.trimmed(LinkCodec.decodeFully(parts.getOrElse(0) { "" }))
+            out.transport = QtStrings.trimmed(LinkCodec.decodeFully(parts.getOrElse(1) { "" })).lowercase()
+            out.backend = QtStrings.trimmed(LinkCodec.decodeFully(parts.getOrElse(2) { "" })).lowercase()
             for (pair in query.split('&')) {
                 if (pair.isEmpty()) continue
                 val eq = pair.indexOf('=')
-                val key = formDecode(if (eq < 0) pair else pair.substring(0, eq)).trim().lowercase()
+                val key = QtStrings.trimmed(formDecode(if (eq < 0) pair else pair.substring(0, eq))).lowercase()
                 if (key in PARAMS) out.params[key] = if (eq < 0) "" else formDecode(pair.substring(eq + 1))
             }
         } else {
             val bytes = base64(rest)
             if (bytes.isEmpty()) return fail(vtr(R.string.validation_import_link_damaged_base64))
-            val root = strictJsonObject(String(bytes, Charsets.UTF_8))
+            val root = JsonInput.parseObjectOrNull(bytes)
                 ?: return fail(vtr(R.string.validation_import_link_damaged_object))
             val transport = root.obj("transport")
             val backend = root.obj("backend")
-            out.tag = root.string("tag").trim().ifEmpty { fragment }
-            out.domain = transport.string("domain").trim()
-            out.transport = transport.string("type").trim().lowercase()
-            out.backend = backend.string("type").trim().lowercase()
+            out.tag = QtStrings.trimmed(root.string("tag")).ifEmpty { fragment }
+            out.domain = QtStrings.trimmed(transport.string("domain"))
+            out.transport = QtStrings.trimmed(transport.string("type")).lowercase()
+            out.backend = QtStrings.trimmed(backend.string("type")).lowercase()
             for (name in PARAMS) {
                 val key = name.replace('-', '_')
                 val layer = if (name in TRANSPORT_PARAMS) transport else backend
@@ -195,7 +171,7 @@ object DnsTunnels {
         if (out.transport.isEmpty()) return fail(vtr(R.string.validation_dnst_no_transport))
 
         if (full) {
-            val key = out.params["pk"].orEmpty().trim()
+            val key = QtStrings.trimmed(out.params["pk"].orEmpty())
             if (key.isNotEmpty()) {
                 val pem = if (key.contains("-----BEGIN ")) key else privateKeyPem(key)
                 if (pem.isEmpty()) {
@@ -278,7 +254,7 @@ object DnsTunnels {
     /** DnstPrivateKeyPem: pk drops the PEM type, so it is told from the key's DER structure. */
     @JvmStatic
     fun privateKeyPem(param: String): String {
-        val der = base64(param.trim())
+        val der = base64(QtStrings.trimmed(param))
         val type = if (der.isEmpty()) "" else pemType(der)
         if (type.isEmpty()) return ""
         val lines = arrayListOf("-----BEGIN $type-----")
@@ -291,7 +267,7 @@ object DnsTunnels {
     /** DnstPrivateKeyParam: "" for a legacy encrypted key, whose Proc-Type headers pk cannot carry. */
     @JvmStatic
     fun privateKeyParam(pem: String): String {
-        val text = pem.trim()
+        val text = QtStrings.trimmed(pem)
         val begin = text.indexOf("-----BEGIN ")
         val labelEnd = if (begin < 0) -1 else text.indexOf("-----", begin + 11)
         val end = if (labelEnd < 0) -1 else text.indexOf("-----END ", labelEnd + 5)
@@ -300,7 +276,7 @@ object DnsTunnels {
         // Proc-Type and DEK-Info lines of a legacy encrypted key.
         if (body.contains(':')) return ""
         val compact = StringBuilder()
-        for (c in body) if (!c.isWhitespace()) compact.append(if (c.code < 128) c else '!')
+        for (c in body) if (!QtStrings.isSpace(c)) compact.append(if (c.code < 128) c else '!')
         val decoded = Base64Strict.decode(compact.toString())
         if (decoded == null || decoded.isEmpty()) return ""
         return Base64Strict.encode(decoded, urlSafe = true, padding = false)
@@ -311,7 +287,7 @@ object DnsTunnels {
 object DnsTunnelChecks {
     @JvmStatic
     fun dnsTunnelDomain(text: String): String {
-        val domain = text.trim()
+        val domain = QtStrings.trimmed(text)
         if (domain.isEmpty()) return vtr(R.string.validation_dns_tunnel_domain_required)
         Validation.host(domain).let { if (it.isNotEmpty()) return it }
         val bare = domain.removeSuffix(".")

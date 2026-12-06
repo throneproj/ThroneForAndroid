@@ -1,7 +1,6 @@
 package io.nekohasekai.sagernet.bg.scan
 
 import io.nekohasekai.sagernet.R
-import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.database.RouteManager
 import io.nekohasekai.sagernet.database.SagerDatabase
@@ -51,7 +50,7 @@ internal object ScanTestConfigs {
     fun validateBase(base: ProxyEntity?): String {
         blocker(base).let { if (it.isNotEmpty()) return it }
         val clone = deepClone(base!!) ?: return app.getString(R.string.scan_base_copy_failed)
-        val dns = RouteManager.customDns(DataStore.currentRouteId)
+        val dns = RouteManager.customDns(RouteManager.resolveRouteId(-1L))
         val ctx = SettingsMapper.buildContext(dns).copy(buildingTestConfig = true)
         val reason = EndpointSources.scope {
             val built = if (clone.isXray()) clone.buildXray(ctx) else clone.buildChecked(ctx)
@@ -93,7 +92,7 @@ internal object ScanTestConfigs {
         val profiles = ProfileProvider { id ->
             overrides[id] ?: if (id > 0) SagerDatabase.proxyDao.getById(id)?.let { EndpointSources.apply(it) } else null
         }
-        val dns = RouteManager.customDns(DataStore.currentRouteId)
+        val dns = RouteManager.customDns(RouteManager.resolveRouteId(-1L))
         val build = ConfigGenerator(profiles, SettingsMapper.generatorSettings(dns), SettingsMapper.buildContext(dns))
             .buildScanTest(candidates)
         if (!build.ok) return@scope ScanTestBuild(build.error.orEmpty(), unsupported = unsupported)

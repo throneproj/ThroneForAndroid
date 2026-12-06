@@ -4,6 +4,7 @@ import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.outbound.BuildContext
 import io.nekohasekai.sagernet.outbound.BuildResult
 import io.nekohasekai.sagernet.outbound.Outbound
+import io.nekohasekai.sagernet.outbound.QtStrings
 import io.nekohasekai.sagernet.outbound.SecurityInfo
 import io.nekohasekai.sagernet.outbound.SecurityLevel
 import io.nekohasekai.sagernet.outbound.common.XrayMultiplex
@@ -173,7 +174,7 @@ class XrayVless : Outbound("xrayvless") {
         super.parseFromLink(url)
         uuid = url.userName
         encryption = importEncryption(q.valueOr("encryption", "none"))
-        flow = importFlow(q.value("flow"))
+        flow = importFlow(q.valueFully("flow"))
         if (!streamSetting.parseFromLink(url)) return false
         multiplex.parseFromLink(url)
         dropUnusableFlow()
@@ -201,6 +202,9 @@ class XrayVless : Outbound("xrayvless") {
         var streamParsed = true
         val stream = source.obj("streamSettings")
         if (stream.isNotEmpty()) streamParsed = streamSetting.parseFromJson(stream)
+        // Moved, not copied: a cleared bind interface must not come back from sockopt.
+        val iface = streamSetting.sockopt.remove("interface") as? String ?: ""
+        if (iface.isNotEmpty()) dial.bind_interface = iface
         val mux = source.obj("mux")
         if (mux.isNotEmpty()) multiplex.parseFromJson(mux)
         if (ParseDiag.active()) {
@@ -212,8 +216,8 @@ class XrayVless : Outbound("xrayvless") {
     }
 
     /**
-     * xrayVless::ExportToLink without the desktop's bind_interface, the one dial field Xray takes: binding is wired by the
-     * core here. '+' goes out as %2B so receivers don't decode it as a space.
+     * xrayVless::ExportToLink: bind_interface is the one dial field Xray takes, and [parseFromLink] reads it back through
+     * the base parse. '+' goes out as %2B so receivers don't decode it as a space.
      */
     override fun exportToLink(): String {
         // Callers fall back to exportJsonLink, which keeps the storage settings a vless:// link cannot carry.
@@ -229,16 +233,22 @@ class XrayVless : Outbound("xrayvless") {
         if (flow.isNotEmpty()) url.addQueryItem("flow", flow)
         url.addQueryItems(streamSetting.exportToLink())
         url.addQueryItems(multiplex.exportToLink())
+        if (dial.bind_interface.isNotEmpty()) url.addQueryItem("bind_interface", dial.bind_interface)
         return url.build()
     }
 
-    /** xrayVless::ExportToJson. */
+    /** xrayVless::ExportToJson: Xray has no dial fields, so bind_interface travels as streamSettings.sockopt.interface. */
     override fun exportToJson(): JsonObject {
         val obj = JsonObject()
         if (name.isNotEmpty()) obj["tag"] = name
         obj["protocol"] = "vless"
         obj["settings"] = settingsJson()
         val streamObj = streamSetting.exportToJson()
+        if (dial.bind_interface.isNotEmpty()) {
+            val sockopt = streamObj.obj("sockopt").copy()
+            sockopt["interface"] = dial.bind_interface
+            streamObj["sockopt"] = sockopt
+        }
         if (streamObj.isNotEmpty()) obj["streamSettings"] = streamObj
         val muxObj = multiplex.exportToJson()
         if (muxObj.isNotEmpty()) obj["mux"] = muxObj
@@ -253,7 +263,7 @@ class XrayVless : Outbound("xrayvless") {
         return BuildResult(obj)
     }
 
-    /** xrayVless::BuildXray; no bind interface, so no BindXrayDownloadLeg: binding is wired by the core. */
+    /** xrayVless::BuildXray without the bind interface or BindXrayDownloadLeg: binding is wired by the core. */
     override fun buildXray(ctx: BuildContext): BuildResult {
         val obj = JsonObject()
         obj["protocol"] = "vless"
@@ -353,14 +363,14 @@ class XrayVless : Outbound("xrayvless") {
         fun isVlessEncrypted(encryption: String): Boolean = encryption.isNotEmpty() && encryption != "none"
 
         /** xrayVlessImportFlow: Xray compares flow names exactly. */
-        private fun importFlow(raw: String): String = raw.trim().lowercase()
+        private fun importFlow(raw: String): String = QtStrings.trimmed(raw).lowercase()
 
         /**
          * xrayVlessImportEncryption: empty (share links leave it out for none, which Xray refuses) or "none" in any
          * case becomes "none"; key strings are kept as written.
          */
         private fun importEncryption(raw: String): String {
-            val value = raw.trim()
+            val value = QtStrings.trimmed(raw)
             return if (value.isEmpty() || value.equals("none", ignoreCase = true)) "none" else value
         }
 

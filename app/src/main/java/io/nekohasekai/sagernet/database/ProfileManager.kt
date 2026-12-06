@@ -418,7 +418,7 @@ object ProfileManager {
      * [checkTarget] refuses. Refused too while the subscription of a group they leave, or of the target, is [updating]
      * (queued or running): the refresh rewrites its group from a snapshot, which would bring a moved profile back or
      * delete it. Moving a profile the running config uses gives the reload hint, as that config was built with the old
-     * group's proxies, routing and endpoint.
+     * group's proxies and routing.
      */
     suspend fun moveToGroup(profileIds: List<Long>, groupId: Long, updating: Collection<Long>): MoveOutcome {
         checkTarget(groupId)?.let { return MoveOutcome(0, it) }

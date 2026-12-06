@@ -589,12 +589,9 @@ object TransportBlock {
     }
 }
 
-/** The dial fields every outbound carries (`dial.*`). */
+/** The dial fields every outbound carries (`dial.*`), less the bind fields, which DialFields.build never emits. */
 object DialBlock {
     fun bind(pbm: PreferenceBindingManager, prefix: String = "dial") {
-        pbm.text("$prefix.bind_interface")
-        pbm.text("$prefix.inet4_bind_address")
-        pbm.text("$prefix.inet6_bind_address")
         pbm.text("$prefix.connect_timeout")
         pbm.bool("$prefix.tcp_fast_open")
         pbm.bool("$prefix.tcp_multi_path")

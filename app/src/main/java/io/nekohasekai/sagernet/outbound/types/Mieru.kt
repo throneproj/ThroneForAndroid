@@ -7,9 +7,11 @@ import io.nekohasekai.sagernet.outbound.Outbound
 import io.nekohasekai.sagernet.outbound.QtStrings
 import io.nekohasekai.sagernet.outbound.SecurityInfo
 import io.nekohasekai.sagernet.outbound.SecurityLevel
+import io.nekohasekai.sagernet.outbound.import.ClashProxy
 import io.nekohasekai.sagernet.outbound.json.JsonArray
 import io.nekohasekai.sagernet.outbound.json.JsonObject
 import io.nekohasekai.sagernet.outbound.link.LinkBuilder
+import io.nekohasekai.sagernet.outbound.link.LinkCodec
 import io.nekohasekai.sagernet.outbound.link.LinkParser
 import io.nekohasekai.sagernet.validation.Issue
 import io.nekohasekai.sagernet.validation.ParseDiag
@@ -78,7 +80,7 @@ class Mieru : Outbound("mieru") {
 
         // mieru pairs every port with its own protocol; one transport is modelled, so the first one wins
         val protocols = q.items.filter { it.first == "protocol" }
-        if (protocols.isNotEmpty()) transport = protocols[0].second.uppercase()
+        if (protocols.isNotEmpty()) transport = LinkCodec.decodeComponent(protocols[0].second).uppercase()
 
         // the core only accepts ranges in server_ports, so an extra single port becomes "N-N"
         val ranges = ArrayList<String>()
@@ -86,7 +88,7 @@ class Mieru : Outbound("mieru") {
         serverPort = 0
         for (item in q.items) {
             if (item.first != "port") continue
-            val port = item.second.trim()
+            val port = QtStrings.trimmed(LinkCodec.decodeComponent(item.second))
             if (port.isEmpty()) continue
             if (port.contains('-')) {
                 if (acceptOptional("port", MieruChecks.mieruPortRange(port), port)) ranges.add(port)
@@ -101,9 +103,26 @@ class Mieru : Outbound("mieru") {
         }
         server_ports = ranges.joinToString(",")
 
-        if (q.has("multiplexing")) multiplexing = q.value("multiplexing")
+        if (q.has("multiplexing")) multiplexing = q.valueFully("multiplexing")
         // mieru percent-encodes the base64 '+' and '/', which only the fully decoded form turns back
         if (q.has("traffic-pattern")) traffic_pattern = q.valueFully("traffic-pattern")
+        importTuning()
+        return true
+    }
+
+    /** mieru::ParseFromClash: mihomo takes a port or a port-range; the core takes both. */
+    override fun parseFromClash(node: JsonObject): Boolean {
+        val proxy = ClashProxy(node)
+        if (proxy.type != "mieru") return false
+        baseParseFromClash(proxy)
+        username = proxy.string("username")
+        password = proxy.string("password")
+        val range = QtStrings.trimmed(proxy.string("port-range"))
+        if (range.isNotEmpty() && acceptOptional("port-range", MieruChecks.mieruPortRange(range), range)) server_ports = range
+        val clashTransport = proxy.string("transport")
+        if (clashTransport.isNotEmpty()) transport = QtStrings.trimmed(clashTransport).uppercase()
+        multiplexing = proxy.string("multiplexing")
+        traffic_pattern = proxy.string("traffic-pattern")
         importTuning()
         return true
     }
@@ -134,8 +153,8 @@ class Mieru : Outbound("mieru") {
 
     /** mieruImportTuning: an unknown multiplexing level or a malformed traffic pattern is dropped; a missing = padding is restored. */
     private fun importTuning() {
-        multiplexing = multiplexing.trim()
-        var pattern = traffic_pattern.trim()
+        multiplexing = QtStrings.trimmed(multiplexing)
+        var pattern = QtStrings.trimmed(traffic_pattern)
         if (!acceptOptional("multiplexing", Validation.oneOf(multiplexing, mieruMultiplexingLevels), multiplexing)) multiplexing = ""
         if (Validation.base64(pattern).isEmpty()) {
             while (pattern.length % 4 != 0) pattern += "="

@@ -42,7 +42,7 @@ val hysteriaObfsTypes = listOf("salamander", "gecko")
 
 /** hysteriaObfsType (hysteria.cpp): the official client reads "" and "plain" as no obfuscation; panels also write "none". */
 private fun hysteriaObfsType(type: String): String {
-    val t = type.trim().lowercase()
+    val t = QtStrings.trimmed(type).lowercase()
     return if (t == "none" || t == "plain") "" else t
 }
 
@@ -51,8 +51,8 @@ const val HYSTERIA_V1_DEFAULT_UP_MBPS = 10
 const val HYSTERIA_V1_DEFAULT_DOWN_MBPS = 50
 
 /**
- * The Checks of hysteria.h, shared by the editor (field text) and [Hysteria.validate]. Android only: the hop
- * intervals read a bare number as seconds ([Hysteria.hopDuration]).
+ * The Checks of hysteria.h, shared by the editor (field text) and [Hysteria.validate]. The hop intervals read a bare
+ * number as seconds ([Hysteria.hopDuration]).
  */
 object HysteriaChecks {
     private const val MIN_HOP_NS = 5_000_000_000L
@@ -80,7 +80,7 @@ object HysteriaChecks {
         return Validation.portRangeOrder(t, style)
     }
 
-    /** Android only: the hop interval fields, where the desktop editor uses Validation::Duration. */
+    /** HysteriaHopInterval: the hop interval fields; a bare number is seconds. */
     @JvmStatic
     fun hysteriaHopInterval(text: String): String = Validation.duration(Hysteria.hopDuration(text))
 
@@ -295,9 +295,9 @@ class Hysteria : Outbound("hysteria") {
     }
 
     /**
-     * Android only: the desktop drops a bare-number hop interval as an invalid duration. Read as seconds it is kept
-     * only while the hop checks pass; otherwise it is dropped with a warning, so the profile imports with the core
-     * default instead of being refused. The bare maximum goes first when the pair is out of order.
+     * hysteriaDropBadBareHops (hysteria.cpp): a bare-number hop interval, read as seconds, is kept only while the hop
+     * checks pass; otherwise it is dropped with a warning, so the profile imports with the core default instead of
+     * being refused. The bare maximum goes first when the pair is out of order.
      */
     private fun dropBadBareHops(intervalField: String, bareInterval: String?, bareMax: String?) {
         if (!ParseDiag.active() || (bareInterval == null && bareMax == null)) return
@@ -339,7 +339,7 @@ class Hysteria : Outbound("hysteria") {
         }
     }
 
-    /** hysteria::ParseFromLink (hysteria.cpp). Android only: a bare-number hop interval is seconds ([hopDuration]). */
+    /** hysteria::ParseFromLink (hysteria.cpp): a bare-number hop interval is seconds ([hopDuration]). */
     override fun parseFromLink(link: String): Boolean {
         val url = LinkParser.parse(link)
         if (!url.isValid) {
@@ -357,14 +357,14 @@ class Hysteria : Outbound("hysteria") {
         var bareMax: String? = null
         if (url.scheme == "hysteria") {
             protocol_version = "1"
-            if (q.has("protocol")) rejectTransport("protocol", q.value("protocol"))
+            if (q.has("protocol")) rejectTransport("protocol", q.valueFully("protocol"))
             if (q.has("obfsParam")) obfs = q.valueFully("obfsParam")
             if (q.has("auth_base64")) {
                 auth = q.valueFully("auth_base64")
                 auth_type = "BASE64"
             }
             if (q.has("auth")) {
-                auth = q.value("auth")
+                auth = q.valueFully("auth")
                 auth_type = "STRING"
             }
         } else {
@@ -372,21 +372,21 @@ class Hysteria : Outbound("hysteria") {
             password = if (url.password.isEmpty()) url.userName else url.userName + ":" + url.password
             if (q.has("obfs-password")) obfs = q.valueFully("obfs-password")
             obfs_type = when {
-                q.has("obfs") -> hysteriaObfsType(q.value("obfs"))
+                q.has("obfs") -> hysteriaObfsType(q.valueFully("obfs"))
                 q.has("min_packet_size") || q.has("max_packet_size") -> "gecko"
                 else -> "salamander"
             }
             if (q.has("min_packet_size")) {
-                val value = q.value("min_packet_size").trim()
+                val value = QtStrings.trimmed(q.valueFully("min_packet_size"))
                 if (keep("min_packet_size", value, Validation.Rules.int(0, 2048))) min_packet_size = QtStrings.toInt(value)
             }
             if (q.has("max_packet_size")) {
-                val value = q.value("max_packet_size").trim()
+                val value = QtStrings.trimmed(q.valueFully("max_packet_size"))
                 if (keep("max_packet_size", value, Validation.Rules.int(0, 2048))) max_packet_size = QtStrings.toInt(value)
             }
             if (obfs_type == "gecko") dropBadGeckoSizes()
             if (q.has("hop_interval_max")) {
-                val raw = q.value("hop_interval_max").trim()
+                val raw = QtStrings.trimmed(q.valueFully("hop_interval_max"))
                 val value = hopDuration(raw)
                 if (keep("hop_interval_max", value, Validation.Rules.duration())) {
                     hop_interval_max = value
@@ -394,17 +394,17 @@ class Hysteria : Outbound("hysteria") {
                 }
             }
             if (q.has("bbr_profile")) {
-                val value = q.value("bbr_profile").trim()
+                val value = QtStrings.trimmed(q.valueFully("bbr_profile"))
                 if (keep("bbr_profile", value, Validation.Rules.oneOf(hysteriaBBRProfiles))) bbr_profile = value
             }
-            if (q.has("disable_chrome_parrot")) disable_chrome_parrot = q.value("disable_chrome_parrot") == "true"
+            if (q.has("disable_chrome_parrot")) disable_chrome_parrot = q.valueFully("disable_chrome_parrot") == "true"
         }
         // The URI scheme says a bare number, but panels commonly write "55Mbps".
         if (q.has("upmbps")) up_mbps = bandwidth("upmbps", q.valueFully("upmbps"))
         if (q.has("downmbps")) down_mbps = bandwidth("downmbps", q.valueFully("downmbps"))
         var bareInterval: String? = null
         if (q.has("hop_interval")) {
-            val raw = q.value("hop_interval").trim()
+            val raw = QtStrings.trimmed(q.valueFully("hop_interval"))
             val value = hopDuration(raw)
             if (keep("hop_interval", value, Validation.Rules.duration())) {
                 hop_interval = value
@@ -418,7 +418,7 @@ class Hysteria : Outbound("hysteria") {
         if (q.has("pinSHA256")) parsePinSha256(q.valueFully("pinSHA256"))
         quic.parseFromLink(url)
         if (protocol_version == "1") {
-            foldV1Quic(q.value("recv_window_conn"), q.value("recv_window"), q.value("disable_mtu_discovery") == "true")
+            foldV1Quic(q.valueFully("recv_window_conn"), q.valueFully("recv_window"), q.valueFully("disable_mtu_discovery") == "true")
         }
         if (serverPort == 0 && server_ports.isEmpty()) serverPort = 443
         return true
@@ -426,7 +426,7 @@ class Hysteria : Outbound("hysteria") {
 
     /**
      * hysteria::ParseFromClash (hysteria.cpp): `hysteria` is v1 and `hysteria2` v2; bandwidth strings accept the
-     * mihomo units. Android also reads mihomo's `hop-interval` (seconds).
+     * mihomo units; mihomo's `hop-interval` is seconds.
      */
     override fun parseFromClash(node: JsonObject): Boolean {
         val proxy = ClashProxy(node)
@@ -438,7 +438,7 @@ class Hysteria : Outbound("hysteria") {
         baseParseFromClash(proxy)
         val ports = proxy.string("ports")
         if (ports.isNotEmpty()) server_ports = portsToPorts(ports.split(CLASH_PORT_SEPARATOR).filter { it.isNotEmpty() })
-        val rawHop = proxy.string("hop-interval").trim()
+        val rawHop = QtStrings.trimmed(proxy.string("hop-interval"))
         val hopInterval = hopDuration(rawHop)
         if (hopInterval.isNotEmpty() && keep("hop-interval", hopInterval, Validation.Rules.duration())) {
             hop_interval = hopInterval
@@ -475,7 +475,7 @@ class Hysteria : Outbound("hysteria") {
 
     /**
      * hysteria::ParseFromJson (hysteria.cpp): `type` picks the version (`hysteria` / `hysteria2`); the QUIC keys are
-     * flat. Android only: a hop interval given as a number or a bare-number string is seconds ([hopDuration]).
+     * flat. A hop interval given as a number or a bare-number string is seconds ([hopDuration]).
      */
     override fun parseFromJson(obj: JsonObject): Boolean {
         if (obj.isEmpty()) return false
@@ -490,7 +490,7 @@ class Hysteria : Outbound("hysteria") {
         var bareInterval: String? = null
         var bareMax: String? = null
         if (obj.contains("hop_interval")) {
-            val raw = obj.variantString("hop_interval").trim()
+            val raw = QtStrings.trimmed(obj.variantString("hop_interval"))
             val value = hopDuration(raw)
             if (keep("hop_interval", value, Validation.Rules.duration())) {
                 hop_interval = value
@@ -543,7 +543,7 @@ class Hysteria : Outbound("hysteria") {
             if (obj.contains("obfsPassword")) obfs = obj.string("obfsPassword")
             if (obj.contains("password")) password = obj.string("password")
             if (obj.contains("hop_interval_max")) {
-                val raw = obj.variantString("hop_interval_max").trim()
+                val raw = QtStrings.trimmed(obj.variantString("hop_interval_max"))
                 val value = hopDuration(raw)
                 if (keep("hop_interval_max", value, Validation.Rules.duration())) {
                     hop_interval_max = value
@@ -829,7 +829,7 @@ class Hysteria : Outbound("hysteria") {
 
         /** hysteriaV1Window (hysteria.cpp): a deprecated v1 window as the core reads it, a positive whole number of bytes. */
         private fun v1Window(text: String): String {
-            val t = text.trim()
+            val t = QtStrings.trimmed(text)
             if (!V1_WINDOW.matches(t)) return ""
             val bytes = t.toULongOrNull() ?: return ""
             return if (bytes > 0uL) bytes.toString() else ""
@@ -837,7 +837,7 @@ class Hysteria : Outbound("hysteria") {
 
         /** hysteriaRejectTransport (hysteria.cpp). */
         private fun rejectTransport(field: String, transport: String) {
-            val t = transport.trim()
+            val t = QtStrings.trimmed(transport)
             if (t.isEmpty() || t.equals("udp", ignoreCase = true)) return
             ParseDiag.error(field, vtr(R.string.validation_hysteria_transport), transport)
         }
@@ -892,12 +892,12 @@ class Hysteria : Outbound("hysteria") {
         }
 
         /**
-         * Android only (#96): a bare number is seconds, as mihomo's `hop-interval` and the editor label have it;
+         * hysteriaHopDuration (hysteria.cpp, #96): a bare number is seconds, as mihomo's `hop-interval` has it;
          * sing-box parses the hop intervals as Go durations and refuses to start on a number without a unit.
          */
         @JvmStatic
         fun hopDuration(value: String): String {
-            val trimmed = value.trim()
+            val trimmed = QtStrings.trimmed(value)
             return if (trimmed.isNotEmpty() && trimmed.all { it in '0'..'9' }) trimmed + "s" else value
         }
 

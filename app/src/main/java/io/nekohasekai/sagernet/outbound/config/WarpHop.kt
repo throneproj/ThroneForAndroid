@@ -15,7 +15,7 @@ object WarpHop {
     const val PROFILE_ID = -2408L
 
     const val MISSING_ERROR =
-        "Warp is enabled but its config has not been generated. Please generate the Warp config first in Routing Settings."
+        "WARP is enabled but its config has not been generated. Please generate the WARP config first in Routing Settings."
 
     /** Whether the identity of the active warp_mode is incomplete (:559-567); amnezia also needs its packets. */
     @JvmStatic

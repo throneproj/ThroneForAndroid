@@ -5,6 +5,7 @@ import io.nekohasekai.sagernet.outbound.BuildContext
 import io.nekohasekai.sagernet.outbound.import.ClashProxy
 import io.nekohasekai.sagernet.outbound.BuildResult
 import io.nekohasekai.sagernet.outbound.Outbound
+import io.nekohasekai.sagernet.outbound.QtStrings
 import io.nekohasekai.sagernet.outbound.vPacketEncoding
 import io.nekohasekai.sagernet.outbound.common.Multiplex
 import io.nekohasekai.sagernet.outbound.common.Tls
@@ -26,13 +27,13 @@ val vlessFlows = listOf("xtls-rprx-vision")
 
 /** Share links write none for no flow; the core knows only the empty value and matches names exactly. */
 private fun vlessImportFlow(raw: String): String {
-    val value = raw.trim().lowercase()
+    val value = QtStrings.trimmed(raw).lowercase()
     return if (value == "none") "" else value
 }
 
 /** Throne's own links write none for the empty encoding. */
 private fun vlessImportPacketEncoding(raw: String): String {
-    val value = raw.trim()
+    val value = QtStrings.trimmed(raw)
     if (value == "none") return ""
     if (value in vPacketEncoding) return value
     ParseDiag.warn("packet_encoding", vtr(R.string.validation_vmess_packet_encoding_unknown), value)
@@ -82,10 +83,10 @@ class Vless : Outbound("vless") {
         super.parseFromLink(url)
         uuid = url.userName
         if (serverPort == 0) serverPort = 443
-        flow = vlessImportFlow(q.value("flow"))
+        flow = vlessImportFlow(q.valueFully("flow"))
         transport.parseFromLink(url)
         tls.parseFromLink(url)
-        val packetEncoding = q.value("packetEncoding")
+        val packetEncoding = q.valueFully("packetEncoding")
         packet_encoding = if (packetEncoding.isEmpty()) "xudp" else vlessImportPacketEncoding(packetEncoding)
         multiplex.parseFromLink(url)
         dropUnusableVlessFlow(this)

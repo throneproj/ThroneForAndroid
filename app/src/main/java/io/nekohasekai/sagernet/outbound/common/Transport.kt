@@ -24,7 +24,7 @@ val SING_BOX_TRANSPORTS = listOf("tcp", "ws", "httpupgrade", "http", "grpc", "qu
 
 /** SingBoxTransportType (transport.h): sing-box matches types exactly in lower case; websocket is Xray's alias, which share links and v2rayN JSON carry too. */
 fun singBoxTransportType(type: String): String {
-    val t = type.trim().lowercase()
+    val t = QtStrings.trimmed(type).lowercase()
     return if (t == "websocket") "ws" else t
 }
 
@@ -50,7 +50,7 @@ private val TRANSPORT_KEYS = mapOf(
 object TransportChecks {
     @JvmStatic
     fun transportType(type: String): String {
-        val t = type.trim()
+        val t = QtStrings.trimmed(type)
         if (t.isEmpty() || t in SING_BOX_TRANSPORTS) return ""
         return vtr(R.string.validation_transport_type, t)
     }
@@ -97,11 +97,11 @@ class Transport {
         val q = url.query
         fun checked(key: String, current: String, rule: (String) -> String): String {
             if (!q.has(key)) return current
-            val value = q.value(key).trim()
+            val value = QtStrings.trimmed(q.valueFully(key))
             return if (acceptOptional(key, rule(value), value)) value else current
         }
-        val linkType = singBoxTransportType(q.value("type"))
-        val rawHttp = (linkType.isEmpty() || linkType == "tcp" || linkType == "raw") && q.value("headerType") == "http"
+        val linkType = singBoxTransportType(q.valueFully("type"))
+        val rawHttp = (linkType.isEmpty() || linkType == "tcp" || linkType == "raw") && q.valueFully("headerType") == "http"
         if (q.has("type")) type = if (linkType == "raw") "tcp" else linkType
         if (rawHttp || type == "h2") {
             type = "http"
@@ -112,7 +112,7 @@ class Transport {
         if (q.has("host")) host = q.valueFully("host")
         if (q.has("path")) path = q.valueFully("path")
         // the raw header's server accepts any of its comma-listed paths, while sing-box sends exactly one
-        if (rawHttp) path = QtStrings.sectionFirstSkipEmpty(path, ',').trim()
+        if (rawHttp) path = QtStrings.trimmed(QtStrings.sectionFirstSkipEmpty(path, ','))
         method = checked("method", method) { Validation.httpToken(it) }
         val rawHeaders = q.valueFully("headers")
         if (rawHeaders.isNotEmpty()) {
@@ -125,7 +125,7 @@ class Transport {
         idle_timeout = checked("idle_timeout", idle_timeout) { Validation.duration(it) }
         ping_timeout = checked("ping_timeout", ping_timeout) { Validation.duration(it) }
         max_early_data = readQueryInt(q, "max_early_data", max_early_data)
-        if (q.has("early_data_header_name")) early_data_header_name = q.value("early_data_header_name")
+        if (q.has("early_data_header_name")) early_data_header_name = q.valueFully("early_data_header_name")
         if (q.has("serviceName")) service_name = q.valueFully("serviceName")
         return true
     }
@@ -141,7 +141,7 @@ class Transport {
         val importing = ParseDiag.active()
         fun checked(key: String, current: String, rule: (String) -> String): String {
             if (!obj.contains(key)) return current
-            val value = obj.string(key).trim()
+            val value = QtStrings.trimmed(obj.string(key))
             return if (!importing || acceptOptional("transport.$key", rule(value), value)) value else current
         }
         method = checked("method", method) { Validation.httpToken(it) }
@@ -173,10 +173,9 @@ class Transport {
     }
 
     /**
-     * Transport::ParseFromClash (transport.cpp): ws / httpupgrade, grpc, h2 and http-opts in that priority; false when
-     * none applies. mihomo sends the ws-opts Host header as the HTTP Host and uses servername only for the SNI.
-     * Android also maps `network: grpc` without a service name and `network: http` without a method, which Clash
-     * sends as GET.
+     * Transport::ParseFromClash (transport.cpp): ws / httpupgrade, grpc, h2 and http-opts in that priority; false, with
+     * a Warning for a network other than tcp, when none applies. mihomo sends the ws-opts Host header as the HTTP Host
+     * and uses servername only for the SNI.
      */
     fun parseFromClash(proxy: ClashProxy): Boolean {
         val network = proxy.string("network")
@@ -208,7 +207,8 @@ class Transport {
         val grpcServiceName = proxy.obj("grpc-opts").string("grpc-service-name")
         if (grpcServiceName.isNotEmpty() || network == "grpc") {
             type = "grpc"
-            service_name = grpcServiceName
+            // mihomo dials /GunService/Tun without a name, sing-box would dial //Tun.
+            service_name = grpcServiceName.ifEmpty { "GunService" }
             return true
         }
         val h2 = proxy.obj("h2-opts")
@@ -225,9 +225,13 @@ class Transport {
             type = "http"
             http.stringListMap("headers")["Host"]?.firstOrNull()?.let { host = it }
             http.strings("path").firstOrNull()?.let { path = it }
+            // mihomo sends GET without a method, sing-box would send PUT.
             method = httpMethod.ifEmpty { "GET" }
             rawHttpHeader = true
             return true
+        }
+        if (network.isNotEmpty() && network != "tcp") {
+            ParseDiag.warn("network", vtr(R.string.validation_transport_clash_network), network)
         }
         return false
     }
@@ -301,7 +305,7 @@ class Transport {
         val obj = exportToJson()
         val exported = obj.string("host")
         if (type == "http" && exported.contains(',')) {
-            val hosts = QtStrings.splitSkipEmpty(exported, ",").map { it.trim() }
+            val hosts = QtStrings.splitSkipEmpty(exported, ",").map { QtStrings.trimmed(it) }
             obj["host"] = JsonValues.stringArray(hosts)
         }
         TRANSPORT_KEYS[type]?.let { keys ->

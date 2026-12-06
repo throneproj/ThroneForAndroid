@@ -214,7 +214,8 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
         }
         val dropped = shared.count { it.toRuleJson(true, null, nameOf).isEmpty() }
         val androidOnly = shared.any { rule ->
-            val androidCondition = rule.matchesByApp() || rule.network_type.any { it.isNotBlank() } || rule.network_is_expensive
+            val androidCondition = rule.package_name.any { it.isNotBlank() } || rule.package_name_regex.any { it.isNotBlank() } ||
+                rule.network_type.any { it.isNotBlank() } || rule.network_is_expensive
             androidCondition && rule.toRuleJson(true, null, nameOf).isNotEmpty()
         }
         onMainDispatcher {

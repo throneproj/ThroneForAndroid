@@ -1,5 +1,7 @@
 package io.nekohasekai.sagernet.outbound.link
 
+import io.nekohasekai.sagernet.outbound.QtStrings
+
 /** Query items as QUrlQuery(url.query()) holds them: keys and values in PrettyDecoded form, order preserved. */
 class LinkQuery(@JvmField val items: List<Pair<String, String>>) {
 
@@ -9,7 +11,7 @@ class LinkQuery(@JvmField val items: List<Pair<String, String>>) {
     fun value(key: String): String = items.firstOrNull { it.first == key }?.second ?: ""
 
     /** QUrlQuery::queryItemValue(key, QUrl::FullyDecoded). */
-    fun valueFully(key: String): String = LinkCodec.decodeFully(value(key))
+    fun valueFully(key: String): String = LinkCodec.decodeComponent(value(key))
 
     /**
      * queryValueDecodings (utils.cpp): readings of a JSON query value, likeliest first; [spaceFirst] breaks the tie for
@@ -27,14 +29,14 @@ class LinkQuery(@JvmField val items: List<Pair<String, String>>) {
         val result = LinkedHashSet<String>()
         for (text in if (formFirst) listOf(form, literal) else listOf(literal, form)) {
             // Some generators encode the value twice; no JSON text starts with '%'.
-            val trimmed = text.trim()
+            val trimmed = QtStrings.trimmed(text)
             if (depth < 2 && trimmed.startsWith('%')) result.addAll(percentDecodings(trimmed, spaceFirst, depth + 1)) else result.add(text)
         }
         return result.toList()
     }
 
-    /** GetQueryValue (Utils.cpp:69-75): [default] when the item is absent OR empty. */
-    fun valueOr(key: String, default: String): String = value(key).ifEmpty { default }
+    /** GetQueryValue (Utils.cpp): the FullyDecoded value, [default] when the item is absent OR empty. */
+    fun valueOr(key: String, default: String): String = valueFully(key).ifEmpty { default }
 
     fun isEmpty(): Boolean = items.isEmpty()
 
@@ -59,19 +61,26 @@ class ParsedLink(
     @JvmField val path: String,
     @JvmField val query: LinkQuery,
     @JvmField val fragment: String?,
+    private val rawPath: String,
 ) {
     /** QUrl::isValid(). */
     val isValid: Boolean get() = !invalidPort && !invalidHost
 
-    /** The only error is "Invalid port": the desktop's TLS/QUIC/uTLS/ECH/Reality parsers still read such links. */
-    val invalidPortOnly: Boolean get() = invalidPort && !invalidHost
+    /** QUrl::path(QUrl::EncodeDelimiters). */
+    fun pathEncodeDelimiters(): String = LinkCodec.encodePathDelimiters(rawPath)
+
+    /**
+     * QUrl reports "Invalid port" whatever the host, since it parses the port first: the desktop's TLS/QUIC/uTLS/ECH/
+     * Reality parsers still read such links, with an empty [host] when it is invalid too.
+     */
+    val invalidPortOnly: Boolean get() = invalidPort
 
     /** QUrl::port(defaultPort). */
     fun port(default: Int): Int = if (port >= 0) port else default
 
     /**
-     * [userName] and [password] of a scheme whose user-info is always `id:secret` (Android only, #91): QUrl splits at a
-     * literal ':' before decoding, so an encoded `%3A` leaves the whole pair in [userName] and [password] empty.
+     * Configs::UserInfoPair: [userName] and [password] of a scheme whose user-info is always `id:secret` (#91): QUrl
+     * splits at a literal ':' before decoding, so an encoded `%3A` leaves the whole pair in [userName] and [password] empty.
      */
     fun userInfoPair(): Pair<String, String> {
         if (password.isNotEmpty() || !userName.contains(':')) return userName to password
@@ -81,6 +90,27 @@ class ParsedLink(
 
 /** QUrl(link) in TolerantMode, reduced to what the profile parsers read. */
 object LinkParser {
+
+    /** Configs::EscapeUserInfoAts: Go's net/url splits the user-info at the last '@', QUrl at the first. */
+    @JvmStatic
+    fun escapeUserInfoAts(link: String): String {
+        val schemeEnd = link.indexOf("://")
+        if (schemeEnd < 0) return link
+        val from = schemeEnd + 3
+        var authEnd = link.length
+        for (i in from until link.length) {
+            val c = link[i]
+            if (c == '/' || c == '?' || c == '#') {
+                authEnd = i
+                break
+            }
+        }
+        val lastAt = link.lastIndexOf('@', authEnd - 1)
+        if (lastAt < from) return link
+        val userInfo = link.substring(from, lastAt)
+        if (!userInfo.contains('@')) return link
+        return link.substring(0, from) + userInfo.replace("@", "%40") + link.substring(lastAt)
+    }
 
     @JvmStatic
     fun parse(link: String): ParsedLink {
@@ -128,8 +158,8 @@ object LinkParser {
             if (at >= 0) {
                 val userInfo = auth.substring(0, at)
                 val delim = userInfo.indexOf(':')
-                userName = LinkCodec.decodeFully(LinkCodec.tolerant(if (delim >= 0) userInfo.substring(0, delim) else userInfo))
-                if (delim >= 0) password = LinkCodec.decodeFully(LinkCodec.tolerant(userInfo.substring(delim + 1)))
+                userName = LinkCodec.decodeComponent(LinkCodec.tolerant(if (delim >= 0) userInfo.substring(0, delim) else userInfo))
+                if (delim >= 0) password = LinkCodec.decodeComponent(LinkCodec.tolerant(userInfo.substring(delim + 1)))
                 from = at + 1
             }
             val rest = auth.substring(from)
@@ -140,7 +170,9 @@ object LinkParser {
             }
             if (colonIndex >= 0 && colonIndex != rest.length - 1) {
                 val digits = rest.substring(colonIndex + 1)
-                val value = if (digits.length <= 9 && digits.all { it in '0'..'9' }) digits.toInt() else -1
+                // Configs::StrictLinkAuthority: more than five digits after the leading zeros is out of range, as in Go
+                val significant = digits.trimStart('0')
+                val value = if (significant.length <= 5 && digits.all { it in '0'..'9' }) significant.ifEmpty { "0" }.toInt() else -1
                 if (value in 0..65535) port = value else invalidPort = true
             }
             val hostRaw = if (colonIndex >= 0) rest.substring(0, colonIndex) else rest
@@ -150,10 +182,11 @@ object LinkParser {
         } else {
             pathStart = hierStart
         }
-        val path = LinkCodec.decodeFully(LinkCodec.tolerant(link.substring(pathStart, hierEnd)))
+        val rawPath = link.substring(pathStart, hierEnd)
+        val path = LinkCodec.decodeComponent(LinkCodec.tolerant(rawPath))
         val query = if (question != -1) parseQuery(link.substring(question + 1, if (hash == -1) len else hash)) else LinkQuery.EMPTY
-        val fragment = if (hash != -1) LinkCodec.decodeFully(LinkCodec.tolerant(link.substring(hash + 1))) else null
-        return ParsedLink(scheme, userName, password, host, port, invalidPort, invalidHost, path, query, fragment)
+        val fragment = if (hash != -1) LinkCodec.decodeComponent(LinkCodec.tolerant(link.substring(hash + 1))) else null
+        return ParsedLink(scheme, userName, password, host, port, invalidPort, invalidHost, path, query, fragment, rawPath)
     }
 
     private fun isValidScheme(link: String, colon: Int): Boolean {

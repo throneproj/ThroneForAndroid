@@ -4,6 +4,7 @@ import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.outbound.BuildContext
 import io.nekohasekai.sagernet.outbound.BuildResult
 import io.nekohasekai.sagernet.outbound.Outbound
+import io.nekohasekai.sagernet.outbound.QtStrings
 import io.nekohasekai.sagernet.outbound.SecurityInfo
 import io.nekohasekai.sagernet.outbound.common.Tls
 import io.nekohasekai.sagernet.outbound.json.JsonObject
@@ -187,14 +188,14 @@ class TrustTunnel : Outbound("trusttunnel") {
         username = url.userName
         password = url.password
 
-        if (q.has("health_check")) health_check = q.value("health_check") == "true"
+        if (q.has("health_check")) health_check = q.valueFully("health_check") == "true"
         if (q.has("congestion_control")) {
             quic = true
-            congestion_control = importCongestion(q.value("congestion_control"))
+            congestion_control = importCongestion(q.valueFully("congestion_control"))
         }
-        if (q.has("custom_sni")) custom_sni = q.value("custom_sni").trim()
-        if (q.has("client_random")) client_random = q.value("client_random").trim()
-        if (q.has("client_random_auth_key")) client_random_auth_key = q.value("client_random_auth_key").trim()
+        if (q.has("custom_sni")) custom_sni = QtStrings.trimmed(q.valueFully("custom_sni"))
+        if (q.has("client_random")) client_random = QtStrings.trimmed(q.valueFully("client_random"))
+        if (q.has("client_random_auth_key")) client_random_auth_key = QtStrings.trimmed(q.valueFully("client_random_auth_key"))
 
         tls.parseFromLink(url)
         tls.enabled = true

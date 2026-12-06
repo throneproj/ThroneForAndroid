@@ -89,7 +89,7 @@ class WireGuardSettingsActivity : BindingSettingsActivity<WireGuard>() {
         val intMax = Int.MAX_VALUE.toLong()
         bind("peer.reserved") { WireGuardChecks.wireguardReserved(reservedText(it)) }
         for (key in listOf("mtu", "worker_count", "jc", "jmin", "jmax")) bind(key, Validation.Rules.int(0, intMax))
-        for (key in listOf("s1", "s2", "s3", "s4")) bind(key, Validation.Rules.int(0, 65535))
+        for ((i, key) in listOf("s1", "s2", "s3", "s4").withIndex()) bind(key, Validation.Rules.int(0, WireGuardChecks.AMNEZIA_PADDING_MAX[i]))
     }
 
     override fun PreferenceFragmentCompat.onPreferencesCreated() {

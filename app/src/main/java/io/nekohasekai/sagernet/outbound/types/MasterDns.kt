@@ -14,6 +14,7 @@ import io.nekohasekai.sagernet.outbound.common.ResolverChecks
 import io.nekohasekai.sagernet.outbound.common.ResolverFlavor
 import io.nekohasekai.sagernet.outbound.common.ResolverSource
 import io.nekohasekai.sagernet.outbound.common.ResolverSources
+import io.nekohasekai.sagernet.outbound.json.JsonInput
 import io.nekohasekai.sagernet.outbound.json.JsonObject
 import io.nekohasekai.sagernet.outbound.json.JsonValues
 import io.nekohasekai.sagernet.outbound.json.jsonObjectOf
@@ -73,7 +74,7 @@ private val MASTERDNS_BALANCING_IDS = listOf(
     "least_loss_top_random", "least_loss_top_round_robin",
 )
 
-private val MASTERDNS_SEPARATORS = Regex("[,;\\s]+")
+private val MASTERDNS_SEPARATORS = Regex("[,;\\t\\n\\u000B\\f\\r ]+")
 
 private val MASTERDNS_PROFILE_SCHEMAS = listOf("whitedns.profile", "masterdns.profile", "stormdns.profile")
 
@@ -82,11 +83,15 @@ private fun qtNumberG(d: Double, precision: Int): String = QtStrings.numberG(d, 
 private fun masterDnsDomains(items: List<String>): MutableList<String> {
     val domains = ArrayList<String>()
     for (item in items) {
-        val domain = Hosts.toAceHost(item.trim())
+        val domain = Hosts.toAceHost(QtStrings.trimmed(item))
         if (domain.isNotEmpty() && domain !in domains) domains.add(domain)
     }
     return domains
 }
+
+// QChar::isLetterOrNumber: letters and every number category (Nd, Nl, No).
+private fun isLetterOrNumber(c: Char): Boolean =
+    c.isLetter() || Character.getType(c).toByte().let { it == Character.DECIMAL_DIGIT_NUMBER || it == Character.LETTER_NUMBER || it == Character.OTHER_NUMBER }
 
 private fun masterDnsSplit(text: String): List<String> = text.split(MASTERDNS_SEPARATORS).filter { it.isNotEmpty() }
 
@@ -104,7 +109,7 @@ private class MasterDnsToml(private val text: String) {
                 continue
             }
             val start = pos
-            while (!atEnd() && (text[pos].isLetterOrDigit() || text[pos] == '_' || text[pos] == '-')) pos++
+            while (!atEnd() && (isLetterOrNumber(text[pos]) || text[pos] == '_' || text[pos] == '-')) pos++
             val key = text.substring(start, pos)
             skipSpace(false)
             if (key.isEmpty() || atEnd() || text[pos] != '=') return false
@@ -161,7 +166,7 @@ private class MasterDnsToml(private val text: String) {
                     val digits = if (escape == 'u') 4 else 8
                     if (pos + digits > text.length) return null
                     val hex = text.substring(pos, pos + digits)
-                    if (!hex.all { Character.digit(it, 16) >= 0 }) return null
+                    if (!hex.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) return null
                     val code = hex.toLong(16)
                     if (code > 0x10FFFF || code in 0xD800..0xDFFF) return null
                     pos += digits
@@ -253,7 +258,7 @@ class MasterDns : Outbound("masterdns") {
         if (mtu_min_download > 0) mtu["min_download"] = mtu_min_download
         if (mtu_max_download > 0) mtu["max_download"] = mtu_max_download
         if (mtu_test_retries > 0) mtu["test_retries"] = mtu_test_retries
-        mtu_test_timeout.trim().let { if (it.isNotEmpty()) mtu["test_timeout"] = it }
+        QtStrings.trimmed(mtu_test_timeout).let { if (it.isNotEmpty()) mtu["test_timeout"] = it }
         if (mtu_test_parallelism > 0) mtu["test_parallelism"] = mtu_test_parallelism
         if (!mtu_auto_remove_low) mtu["auto_remove_low"] = false
         if (mtu.isNotEmpty()) obj["mtu"] = mtu
@@ -261,7 +266,7 @@ class MasterDns : Outbound("masterdns") {
 
     // DATA_ENCRYPTION_METHOD as links carry it; MasterDnsVPN's default is 1, XOR.
     private fun readMethod(text: String): Boolean {
-        val value = text.trim()
+        val value = QtStrings.trimmed(text)
         if (value.isEmpty()) {
             encryption_method = "xor"
             return true
@@ -277,14 +282,14 @@ class MasterDns : Outbound("masterdns") {
 
     /** masterDnsReadId: null leaves the field as it is. */
     private fun readId(field: String, text: String, names: List<String>, zeroIsDefault: Boolean): String? {
-        val value = text.trim()
+        val value = QtStrings.trimmed(text)
         if (value.isEmpty() || !acceptOptional(field, Validation.int(value, 0, (names.size - 1).toLong()), value)) return null
         val id = QtStrings.toInt(value)
         return if (zeroIsDefault && id == 0) "" else names[id]
     }
 
     private fun readCount(field: String, text: String, min: Int, max: Int): Int? {
-        val value = text.trim()
+        val value = QtStrings.trimmed(text)
         if (value.isEmpty() || !acceptOptional(field, Validation.int(value, min.toLong(), max.toLong()), value)) return null
         return QtStrings.toInt(value)
     }
@@ -339,7 +344,7 @@ class MasterDns : Outbound("masterdns") {
         var rest = text
         val hash = rest.indexOf('#')
         if (hash >= 0) {
-            name = LinkCodec.decodeFully(rest.substring(hash + 1)).trim()
+            name = QtStrings.trimmed(LinkCodec.decodeFully(rest.substring(hash + 1)))
             rest = rest.substring(0, hash)
         }
         if (rest.startsWith('?')) rest = rest.substring(1)
@@ -347,7 +352,7 @@ class MasterDns : Outbound("masterdns") {
         for (pair in rest.split('&')) {
             if (pair.isEmpty()) continue
             val eq = pair.indexOf('=')
-            val key = LinkCodec.decodeFully(if (eq < 0) pair else pair.substring(0, eq)).trim().lowercase()
+            val key = QtStrings.trimmed(LinkCodec.decodeFully(if (eq < 0) pair else pair.substring(0, eq))).lowercase()
             if (!query.containsKey(key)) query[key] = if (eq < 0) "" else LinkCodec.decodeFully(pair.substring(eq + 1))
         }
         domains = masterDnsDomains(masterDnsSplit(query["domains"].orEmpty()))
@@ -359,7 +364,7 @@ class MasterDns : Outbound("masterdns") {
         // 0 leaves both to the client's default.
         readId("balancing_strategy", query["bal"].orEmpty(), MASTERDNS_BALANCING_IDS, true)?.let { balancing_strategy = it }
         readCount("packet_duplication", query["dup"].orEmpty(), 0, 10)?.let { packet_duplication = it }
-        if (query["proxy"].orEmpty().isNotBlank()) ParseDiag.warn("link", vtr(R.string.validation_masterdns_proxy_link))
+        if (QtStrings.trimmed(query["proxy"].orEmpty()).isNotEmpty()) ParseDiag.warn("link", vtr(R.string.validation_masterdns_proxy_link))
         return true
     }
 
@@ -370,22 +375,22 @@ class MasterDns : Outbound("masterdns") {
             val at = payload.indexOf(mark)
             if (at >= 0) payload = payload.substring(0, at)
         }
-        val bytes = DnsTunnels.base64(payload.trim())
+        val bytes = DnsTunnels.base64(QtStrings.trimmed(payload))
         if (bytes.isEmpty()) {
             ParseDiag.error("link", vtr(R.string.validation_import_link_damaged_base64))
             return false
         }
-        val root = DnsTunnels.strictJsonObject(String(bytes, Charsets.UTF_8))
+        val root = JsonInput.parseObjectOrNull(bytes)
         if (root == null) {
             ParseDiag.error("link", vtr(R.string.validation_import_link_damaged_object))
             return false
         }
-        val schema = root.string("schema").trim().lowercase()
+        val schema = QtStrings.trimmed(root.string("schema")).lowercase()
         if (schema !in MASTERDNS_PROFILE_SCHEMAS) {
             ParseDiag.error("link", vtr(R.string.validation_masterdns_format), schema.take(64))
             return false
         }
-        val version = root.variantString("version").trim()
+        val version = QtStrings.trimmed(root.variantString("version"))
         if (version != "1") {
             ParseDiag.error("link", vtr(R.string.validation_masterdns_version), version.take(16))
             return false
@@ -393,7 +398,7 @@ class MasterDns : Outbound("masterdns") {
         val profile = root.obj("profile")
         val server = profile.obj("server")
         fun pick(snake: String, camel: String): Any? = if (server.contains(snake)) server[snake] else server[camel]
-        name = profile.string("name").trim()
+        name = QtStrings.trimmed(profile.string("name"))
         val items = ArrayList<String>()
         if (server.contains("domain")) items.add(server.string("domain"))
         if (server.contains("domains")) items.addAll(jsonStringList(server["domains"], "domain"))
@@ -414,10 +419,10 @@ class MasterDns : Outbound("masterdns") {
         var payload = text
         val hash = payload.indexOf('#')
         if (hash >= 0) {
-            name = LinkCodec.decodeFully(payload.substring(hash + 1)).trim()
+            name = QtStrings.trimmed(LinkCodec.decodeFully(payload.substring(hash + 1)))
             payload = payload.substring(0, hash)
         }
-        val bytes = DnsTunnels.base64(payload.trim())
+        val bytes = DnsTunnels.base64(QtStrings.trimmed(payload))
         if (bytes.isEmpty()) {
             ParseDiag.error("link", vtr(R.string.validation_import_link_damaged_base64))
             return false
@@ -432,7 +437,7 @@ class MasterDns : Outbound("masterdns") {
         for (key in order) {
             val upper = key.uppercase()
             val value = values[key]
-            val valueText = tomlText(value).trim()
+            val valueText = QtStrings.trimmed(tomlText(value))
             when (upper) {
                 "DOMAINS" -> {
                     val items = if (value is List<*>) value.filterIsInstance<String>() else masterDnsSplit(valueText)
@@ -488,7 +493,7 @@ class MasterDns : Outbound("masterdns") {
         if (link.startsWith("dnst://", ignoreCase = true)) return parseDnst(link)
         val separator = link.indexOf("://")
         if (separator < 0) return false
-        val rest = link.substring(separator + 3).trim()
+        val rest = QtStrings.trimmed(link.substring(separator + 3))
         if (rest.startsWith("v1/", ignoreCase = true)) return parseToml(rest.substring(3))
         if (rest.equals("v1", ignoreCase = true) || rest.startsWith("v1?", ignoreCase = true) || rest.startsWith("v1#", ignoreCase = true)) {
             return parseYptun(rest.substring(2))
@@ -513,13 +518,13 @@ class MasterDns : Outbound("masterdns") {
                 resolvers.ipListId = jsonIntOr(obj, "resolver_list", -1)
             }
         }
-        if (obj.contains("mode")) mode = obj.string("mode").trim().lowercase()
-        if (obj.contains("encryption_method")) encryption_method = obj.string("encryption_method").trim().lowercase()
+        if (obj.contains("mode")) mode = QtStrings.trimmed(obj.string("mode")).lowercase()
+        if (obj.contains("encryption_method")) encryption_method = QtStrings.trimmed(obj.string("encryption_method")).lowercase()
         encryption_key = obj.string("encryption_key")
         base64_response = obj.bool("base64_response")
-        upload_compression = obj.string("upload_compression").trim().lowercase()
-        download_compression = obj.string("download_compression").trim().lowercase()
-        balancing_strategy = obj.string("balancing_strategy").trim().lowercase()
+        upload_compression = QtStrings.trimmed(obj.string("upload_compression")).lowercase()
+        download_compression = QtStrings.trimmed(obj.string("download_compression")).lowercase()
+        balancing_strategy = QtStrings.trimmed(obj.string("balancing_strategy")).lowercase()
         packet_duplication = obj.int("packet_duplication")
         setup_packet_duplication = obj.int("setup_packet_duplication")
         val mtu = obj.obj("mtu")
@@ -528,7 +533,7 @@ class MasterDns : Outbound("masterdns") {
         mtu_min_download = mtu.int("min_download")
         mtu_max_download = mtu.int("max_download")
         mtu_test_retries = mtu.int("test_retries")
-        mtu_test_timeout = mtu.string("test_timeout").trim()
+        mtu_test_timeout = QtStrings.trimmed(mtu.string("test_timeout"))
         mtu_test_parallelism = mtu.int("test_parallelism")
         mtu_auto_remove_low = mtu["auto_remove_low"] as? Boolean ?: true
         return true
@@ -628,7 +633,7 @@ class MasterDns : Outbound("masterdns") {
         for (line in resolvers.lines) {
             val message = ResolverChecks.masterDnsLine(line)
             if (message.isNotEmpty()) {
-                issues.addIssue(Severity.Error, "resolvers", message, line.trim())
+                issues.addIssue(Severity.Error, "resolvers", message, QtStrings.trimmed(line))
                 break
             }
         }

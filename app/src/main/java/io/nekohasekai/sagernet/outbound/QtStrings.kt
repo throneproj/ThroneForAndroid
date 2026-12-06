@@ -9,10 +9,32 @@ import java.util.Locale
 object QtStrings {
     private val INTEGER = Regex("[+-]?[0-9]+")
 
+    /** QChar::isSpace(): \t..\r, ' ', U+0085, U+00A0 and the Unicode separators (Zs, Zl, Zp). */
+    @JvmStatic
+    fun isSpace(c: Char): Boolean {
+        if (c == ' ' || c in '\t'..'\r' || c == '\u0085' || c == ' ') return true
+        if (c.code < 0x80) return false
+        val type = Character.getType(c).toByte()
+        return type == Character.SPACE_SEPARATOR || type == Character.LINE_SEPARATOR || type == Character.PARAGRAPH_SEPARATOR
+    }
+
+    /** QString::trimmed(): Kotlin's trim() also strips U+001C..U+001F and keeps U+0085, unlike Qt. */
+    @JvmStatic
+    fun trimmed(s: String): String {
+        var start = 0
+        var end = s.length
+        while (start < end && isSpace(s[start])) start++
+        while (end > start && isSpace(s[end - 1])) end--
+        return if (start == 0 && end == s.length) s else s.substring(start, end)
+    }
+
+    // QString::toInt skips ASCII whitespace only: "443 " is not a number there.
+    private fun numberText(s: String): String = s.trim { it == ' ' || it in '\t'..'\r' }
+
     /** QString::toInt(): surrounding whitespace tolerated, optional sign, ASCII digits only; 0 on any failure or overflow. */
     @JvmStatic
     fun toInt(s: String): Int {
-        val t = s.trim()
+        val t = numberText(s)
         if (!INTEGER.matches(t)) return 0
         return t.toIntOrNull() ?: 0
     }
@@ -20,7 +42,7 @@ object QtStrings {
     /** QString::toLongLong() with the same rules as [toInt]. */
     @JvmStatic
     fun toLong(s: String): Long {
-        val t = s.trim()
+        val t = numberText(s)
         if (!INTEGER.matches(t)) return 0L
         return t.toLongOrNull() ?: 0L
     }
@@ -28,7 +50,7 @@ object QtStrings {
     /** QString::toInt(&ok): the value, or null when Qt would report ok == false. */
     @JvmStatic
     fun toIntOrNull(s: String): Int? {
-        val t = s.trim()
+        val t = numberText(s)
         if (!INTEGER.matches(t)) return null
         return t.toIntOrNull()
     }

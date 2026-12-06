@@ -86,15 +86,18 @@ internal object VpnFileImport {
         return sb.toString()
     }
 
+    // QString::toInt, toUInt and toLongLong skip ASCII whitespace only: NBSP or NEL around a number fails there.
+    private fun numberText(s: String): String = s.trim { it == ' ' || it in '\t'..'\r' }
+
     /** QString::toInt() with its ok flag: null when the text is not an integer. */
     fun toIntOk(s: String): Int? {
-        val t = s.trim()
+        val t = numberText(s)
         if (!INTEGER.matches(t)) return null
         return t.toIntOrNull()
     }
 
     private fun toUInt(s: String): Long? {
-        val t = s.trim()
+        val t = numberText(s)
         if (!UNSIGNED.matches(t)) return null
         val v = t.toLongOrNull() ?: return null
         return if (v > 0xFFFFFFFFL) null else v
@@ -214,7 +217,7 @@ internal object VpnFileImport {
 
     /** vpnfiDuration (vpnFileImport.cpp): sing-box wants a duration string where `.ovpn` writes bare seconds. */
     fun duration(key: String, value: String, notes: MutableList<String>): String {
-        val t = value.trim()
+        val t = numberText(value)
         val seconds = if (INTEGER.matches(t)) t.toLongOrNull() else null
         if (seconds != null && seconds >= 0) return if (seconds > 0) "${seconds}s" else ""
         if (seconds == null && isValidDuration(value)) return value
@@ -227,7 +230,7 @@ internal object VpnFileImport {
         val ciphers = ArrayList<String>()
         for (name in QtStrings.splitSkipEmpty(value, ":")) {
             // OpenVPN 2.6 marks an optional cipher with '?'; the core takes only the bare name.
-            val upper = name.trim().uppercase().removePrefix("?")
+            val upper = QtStrings.trimmed(name).uppercase().removePrefix("?")
             if (accept(key, name, OpenVpnChecks.openVpnCipherName(upper), notes)) ciphers.add(upper)
         }
         return ciphers
@@ -440,7 +443,7 @@ class OpenVpn : Outbound("openvpn") {
             if (obj.isEmpty()) return false
             if (obj.contains("server")) server = obj.string("server")
             if (obj.contains("server_port")) server_port = obj.int("server_port")
-            if (obj.contains("network")) network = obj.string("network").trim()
+            if (obj.contains("network")) network = QtStrings.trimmed(obj.string("network"))
             return true
         }
 
@@ -465,7 +468,7 @@ class OpenVpn : Outbound("openvpn") {
         /** OpenVPNPullFilter::ParseFromJson (openvpn.cpp). */
         fun parseFromJson(obj: JsonObject): Boolean {
             if (obj.isEmpty()) return false
-            if (obj.contains("action")) action = obj.string("action").trim()
+            if (obj.contains("action")) action = QtStrings.trimmed(obj.string("action"))
             if (obj.contains("text")) text = obj.string("text")
             return true
         }
@@ -494,10 +497,10 @@ class OpenVpn : Outbound("openvpn") {
         /** OpenVPNControlWrap::ParseFromJson (openvpn.cpp). */
         fun parseFromJson(obj: JsonObject): Boolean {
             if (obj.isEmpty()) return false
-            if (obj.contains("type")) type = obj.string("type").trim()
+            if (obj.contains("type")) type = QtStrings.trimmed(obj.string("type"))
             if (obj.contains("key")) key = VpnFileImport.listable(obj, "key")
             if (obj.contains("key_path")) key_path = obj.string("key_path")
-            if (obj.contains("direction")) direction = obj.string("direction").trim()
+            if (obj.contains("direction")) direction = QtStrings.trimmed(obj.string("direction"))
             return true
         }
 
@@ -545,7 +548,7 @@ class OpenVpn : Outbound("openvpn") {
         fun parseFromJson(obj: JsonObject): Boolean {
             if (obj.isEmpty()) return false
             if (obj.contains("server_name")) server_name = obj.string("server_name")
-            if (obj.contains("server_name_type")) server_name_type = obj.string("server_name_type").trim()
+            if (obj.contains("server_name_type")) server_name_type = QtStrings.trimmed(obj.string("server_name_type"))
             if (obj.contains("certificate")) certificate = VpnFileImport.listable(obj, "certificate")
             if (obj.contains("certificate_path")) certificate_path = obj.string("certificate_path")
             if (obj.contains("client_certificate")) client_certificate = VpnFileImport.listable(obj, "client_certificate")
@@ -556,11 +559,11 @@ class OpenVpn : Outbound("openvpn") {
             if (obj.contains("crl_path")) crl_path = obj.string("crl_path")
             if (obj.contains("remote_certificate_ku")) remote_certificate_ku = VpnFileImport.listable(obj, "remote_certificate_ku")
             if (obj.contains("remote_certificate_eku")) remote_certificate_eku = obj.string("remote_certificate_eku")
-            if (obj.contains("remote_certificate_tls")) remote_certificate_tls = obj.string("remote_certificate_tls").trim()
-            if (obj.contains("certificate_profile")) certificate_profile = obj.string("certificate_profile").trim()
-            if (obj.contains("ns_certificate_type")) ns_certificate_type = obj.string("ns_certificate_type").trim()
-            if (obj.contains("version_min")) version_min = obj.string("version_min").trim()
-            if (obj.contains("version_max")) version_max = obj.string("version_max").trim()
+            if (obj.contains("remote_certificate_tls")) remote_certificate_tls = QtStrings.trimmed(obj.string("remote_certificate_tls"))
+            if (obj.contains("certificate_profile")) certificate_profile = QtStrings.trimmed(obj.string("certificate_profile"))
+            if (obj.contains("ns_certificate_type")) ns_certificate_type = QtStrings.trimmed(obj.string("ns_certificate_type"))
+            if (obj.contains("version_min")) version_min = QtStrings.trimmed(obj.string("version_min"))
+            if (obj.contains("version_max")) version_max = QtStrings.trimmed(obj.string("version_max"))
             // Without them the core's default suites and groups apply.
             cipher = ovpnReadChecked(obj, "cipher", "tls.cipher", cipher) { OpenVpnChecks.openVpnTlsCipher(it) }
             groups = ovpnReadChecked(obj, "groups", "tls.groups", groups) { OpenVpnChecks.openVpnTlsGroups(it) }
@@ -603,7 +606,7 @@ class OpenVpn : Outbound("openvpn") {
                 if (fingerprints.isEmpty()) obj.remove("peer_fingerprint") else obj["peer_fingerprint"] = JsonValues.stringArray(fingerprints)
             }
             if (cipher.isNotEmpty()) obj["cipher"] = OpenVpnChecks.openVpnNormalizeTlsCipher(cipher)
-            if (groups.isNotEmpty()) obj["groups"] = groups.trim().uppercase()
+            if (groups.isNotEmpty()) obj["groups"] = QtStrings.trimmed(groups).uppercase()
             return obj
         }
     }
@@ -684,8 +687,8 @@ class OpenVpn : Outbound("openvpn") {
         if (type != "openvpn" && type != "openvpn-client") return false
         super.parseFromJson(obj)
 
-        if (obj.contains("mode")) mode = obj.string("mode").trim()
-        if (obj.contains("network")) network = obj.string("network").trim()
+        if (obj.contains("mode")) mode = QtStrings.trimmed(obj.string("mode"))
+        if (obj.contains("network")) network = QtStrings.trimmed(obj.string("network"))
         if (obj.contains("servers")) {
             servers.clear()
             for (item in obj.array("servers")) {
@@ -697,15 +700,15 @@ class OpenVpn : Outbound("openvpn") {
         if (obj.contains("address")) address = VpnFileImport.listable(obj, "address")
         if (obj.contains("peer_address")) peer_address = obj.string("peer_address")
         if (obj.contains("peer_address_ipv6")) peer_address_ipv6 = obj.string("peer_address_ipv6")
-        if (obj.contains("topology")) topology = obj.string("topology").trim()
+        if (obj.contains("topology")) topology = QtStrings.trimmed(obj.string("topology"))
         if (obj.contains("username")) username = obj.string("username")
         if (obj.contains("password")) password = obj.string("password")
-        if (obj.contains("auth_retry")) auth_retry = obj.string("auth_retry").trim()
+        if (obj.contains("auth_retry")) auth_retry = QtStrings.trimmed(obj.string("auth_retry"))
         if (obj.contains("static_challenge")) static_challenge = obj.string("static_challenge")
         if (obj.contains("static_challenge_echo")) static_challenge_echo = obj.bool("static_challenge_echo")
         if (obj.contains("static_key")) static_key = VpnFileImport.listable(obj, "static_key")
         if (obj.contains("static_key_path")) static_key_path = obj.string("static_key_path")
-        if (obj.contains("key_direction")) key_direction = obj.string("key_direction").trim()
+        if (obj.contains("key_direction")) key_direction = QtStrings.trimmed(obj.string("key_direction"))
         if (obj.contains("tls")) tls.parseFromJson(obj.obj("tls"))
         if (obj.contains("cipher")) cipher = obj.string("cipher")
         // Unsupported offers drop out of the negotiation; the static key cipher and auth have no such fallback.
@@ -718,7 +721,7 @@ class OpenVpn : Outbound("openvpn") {
         if (obj.contains("auth")) auth = obj.string("auth")
         if (obj.contains("mss_fix")) mss_fix = obj.int("mss_fix")
         if (obj.contains("mss_fix_disabled")) mss_fix_disabled = obj.bool("mss_fix_disabled")
-        if (obj.contains("mss_fix_mode")) mss_fix_mode = obj.string("mss_fix_mode").trim()
+        if (obj.contains("mss_fix_mode")) mss_fix_mode = QtStrings.trimmed(obj.string("mss_fix_mode"))
         if (obj.contains("fragment")) {
             val value = obj.int("fragment")
             if (ovpnKeep("fragment", OpenVpnChecks.openVpnFragment(value.toString()), value.toString())) fragment = value
@@ -910,10 +913,10 @@ class OpenVpn : Outbound("openvpn") {
         val tlsObj = tls.build(ctx)
         if (tlsObj.isNotEmpty()) obj["tls"] = tlsObj
         // The core matches the canonical upper-case names only; .ovpn files often spell them in lower case.
-        if (cipher.isNotEmpty()) obj["cipher"] = cipher.trim().uppercase()
-        if (data_ciphers.isNotEmpty()) obj["data_ciphers"] = JsonValues.stringArray(data_ciphers.map { it.trim().uppercase() })
-        if (data_ciphers_fallback.isNotEmpty()) obj["data_ciphers_fallback"] = data_ciphers_fallback.trim().uppercase()
-        if (auth.isNotEmpty()) obj["auth"] = auth.trim().uppercase()
+        if (cipher.isNotEmpty()) obj["cipher"] = QtStrings.trimmed(cipher).uppercase()
+        if (data_ciphers.isNotEmpty()) obj["data_ciphers"] = JsonValues.stringArray(data_ciphers.map { QtStrings.trimmed(it).uppercase() })
+        if (data_ciphers_fallback.isNotEmpty()) obj["data_ciphers_fallback"] = QtStrings.trimmed(data_ciphers_fallback).uppercase()
+        if (auth.isNotEmpty()) obj["auth"] = QtStrings.trimmed(auth).uppercase()
         if (mss_fix > 0) obj["mss_fix"] = mss_fix
         if (mss_fix_disabled) obj["mss_fix_disabled"] = true
         if (mss_fix_mode.isNotEmpty()) obj["mss_fix_mode"] = mss_fix_mode
@@ -949,7 +952,7 @@ class OpenVpn : Outbound("openvpn") {
         if (tls_timeout.isNotEmpty()) obj["tls_timeout"] = tls_timeout
         if (handshake_window.isNotEmpty()) obj["handshake_window"] = handshake_window
         if (explicit_exit_notify > 0) obj["explicit_exit_notify"] = explicit_exit_notify
-        if (system) obj["system"] = true
+        // No `system` on Android: the app cannot open a system TUN, so the core runs the endpoint on its userspace stack.
         if (interface_name.isNotEmpty()) obj["name"] = interface_name
         if (mtu > 0) obj["mtu"] = mtu
         if (udp_timeout.isNotEmpty()) obj["udp_timeout"] = udp_timeout
@@ -1093,6 +1096,8 @@ class OpenVpn : Outbound("openvpn") {
         report("mss_fix", OpenVpnChecks.openVpnMssFix(this))
         report("ping_restart", OpenVpnChecks.openVpnPingRestart(this))
         report("renegotiate_interval", OpenVpnChecks.openVpnRenegotiate(this))
+        // Android-only: build drops the flag.
+        if (system) issues.addIssue(Severity.Warning, "system", vtr(R.string.validation_system_interface_android))
     }
 
     /**
@@ -1349,7 +1354,7 @@ class OpenVpn : Outbound("openvpn") {
                 continue
             }
             if (key == "tls-groups") {
-                val groups = value.trim().uppercase()
+                val groups = QtStrings.trimmed(value).uppercase()
                 if (VpnFileImport.accept(key, value, OpenVpnChecks.openVpnTlsGroups(groups), notes)) tls.groups = groups
                 continue
             }
@@ -1359,7 +1364,7 @@ class OpenVpn : Outbound("openvpn") {
             }
 
             if (key == "cipher") {
-                legacyCipher = value.trim().uppercase()
+                legacyCipher = QtStrings.trimmed(value).uppercase()
                 continue
             }
             if (key == "data-ciphers" || key == "ncp-ciphers") {
@@ -1367,12 +1372,12 @@ class OpenVpn : Outbound("openvpn") {
                 continue
             }
             if (key == "data-ciphers-fallback") {
-                val fallback = value.trim().uppercase()
+                val fallback = QtStrings.trimmed(value).uppercase()
                 if (VpnFileImport.accept(key, value, OpenVpnChecks.openVpnCipherName(fallback), notes)) data_ciphers_fallback = fallback
                 continue
             }
             if (key == "auth") {
-                auth = value.trim().uppercase()
+                auth = QtStrings.trimmed(value).uppercase()
                 continue
             }
             if (key == "mssfix") {
@@ -1660,7 +1665,7 @@ private fun ovpnKeep(field: String, message: String, value: String): Boolean = !
 /** ovpnReadChecked (openvpn.cpp): the trimmed string at [key], or [current] when it is absent or the import drops it. */
 private fun ovpnReadChecked(obj: JsonObject, key: String, field: String, current: String, rule: Rule): String {
     if (!obj.contains(key)) return current
-    val value = obj.string(key).trim()
+    val value = QtStrings.trimmed(obj.string(key))
     return if (ovpnKeep(field, rule(value), value)) value else current
 }
 
@@ -1668,7 +1673,7 @@ private fun ovpnReadChecked(obj: JsonObject, key: String, field: String, current
 private fun ovpnKeepItems(field: String, items: List<String>, rule: Rule): MutableList<String> {
     val kept = ArrayList<String>()
     for (raw in items) {
-        val item = raw.trim()
+        val item = QtStrings.trimmed(raw)
         if (item.isNotEmpty() && ovpnKeep(field, rule(item), item)) kept.add(item)
     }
     return kept
@@ -1725,7 +1730,7 @@ object OpenVpnChecks {
     }
 
     private fun durationNs(text: String): Long? {
-        val trimmed = text.trim()
+        val trimmed = QtStrings.trimmed(text)
         if (trimmed.isEmpty()) return 0L
         return Validation.parseDurationNs(trimmed)
     }
@@ -1748,14 +1753,14 @@ object OpenVpnChecks {
     /** Names are checked upper-cased, as the editors save them and the build emits them. */
     @JvmStatic
     fun openVpnCipherName(name: String): String {
-        val upper = name.trim().uppercase()
+        val upper = QtStrings.trimmed(name).uppercase()
         if (upper.isEmpty() || dataCipher(upper)) return ""
         if (upper.contains(':')) return vtr(R.string.validation_ovpn_cipher_colons)
         return vtr(R.string.validation_ovpn_cipher_name)
     }
 
     @JvmStatic
-    fun openVpnDigest(name: String): String = Validation.oneOf(name.trim().uppercase(), DIGESTS)
+    fun openVpnDigest(name: String): String = Validation.oneOf(QtStrings.trimmed(name).uppercase(), DIGESTS)
 
     /** Colons and spaces removed, lower-cased. */
     @JvmStatic
@@ -1782,7 +1787,7 @@ object OpenVpnChecks {
     /** sing-openvpn parseRemoteCertExtKeyUsage: an OpenSSL purpose name or a dotted OID. */
     @JvmStatic
     fun openVpnExtendedKeyUsage(text: String): String {
-        val value = text.trim()
+        val value = QtStrings.trimmed(text)
         if (value.isEmpty() || value in EKU_NAMES) return ""
         val parts = value.split('.')
         val oid = parts.size >= 2 && parts.all { part -> part.isNotEmpty() && part.length <= 9 && part.all { it in '0'..'9' } }
@@ -1791,7 +1796,7 @@ object OpenVpnChecks {
 
     /** OpenVPN's TLS-ECDHE-RSA-WITH-... spelling becomes the TLS_ECDHE_RSA_WITH_... name the core knows. */
     @JvmStatic
-    fun openVpnNormalizeTlsCipher(text: String): String = text.trim().split(':').joinToString(":") { token ->
+    fun openVpnNormalizeTlsCipher(text: String): String = QtStrings.trimmed(text).split(':').joinToString(":") { token ->
         if (token.startsWith("TLS-", ignoreCase = true) && token.contains("-WITH-", ignoreCase = true)) {
             token.uppercase().replace('-', '_')
         } else {
@@ -1814,7 +1819,7 @@ object OpenVpnChecks {
     /** sing-openvpn parseTLSGroups, after the upper-casing the build applies. */
     @JvmStatic
     fun openVpnTlsGroups(text: String): String {
-        val value = text.trim().uppercase()
+        val value = QtStrings.trimmed(text).uppercase()
         if (value.isEmpty()) return ""
         for (token in value.split(':')) {
             if (token.isEmpty()) return vtr(R.string.validation_ovpn_empty_entry)
@@ -1849,7 +1854,7 @@ object OpenVpnChecks {
     /** sing-openvpn resolveClientRemotes refuses whitespace and brackets. */
     @JvmStatic
     fun openVpnRemoteHost(text: String): String {
-        val host = text.trim()
+        val host = QtStrings.trimmed(text)
         if (host.startsWith('[') || host.endsWith(']')) return vtr(R.string.validation_ovpn_remote_brackets)
         return Validation.host(host)
     }
@@ -1930,7 +1935,7 @@ object OpenVpnChecks {
     @JvmStatic
     fun openVpnStaticCipher(profile: OpenVpn): String {
         if (!staticMode(profile)) return ""
-        val cipher = profile.cipher.trim().uppercase()
+        val cipher = QtStrings.trimmed(profile.cipher).uppercase()
         if (cipher.isEmpty()) return vtr(R.string.validation_ovpn_static_cipher_missing)
         if (dataCipher(cipher) && !staticCipher(cipher)) return vtr(R.string.validation_ovpn_static_cipher_cbc)
         return ""
@@ -1947,8 +1952,8 @@ object OpenVpnChecks {
             if (Validation.cidr(item).isNotEmpty()) return ""
             if (item.contains(':')) v6 = true else v4 = true
         }
-        val peer4 = profile.peer_address.trim().isNotEmpty()
-        val peer6 = profile.peer_address_ipv6.trim().isNotEmpty()
+        val peer4 = QtStrings.trimmed(profile.peer_address).isNotEmpty()
+        val peer6 = QtStrings.trimmed(profile.peer_address_ipv6).isNotEmpty()
         if (v4 && !peer4) return vtr(R.string.validation_ovpn_static_peer4_missing)
         if (v6 && !peer6) return vtr(R.string.validation_ovpn_static_peer6_missing)
         if (peer4 && !v4) return vtr(R.string.validation_ovpn_static_address4_missing)
@@ -1961,7 +1966,7 @@ object OpenVpnChecks {
     fun openVpnTlsVerification(profile: OpenVpn): String {
         if (staticMode(profile)) return ""
         val tls = profile.tls
-        if (tls.certificate.isNotEmpty() || tls.certificate_path.trim().isNotEmpty() || tls.peer_fingerprint.isNotEmpty()) return ""
+        if (tls.certificate.isNotEmpty() || QtStrings.trimmed(tls.certificate_path).isNotEmpty() || tls.peer_fingerprint.isNotEmpty()) return ""
         return vtr(R.string.validation_ovpn_tls_verification)
     }
 
@@ -1978,14 +1983,14 @@ object OpenVpnChecks {
     /** The same material pasted and as a file path, which the core refuses; OpenConnect uses it too. */
     @JvmStatic
     fun vpnMaterialConflict(inlineValue: List<String>, path: String): String {
-        if (inlineValue.isEmpty() || path.trim().isEmpty()) return ""
+        if (inlineValue.isEmpty() || QtStrings.trimmed(path).isEmpty()) return ""
         return vtr(R.string.validation_ovpn_material_conflict)
     }
 
     @JvmStatic
     fun openVpnControlWrapKey(profile: OpenVpn): String {
         val wrap = profile.tls.control_wrap
-        val key = wrap.key.isNotEmpty() || wrap.key_path.trim().isNotEmpty()
+        val key = wrap.key.isNotEmpty() || QtStrings.trimmed(wrap.key_path).isNotEmpty()
         if (wrap.type.isEmpty()) {
             if (!key) return ""
             if (staticMode(profile)) return vtr(R.string.validation_ovpn_wrap_static)
@@ -2008,7 +2013,7 @@ object OpenVpnChecks {
     @JvmStatic
     fun openVpnRemoteCertificate(profile: OpenVpn): String {
         val tls = profile.tls
-        if (tls.remote_certificate_eku.trim().isEmpty() || tls.remote_certificate_tls.isEmpty()) return ""
+        if (QtStrings.trimmed(tls.remote_certificate_eku).isEmpty() || tls.remote_certificate_tls.isEmpty()) return ""
         return vtr(R.string.validation_ovpn_remote_certificate)
     }
 

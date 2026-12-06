@@ -3,6 +3,7 @@ package io.nekohasekai.sagernet.outbound.common
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.outbound.BuildContext
+import io.nekohasekai.sagernet.outbound.QtStrings
 import io.nekohasekai.sagernet.outbound.json.JsonArray
 import io.nekohasekai.sagernet.outbound.json.JsonObject
 import io.nekohasekai.sagernet.outbound.json.jsonObjectOf
@@ -25,7 +26,7 @@ data class ResolverSource(
     @JvmField var ipListId: Int = -1,
 ) {
     /** Only blank and # lines, and no IP list. */
-    fun isEmpty(): Boolean = ipListId < 0 && lines.all { raw -> raw.trim().let { it.isEmpty() || it.startsWith('#') } }
+    fun isEmpty(): Boolean = ipListId < 0 && lines.all { raw -> QtStrings.trimmed(raw).let { it.isEmpty() || it.startsWith('#') } }
 
     fun hasIpList(): Boolean = ipListId >= 0
 }
@@ -174,7 +175,7 @@ object ResolverSources {
             path = authority.substring(slash)
             authority = authority.substring(0, slash)
         }
-        val bad = { c: Char -> c.isWhitespace() || c == '?' || c == '#' || c == '@' }
+        val bad = { c: Char -> QtStrings.isSpace(c) || c == '?' || c == '#' || c == '@' }
         if (authority.isEmpty() || authority.any(bad) || path.any(bad)) return invalid()
         if (path.isNotEmpty() && path != "/" && scheme != "https") return failed(vtr(R.string.validation_resolver_path))
         var host = authority
@@ -214,7 +215,7 @@ object ResolverSources {
 
     // MasterDnsVPN config/client_resolvers.go parseResolverEntry: the bare form first, then host and port split at "]:" or the last ':'.
     private fun parse(raw: String, flavor: ResolverFlavor): Line {
-        val text = raw.trim()
+        val text = QtStrings.trimmed(raw)
         if (text.isEmpty() || text.startsWith('#')) return Line()
         if (text.equals("system", ignoreCase = true)) return Line().also { it.kind = Kind.System }
         if (text.contains("://")) {
@@ -226,14 +227,14 @@ object ResolverSources {
         if (text.startsWith('[')) {
             val close = text.indexOf(']')
             if (close > 0 && text.getOrNull(close + 1) == ':') {
-                hostPart = text.substring(1, close).trim()
-                portPart = text.substring(close + 2).trim()
+                hostPart = QtStrings.trimmed(text.substring(1, close))
+                portPart = QtStrings.trimmed(text.substring(close + 2))
             }
         } else {
             val colon = text.lastIndexOf(':')
             if (colon > 0) {
-                hostPart = text.substring(0, colon).trim()
-                portPart = text.substring(colon + 1).trim()
+                hostPart = QtStrings.trimmed(text.substring(0, colon))
+                portPart = QtStrings.trimmed(text.substring(colon + 1))
             }
         }
         val line = Line()
@@ -245,7 +246,7 @@ object ResolverSources {
 
     // Xray's xdns mask reads an address without a scheme as udp://, and Go's URL parser splits a bare IPv6 at its last colon.
     private fun parseXdns(raw: String): Line {
-        val text = raw.trim()
+        val text = QtStrings.trimmed(raw)
         if (text.isEmpty() || text.startsWith('#')) return Line()
         if (text.contains("://")) return parseUrl(text, ResolverFlavor.Xdns)
         if (text.equals("system", ignoreCase = true)) return failed(vtr(R.string.validation_resolver_xdns_system))
@@ -374,7 +375,7 @@ object ResolverSources {
             val tls = jsonObjectOf("enabled" to true)
             if (Validation.ip(line.host).isNotEmpty()) tls["server_name"] = line.host
             // uTLS::Build's rule: the global fingerprint, never "unsafe".
-            val fingerprint = utlsFingerprint.trim()
+            val fingerprint = QtStrings.trimmed(utlsFingerprint)
             if (fingerprint.isNotEmpty() && fingerprint != TLS_UNSAFE_FINGERPRINT) {
                 tls["utls"] = jsonObjectOf("enabled" to true, "fingerprint" to fingerprint)
             }
@@ -436,7 +437,7 @@ object ResolverSources {
             span(line)?.let { masterDnsSpans.add(it) }
         }
 
-        fun invalid(raw: String, error: String) = ResolverBuild(resolvers, "$owner: the resolver \"${raw.trim()}\" is invalid: $error")
+        fun invalid(raw: String, error: String) = ResolverBuild(resolvers, "$owner: the resolver \"${QtStrings.trimmed(raw)}\" is invalid: $error")
 
         for (raw in source.lines) {
             if (flavor == ResolverFlavor.Xdns) {
@@ -468,7 +469,7 @@ object ResolverSources {
             var skipped = 0
             for (entry in list.entries) {
                 val line = Line()
-                if (!target(entry.cidr.trim(), line)) {
+                if (!target(QtStrings.trimmed(entry.cidr), line)) {
                     skipped++
                     continue
                 }
@@ -521,9 +522,9 @@ object ResolverSources {
     /** DnsttResolverObjectLine: one sing-box dnstt resolver object as a resolver line. */
     @JvmStatic
     fun dnsttObjectLine(obj: JsonObject): DnsttResolverLine {
-        val type = obj.string("type").trim().lowercase()
+        val type = QtStrings.trimmed(obj.string("type")).lowercase()
         if (type == "system") return DnsttResolverLine("system", false, "")
-        val server = Hosts.toAceHost(obj.string("server").trim())
+        val server = Hosts.toAceHost(QtStrings.trimmed(obj.string("server")))
         if (type !in URL_SCHEMES || server.isEmpty()) return DnsttResolverLine("", false, vtr(R.string.validation_resolver_object))
         val tcpFallback = type == "udp" && obj.bool("tcp_fallback")
         val port = obj.int("server_port")
@@ -533,10 +534,10 @@ object ResolverSources {
             line = hostPort(server, v6, port)
         } else {
             line = type + "://" + hostPort(if (v6) "[$server]" else server, false, port)
-            val path = obj.string("path").trim()
+            val path = QtStrings.trimmed(obj.string("path"))
             if (type == "https" && path.isNotEmpty()) line += if (path.startsWith('/')) path else "/$path"
         }
-        val serverName = obj.obj("tls").string("server_name").trim()
+        val serverName = QtStrings.trimmed(obj.obj("tls").string("server_name"))
         val why = if (serverName.isNotEmpty() && Hosts.toAceHost(serverName) != server) vtr(R.string.validation_resolver_server_name) else ""
         return DnsttResolverLine(line, tcpFallback, why)
     }
@@ -548,7 +549,7 @@ object ResolverSources {
         val kept = ArrayList<String>()
         var truncated = false
         for (raw in lines) {
-            val line = raw.trim()
+            val line = QtStrings.trimmed(raw)
             if (line.isEmpty()) continue
             if (kept.size >= MAX_IMPORT_LINES) {
                 truncated = true

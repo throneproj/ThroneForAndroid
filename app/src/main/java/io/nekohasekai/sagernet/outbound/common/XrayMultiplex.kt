@@ -1,6 +1,7 @@
 package io.nekohasekai.sagernet.outbound.common
 
 import io.nekohasekai.sagernet.outbound.BuildContext
+import io.nekohasekai.sagernet.outbound.QtStrings
 import io.nekohasekai.sagernet.outbound.import.ClashProxy
 import io.nekohasekai.sagernet.outbound.json.JsonObject
 import io.nekohasekai.sagernet.outbound.link.LinkParser
@@ -30,7 +31,7 @@ private fun countMessage(text: String) = Validation.int(text, -1, XRAY_MUX_MAX_C
 /** readQueryCount (xrayMultiplex.cpp:11-16): the item as a count, else [current] (reported when present but unusable). */
 private fun readQueryCount(query: LinkQuery, key: String, current: Int?): Int? {
     if (!query.has(key)) return current
-    val text = query.value(key).trim()
+    val text = QtStrings.trimmed(query.valueFully(key))
     if (!acceptOptional(key, countMessage(text), text)) return current
     return Validation.toInt(text)?.toInt() ?: current
 }
@@ -99,14 +100,14 @@ class XrayMultiplex : MuxStateModel<XrayMuxSettings> {
         if (!url.isValid) return false
         val q = url.query
         if (q.has("mux")) {
-            enabled = q.value("mux").replace("1", "true") == "true"
+            enabled = q.valueFully("mux").replace("1", "true") == "true"
             useDefault = false
         }
         concurrency = readQueryCount(q, "mux_concurrency", concurrency)
         maxConnections = readQueryCount(q, "mux_max_connections", maxConnections)
         xudpConcurrency = readQueryCount(q, "mux_xudp_concurrency", xudpConcurrency)
         if (q.has("mux_xudp_proxy_udp443")) {
-            val value = q.value("mux_xudp_proxy_udp443").trim()
+            val value = QtStrings.trimmed(q.valueFully("mux_xudp_proxy_udp443"))
             if (acceptOptional("mux_xudp_proxy_udp443", XrayMuxChecks.xrayXudpProxyUDP443(value), value)) xudpProxyUDP443 = value
         }
         dropLegacyXudpDefault()

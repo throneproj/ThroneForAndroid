@@ -27,6 +27,11 @@ class JsonObject : Iterable<Map.Entry<String, Any>> {
         map[key] = JsonValues.normalize(value)
     }
 
+    /** [set] keeping a whole double a double: a YAML float is not a QJsonValue. */
+    fun setExact(key: String, value: Any?) {
+        map[key] = JsonValues.normalizeExact(value)
+    }
+
     fun remove(key: String): Any? = map.remove(key)
     fun keys(): List<String> = ArrayList(map.keys)
 
@@ -87,6 +92,12 @@ class JsonArray : Iterable<Any> {
         return this
     }
 
+    /** [add] keeping a whole double a double, like [JsonObject.setExact]. */
+    fun addExact(value: Any?): JsonArray {
+        list.add(JsonValues.normalizeExact(value))
+        return this
+    }
+
     operator fun get(index: Int): Any = list[index]
 
     /** Drops the items from [size] on. */
@@ -137,6 +148,8 @@ object JsonValues {
     // which is what makes 443.0 print as 443 and 1e16 print as 1e+16.
     fun normalizeDouble(d: Double): Any =
         if (!d.isNaN() && !d.isInfinite() && d == Math.rint(d) && Math.abs(d) <= MAX_EXACT_DOUBLE) d.toLong() else d
+
+    fun normalizeExact(value: Any?): Any = if (value is Double) value else normalize(value)
 
     fun toStringValue(v: Any?): String = v as? String ?: ""
     fun toBool(v: Any?): Boolean = v as? Boolean ?: false

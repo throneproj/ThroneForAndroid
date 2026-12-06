@@ -374,7 +374,8 @@ class CoreSettingsFragment : SettingsScreenFragment(R.xml.settings_core) {
         val enabled = pref<SwitchPreference>(KEY_API_ENABLED)
         val port = pref<EditTextPreference>(KEY_API_PORT)
         val secret = pref<EditTextPreference>(SettingsRegistry.CORE_BOX_API_SECRET.key)
-        fun portValue() = abs(DataStore.coreBoxApiPort).takeIf { it > 0 } ?: abs(SettingsRegistry.CORE_BOX_API_PORT.default)
+        fun portValue() =
+            abs(DataStore.coreBoxApiPort).takeIf { it > 0 } ?: DataStore.userPortDefault(SettingsRegistry.CORE_BOX_API_PORT)
         fun sync(on: Boolean) {
             port.isEnabled = on
             secret.isEnabled = on

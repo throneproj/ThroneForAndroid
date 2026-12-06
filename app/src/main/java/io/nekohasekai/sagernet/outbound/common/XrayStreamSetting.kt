@@ -17,8 +17,6 @@ import io.nekohasekai.sagernet.outbound.link.Hosts
 import io.nekohasekai.sagernet.outbound.link.LinkParser
 import io.nekohasekai.sagernet.outbound.link.LinkQuery
 import io.nekohasekai.sagernet.outbound.link.ParsedLink
-import io.nekohasekai.sagernet.ui.json.engine.JsonTree
-import io.nekohasekai.sagernet.ui.json.engine.JsonType
 import io.nekohasekai.sagernet.validation.CommonChecks
 import io.nekohasekai.sagernet.validation.Empty
 import io.nekohasekai.sagernet.validation.Issue
@@ -369,7 +367,7 @@ private val XRAY_SESSION_ID_TABLES = mapOf(
 
 // Unknown names are dropped with a note so Xray's default applies instead of a start failure.
 private fun xrayKnownFingerprint(raw: String, reality: Boolean, field: String): String {
-    val fingerprint = raw.trim()
+    val fingerprint = QtStrings.trimmed(raw)
     return if (acceptOptional(field, XrayChecks.xrayFingerprint(fingerprint, reality), fingerprint)) fingerprint else ""
 }
 
@@ -1148,16 +1146,16 @@ class XrayTls {
     fun parseFromLink(url: ParsedLink): Boolean {
         if (!url.isValid) return false
         val q = url.query
-        if (q.has("sni")) serverName = q.value("sni")
-        if (q.has("peer")) serverName = q.value("peer")
-        if (q.has("server_name")) serverName = q.value("server_name")
+        if (q.has("sni")) serverName = QtStrings.trimmed(q.valueFully("sni"))
+        if (q.has("peer")) serverName = QtStrings.trimmed(q.valueFully("peer"))
+        if (q.has("server_name")) serverName = QtStrings.trimmed(q.valueFully("server_name"))
         if (q.has("pcs")) pinnedPeerCertSha256 = q.valueFully("pcs")
         else if (q.has("pinSHA256")) pinnedPeerCertSha256 = q.valueFully("pinSHA256")
         if (q.has("vcn")) verifyPeerCertByName = q.valueFully("vcn")
         if (q.has("alpn")) alpn = QtStrings.splitList(q.valueFully("alpn"))
-        if (q.has("fp")) fingerprint = xrayKnownFingerprint(q.value("fp"), false, "fp")
+        if (q.has("fp")) fingerprint = xrayKnownFingerprint(q.valueFully("fp"), false, "fp")
         if (q.has("cs")) cipherSuites = splitCipherSuites(q.valueFully("cs")).joinToString(":")
-        if (q.has("ech")) echConfigList = q.valueFully("ech").trim()
+        if (q.has("ech")) echConfigList = QtStrings.trimmed(q.valueFully("ech"))
         return true
     }
 
@@ -1254,16 +1252,16 @@ class XrayReality {
     fun parseFromLink(url: ParsedLink): Boolean {
         if (!url.isValid) return false
         val q = url.query
-        if (q.has("sni")) serverName = q.value("sni")
-        if (q.has("peer")) serverName = q.value("peer")
-        if (q.has("pbk")) password = importRealityPublicKey(q.value("pbk"), "pbk")
-        if (q.has("fp")) fingerprint = xrayKnownFingerprint(q.value("fp"), true, "fp")
-        if (q.has("sid")) shortId = q.value("sid").trim()
+        if (q.has("sni")) serverName = QtStrings.trimmed(q.valueFully("sni"))
+        if (q.has("peer")) serverName = QtStrings.trimmed(q.valueFully("peer"))
+        if (q.has("pbk")) password = importRealityPublicKey(q.valueFully("pbk"), "pbk")
+        if (q.has("fp")) fingerprint = xrayKnownFingerprint(q.valueFully("fp"), true, "fp")
+        if (q.has("sid")) shortId = QtStrings.trimmed(q.valueFully("sid"))
         if (q.has("spx")) {
             val value = q.valueFully("spx")
             if (acceptOptional("spx", XrayChecks.xraySpiderX(value), value)) spiderX = value
         }
-        if (q.has("pqv")) mldsa65Verify = q.valueFully("pqv").trim()
+        if (q.has("pqv")) mldsa65Verify = QtStrings.trimmed(q.valueFully("pqv"))
         return true
     }
 
@@ -1610,26 +1608,26 @@ class XrayXhttp {
     fun parseFromLink(url: ParsedLink): Boolean {
         if (!url.isValid) return false
         val q = url.query
-        if (q.has("host")) host = q.value("host")
+        if (q.has("host")) host = q.valueFully("host")
         if (q.has("path")) path = q.valueFully("path")
-        if (q.has("mode")) mode = q.value("mode")
+        if (q.has("mode")) mode = q.valueFully("mode")
         if (q.has("extra")) {
             // Header values such as a User-Agent make a space likelier than a literal '+'.
             val readings = q.valueDecodings("extra", true)
             if (readings.none { parseExtraJson(it) }) xrayWarnUnparsableExtra(readings.first())
         }
         if (q.has("headers")) headers = xrayLinkHeaders(q)
-        if (q.has("x_padding_bytes")) xPaddingBytes = q.value("x_padding_bytes")
-        if (q.has("no_grpc_header")) noGRPCHeader = q.value("no_grpc_header").replace("1", "true") == "true"
-        if (q.has("sc_max_each_post_bytes")) scMaxEachPostBytes = q.value("sc_max_each_post_bytes")
-        if (q.has("sc_min_posts_interval_ms")) scMinPostsIntervalMs = q.value("sc_min_posts_interval_ms")
-        if (q.has("max_concurrency")) maxConcurrency = q.value("max_concurrency")
-        if (q.has("max_connections")) maxConnections = q.value("max_connections")
-        if (q.has("max_reuse_times")) cMaxReuseTimes = q.value("max_reuse_times")
-        if (q.has("max_request_times")) hMaxRequestTimes = q.value("max_request_times")
-        if (q.has("max_reusable_secs")) hMaxReusableSecs = q.value("max_reusable_secs")
+        if (q.has("x_padding_bytes")) xPaddingBytes = q.valueFully("x_padding_bytes")
+        if (q.has("no_grpc_header")) noGRPCHeader = q.valueFully("no_grpc_header").replace("1", "true") == "true"
+        if (q.has("sc_max_each_post_bytes")) scMaxEachPostBytes = q.valueFully("sc_max_each_post_bytes")
+        if (q.has("sc_min_posts_interval_ms")) scMinPostsIntervalMs = q.valueFully("sc_min_posts_interval_ms")
+        if (q.has("max_concurrency")) maxConcurrency = q.valueFully("max_concurrency")
+        if (q.has("max_connections")) maxConnections = q.valueFully("max_connections")
+        if (q.has("max_reuse_times")) cMaxReuseTimes = q.valueFully("max_reuse_times")
+        if (q.has("max_request_times")) hMaxRequestTimes = q.valueFully("max_request_times")
+        if (q.has("max_reusable_secs")) hMaxReusableSecs = q.valueFully("max_reusable_secs")
         if (q.has("keep_alive_period")) {
-            val value = q.value("keep_alive_period").trim()
+            val value = QtStrings.trimmed(q.valueFully("keep_alive_period"))
             if (acceptOptional("keep_alive_period", Validation.int(value, Long.MIN_VALUE, Long.MAX_VALUE), value)) {
                 hKeepAlivePeriod = Validation.toInt(value) ?: 0L
             }
@@ -1638,7 +1636,7 @@ class XrayXhttp {
         return true
     }
 
-    /** xrayXHTTP::ParseFromJson: every top-level key other than host/path/mode/extra is an extra field. */
+    /** xrayXHTTP::ParseFromJson: without `extra`, every top-level key other than host/path/mode is an extra field. */
     fun parseFromJson(obj: JsonObject): Boolean {
         if (obj.isEmpty()) return false
         if (obj.contains("host")) host = obj.string("host")
@@ -1649,12 +1647,19 @@ class XrayXhttp {
             if (key == "host" || key == "path" || key == "mode" || key == "extra") continue
             topLevelExtra[key] = obj[key]
         }
-        if (topLevelExtra.isNotEmpty()) parseExtraObject(topLevelExtra)
-        val exObj = obj.obj("extra")
-        if (exObj.isNotEmpty()) {
-            parseExtraObject(exObj)
-        } else if (obj.isString("extra") && !parseExtraJson(obj.string("extra"))) {
-            xrayWarnUnparsableExtra(obj.string("extra"))
+        if (!obj.contains("extra")) {
+            if (topLevelExtra.isNotEmpty()) parseExtraObject(topLevelExtra)
+        } else {
+            // Xray then takes every other setting from extra, even an empty or null one.
+            if (topLevelExtra.isNotEmpty()) {
+                ParseDiag.warn("extra", vtr(R.string.validation_xray_extra_top_level_ignored), topLevelExtra.sortedKeys().joinToString(", "))
+            }
+            val exObj = obj.obj("extra")
+            if (exObj.isNotEmpty()) {
+                parseExtraObject(exObj)
+            } else if (obj.isString("extra") && !parseExtraJson(obj.string("extra"))) {
+                xrayWarnUnparsableExtra(obj.string("extra"))
+            }
         }
         if (ParseDiag.active()) dropUnusableValues()
         return true
@@ -1795,7 +1800,7 @@ class XrayWs {
     fun parseFromLink(url: ParsedLink): Boolean {
         if (!url.isValid) return false
         val q = url.query
-        if (q.has("host")) host = q.value("host")
+        if (q.has("host")) host = q.valueFully("host")
         if (q.has("path")) path = q.valueFully("path")
         ed = readQueryInt(q, "ed", ed)
         if (q.has("headers")) headers = xrayLinkHeaders(q)
@@ -1872,7 +1877,7 @@ class XrayHttpUpgrade {
     fun parseFromLink(url: ParsedLink): Boolean {
         if (!url.isValid) return false
         val q = url.query
-        if (q.has("host")) host = q.value("host")
+        if (q.has("host")) host = q.valueFully("host")
         if (q.has("path")) path = q.valueFully("path")
         ed = readQueryInt(q, "ed", ed)
         if (q.has("headers")) headers = xrayLinkHeaders(q)
@@ -1946,7 +1951,7 @@ class XrayGrpc {
         val q = url.query
         if (q.has("authority")) authority = q.valueFully("authority")
         if (q.has("serviceName")) serviceName = q.valueFully("serviceName")
-        if (q.has("mode") && q.value("mode") == "multi") multiMode = true
+        if (q.has("mode") && q.valueFully("mode") == "multi") multiMode = true
         return true
     }
 
@@ -2034,7 +2039,7 @@ class XrayKcp {
         val q = url.query
         for ((key, property) in listOf("mtu" to XrayKcp::mtu, "tti" to XrayKcp::tti)) {
             if (!q.has(key)) continue
-            val text = q.value(key).trim()
+            val text = QtStrings.trimmed(q.valueFully(key))
             if (!acceptOptional(key, xrayKcpCheck(key, text, mtu), text)) continue
             Validation.toInt(text)?.let { property.set(this, it) }
         }
@@ -2162,15 +2167,14 @@ class XrayXDrive {
     fun build(ctx: BuildContext): JsonObject = exportToJson()
 }
 
-/**
- * xrayStreamSetting (xrayStreamSetting.h, xrayStreamSetting.cpp). Field `TLS` is named `tls` here. The desktop's
- * `sockopt` is not modelled: binding and DNS are wired by the core.
- */
+/** xrayStreamSetting (xrayStreamSetting.h, xrayStreamSetting.cpp). Field `TLS` is named `tls` here. */
 class XrayStreamSetting {
     @JvmField var network: String = "raw"
     @JvmField var security: String = "none"
     @JvmField var rawSettings: JsonObject = JsonObject()
     @JvmField var finalmask: JsonObject = JsonObject()
+    /** Kept as written, minus dialerProxy and domainStrategy. */
+    @JvmField var sockopt: JsonObject = JsonObject()
     @JvmField var tls: XrayTls = XrayTls()
     @JvmField var reality: XrayReality = XrayReality()
     @JvmField var xhttp: XrayXhttp = XrayXhttp()
@@ -2192,21 +2196,19 @@ class XrayStreamSetting {
             val key = if (q.has("fm")) "fm" else "finalmask"
             // Mask values are mostly base64 and hex, where a bare '+' is more likely literal than a space.
             val readings = q.valueDecodings(key, false)
-            var text = readings.first()
-            var parsed = JsonTree.parse(text)
+            var parsed = JsonInput.parse(readings.first())
             for (reading in readings.drop(1)) {
-                if (parsed.ok) break
-                text = reading
-                parsed = JsonTree.parse(text)
+                if (parsed.value != null) break
+                parsed = JsonInput.parse(reading)
             }
-            when {
-                !parsed.ok -> ParseDiag.warn(key, vtr(R.string.validation_xray_finalmask_json, parsed.error))
-                parsed.root?.type != JsonType.Object -> ParseDiag.warn(key, vtr(R.string.validation_xray_finalmask_object))
-                else -> JsonInput.parseObjectOrNull(text)?.let { finalmask = it }
+            when (val value = parsed.value) {
+                null -> ParseDiag.warn(key, vtr(R.string.validation_xray_finalmask_json, JsonInput.errorString(parsed.error)))
+                is JsonObject -> finalmask = value
+                else -> ParseDiag.warn(key, vtr(R.string.validation_xray_finalmask_object))
             }
         }
         upgradeXrayFinalmask(finalmask)
-        val type = q.value("type").trim()
+        val type = QtStrings.trimmed(q.valueFully("type"))
         if (type.isNotEmpty()) network = normalizeXrayNetwork(type)
         if (network !in xrayNetworks) {
             // A share link has no lossless fallback, unlike an Xray JSON outbound, which is then kept verbatim.
@@ -2217,7 +2219,7 @@ class XrayStreamSetting {
             ParseDiag.error("type", vtr(R.string.validation_xray_xdrive_no_link), network)
             return false
         }
-        if (network == "raw" && q.value("headerType") == "http") {
+        if (network == "raw" && q.valueFully("headerType") == "http") {
             val request = JsonObject()
             val paths = QtStrings.splitList(q.valueFully("path"))
             if (paths.isNotEmpty()) request["path"] = JsonValues.stringArray(paths)
@@ -2230,7 +2232,7 @@ class XrayStreamSetting {
             rawSettings = jsonObjectOf("header" to header)
         }
         // Xray matches security case-insensitively.
-        if (q.has("security")) security = q.value("security").trim().lowercase()
+        if (q.has("security")) security = QtStrings.trimmed(q.valueFully("security")).lowercase()
         if (security == "tls") tls.parseFromLink(url)
         else if (security == "reality") reality.parseFromLink(url)
         when (network) {
@@ -2251,6 +2253,10 @@ class XrayStreamSetting {
         if (obj.isEmpty()) return false
         if (obj.contains("finalmask") && obj.isObject("finalmask")) finalmask = obj.obj("finalmask").copy()
         if (ParseDiag.active()) upgradeXrayFinalmask(finalmask)
+        if (obj.isObject("sockopt")) {
+            sockopt = obj.obj("sockopt").copy()
+            xrayStripDialerKeys(sockopt)
+        }
         if (obj.contains("method")) network = obj.string("method")
         else if (obj.contains("network")) network = obj.string("network")
         network = normalizeXrayNetwork(network)
@@ -2367,6 +2373,7 @@ class XrayStreamSetting {
         obj["network"] = network
         obj["security"] = security
         if (finalmask.isNotEmpty()) obj["finalmask"] = finalmask.copy()
+        if (sockopt.isNotEmpty()) obj["sockopt"] = sockopt.copy()
         if (network == "raw" && rawSettings.isNotEmpty()) obj["rawSettings"] = rawSettings.copy()
         if (security == "tls") obj["tlsSettings"] = tls.exportToJson()
         else if (security == "reality") obj["realitySettings"] = reality.exportToJson()
@@ -2430,11 +2437,16 @@ class XrayStreamSetting {
     /**
      * xrayStreamSetting::Build: binding and DNS are wired by the core, not the config. The XDNS resolver lines and the
      * resolver IP list replace the resolvers of the xdns masks; [owner] names the profile in their error.
+     * sockopt loses interface, mark, tproxy, tcpCongestion and customSockopt: an app cannot set them, failing the dial.
      */
     fun build(ctx: BuildContext, owner: String = "XDNS"): BuildResult {
         val obj = exportToJson()
         obj.remove("xdnsResolvers")
         obj.remove("xdnsResolverList")
+        (obj["sockopt"] as? JsonObject)?.let { opts ->
+            for (key in listOf("interface", "mark", "tproxy", "tcpCongestion", "customSockopt")) xrayRemoveNamed(opts, key)
+            if (opts.isEmpty()) obj.remove("sockopt")
+        }
         if (isXdns() && !xdnsResolvers.isEmpty()) {
             val built = ResolverSources.build(xdnsResolvers, ResolverFlavor.Xdns, owner, ctx)
             if (built.error.isNotEmpty()) return BuildResult(JsonObject(), built.error)

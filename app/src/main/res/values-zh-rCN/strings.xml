@@ -679,10 +679,7 @@
     <string name="congestion_control">拥塞控制</string>
     <string name="custom_config_type">配置类型</string>
     <string name="custom_inbound">自定义入站</string>
-    <string name="dial_bind_interface">绑定接口</string>
     <string name="dial_connect_timeout">连接超时</string>
-    <string name="dial_inet4_bind_address">IPv4 绑定地址</string>
-    <string name="dial_inet6_bind_address">IPv6 绑定地址</string>
     <string name="dial_reuse_addr">重用地址</string>
     <string name="dial_settings">拨号设置</string>
     <string name="dial_tcp_fast_open">TCP Fast Open</string>
@@ -1105,6 +1102,7 @@
     <string name="route_profiles_sum">创建、编辑、导入与下载路由配置</string>
     <string name="route_raw_not_usable">来自 Throne 桌面版的原始路由配置无法在 Android 上使用。</string>
     <string name="route_raw_notice">此原始路由配置在 Throne 桌面版上创建。保持原样以便备份后交回桌面版；Android 无法编辑或使用它。</string>
+    <string name="route_raw_fallback_log">来自 Throne 桌面版的原始路由配置 \"%1$s\" 无法在 Android 上使用；改用 \"%2$s\" 进行路由。</string>
     <string name="route_raw_summary">原始（Throne 桌面版）· 只读</string>
     <string name="route_raw_view">查看</string>
     <string name="route_refresh_repo">刷新仓库列表</string>
@@ -2034,6 +2032,7 @@
     <string name="validation_import_tag_warning">[警告]</string>
     <string name="validation_clash_expected_int">应为整数，已忽略。</string>
     <string name="validation_clash_expected_bool">应为 true 或 false，已忽略。</string>
+    <string name="validation_clash_expected_text">应为文本，已忽略。</string>
     <string name="validation_import_singbox_endpoint_index">sing-box 端点 #%1$s</string>
     <string name="validation_import_singbox_endpoint_named">sing-box 端点 \"%1$s\"</string>
     <string name="validation_import_singbox_outbound_index">sing-box 出站 #%1$s</string>
@@ -2056,6 +2055,7 @@
     <string name="validation_import_xray_rename">请将此键重命名为 \"%1$s\"：Throne 只识别这种写法，因此它的值已被忽略。</string>
     <string name="validation_import_xray_verbatim">已作为自定义 Xray 出站导入，以保留 %1$s，VLESS 配置会丢弃它。</string>
     <string name="validation_import_json_syntax">不是有效的 JSON：%1$s，位于第 %2$s 行，第 %3$s 列。</string>
+    <string name="validation_import_json_unrecognized">不是 sing-box、Xray、SIP008 或 Clash 配置。</string>
     <string name="validation_import_unparsed">无法解析。</string>
     <string name="validation_import_empty_object">空对象。</string>
     <string name="validation_import_missing_type">缺少 \"type\"。</string>
@@ -2068,6 +2068,16 @@
     <string name="validation_import_clash_doc_reason">无法读取 Clash 配置：%1$s。</string>
     <string name="validation_import_clash_doc">无法读取 Clash 配置。</string>
     <string name="validation_import_clash_unsupported">不支持的 Clash 类型 \"%1$s\"。</string>
+    <string name="validation_import_core_clash_network">无法转换 Clash 网络 \"%1$s\"</string>
+    <string name="validation_import_core_http_header_tls">sing-box 无法通过 TLS 发送原始 TCP HTTP 头部</string>
+    <string name="validation_import_core_xhttp">XHTTP 只能在 Xray 核心中用于 VLESS</string>
+    <string name="validation_import_core_singbox_transport">sing-box 没有 \"%1$s\" 传输协议</string>
+    <string name="validation_import_core_xray_config_outbound">出站 %1$s：%2$s</string>
+    <string name="validation_import_core_xray_protocol">Xray 没有 \"%1$s\" 出站</string>
+    <string name="validation_import_core_xray_transport">Xray 没有 \"%1$s\" 传输协议</string>
+    <string name="validation_import_core_xray_reality">Xray 仅在 RAW、XHTTP 和 gRPC 上运行 REALITY</string>
+    <string name="validation_import_core_xray_security">Xray 没有 \"%1$s\" 安全类型</string>
+    <string name="validation_import_core_xray_masque">Xray 仅在 masque 出站中运行 masque 传输</string>
     <string name="validation_import_wg_no_private_key">[Interface] 部分没有 PrivateKey。</string>
     <string name="validation_import_wg_no_public_key">[Peer] 部分没有 PublicKey。</string>
     <string name="validation_import_kind_wireguard">WireGuard 配置</string>
@@ -2133,6 +2143,7 @@
     <string name="validation_transport_quic_tls">QUIC 传输需要 TLS。请开启「启用 TLS」。</string>
     <string name="validation_transport_quic_reality">REALITY 不适用于 QUIC 传输。请清除 REALITY 密钥，或选择其他传输协议。</string>
     <string name="validation_transport_quic_utls">QUIC 传输不使用 uTLS。</string>
+    <string name="validation_transport_clash_network">未知网络，因此不使用传输协议。请使用 tcp、ws、http、h2 或 grpc。</string>
     <string name="validation_mux_brutal_needs_custom">TCP Brutal 仅适用于自定义多路复用。请将多路复用设为「自定义」。</string>
     <string name="validation_mux_brutal_both_speeds">TCP Brutal 需要同时设置两个速度；缺失的一项会按 1 Mbps 发送。</string>
     <string name="validation_quic_receive_window">接收窗口必须是整数字节数，或形如 8m 的大小，因此已被忽略。</string>
@@ -2144,6 +2155,7 @@
     <string name="validation_xray_download_port">必须是 1 到 65535 的端口号，不加引号，例如 \"port\": 443。</string>
     <string name="validation_xray_headers_pairs">请求头必须按名称和值交替排列，并以 | 分隔，例如 User-Agent|curl，因此已被忽略。</string>
     <string name="validation_xray_extra_invalid">extra 的值不是有效的 JSON 对象，因此已被忽略。</string>
+    <string name="validation_xray_extra_top_level_ignored">Xray 在 extra 旁只读取 host、path 和 mode，因此这些键已被忽略。</string>
     <string name="validation_xray_finalmask_json">finalmask 的值不是有效的 JSON（%1$s），因此已被忽略。</string>
     <string name="validation_xray_finalmask_object">finalmask 的值必须是 JSON 对象，因此已被忽略。</string>
     <string name="validation_xray_network">Throne 不支持 Xray 传输方式 \"%1$s\"。请使用 raw、xhttp、ws、httpupgrade、grpc、kcp 或 xdrive。</string>
@@ -2264,6 +2276,8 @@
     <string name="validation_wg_signature_hex">&lt;b&gt; 需要偶数个十六进制数字，例如 &lt;b 0x1a2b&gt;。</string>
     <string name="validation_wg_signature_length">&lt;%1$s&gt; 需要整数字节数，例如 &lt;%1$s 16&gt;。</string>
     <string name="validation_wg_signature_unknown">未知标签 &lt;%1$s&gt;。请使用 &lt;b 0x...&gt;、&lt;r N&gt;、&lt;rc N&gt;、&lt;rd N&gt;、&lt;dz N&gt;、&lt;t&gt;、&lt;d&gt; 或 &lt;ds&gt;。</string>
+    <string name="validation_wg_signature_line_break">不得包含换行符。</string>
+    <string name="validation_system_interface_android">在 Android 上不可用：将使用内置网络协议栈</string>
     <string name="validation_wg_unknown_setting">未知设置，已忽略。</string>
     <string name="validation_wg_peer_sections">在 %1$s 个 [Peer] 部分中，只使用最后一个。</string>
     <string name="validation_wg_allowed_ips_ignored">已忽略；Throne 会让此配置的所有流量都经过隧道。</string>
@@ -2411,10 +2425,10 @@
     <string name="validation_vmess_tls_mode">不支持的 TLS 模式；VMess 链接只能使用 tls 或 none。</string>
     <string name="validation_vless_flow_udp443">sing-box 不支持 xtls-rprx-vision-udp443；请使用 xtls-rprx-vision，或 Xray 的 VLESS 类型。</string>
     <string name="validation_vless_flow_vision">XTLS Vision 只能在直接基于 TCP 的 TLS 或 REALITY 上使用：请开启 TLS 并将网络设为 tcp，或清除 flow。</string>
-    <string name="validation_trojan_no_tls">该链接既未设置 security 也未设置 sni，因此配置将不使用 TLS 连接，大多数 Trojan 服务器会拒绝这样的连接。</string>
     <string name="validation_socks_version_unknown">未知的 SOCKS 版本，因此使用了 SOCKS5。请使用 4、4a 或 5。</string>
     <string name="validation_socks_v4_password">SOCKS4 不发送密码，因此它会被忽略。</string>
     <string name="validation_socks_username_missing">也请输入用户名；没有用户名时不会发送密码。</string>
+    <string name="validation_clash_socks_tls">sing-box 的 SOCKS 出站无法通过 TLS 运行。</string>
     <string name="validation_http_headers_unpaired">请求头必须按名称和值交替排列，并以逗号分隔，例如 User-Agent,curl，因此已被忽略。</string>
     <string name="validation_ssh_link_item_base64">不是有效 base64 的条目已被忽略。</string>
     <string name="validation_ssh_public_key">这是公钥；请粘贴私钥，即以 -----BEGIN 开头、以 PRIVATE KEY----- 结尾的块。</string>
@@ -2724,6 +2738,7 @@
     <string name="route_tester_resolve">域名解析(Throne)</string>
     <string name="route_tester_dns_hijack">DNS 劫持(Throne)</string>
     <string name="route_tester_dns_in_guard">DNS 入站防护(Throne)</string>
+    <string name="route_tester_tunnel_gate">隧道网关(Throne)</string>
     <string name="route_tester_block_final">阻止其余流量(Throne)</string>
     <string name="route_tester_action_route_to">路由到 %1$s</string>
     <string name="route_tester_action_bypass_to">绕过至 %1$s</string>
@@ -2851,7 +2866,6 @@
     <plurals name="iplist_log_updated">
         <item quantity="other">IP 列表 %1$s 已更新（%2$d 个条目）</item>
     </plurals>
-    <string name="endpoint_origin_group_address">分组的固定地址</string>
     <string name="endpoint_origin_list">IP 列表 \"%1$s\"</string>
     <string name="endpoint_problem_list_empty">IP 列表 \"%1$s\" 为空</string>
     <string name="endpoint_blocker_missing">该配置已不存在</string>
@@ -3131,19 +3145,11 @@
     <string name="iplist_none">无</string>
     <string name="endpoint_server_address">服务器地址</string>
     <string name="endpoint_source">来源</string>
-    <string name="endpoint_mode_inherit">跟随分组</string>
     <string name="endpoint_mode_own">自身地址</string>
     <string name="endpoint_mode_list">IP 列表</string>
-    <string name="endpoint_group_mode_own">各配置自身的地址</string>
-    <string name="endpoint_group_mode_address">固定地址</string>
     <string name="endpoint_ip_list">IP 列表</string>
-    <string name="endpoint_fixed_address">固定地址</string>
-    <string name="endpoint_fixed_address_hint">主机名或 IP 地址</string>
-    <string name="endpoint_fixed_address_invalid">请输入主机名或 IP 地址，不要带端口。</string>
     <string name="endpoint_hint_connects">连接到 %1$s（%2$s）。</string>
     <string name="endpoint_hint_own_used">%1$s，因此使用配置自身的地址。</string>
-    <string name="endpoint_group_hint_connects">各配置连接到 %1$s（%2$s）。</string>
-    <string name="endpoint_group_hint_own_used">%1$s，因此各配置使用自身的地址。</string>
     <string name="resolver_iplist_title">IP 列表</string>
     <string name="resolver_iplist_hint">此 IP 列表中的解析器，在上方各行之后使用。默认端口：53。</string>
     <string name="resolver_iplist_missing">此 IP 列表已不存在，因此不会添加任何解析器。</string>

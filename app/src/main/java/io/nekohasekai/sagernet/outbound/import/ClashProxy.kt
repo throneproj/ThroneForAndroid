@@ -7,6 +7,9 @@ import io.nekohasekai.sagernet.outbound.json.JsonObject
 import io.nekohasekai.sagernet.outbound.link.Base64Strict
 import io.nekohasekai.sagernet.validation.ParseDiag
 import io.nekohasekai.sagernet.validation.vtr
+import java.math.BigDecimal
+import java.math.MathContext
+import java.math.RoundingMode
 import java.util.TreeMap
 
 /**
@@ -28,13 +31,7 @@ class ClashProxy(@JvmField val node: JsonObject) {
     fun present(key: String): Boolean = node.contains(key) && !node.isNull(key)
 
     /** load_opt<std::string>. */
-    fun string(key: String): String = when (val value = node[key]) {
-        is String -> value
-        is Long -> value.toString()
-        is Double -> formatDouble(value)
-        is Boolean -> if (value) "true" else "false"
-        else -> ""
-    }
+    fun string(key: String): String = scalarText(node[key]) ?: ""
 
     /** load_opt<MyBool>. */
     fun bool(key: String): Boolean {
@@ -55,11 +52,7 @@ class ClashProxy(@JvmField val node: JsonObject) {
     }
 
     /** A string or a sequence of strings (alpn, host-key, h2 host ...); scalars of other types are stringified. */
-    fun strings(key: String): List<String> = when {
-        node.isString(key) -> listOf(node.string(key))
-        node.isArray(key) -> scalarStrings(node.array(key))
-        else -> emptyList()
-    }
+    fun strings(key: String): List<String> = textList(node[key], key)
 
     /**
      * WgReserved (clash.cpp) as the text Checks::WireguardReserved reads: a padded standard base64 string is mihomo's
@@ -81,50 +74,82 @@ class ClashProxy(@JvmField val node: JsonObject) {
     /** A nested option block; an empty view when the key is absent or not a mapping. */
     fun obj(key: String): ClashProxy = ClashProxy(if (node.isObject(key)) node.obj(key) else JsonObject())
 
-    /** std::map<std::string, std::string> (ws-opts headers), in the map's sorted key order. */
+    /**
+     * std::map<std::string, std::string> (ws-opts headers), read in fkYAML's sorted key order: a null value is "", a
+     * list or mapping drops its pair with a report on [key].
+     */
     fun stringMap(key: String): Map<String, String> {
         val out = TreeMap<String, String>()
         if (!node.isObject(key)) return out
         val obj = node.obj(key)
-        for (k in obj.keys()) out[k] = ClashProxy(obj).string(k)
+        for (k in obj.keys().sorted()) {
+            val value = obj[k]
+            if (value == null || value === JsonNull) out[k] = "" else itemText(value, key)?.let { out[k] = it }
+        }
         return out
     }
 
-    /** std::map<std::string, std::vector<std::string>> (http-opts headers). */
+    /** std::map<std::string, std::vector<std::string>> (http-opts headers); a dropped item is reported on [key]. */
     fun stringListMap(key: String): Map<String, List<String>> {
         val out = TreeMap<String, List<String>>()
         if (!node.isObject(key)) return out
         val obj = node.obj(key)
-        for (k in obj.keys()) out[k] = ClashProxy(obj).strings(k)
+        for (k in obj.keys().sorted()) out[k] = textList(obj[k], key)
         return out
     }
 
     companion object {
-        private fun scalarStrings(arr: JsonArray): List<String> = arr.mapNotNull {
-            when (it) {
-                is String -> it
-                is Long -> it.toString()
-                is Double -> formatDouble(it)
-                is Boolean -> if (it) "true" else "false"
-                else -> null
-            }
+        /** clashScalarText (clash.cpp): null for null, a list or a mapping. */
+        private fun scalarText(value: Any?): String? = when (value) {
+            is String -> value
+            is Long -> value.toString()
+            is Double -> formatDouble(value)
+            is Boolean -> if (value) "true" else "false"
+            else -> null
         }
 
-        /** QByteArray::number(v, 'g', 15): C's %g, which drops trailing zeros where Java's keeps them. */
-        private fun formatDouble(v: Double): String = trimG(String.format(java.util.Locale.ROOT, "%.15g", v))
+        /** clashItemText (clash.cpp): a list or mapping is dropped with a report on [key], a null silently. */
+        private fun itemText(value: Any?, key: String): String? {
+            scalarText(value)?.let { return it }
+            if (value != null && value !== JsonNull && ParseDiag.active()) {
+                ParseDiag.warn(key, vtr(R.string.validation_clash_expected_text), nodeText(value))
+            }
+            return null
+        }
 
-        private fun trimG(s: String): String {
-            val e = s.indexOfFirst { it == 'e' || it == 'E' }
-            val mantissa = if (e < 0) s else s.substring(0, e)
-            val trimmed = if (mantissa.contains('.')) mantissa.trimEnd('0').trimEnd('.') else mantissa
-            if (e < 0) return trimmed
-            val exp = s.substring(e + 1).toInt()
-            return trimmed + "e" + (if (exp < 0) "-" else "+") + Math.abs(exp).toString().padStart(2, '0')
+        /** clashTextList (clash.cpp): a string is a one-item list, a sequence its text items, anything else empty. */
+        private fun textList(value: Any?, key: String): List<String> = when (value) {
+            is String -> listOf(value)
+            is JsonArray -> value.mapNotNull { itemText(it, key) }
+            else -> emptyList()
+        }
+
+        /** QString::number(v, 'g', 15): the exact value rounded half up to 15 digits; Java's %g rounds its shortest digits. */
+        internal fun formatDouble(v: Double): String {
+            if (v.isNaN()) return "nan"
+            if (v.isInfinite()) return if (v < 0) "-inf" else "inf"
+            if (v == 0.0) return "0"
+            val rounded = BigDecimal(v).round(MathContext(15, RoundingMode.HALF_UP)).stripTrailingZeros()
+            val digits = rounded.unscaledValue().abs().toString()
+            // The decimal point's position: the value is 0.<digits> x 10^decpt.
+            val decpt = digits.length - rounded.scale()
+            val sign = if (v < 0) "-" else ""
+            if (decpt > -4 && decpt <= 15) {
+                return sign + when {
+                    decpt <= 0 -> "0." + "0".repeat(-decpt) + digits
+                    decpt < digits.length -> digits.substring(0, decpt) + "." + digits.substring(decpt)
+                    else -> digits + "0".repeat(decpt - digits.length)
+                }
+            }
+            val mantissa = if (digits.length > 1) digits[0] + "." + digits.substring(1) else digits
+            val exp = decpt - 1
+            return sign + mantissa + "e" + (if (exp < 0) "-" else "+") + Math.abs(exp).toString().padStart(2, '0')
         }
 
         /** clashReadInt (clash.cpp): a whole decimal number in int range, as a number or as trimmed text. */
         private fun readInt(value: Any): Int? = when (value) {
             is Long -> if (value in Int.MIN_VALUE..Int.MAX_VALUE) value.toInt() else null
+            is Double -> if (value.isFinite() && value == Math.floor(value) && value >= Int.MIN_VALUE && value <= Int.MAX_VALUE) value.toInt() else null
             is String -> value.trim().let { if (Regex("[+-]?[0-9]+").matches(it)) it.toIntOrNull() else null }
             else -> null
         }

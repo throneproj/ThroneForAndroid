@@ -1,5 +1,6 @@
 package io.nekohasekai.sagernet.route
 
+import io.nekohasekai.sagernet.outbound.QtStrings
 import java.util.zip.CRC32
 
 object RuleSets {
@@ -19,7 +20,7 @@ object RuleSets {
 
     /** The sing-box format of a rule-set URL; "" when it names neither a .srs nor a .json file (rule_set_url_format). */
     fun urlFormat(entry: String): String {
-        val name = UrlText.fileName(entry.trim())
+        val name = UrlText.fileName(QtStrings.trimmed(entry))
         return when {
             name.contains(".srs") -> FORMAT_BINARY
             name.endsWith(".json", ignoreCase = true) -> FORMAT_SOURCE
@@ -27,19 +28,19 @@ object RuleSets {
         }
     }
 
-    /** An http(s) URL naming a .srs or .json file (get_rule_set_name, RouteRule.h). */
+    /** An http(s) URL naming a .srs or .json file (is_rule_set_url, RouteRule.cpp). */
     fun isUrl(entry: String): Boolean {
-        val parts = UrlText.parse(entry.trim()) ?: return false
+        val parts = UrlText.parse(QtStrings.trimmed(entry)) ?: return false
         if (parts.scheme != "http" && parts.scheme != "https") return false
         return urlFormat(entry).isNotEmpty()
     }
 
     /**
-     * The rule-set tag of a rule_set entry: names unchanged; URLs become `<file with .srs→-srs, .json→-json>-<crc32>`.
-     * The desktop hashes with qHash, but the tag only has to be stable and shared by the rule and its definition.
+     * The rule-set tag of a rule_set entry (get_rule_set_name, RouteRule.cpp): names unchanged; URLs become
+     * `<file with .srs→-srs, .json→-json>-<crc32>`, the same tag on both apps.
      */
     fun tagFor(entry: String): String {
-        val e = entry.trim()
+        val e = QtStrings.trimmed(entry)
         if (!isUrl(e)) return e
         val crc = CRC32().apply { update(e.toByteArray(Charsets.UTF_8)) }.value
         val name = UrlText.fileName(e).replace(".srs", "-srs").replace(".json", "-json", ignoreCase = true)

@@ -196,11 +196,10 @@ class Custom : Outbound("custom") {
         if (removed) config = JsonWriter.writeIndented(root)
     }
 
-    /** custom.h:92-98: only raw sing-box outbound JSON can describe an endpoint. */
+    /** custom.h IsEndpoint: only raw sing-box outbound JSON can describe an endpoint, of a type the core registers only as one. */
     override fun isEndpoint(): Boolean {
         if (subtype != CUSTOM_OUTBOUND) return false
-        val t = configObject().string("type")
-        return t == "wireguard" || t == "tailscale" || t == "masque"
+        return configObject().string("type") in ENDPOINT_TYPES
     }
 
     /** custom.h:100. */
@@ -239,22 +238,6 @@ class Custom : Outbound("custom") {
         const val CUSTOM_XRAY_FULL_CONFIG = "xrayfullconfig"
 
         private val SUBTYPES = listOf(CUSTOM_OUTBOUND, CUSTOM_FULL_CONFIG, CUSTOM_XRAY_OUTBOUND, CUSTOM_XRAY_FULL_CONFIG)
-
-        /**
-         * SubscriptionParser.cpp:344-350: a JSON document that is one sing-box outbound object (it has `type`, and
-         * is neither a config with `outbounds`/`endpoints` nor an Xray outbound with `protocol`) is stored as JSON
-         * text. Null when the text is not such an object. Android stores the Indented re-serialization rather than the
-         * source: the lenient reader takes text (raw control characters in strings) that the strict check refuses.
-         */
-        @JvmStatic
-        fun fromSingBoxOutboundText(text: String): Custom? {
-            val obj = JsonInput.parseObjectOrNull(text) ?: return null
-            if (obj.contains("protocol") || obj.contains("outbounds") || obj.contains("endpoints") || !obj.contains("type")) return null
-            val custom = Custom()
-            custom.subtype = CUSTOM_OUTBOUND
-            custom.config = JsonWriter.writeIndented(obj)
-            return custom
-        }
 
         /**
          * SubscriptionParser.cpp:164-179 makeProfileForXrayOutbound: infrastructure protocols are dropped, a VLESS
@@ -687,6 +670,10 @@ private fun writesFileMessage() = vtr(R.string.validation_custom_writes_file)
 private fun xrayReverseMessage() = vtr(R.string.validation_custom_xray_reverse)
 
 private val LOCAL_INBOUND_TYPES = listOf("mixed", "socks", "http", "direct", "redirect", "tproxy")
+
+private val ENDPOINT_TYPES = setOf(
+    "wireguard", "tailscale", "masque", "masque-client", "masque-server", "openvpn-client", "openvpn-server", "openconnect",
+)
 
 /** QHostAddress(text).isLoopback(): 127.0.0.0/8, ::1 and the v4-mapped 127.0.0.0/8, a scope id allowed. */
 private fun isLoopbackLiteral(text: String): Boolean {

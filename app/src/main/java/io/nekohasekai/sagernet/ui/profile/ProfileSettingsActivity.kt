@@ -367,7 +367,7 @@ abstract class ProfileSettingsActivity<T : Outbound>(
         }
     }
 
-    /** The WARP finder's "use as the profile's own address": the endpoint source becomes Own. */
+    /** The WARP finder's "use as the profile's own address": the endpoint source becomes "Own address" (`{}`). */
     fun useOwnEndpoint() {
         endpointSection?.useOwn()
     }
@@ -393,7 +393,7 @@ abstract class ProfileSettingsActivity<T : Outbound>(
             try {
                 activity = (requireActivity() as ProfileSettingsActivity<*>).apply {
                     createPreferences(savedInstanceState, rootKey)
-                    endpointSection = EndpointSourceSection(this@MyPreferenceFragmentCompat, DataStore.editingGroup).also { it.attach() }
+                    endpointSection = EndpointSourceSection(this@MyPreferenceFragmentCompat).also { it.attach() }
                     attachValidation(this@MyPreferenceFragmentCompat)
                 }
             } catch (e: Exception) {

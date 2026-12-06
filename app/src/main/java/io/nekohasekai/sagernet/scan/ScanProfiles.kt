@@ -131,7 +131,7 @@ object ScanProfiles {
             out.disable_version_fallback = false
         }
         entity.putOutbound(out)
-        if (EndpointSources.resolve(EndpointSources.effective(entity)).address.isNotEmpty()) {
+        if (EndpointSources.resolve(EndpointSource.fromJsonText(entity.endpointJson)).address.isNotEmpty()) {
             entity.endpointJson = EndpointSource(EndpointSource.Mode.Own).toJsonText()
         }
         return true

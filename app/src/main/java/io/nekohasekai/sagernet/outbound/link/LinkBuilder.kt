@@ -1,9 +1,11 @@
 package io.nekohasekai.sagernet.outbound.link
 
 /**
- * Builds `QUrl::toString(QUrl::FullyEncoded)` output for the setScheme/setHost/setPort/setUserName/setPassword/
- * setFragment/setQuery(QUrlQuery) sequence every desktop ExportToLink uses. An invalid host or port yields ""
- * exactly like toString() on an invalid QUrl.
+ * Builds the `QUrl::toString(QUrl::FullyEncoded)` output of the setScheme/setHost/setPort/setUserName/setPassword/
+ * setFragment/setQuery(QUrlQuery) sequence every desktop ExportToLink uses, with query values written as plain text
+ * (queryText): a '%' becomes %25 and a '+' stays literal (except with [plusAsEscape]), so each value reads back as
+ * stored. An invalid host or port yields "", where the desktop writes what QUrl keeps (`trojan://pw@:443`, or the
+ * link without its port); such a profile cannot connect either way.
  */
 class LinkBuilder(@JvmField val scheme: String) {
     @JvmField var host: String = ""
@@ -30,7 +32,7 @@ class LinkBuilder(@JvmField val scheme: String) {
         return this
     }
 
-    /** QUrlQuery::addQueryItem with a plain (decoded) value. */
+    /** QUrlQuery::addQueryItem(key, queryText(value)): [value] is plain text and is written so that it reads back as is. */
     fun addQueryItem(key: String, value: String): LinkBuilder {
         query.add(Item(key, value, false))
         return this
@@ -45,7 +47,7 @@ class LinkBuilder(@JvmField val scheme: String) {
         return this
     }
 
-    /** mergeUrlQuery (utils.cpp:7-14). */
+    /** mergeUrlQuery (utils.cpp). */
     fun addQueryItems(items: List<Pair<String, String>>): LinkBuilder {
         for ((k, v) in items) query.add(Item(k, v, false))
         return this
