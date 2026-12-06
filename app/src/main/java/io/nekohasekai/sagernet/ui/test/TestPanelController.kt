@@ -46,6 +46,7 @@ import io.nekohasekai.sagernet.database.GroupSortAction
 import io.nekohasekai.sagernet.database.GroupSortMethod
 import io.nekohasekai.sagernet.database.ProfileManager
 import io.nekohasekai.sagernet.database.ProxyEntity
+import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.database.TestBy
 import io.nekohasekai.sagernet.ui.profiles.GroupFields
 import io.nekohasekai.sagernet.ktx.confirmAction
@@ -163,7 +164,14 @@ class TestPanelController(
     private val errorColor = TestFormat.themeColor(context, R.attr.colorError, FAILED_COLOR)
 
     @ColorInt
-    private val okColor = TestFormat.latencyColor(1)
+    private val panelColor = TestFormat.themeColor(context, R.attr.cardElevatedSurfaceColor, Color.WHITE)
+
+    /** Latency colours on the panel card: for text, and for bars, swatches and the status icon. */
+    private val latencyText = LatencyColors.text(context, panelColor)
+    private val latencyGraphic = LatencyColors.graphic(context, panelColor)
+
+    @ColorInt
+    private val okColor = latencyGraphic.success
 
     @ColorInt
     private val uploadColor = companionColor(accent)
@@ -288,13 +296,14 @@ class TestPanelController(
         progress.failedColor = FAILED_COLOR
         progress.testingColor = ColorUtils.setAlphaComponent(accent, 0x73)
         progress.trackColor = trackColor
+        histogram.colors = latencyGraphic
         histogram.labelColor = textSecondary
         histogram.axisColor = trackColor
         chart.downloadColor = accent
         chart.uploadColor = uploadColor
         chart.gridColor = trackColor
         chart.labelColor = textSecondary
-        okCount.setTextColor(okColor)
+        okCount.setTextColor(latencyText.success)
         failedCount.setTextColor(FAILED_COLOR)
         latencyTitle.setTextColor(accent)
         countryTitle.setTextColor(accent)
@@ -459,7 +468,12 @@ class TestPanelController(
             iconTint = tint
             ImageViewCompat.setImageTintList(icon, ColorStateList.valueOf(tint))
         }
-        val kind = TestFormat.kindLabel(context, s.kind)
+        val step = TestFormat.kindLabel(context, s.kind)
+        val kind = if (s.compound && s.kind != TestSpec.KIND_COMPOUND) {
+            context.getString(R.string.compound_test_step, step)
+        } else {
+            step
+        }
         title.setTextIfChanged(
             if (s.scopeLabel.isEmpty()) kind else context.getString(R.string.test_panel_title, kind, s.scopeLabel)
         )
@@ -585,12 +599,12 @@ class TestPanelController(
             text.setSpan(ForegroundColorSpan(color), start, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             text.append(' ').append(label).append(' ').append(count.toString())
         }
-        item(TestFormat.latencyColor(1), context.getString(R.string.test_panel_band_fast), bands[0])
-        item(TestFormat.latencyColor(101), context.getString(R.string.test_panel_band_medium), bands[1])
-        item(TestFormat.latencyColor(301), context.getString(R.string.test_panel_band_slow), bands[2])
-        item(TestFormat.latencyColor(-1), context.getString(R.string.test_panel_failed), data.failed)
+        item(latencyGraphic.success, context.getString(R.string.test_panel_band_fast), bands[0])
+        item(latencyGraphic.warning, context.getString(R.string.test_panel_band_medium), bands[1])
+        item(latencyGraphic.danger, context.getString(R.string.test_panel_band_slow), bands[2])
+        item(latencyGraphic.muted, context.getString(R.string.test_panel_failed), data.failed)
         if (data.connectOnly > 0) {
-            item(TestFormat.latencyColor(-2), context.getString(R.string.test_panel_band_connect_only), data.connectOnly)
+            item(latencyGraphic.info, context.getString(R.string.test_panel_band_connect_only), data.connectOnly)
         }
         legend.text = text
         histogram.contentDescription = context.getString(
@@ -713,7 +727,7 @@ class TestPanelController(
                 val flag = TestFormat.flag(r.country)
                 val latency = TestFormat.latency(context, r.latency)
                 value = if (flag.isEmpty()) latency else "$flag $latency"
-                row.value.setTextColor(TestFormat.latencyColor(r.latency))
+                row.value.setTextColor(latencyText.of(r.latency).takeIf { it != 0 } ?: textPrimary)
                 row.bars.isVisible = false
             }
             row.value.setTextIfChanged(value)
@@ -873,14 +887,16 @@ class TestPanelController(
         if (candidates.isEmpty()) return
         runOnDefaultDispatcher {
             // auto_clear_unavailable may already have deleted them in :bg.
-            val position = candidates.withIndex().associate { it.value to it.index }
-            val existing = ProfileManager.getProfiles(candidates).sortedBy { position[it.id] }
-            val existingIds = existing.map { it.id }
-            val existingSet = existingIds.toHashSet()
+            val existingSet = candidates.chunked(ProfileManager.CHUNK)
+                .flatMapTo(HashSet()) { SagerDatabase.proxyDao.existingIds(it) }
+            val existingIds = candidates.filter { it in existingSet }
             val gone = candidates.filter { it !in existingSet }
             if (gone.isNotEmpty()) TestSessionClient.markRemoved(gone)
-            if (existing.isEmpty()) return@runOnDefaultDispatcher
-            val names = existing.take(10).map { it.displayName() }
+            if (existingIds.isEmpty()) return@runOnDefaultDispatcher
+            // Only the names the confirmation lists are loaded.
+            val shown = existingIds.take(10)
+            val rows = ProfileManager.getProfiles(shown).associateBy { it.id }
+            val names = shown.mapNotNull { rows[it]?.displayName() }
             val skipConfirmation = DataStore.skipDeleteConfirmation
             val warning = if (skipConfirmation) "" else GroupRepo.hopWarning(existingIds)
             onMainDispatcher {
@@ -890,9 +906,9 @@ class TestPanelController(
                 } else {
                     context.confirmAction(
                         context.resources.getQuantityString(
-                            R.plurals.confirm_remove_unavailable, existing.size, existing.size
+                            R.plurals.confirm_remove_unavailable, existingIds.size, existingIds.size
                         ),
-                        context.nameList(names, total = existing.size) + warning,
+                        context.nameList(names, total = existingIds.size) + warning,
                         R.string.delete,
                     ) { deleteProfiles(existingIds) }
                 }

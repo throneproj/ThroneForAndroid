@@ -2936,6 +2936,19 @@
         <item quantity="many">Не удалось проверить %d профилей: сеть была недоступна.</item>
         <item quantity="other">Не удалось проверить %d профилей: сеть была недоступна.</item>
     </plurals>
+    <string name="compound_test">Комплексный тест</string>
+    <string name="compound_test_step">Комплексный тест · %1$s</string>
+    <string name="compound_test_intro">Каждый шаг проверяет только профили, прошедшие предыдущий.</string>
+    <string name="compound_test_remove_unavailable">Удалить недоступные</string>
+    <string name="compound_test_remove_unavailable_tip">Удаляет профили, не прошедшие URL-тест.</string>
+    <string name="compound_test_services_tip">Профиль проходит, только если ему доступны все выбранные сервисы.</string>
+    <string name="compound_test_choose_services">Выберите сервисы</string>
+    <string name="compound_test_no_services">Выберите хотя бы один сервис для проверки сервисов в комплексном тесте.</string>
+    <string name="compound_test_services_unlisted">Ни одного из сервисов комплексного теста нет в текущем списке сервисов.</string>
+    <string name="compound_test_url_passed">Комплексный тест: URL-тест прошли %1$d из %2$d профилей.</string>
+    <string name="compound_test_fastest">Комплексный тест: к проверке сервисов переходят только %1$d самых быстрых из %2$d профилей.</string>
+    <string name="compound_test_services_passed">Комплексный тест: выбранные сервисы доступны для %1$d из %2$d профилей.</string>
+    <string name="compound_test_finished">Комплексный тест завершён!</string>
     <string name="route_rule_tls_fragment_handshake">Хэндшейк</string>
     <string name="route_rule_tls_fragment_records">Записи</string>
     <string name="route_rule_tls_fragment_both">Хэндшейк + записи</string>

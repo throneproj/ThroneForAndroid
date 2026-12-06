@@ -3,6 +3,7 @@ package io.nekohasekai.sagernet.ui
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -36,6 +37,8 @@ import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
 import io.nekohasekai.sagernet.ui.profile.ProfileSettingsActivity
 import io.nekohasekai.sagernet.ui.profile.profileSettingsIntent
 import io.nekohasekai.sagernet.ui.profiles.ProfilesDbWatcher
+import io.nekohasekai.sagernet.ui.test.LatencyColors
+import io.nekohasekai.sagernet.ui.test.TestFormat
 import io.nekohasekai.sagernet.widget.applyInsetPadding
 import io.nekohasekai.sagernet.widget.applyListInsets
 import kotlinx.coroutines.Dispatchers
@@ -97,6 +100,11 @@ class AutoSelectorStatusActivity : ThemedActivity(), SagerConnection.Callback {
     private var profileIds: List<Long>? = null
     private var storedStale = true
     private var shownNoticeAt = 0L
+
+    /** The member rows sit on the window background. */
+    private val latencyColors by lazy {
+        LatencyColors.text(this, TestFormat.themeColor(this, android.R.attr.colorBackground, Color.WHITE))
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -570,13 +578,13 @@ class AutoSelectorStatusActivity : ThemedActivity(), SagerConnection.Callback {
             if (member != null) {
                 row.latency.text = if (member.averageMs > 0) getString(R.string.autosel_ms, member.averageMs) else stateText(member)
                 val latency = if (member.averageMs > 0) member.averageMs else if (member.isDead) -1 else 0
-                colorLatency(ProxyEntity(latency = latency).latencyColor())
+                colorLatency(latencyColors.of(latency))
                 row.age.text = getString(R.string.autosel_last_ok_short, AutoSelectorTexts.ago(this@AutoSelectorStatusActivity, member.lastOkMs))
                 row.age.isVisible = true
             } else {
                 val latency = profile?.latency ?: 0
                 row.latency.text = latencyText(latency)
-                colorLatency(profile?.latencyColor() ?: 0)
+                colorLatency(latencyColors.of(latency))
                 val at = profile?.latencyAt ?: 0L
                 row.age.text = AutoSelectorTexts.ago(this@AutoSelectorStatusActivity, at * 1000)
                 row.age.isVisible = latency != 0 && at > 0

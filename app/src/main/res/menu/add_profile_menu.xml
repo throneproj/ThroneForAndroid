@@ -144,6 +144,9 @@
                                 android:id="@+id/action_test_service"
                                 android:title="@string/service_check" />
                             <item
+                                android:id="@+id/action_test_compound"
+                                android:title="@string/compound_test" />
+                            <item
                                 android:id="@+id/action_test_stop"
                                 android:title="@string/profiles_test_stop"
                                 android:visible="false" />

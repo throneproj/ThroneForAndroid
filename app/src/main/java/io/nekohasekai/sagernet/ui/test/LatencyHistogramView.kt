@@ -2,6 +2,7 @@ package io.nekohasekai.sagernet.ui.test
 
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.util.AttributeSet
@@ -9,14 +10,13 @@ import android.util.TypedValue
 import android.view.View
 import androidx.annotation.ColorInt
 import io.nekohasekai.sagernet.R
-import io.nekohasekai.sagernet.database.ProxyEntity
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * Latency distribution: five bars per desktop colour band (≤100, ≤300, >300 ms, coloured like
- * ProxyEntity.latencyColor), then the failed results and, when present, the VPN connect-only ones.
+ * Latency distribution: five bars per desktop colour band (≤100, ≤300, >300 ms, in the [colors] of their
+ * latency), then the failed results and, when present, the VPN connect-only ones.
  */
 class LatencyHistogramView @JvmOverloads constructor(
     context: Context,
@@ -31,13 +31,15 @@ class LatencyHistogramView @JvmOverloads constructor(
     }
     private val bar = RectF()
 
-    private val binColors = IntArray(LatencyHistogram.BIN_COUNT) {
-        TestFormat.latencyColor(LatencyHistogram.sampleOf(it))
-    }
-    private val failedColor = TestFormat.latencyColor(-1)
-    private val connectOnlyColor = TestFormat.latencyColor(ProxyEntity.LATENCY_CONNECT_ONLY)
     private val failedLabel = context.getString(R.string.test_panel_axis_failed)
     private val connectOnlyLabel = context.getString(R.string.test_panel_axis_connect_only)
+
+    /** Bar colours for the background the view is drawn on; the theme surface's until the panel sets its own. */
+    internal var colors = LatencyColors.graphic(context, TestFormat.themeColor(context, R.attr.colorSurface, Color.WHITE))
+        set(value) {
+            field = value
+            invalidate()
+        }
 
     @ColorInt
     var labelColor = 0x8A808080.toInt()
@@ -103,10 +105,10 @@ class LatencyHistogramView @JvmOverloads constructor(
             }
         }
 
-        for (i in 0 until n) drawBar(i.toFloat(), bins[i], binColors[i])
+        for (i in 0 until n) drawBar(i.toFloat(), bins[i], colors.of(LatencyHistogram.sampleOf(i)))
         val failedSlot = n + GAP_SLOTS
-        drawBar(failedSlot, data.failed, failedColor)
-        if (data.connectOnly > 0) drawBar(failedSlot + 1, data.connectOnly, connectOnlyColor)
+        drawBar(failedSlot, data.failed, colors.muted)
+        if (data.connectOnly > 0) drawBar(failedSlot + 1, data.connectOnly, colors.info)
 
         axisPaint.color = axisColor
         canvas.drawLine(left, baseY, left + n * slotW, baseY, axisPaint)

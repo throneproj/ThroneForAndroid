@@ -17,8 +17,10 @@ import androidx.annotation.StyleRes
 import androidx.core.widget.NestedScrollView
 import androidx.core.widget.TextViewCompat
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.elevation.ElevationOverlayProvider
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.ktx.dp2px
+import io.nekohasekai.sagernet.ktx.dp2pxf
 import io.nekohasekai.sagernet.outbound.json.JsonObject
 
 /**
@@ -29,6 +31,9 @@ import io.nekohasekai.sagernet.outbound.json.JsonObject
 internal object ServiceCheckDialog {
 
     private const val ICON_DP = 20
+
+    /** At least the dialog window's elevation, so the overlay walked against is never darker than the real one. */
+    private const val DIALOG_ELEVATION_DP = 24
 
     /** [document] is the profile's `service_checks` column; nothing is shown for an empty or unreadable one. */
     fun show(context: Context, profileName: String, document: String) {
@@ -44,14 +49,20 @@ internal object ServiceCheckDialog {
 
     private class Builder(private val context: Context) {
 
-        @ColorInt
-        private val success = TestFormat.latencyColor(1)
+        /** On the dialog surface, plain and as a dark theme's elevation overlay lightens it. */
+        private val statusColors = TestFormat.themeColor(context, R.attr.colorSurface, Color.WHITE).let { surface ->
+            val raised = ElevationOverlayProvider(context).compositeOverlayIfNeeded(surface, dp2pxf(DIALOG_ELEVATION_DP))
+            LatencyColors.text(context, surface, raised)
+        }
 
         @ColorInt
-        private val warning = TestFormat.latencyColor(101)
+        private val success = statusColors.success
 
         @ColorInt
-        private val danger = TestFormat.latencyColor(301)
+        private val warning = statusColors.warning
+
+        @ColorInt
+        private val danger = statusColors.danger
 
         @ColorInt
         private val muted = TestFormat.themeColor(context, android.R.attr.textColorSecondary, Color.GRAY)

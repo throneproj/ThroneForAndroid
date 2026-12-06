@@ -3,6 +3,7 @@ package io.nekohasekai.sagernet.ui.profile
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Intent
+import android.graphics.Color
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -41,6 +42,7 @@ import io.nekohasekai.sagernet.outbound.types.Custom
 import io.nekohasekai.sagernet.ui.FormIssue
 import io.nekohasekai.sagernet.ui.ProfileSelectActivity
 import io.nekohasekai.sagernet.ui.ValidationForm
+import io.nekohasekai.sagernet.ui.test.LatencyColors
 import io.nekohasekai.sagernet.ui.test.TestFormat
 import io.nekohasekai.sagernet.validation.Severity
 import io.nekohasekai.sagernet.validation.vplural
@@ -78,6 +80,15 @@ class ChainSettingsActivity : ProfileSettingsActivity<Chain>(R.layout.layout_cha
     private var stepRows: List<StepRow>? = null
     private var stepTest: ChainStepClient? = null
     private lateinit var stepStatus: TextView
+
+    /** On the hop cards and on the window background under the status line. */
+    private val stepColors by lazy {
+        LatencyColors.text(
+            this,
+            TestFormat.themeColor(this, R.attr.colorSurface, Color.WHITE),
+            TestFormat.themeColor(this, android.R.attr.colorBackground, Color.WHITE),
+        )
+    }
 
     override fun issueKey(field: String): String? = if (field == "list") KEY_HOPS else null
 
@@ -256,7 +267,7 @@ class ChainSettingsActivity : ProfileSettingsActivity<Chain>(R.layout.layout_cha
 
     @ColorInt
     private fun roleColor(role: StepRole): Int = when (role) {
-        StepRole.SUCCESS -> TestFormat.latencyColor(1)
+        StepRole.SUCCESS -> stepColors.success
         StepRole.DANGER -> TestFormat.themeColor(this, R.attr.colorError, DANGER_FALLBACK)
         StepRole.MUTED -> getColorAttr(android.R.attr.textColorSecondary)
     }

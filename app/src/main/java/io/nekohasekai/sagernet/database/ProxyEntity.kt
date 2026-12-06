@@ -1,7 +1,6 @@
 package io.nekohasekai.sagernet.database
 
 import android.os.Parcelable
-import androidx.annotation.ColorInt
 import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
@@ -239,19 +238,6 @@ data class ProxyEntity(
         return true
     }
 
-    /** Profile::DisplayLatencyColor; 0 = no colour (untested). */
-    @ColorInt
-    fun latencyColor(): Int = when {
-        latency == LATENCY_CONNECT_ONLY -> COLOR_CONNECT_ONLY
-        // No result, so the theme's own text colour, as for untested.
-        latency == LATENCY_INCONCLUSIVE -> 0
-        latency < 0 -> COLOR_FAILED
-        latency == 0 -> 0
-        latency <= 100 -> COLOR_FAST
-        latency <= 300 -> COLOR_MEDIUM
-        else -> COLOR_SLOW
-    }
-
     companion object {
         const val TABLE = "profiles"
 
@@ -263,12 +249,6 @@ data class ProxyEntity(
 
         /** The rate text of a failed speed test. */
         const val SPEED_NA = "N/A"
-
-        @ColorInt private const val COLOR_CONNECT_ONLY = 0xFF00ACC1.toInt()
-        @ColorInt private const val COLOR_FAILED = 0xFF9E9E9E.toInt()
-        @ColorInt private const val COLOR_FAST = 0xFF43A047.toInt()
-        @ColorInt private const val COLOR_MEDIUM = 0xFFF9A825.toInt()
-        @ColorInt private const val COLOR_SLOW = 0xFFE53935.toInt()
 
         /** Profile::IsWorking for a latency code: a measured latency or a connect-only tunnel. */
         @JvmStatic

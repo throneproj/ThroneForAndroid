@@ -26,6 +26,9 @@
                 android:id="@+id/action_test_service"
                 android:title="@string/service_check" />
             <item
+                android:id="@+id/action_test_compound"
+                android:title="@string/compound_test" />
+            <item
                 android:id="@+id/action_clear_test_results"
                 android:title="@string/profiles_clear_results" />
         </menu>

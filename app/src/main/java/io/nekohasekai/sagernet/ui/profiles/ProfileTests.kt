@@ -11,6 +11,8 @@ import io.nekohasekai.sagernet.database.ProxyGroup
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
 import io.nekohasekai.sagernet.ktx.snackbar
 import io.nekohasekai.sagernet.ui.ConfigurationFragment
+import io.nekohasekai.sagernet.ui.test.CompoundPlan
+import io.nekohasekai.sagernet.ui.test.CompoundTestDialog
 import io.nekohasekai.sagernet.ui.test.ServiceCheckSelector
 import io.nekohasekai.sagernet.ui.test.ServiceResults
 import io.nekohasekai.sagernet.ui.test.TestSessionClient
@@ -116,6 +118,58 @@ internal object ProfileTests {
                 if (it) showTestedColumnOfRunning(TestSpec.KIND_SERVICE)
             }
         }
+    }
+
+    /** Compound Test of the group's members, counted like the selection. */
+    fun startCompoundGroup(host: ConfigurationFragment, groupId: Long) {
+        CompoundTestDialog.show(host.requireContext()) { plan ->
+            host.launchIo {
+                val count = ProfileManager.memberIds(groupId).size
+                host.onUi {
+                    startCompound(host, plan, groupId, count) {
+                        TestSessionClient.startGroup(TestSpec.KIND_COMPOUND, groupId, plan)
+                    }
+                }
+            }
+        }
+    }
+
+    /** Compound Test of the selected profiles (or one). */
+    fun startCompoundProfiles(host: ConfigurationFragment, ids: List<Long>, groupId: Long) {
+        if (ids.isEmpty()) return
+        CompoundTestDialog.show(host.requireContext()) { plan ->
+            startCompound(host, plan, groupId, ids.size) {
+                TestSessionClient.startProfiles(TestSpec.KIND_COMPOUND, ids, groupId, plan)
+            }
+        }
+    }
+
+    /**
+     * startCompoundTest (mainwindow_setup.cpp): without a URL test first every profile goes on to the service check, so
+     * more than the runner's limit is refused; the rows show the latency, else the speed, the run measures.
+     */
+    private fun startCompound(
+        host: ConfigurationFragment,
+        plan: CompoundPlan,
+        groupId: Long,
+        count: Int,
+        start: () -> Boolean,
+    ) {
+        if (plan.services && !plan.url && count > TestSpec.SERVICE_MAX_PROFILES) {
+            val context = host.requireContext()
+            MaterialAlertDialogBuilder(context)
+                .setTitle(R.string.compound_test)
+                .setMessage(context.getString(R.string.service_check_too_many, TestSpec.SERVICE_MAX_PROFILES))
+                .setPositiveButton(android.R.string.ok, null)
+                .show()
+            return
+        }
+        val shown = when {
+            plan.url -> TestSpec.KIND_URL
+            plan.speed -> TestSpec.KIND_SPEED
+            else -> TestSpec.KIND_SERVICE
+        }
+        report(host, showTested(shown, groupId, start()))
     }
 
     /** startServiceChecks (mainwindow_setup.cpp): refused above the runner's limit, asked first above 20 profiles. */

@@ -78,6 +78,7 @@ internal object TestFormat {
             TestSpec.KIND_IP -> R.string.test_panel_kind_ip
             TestSpec.KIND_SPEED -> R.string.test_panel_kind_speed
             TestSpec.KIND_SERVICE -> R.string.service_check
+            TestSpec.KIND_COMPOUND -> R.string.compound_test
             else -> R.string.test_panel_kind_url
         }
     )
@@ -95,10 +96,6 @@ internal object TestFormat {
 
     fun profileName(context: Context, profileId: Long, name: String): String =
         name.ifEmpty { context.getString(R.string.test_panel_unnamed, profileId) }
-
-    /** Desktop latency colour band of [ms] (ProxyEntity.latencyColor). */
-    @ColorInt
-    fun latencyColor(ms: Int): Int = ProxyEntity(latency = ms).latencyColor()
 
     /** A theme colour that may be a literal or a (state list) resource. */
     @ColorInt

@@ -103,14 +103,20 @@ internal class TestNotification(private val session: TestSession) {
     }
 
     private fun build(): Notification {
-        val kind = app.getString(
+        val step = app.getString(
             when (session.kind) {
                 TestSpec.KIND_IP -> R.string.test_engine_kind_ip
                 TestSpec.KIND_SPEED -> R.string.test_engine_kind_speed
                 TestSpec.KIND_SERVICE -> R.string.service_check
+                TestSpec.KIND_COMPOUND -> R.string.compound_test
                 else -> R.string.test_engine_kind_url
             }
         )
+        val kind = if (session.spec.kind == TestSpec.KIND_COMPOUND && session.kind != TestSpec.KIND_COMPOUND) {
+            app.getString(R.string.compound_test_step, step)
+        } else {
+            step
+        }
         val scope = if (session.spec.testCurrent) app.getString(R.string.test_engine_scope_current) else scope
         val total = session.total
         val done = session.doneCount.coerceAtMost(total)

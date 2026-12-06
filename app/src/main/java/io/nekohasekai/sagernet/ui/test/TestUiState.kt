@@ -143,6 +143,8 @@ data class TestUiState(
     val testingProgress: TestingProgress? = null,
     /** Failed profiles removed from the panel's "Remove unavailable". */
     val removed: Set<Long> = emptySet(),
+    /** A compound test: [kind] is the step that runs, or `TestSpec.KIND_COMPOUND` before the first one. */
+    val compound: Boolean = false,
 ) {
     val active: Boolean get() = kind >= 0
 

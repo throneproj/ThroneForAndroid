@@ -1,6 +1,7 @@
 package io.nekohasekai.sagernet.ui.profiles
 
 import android.annotation.SuppressLint
+import android.content.Context
 import android.os.SystemClock
 import android.view.LayoutInflater
 import android.view.ViewGroup
@@ -24,6 +25,7 @@ import io.nekohasekai.sagernet.database.preference.OnPreferenceDataStoreChangeLi
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
 import io.nekohasekai.sagernet.ui.ConfigurationFragment
+import io.nekohasekai.sagernet.ui.test.LatencyColors
 import io.nekohasekai.sagernet.ui.test.RowPhase
 import io.nekohasekai.sagernet.ui.test.ServiceResults
 import io.nekohasekai.sagernet.ui.test.TestUiState
@@ -109,6 +111,12 @@ internal class ProfileListAdapter(private val fragment: ProfileListFragment) :
 
     /** groups.show_services: the rows' service icons. */
     val showServices: Boolean get() = group?.showServices ?: true
+
+    private var latencyColors: LatencyColors? = null
+
+    /** The cards' latency colours, resolved once: a theme change recreates the screen and with it this adapter. */
+    fun latencyColors(context: Context): LatencyColors =
+        latencyColors ?: ProfileRowHolder.latencyColors(context).also { latencyColors = it }
 
     /** The group's order as stored. */
     var memberIds: List<Long> = emptyList()

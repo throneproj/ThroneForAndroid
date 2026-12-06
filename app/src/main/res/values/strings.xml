@@ -3038,6 +3038,19 @@
         <item quantity="one">%d profile could not be tested because the network was unavailable.</item>
         <item quantity="other">%d profiles could not be tested because the network was unavailable.</item>
     </plurals>
+    <string name="compound_test">Compound test</string>
+    <string name="compound_test_step">Compound test · %1$s</string>
+    <string name="compound_test_intro">Each step tests only the profiles that passed the one before.</string>
+    <string name="compound_test_remove_unavailable">Remove unavailable</string>
+    <string name="compound_test_remove_unavailable_tip">Deletes the profiles that fail the URL test.</string>
+    <string name="compound_test_services_tip">A profile passes only if it reaches every chosen service.</string>
+    <string name="compound_test_choose_services">Choose services</string>
+    <string name="compound_test_no_services">Choose at least one service for the compound test\'s service check.</string>
+    <string name="compound_test_services_unlisted">None of the compound test\'s services are in the current service list.</string>
+    <string name="compound_test_url_passed">Compound test: %1$d of %2$d profiles passed the URL test.</string>
+    <string name="compound_test_fastest">Compound test: only the %1$d fastest of %2$d profiles go on to the service check.</string>
+    <string name="compound_test_services_passed">Compound test: %1$d of %2$d profiles reach the chosen services.</string>
+    <string name="compound_test_finished">Compound test finished!</string>
     <string name="route_rule_tls_fragment_handshake">Handshake</string>
     <string name="route_rule_tls_fragment_records">Records</string>
     <string name="route_rule_tls_fragment_both">Handshake + records</string>

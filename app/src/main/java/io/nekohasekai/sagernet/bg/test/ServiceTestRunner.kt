@@ -1,5 +1,6 @@
 package io.nekohasekai.sagernet.bg.test
 
+import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.bg.CoreRuntime
 import io.nekohasekai.sagernet.bg.autoselector.AutoSelectorProfiles
 import io.nekohasekai.sagernet.database.DataStore
@@ -7,6 +8,7 @@ import io.nekohasekai.sagernet.database.ProfileManager
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.database.SettingsRegistry
 import io.nekohasekai.sagernet.ktx.Logs
+import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.ktx.readableMessage
 import io.nekohasekai.sagernet.outbound.json.JsonArray
 import io.nekohasekai.sagernet.outbound.json.JsonInput
@@ -22,10 +24,14 @@ import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Service availability checks (runServiceSession / runServiceProbe, TestRunner.cpp): batches of [SERVICE_BATCH_SIZE]
- * through the picked definitions ([ServiceDefinitions]) limited to the services turned on; each result is stored as
- * the desktop's `profiles.service_checks` document.
+ * through the picked definitions ([ServiceDefinitions]) limited to the services turned on, or to [only] (a compound
+ * test's services, whatever service_check_disabled says); each result is stored as the desktop's
+ * `profiles.service_checks` document.
  */
-internal class ServiceTestRunner(session: TestSession) : LatencySweep(session) {
+internal class ServiceTestRunner(
+    session: TestSession,
+    private val only: List<String>? = null,
+) : LatencySweep(session) {
 
     override val batchSize: Int get() = SERVICE_BATCH_SIZE
 
@@ -36,14 +42,17 @@ internal class ServiceTestRunner(session: TestSession) : LatencySweep(session) {
     @Volatile
     private var enabled: List<String> = emptyList()
 
-    suspend fun runChecks(profiles: List<ProxyEntity>) {
+    /** The check ids it ran in definition order, empty when none could run. */
+    suspend fun runChecks(profiles: List<ProxyEntity>): List<String> {
         if (profiles.size > TestSpec.SERVICE_MAX_PROFILES) {
             val reason = "A service check can test up to ${TestSpec.SERVICE_MAX_PROFILES} profiles at a time"
             Logs.w(reason)
             report(profiles.map { ProbeResult(it.id, error = reason, measured = false) })
-            return
+            return emptyList()
         }
-        if (prepare(profiles.map { it.id })) run(profiles)
+        if (!prepare(profiles.map { it.id })) return emptyList()
+        run(profiles)
+        return enabled
     }
 
     /**
@@ -86,7 +95,10 @@ internal class ServiceTestRunner(session: TestSession) : LatencySweep(session) {
         report(listOf(result.get()))
     }
 
-    /** The definitions and the services turned on; false, with [profileIds] reported unmeasured, when none can run. */
+    /**
+     * The definitions and the services turned on (or those of [only] the definitions list); false, with [profileIds]
+     * reported unmeasured, when none can run.
+     */
     private suspend fun prepare(profileIds: List<Long>): Boolean {
         val prepared = withContext(Dispatchers.IO) { ServiceDefinitions.prepare() }
         if (prepared.error.isNotEmpty()) {
@@ -94,15 +106,26 @@ internal class ServiceTestRunner(session: TestSession) : LatencySweep(session) {
             report(profileIds.map { ProbeResult(it, error = prepared.error, measured = false) })
             return false
         }
-        val only = prepared.catalog.enabled(SettingsRegistry.SERVICE_CHECK_DISABLED.read(DataStore.configurationStore))
+        val chosen = only
+        val checks = if (chosen != null) {
+            prepared.catalog.checks.map { it.id }.distinct().filter { it in chosen }
+        } else {
+            prepared.catalog.enabled(SettingsRegistry.SERVICE_CHECK_DISABLED.read(DataStore.configurationStore))
+        }
         // An empty list would run every check.
-        if (only.isEmpty()) {
-            Logs.w("No services are selected for the service check. Choose them in Settings › Testing.")
+        if (checks.isEmpty()) {
+            Logs.w(
+                if (chosen != null) {
+                    app.getString(R.string.compound_test_services_unlisted)
+                } else {
+                    "No services are selected for the service check. Choose them in Settings › Testing."
+                }
+            )
             report(profileIds.map { ProbeResult(it, error = ERROR_NO_SERVICES, measured = false) })
             return false
         }
         definitions = prepared
-        enabled = only
+        enabled = checks
         return true
     }
 
@@ -154,6 +177,25 @@ internal class ServiceTestRunner(session: TestSession) : LatencySweep(session) {
 
         const val ERROR_NO_SERVICES = "no services selected"
         const val ERROR_AUTO_SELECTOR = "an auto-selector is not service-checked"
+
+        /**
+         * ServiceChecks::Reaches: the stored [document] is a check from [since] on (epoch seconds) that ran, and found
+         * every one of [ids] available or partial.
+         */
+        fun reaches(document: String, ids: Collection<String>, since: Long): Boolean {
+            val root = JsonInput.parseObjectOrNull(document) ?: return false
+            if (root.integer("at") < since || root.string("error").isNotEmpty()) return false
+            val reached = HashSet<String>()
+            for (value in root.array("checks")) {
+                val check = value as? JsonObject ?: continue
+                val status = check.string("status")
+                if (status == STATUS_AVAILABLE || status == STATUS_PARTIAL) reached.add(check.string("id"))
+            }
+            return ids.all { it in reached }
+        }
+
+        private const val STATUS_AVAILABLE = "available"
+        private const val STATUS_PARTIAL = "partial"
 
         /**
          * ServiceChecks::ResultJson (ServiceChecks.cpp): the core's {checks, ip_info} under the desktop's column

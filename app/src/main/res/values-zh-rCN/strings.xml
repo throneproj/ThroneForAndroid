@@ -2837,6 +2837,19 @@
     <plurals name="test_inconclusive">
         <item quantity="other">由于网络不可用，%d 个配置未能测试。</item>
     </plurals>
+    <string name="compound_test">组合测试</string>
+    <string name="compound_test_step">组合测试 · %1$s</string>
+    <string name="compound_test_intro">每一步只测试通过了上一步的配置。</string>
+    <string name="compound_test_remove_unavailable">移除不可用项</string>
+    <string name="compound_test_remove_unavailable_tip">删除未通过 URL 测试的配置。</string>
+    <string name="compound_test_services_tip">配置需能访问所有选定的服务才算通过。</string>
+    <string name="compound_test_choose_services">选择服务</string>
+    <string name="compound_test_no_services">请为组合测试的服务检查至少选择一项服务。</string>
+    <string name="compound_test_services_unlisted">组合测试所选的服务均不在当前服务列表中。</string>
+    <string name="compound_test_url_passed">组合测试：%2$d 个配置中有 %1$d 个通过了 URL 测试。</string>
+    <string name="compound_test_fastest">组合测试：%2$d 个配置中仅最快的 %1$d 个进入服务检查。</string>
+    <string name="compound_test_services_passed">组合测试：%2$d 个配置中有 %1$d 个可访问所选服务。</string>
+    <string name="compound_test_finished">组合测试完成！</string>
     <string name="route_rule_tls_fragment_handshake">握手</string>
     <string name="route_rule_tls_fragment_records">记录</string>
     <string name="route_rule_tls_fragment_both">握手 + 记录</string>

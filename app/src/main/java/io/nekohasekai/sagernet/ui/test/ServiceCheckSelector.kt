@@ -3,6 +3,7 @@ package io.nekohasekai.sagernet.ui.test
 import android.content.Context
 import android.text.SpannableStringBuilder
 import android.text.Spanned
+import android.view.View
 import android.widget.CheckBox
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -66,12 +67,17 @@ internal object ServiceCheckSelector {
     }
 
     fun show(context: Context, onSaved: ((ServiceCatalog) -> Unit)? = null) {
+        withCatalog(context) { show(context, it, onSaved) }
+    }
+
+    /** [onReady] with the services :bg last described, else asks it to describe them; says so when it cannot. */
+    fun withCatalog(context: Context, onReady: (ServiceCatalog) -> Unit) {
         val saved = ServiceCatalog.saved()
-        if (saved != null) return show(context, saved, onSaved)
+        if (saved != null) return onReady(saved)
         runOnMainDispatcher {
             val catalog = described()
             if (catalog != null) {
-                show(context, catalog, onSaved)
+                onReady(catalog)
             } else {
                 MaterialAlertDialogBuilder(context)
                     .setTitle(R.string.service_check_services)
@@ -84,7 +90,7 @@ internal object ServiceCheckSelector {
     }
 
     /** What :bg describes, which also writes the list [ServiceCatalog.saved] reads; null when it cannot. */
-    private suspend fun described(): ServiceCatalog? {
+    suspend fun described(): ServiceCatalog? {
         val list = try {
             withContext(Dispatchers.IO) { CoreServiceClient.call { it.describeServiceChecks() } }
         } catch (e: CancellationException) {
@@ -99,6 +105,29 @@ internal object ServiceCheckSelector {
 
     private fun show(context: Context, catalog: ServiceCatalog, onSaved: ((ServiceCatalog) -> Unit)?) {
         val stored = SettingsRegistry.SERVICE_CHECK_DISABLED.read(DataStore.configurationStore)
+        val (view, boxes) = checkList(context, catalog) { it !in stored }
+        MaterialAlertDialogBuilder(context)
+            .setTitle(R.string.service_check_services)
+            .setView(view)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                val disabled = disabledIds(stored, boxes.keys, boxes.filterValues { !it.isChecked }.keys)
+                if (disabled != stored) {
+                    SettingsRegistry.SERVICE_CHECK_DISABLED.write(DataStore.configurationStore, disabled)
+                    ServiceResults.invalidateDisabled()
+                }
+                onSaved?.invoke(catalog)
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .create()
+            .tryToShow()
+    }
+
+    /** The services of [catalog], a section per category, each a box ticked when [checked]; the boxes by service id. */
+    fun checkList(
+        context: Context,
+        catalog: ServiceCatalog,
+        checked: (String) -> Boolean,
+    ): Pair<View, Map<String, CheckBox>> {
         val boxes = LinkedHashMap<String, CheckBox>()
         val layout = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -128,26 +157,13 @@ internal object ServiceCheckSelector {
                 val box = MaterialCheckBox(context).apply {
                     text = label
                     contentDescription = check.name
-                    isChecked = check.id !in stored
+                    isChecked = checked(check.id)
                 }
                 boxes[check.id] = box
                 layout.addView(box)
             }
         }
-        MaterialAlertDialogBuilder(context)
-            .setTitle(R.string.service_check_services)
-            .setView(NestedScrollView(context).apply { addView(layout) })
-            .setPositiveButton(android.R.string.ok) { _, _ ->
-                val disabled = disabledIds(stored, boxes.keys, boxes.filterValues { !it.isChecked }.keys)
-                if (disabled != stored) {
-                    SettingsRegistry.SERVICE_CHECK_DISABLED.write(DataStore.configurationStore, disabled)
-                    ServiceResults.invalidateDisabled()
-                }
-                onSaved?.invoke(catalog)
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .create()
-            .tryToShow()
+        return NestedScrollView(context).apply { addView(layout) } to boxes
     }
 
     /**

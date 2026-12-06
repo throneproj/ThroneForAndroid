@@ -73,6 +73,19 @@ internal object ServiceIcons {
 
     private val cache = LruCache<String, Bitmap>(256)
 
+    private var badgeSurface = 0
+    private var badgePalette: LatencyColors? = null
+
+    /** The badge colours on the theme surface, resolved again only when that surface changes. */
+    private fun badgeColors(context: Context): LatencyColors {
+        val surface = TestFormat.themeColor(context, R.attr.colorSurface, Color.WHITE)
+        badgePalette?.let { if (surface == badgeSurface) return it }
+        return LatencyColors.graphic(context, surface).also {
+            badgeSurface = surface
+            badgePalette = it
+        }
+    }
+
     /** [sizePx] square, bounds set. */
     fun drawable(context: Context, id: String, name: String, state: State, sizePx: Int): Drawable =
         BitmapDrawable(context.resources, bitmap(context, id, name, state, sizePx)).apply { setBounds(0, 0, sizePx, sizePx) }
@@ -82,8 +95,14 @@ internal object ServiceIcons {
         val size = max(1, sizePx)
         @ColorInt val foreground = TestFormat.themeColor(context, android.R.attr.textColorPrimary, Color.BLACK)
         @ColorInt val muted = TestFormat.themeColor(context, android.R.attr.textColorSecondary, Color.GRAY)
+        @ColorInt val badgeColor = when (state) {
+            State.ACCESS -> badgeColors(context).success
+            State.PARTIAL -> badgeColors(context).warning
+            State.NO_ACCESS -> badgeColors(context).danger
+            else -> 0
+        }
         val glyph = glyph(id)
-        val key = "$state/$size/$foreground/$muted/${id.length}/$id" + if (glyph == 0) name else ""
+        val key = "$state/$size/$foreground/$muted/$badgeColor/${id.length}/$id" + if (glyph == 0) name else ""
         cache[key]?.let { return it }
 
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
@@ -101,12 +120,7 @@ internal object ServiceIcons {
             val label = name.trim().ifEmpty { id }
             tile(canvas, area, label, if (greyed) muted else tileColor(label))
         }
-        when (state) {
-            State.ACCESS -> badge(canvas, unit, state, TestFormat.latencyColor(1))
-            State.PARTIAL -> badge(canvas, unit, state, TestFormat.latencyColor(101))
-            State.NO_ACCESS -> badge(canvas, unit, state, TestFormat.latencyColor(301))
-            else -> Unit
-        }
+        if (badgeColor != 0) badge(canvas, unit, state, badgeColor)
         cache.put(key, bitmap)
         return bitmap
     }

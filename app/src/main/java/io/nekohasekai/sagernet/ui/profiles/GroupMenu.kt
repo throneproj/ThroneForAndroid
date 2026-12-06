@@ -140,6 +140,7 @@ class GroupMenu(private val host: ConfigurationFragment) {
             R.id.action_test_ip -> ProfileTests.startGroup(host, TestSpec.KIND_IP, id)
             R.id.action_test_speed -> ProfileTests.startGroup(host, TestSpec.KIND_SPEED, id)
             R.id.action_test_service -> ProfileTests.startServiceGroup(host, id)
+            R.id.action_test_compound -> ProfileTests.startCompoundGroup(host, id)
             R.id.action_clear_test_results -> GroupActions.clearTestResults(host, group, null)
             R.id.action_clear_results_latency -> GroupActions.clearTestResults(host, group, ResultKind.LATENCY)
             R.id.action_clear_results_exit_ip -> GroupActions.clearTestResults(host, group, ResultKind.EXIT_IP)

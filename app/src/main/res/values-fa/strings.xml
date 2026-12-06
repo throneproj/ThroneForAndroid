@@ -2880,6 +2880,19 @@
         <item quantity="one">%d پروفایل آزمایش نشد، چون شبکه در دسترس نبود.</item>
         <item quantity="other">%d پروفایل آزمایش نشدند، چون شبکه در دسترس نبود.</item>
     </plurals>
+    <string name="compound_test">آزمایش ترکیبی</string>
+    <string name="compound_test_step">آزمایش ترکیبی · %1$s</string>
+    <string name="compound_test_intro">هر مرحله فقط پروفایل‌هایی را آزمایش می‌کند که مرحلهٔ پیش را گذرانده‌اند.</string>
+    <string name="compound_test_remove_unavailable">حذف در دسترس نبوده‌ها</string>
+    <string name="compound_test_remove_unavailable_tip">پروفایل‌هایی را که آزمایش URL را نگذرانند حذف می‌کند.</string>
+    <string name="compound_test_services_tip">پروفایلی می‌گذرد که به همهٔ سرویس‌های انتخاب‌شده دسترسی داشته باشد.</string>
+    <string name="compound_test_choose_services">انتخاب سرویس‌ها</string>
+    <string name="compound_test_no_services">برای بررسی سرویس‌ها در آزمایش ترکیبی دست‌کم یک سرویس انتخاب کنید.</string>
+    <string name="compound_test_services_unlisted">هیچ‌یک از سرویس‌های آزمایش ترکیبی در فهرست کنونی سرویس‌ها نیست.</string>
+    <string name="compound_test_url_passed">آزمایش ترکیبی: %1$d از %2$d پروفایل آزمایش URL را گذراندند.</string>
+    <string name="compound_test_fastest">آزمایش ترکیبی: فقط %1$d پروفایل سریع‌تر از میان %2$d پروفایل به بررسی سرویس‌ها می‌روند.</string>
+    <string name="compound_test_services_passed">آزمایش ترکیبی: %1$d از %2$d پروفایل به سرویس‌های انتخاب‌شده دسترسی دارند.</string>
+    <string name="compound_test_finished">آزمایش ترکیبی به پایان رسید!</string>
     <string name="route_rule_tls_fragment_handshake">Handshake</string>
     <string name="route_rule_tls_fragment_records">رکوردها</string>
     <string name="route_rule_tls_fragment_both">Handshake + رکوردها</string>

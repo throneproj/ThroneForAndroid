@@ -172,7 +172,7 @@ internal suspend fun TestSession.screenXrayFullConfigs(profiles: List<ProxyEntit
 
 /**
  * The probe box's own Xray config reads geo assets too when a group's front proxy is a custom Xray full config; a
- * failure is left to the probe, whose start then fails and is split.
+ * failure is left to the core, which fails the profiles dialing that config, and the session leaves them unmeasured.
  */
 internal suspend fun TestSession.ensureSharedXrayAssets(xrayConfig: String?) {
     if (xrayConfig == null || cancelled) return

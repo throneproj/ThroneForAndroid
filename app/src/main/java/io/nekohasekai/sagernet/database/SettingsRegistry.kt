@@ -286,6 +286,13 @@ object SettingsRegistry {
     @JvmField val SIMPLE_DL_URL = string("simple_dl_url", "http://cachefly.cachefly.net/5mb.test") {
         SpeedTestSettings.isValidHttpUrl(it)
     }
+    /** The compound test's steps as last started (dialog_compound_test.cpp). */
+    @JvmField val COMPOUND_TEST_URL = bool("compound_test_url", true)
+    @JvmField val COMPOUND_TEST_REMOVE_UNAVAILABLE = bool("compound_test_remove_unavailable", false)
+    @JvmField val COMPOUND_TEST_SERVICES = bool("compound_test_services", false)
+    @JvmField val COMPOUND_TEST_SPEED = bool("compound_test_speed", true)
+    /** The Service Check ids a profile must reach to pass the compound test's service step. */
+    @JvmField val COMPOUND_TEST_SERVICE_IDS = stringList("compound_test_service_ids", emptyList())
 
     /** simple_dl_url's former default, which [DataStore.migrateSettings] moves to the current one once. */
     const val OLD_SIMPLE_DL_URL = "http://cachefly.cachefly.net/1mb.test"
