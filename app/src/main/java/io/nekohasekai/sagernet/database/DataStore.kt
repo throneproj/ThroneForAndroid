@@ -324,7 +324,8 @@ object DataStore : OnPreferenceDataStoreChangeListener {
 
     /**
      * DatabaseManager::applyMigrations and SettingsRepo::load on the rows of [db]: simple_dl_url's old default moves to
-     * 5mb once ([MarkerEntity.SIMPLE_DL_URL_5MB]), the old graph window index becomes traffic_graph_seconds and the
+     * 5mb once ([MarkerEntity.SIMPLE_DL_URL_5MB]), a url_test_timeout_ms under 5000 rises to it once
+     * ([MarkerEntity.URL_TEST_TIMEOUT_5S]), the old graph window index becomes traffic_graph_seconds and the
      * retired rows go. Runs as SagerDatabase.instance opens (so on raw SQL, never through the store) and after a restore.
      */
     fun migrateSettings(db: SupportSQLiteDatabase) {
@@ -336,15 +337,24 @@ object DataStore : OnPreferenceDataStoreChangeListener {
         fun write(key: String, value: String) =
             db.execSQL("INSERT OR REPLACE INTO `settings` (`key`, `value`) VALUES (?, ?)", arrayOf<Any?>(key, value))
 
+        fun marked(marker: String): Boolean =
+            db.query("SELECT 1 FROM `markers` WHERE `key` = ?", arrayOf<Any?>(marker)).use { it.moveToFirst() }
+
+        fun mark(marker: String) = db.execSQL("INSERT OR IGNORE INTO `markers` (`key`) VALUES (?)", arrayOf<Any?>(marker))
+
         db.beginTransaction()
         try {
-            val marked = db.query("SELECT 1 FROM `markers` WHERE `key` = ?", arrayOf<Any?>(MarkerEntity.SIMPLE_DL_URL_5MB))
-                .use { it.moveToFirst() }
-            if (!marked) {
+            if (!marked(MarkerEntity.SIMPLE_DL_URL_5MB)) {
                 // Only the old default: a URL the user chose stays.
                 val url = SettingsRegistry.SIMPLE_DL_URL
                 if (read(url.key) == SettingsRegistry.OLD_SIMPLE_DL_URL) write(url.key, url.encodedDefault)
-                db.execSQL("INSERT OR IGNORE INTO `markers` (`key`) VALUES (?)", arrayOf<Any?>(MarkerEntity.SIMPLE_DL_URL_5MB))
+                mark(MarkerEntity.SIMPLE_DL_URL_5MB)
+            }
+            if (!marked(MarkerEntity.URL_TEST_TIMEOUT_5S)) {
+                val timeout = SettingsRegistry.URL_TEST_TIMEOUT_MS
+                val saved = read(timeout.key)?.let { SettingsStore.decodeInt(it) }
+                if (saved != null && saved in 1..<timeout.default) write(timeout.key, timeout.encodedDefault)
+                mark(MarkerEntity.URL_TEST_TIMEOUT_5S)
             }
             val seconds = SettingsRegistry.TRAFFIC_GRAPH_SECONDS
             if (read(seconds.key) == null) {
