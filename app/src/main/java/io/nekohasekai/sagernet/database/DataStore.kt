@@ -198,6 +198,7 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var disablePrivateRangeBypass by SettingsRegistry.DISABLE_PRIVATE_RANGE_BYPASS
     var vpnPrivateRanges by SettingsRegistry.VPN_PRIVATE_RANGES
     var enableTunRouting by SettingsRegistry.ENABLE_TUN_ROUTING
+    var killSwitch by SettingsRegistry.KILL_SWITCH
 
     // routing
     var currentRouteId by SettingsRegistry.CURRENT_ROUTE_ID

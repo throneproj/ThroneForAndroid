@@ -1446,6 +1446,11 @@
     <string name="vpn_ipv6">Tun IPv6</string>
     <string name="vpn_ipv6_sum">Выдать tun IPv6-адрес и маршрутизировать IPv6 через него</string>
     <string name="vpn_settings_missing">На этом устройстве нет экрана настроек VPN</string>
+    <string name="kill_switch">Kill switch</string>
+    <string name="kill_switch_summary">В режиме VPN блокировать весь трафик в обход Throne, даже если ни один профиль не запущен</string>
+    <string name="kill_switch_blocking">Kill switch блокирует трафик</string>
+    <string name="kill_switch_disable">Отключить kill switch</string>
+    <string name="kill_switch_blocks_request">Kill switch блокирует этот запрос, пока не запущен ни один профиль.</string>
     <string name="warp_api_hosts">Домены регистрации</string>
     <string name="warp_api_hosts_message">По одному домену в строке. Перебираются по порядку, используется первый принявший регистрацию. Пусто — используется %s.</string>
     <string name="warp_core_unreachable">Не удалось связаться с ядром.</string>

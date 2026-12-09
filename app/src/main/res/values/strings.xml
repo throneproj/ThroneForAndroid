@@ -1926,6 +1926,13 @@
     <string name="auto_connect_superseded">Superseded by the always-on VPN</string>
     <string name="vpn_settings_missing">This device has no VPN settings screen</string>
 
+    <!-- Kill switch -->
+    <string name="kill_switch">Kill switch</string>
+    <string name="kill_switch_summary">In VPN mode, block all traffic outside Throne, even with no profile on</string>
+    <string name="kill_switch_blocking">Kill switch is blocking traffic</string>
+    <string name="kill_switch_disable">Disable kill switch</string>
+    <string name="kill_switch_blocks_request">The kill switch blocks this request while no profile is running.</string>
+
     <!-- VPN consent -->
     <string name="vpn_dialog_missing_title">VPN confirmation unavailable</string>
     <string name="vpn_dialog_missing_message">This device has no screen to confirm VPN access, so Throne cannot ask for it. Grant it once over adb:\n\nadb shell appops set %1$s ACTIVATE_VPN allow\n\nor switch the service mode to \"Proxy only\".</string>

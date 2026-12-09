@@ -1461,6 +1461,11 @@
     <string name="vpn_ipv6">Tun IPv6</string>
     <string name="vpn_ipv6_sum">为 tun 分配 IPv6 地址并将 IPv6 路由经其转发</string>
     <string name="vpn_settings_missing">此设备没有 VPN 设置界面</string>
+    <string name="kill_switch">急停开关</string>
+    <string name="kill_switch_summary">在 VPN 模式下阻止 Throne 之外的所有流量，即使没有运行任何配置</string>
+    <string name="kill_switch_blocking">急停开关正在拦截流量</string>
+    <string name="kill_switch_disable">禁用急停开关</string>
+    <string name="kill_switch_blocks_request">没有配置运行时，急停开关会阻止这个请求。</string>
     <string name="warp_api_hosts">注册域名</string>
     <string name="warp_api_hosts_message">每行一个域名。按顺序尝试，使用第一个接受注册的域名。留空则使用 %s。</string>
     <string name="warp_core_unreachable">无法连接核心。</string>

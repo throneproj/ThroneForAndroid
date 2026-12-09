@@ -26,6 +26,7 @@ import io.nekohasekai.sagernet.bg.ServiceNotification
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.SettingsRegistry
 import io.nekohasekai.sagernet.database.preference.OnPreferenceDataStoreChangeListener
+import io.nekohasekai.sagernet.ktx.needReload
 import io.nekohasekai.sagernet.ktx.remove
 import io.nekohasekai.sagernet.ui.MainActivity
 import io.nekohasekai.sagernet.update.UpdateScheduler
@@ -66,6 +67,12 @@ class GeneralSettingsFragment : SettingsScreenFragment(R.xml.settings_general) {
             true
         }
         reloadOn(Key.METERED_NETWORK, Key.ALLOW_BYPASS)
+        pref<SwitchPreference>(SettingsRegistry.KILL_SWITCH.key).setOnPreferenceChangeListener { _, newValue ->
+            if (newValue == false) SagerNet.killSwitchOff()
+            // It keeps the direct IPs of enable_tun_routing in the tun.
+            if (DataStore.enableTunRouting) needReload()
+            true
+        }
 
         alwaysOn = pref(KEY_ALWAYS_ON_VPN)
         alwaysOn.setOnPreferenceClickListener {

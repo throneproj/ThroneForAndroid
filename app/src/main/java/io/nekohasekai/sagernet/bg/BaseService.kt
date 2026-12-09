@@ -80,6 +80,8 @@ class BaseService {
         fun idlePaused(box: Instance): Boolean = pausedBox === box
 
         val receiver = broadcastReceiver { ctx, intent ->
+            // Stopped behind the kill switch, only the switch going off matters.
+            if (state == State.Stopped && intent.action != Action.KILL_SWITCH_OFF) return@broadcastReceiver
             when (intent.action) {
                 Intent.ACTION_SHUTDOWN -> service.persistStats()
                 Action.RELOAD -> service.reload()
@@ -90,6 +92,7 @@ class BaseService {
                 Action.REFRESH_WIFI_STATE -> afterStart { refreshWifiState(ctx) }
                 Action.REFRESH_NOTIFICATION -> refreshNotification()
                 Action.AUTO_SELECTOR_AUTOMATIC -> AutoSelectorRuntime.releasePin(intent.getLongExtra(Action.EXTRA_PROFILE_ID, 0L))
+                Action.KILL_SWITCH_OFF -> service.killSwitchOff()
                 PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED -> afterStart { applyIdleMode() }
 
                 Action.RESET_UPSTREAM_CONNECTIONS -> afterStart {
@@ -317,6 +320,22 @@ class BaseService {
         fun onBind(intent: Intent): IBinder? =
             if (intent.action == Action.SERVICE) data.binder else null
 
+        /** The kill switch's tunnel is up (VpnService). */
+        val trafficBlocked: Boolean get() = false
+
+        /** A stop now would leave the kill switch's tunnel up. */
+        fun keepsBlock(): Boolean = false
+
+        /** VpnService puts the kill switch's tunnel up for the start; any other service ends a hold of it. */
+        fun killSwitchBeforeStart() {
+            KillSwitch.holder?.endBlock()
+        }
+
+        /** The kill switch was turned off, in the settings or from the notification. */
+        fun killSwitchOff() {
+            DataStore.killSwitch = false
+        }
+
         fun reload() {
             if (DataStore.selectedProxy == 0L) {
                 stopRunner(false, (this as Context).getString(R.string.profile_empty))
@@ -475,10 +494,12 @@ class BaseService {
                     data.connectingJob = null
                 }
 
-                // A start that already came in keeps the notification too, so it needs no second startForeground.
-                val keepNotification = (restart || data.startRequested) && data.notification != null
+                // A start that already came in keeps the notification too, so it needs no second startForeground; so
+                // does a stop behind the kill switch, whose service stays.
+                val switching = restart || data.startRequested
+                val keepNotification = (switching || keepsBlock()) && data.notification != null
                 if (keepNotification) {
-                    try {
+                    if (switching) try {
                         data.notification?.postNotificationTitle(getString(R.string.notification_switching))
                     } catch (error: Throwable) {
                         recordCleanupFailure("notification-title", error)
@@ -507,7 +528,8 @@ class BaseService {
                 // A start asked for meanwhile runs in place: on the kept notification or on the one it put up itself.
                 val startInPlace = startInstead || (finishRestart && data.notification != null)
 
-                if (!startInPlace) {
+                // Behind the kill switch the notification and the receiver stay until the switch goes off.
+                if (!startInPlace && !trafficBlocked) {
                     try {
                         data.notification?.destroy()
                     } catch (error: Throwable) {
@@ -524,8 +546,8 @@ class BaseService {
                     } finally {
                         data.closeReceiverRegistered = false
                     }
-                    PlatformNotifications.cancelWifiRulesInactive(this@Interface)
                 }
+                if (!startInPlace) PlatformNotifications.cancelWifiRulesInactive(this@Interface)
                 data.proxy = null
 
                 cleanupError?.let { error ->
@@ -556,6 +578,7 @@ class BaseService {
                     when {
                         startInPlace -> startProxy()
                         finishRestart -> startRunner()
+                        trafficBlocked -> holdBlocked()
                         else -> stopSelf() // stop the service if nothing has bound to it
                     }
                 } catch (error: Throwable) {
@@ -565,6 +588,12 @@ class BaseService {
                     }
                 }
             }
+        }
+
+        /** Stopped behind the kill switch: the service stays in the foreground, its notification says so. */
+        private suspend fun holdBlocked() {
+            val notification = data.notification ?: createNotification("").also { data.notification = it }
+            notification.postBlocking()
         }
 
         /**
@@ -684,6 +713,7 @@ class BaseService {
                     addAction(Action.REFRESH_WIFI_STATE)
                     addAction(Action.REFRESH_NOTIFICATION)
                     addAction(Action.AUTO_SELECTOR_AUTOMATIC)
+                    addAction(Action.KILL_SWITCH_OFF)
                 }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     registerReceiver(
@@ -710,6 +740,8 @@ class BaseService {
                 DataStore.serviceErrorGeo = false
                 DataStore.serviceErrorRuleSets = false
             }
+            // Before this start's notification: a VpnService held by the kill switch shares its id and removes it.
+            killSwitchBeforeStart()
             data.changeState(State.Connecting)
             // startForeground before anything can stop the service (see the link above).
             val title = ServiceNotification.genTitle(profile)

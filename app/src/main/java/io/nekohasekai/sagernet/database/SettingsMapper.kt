@@ -112,6 +112,7 @@ object SettingsMapper {
             adblockEnable = DataStore.adblockEnable,
             enableDnsRouting = routeDns.enableDnsRouting,
             enableTunRouting = DataStore.enableTunRouting,
+            killSwitch = DataStore.killSwitch,
             trafficStats = DataStore.enableStats,
             apiPort = DataStore.coreBoxApiPort,
             apiSecret = DataStore.coreBoxApiSecret,

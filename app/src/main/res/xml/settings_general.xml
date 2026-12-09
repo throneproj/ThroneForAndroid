@@ -19,6 +19,11 @@
             app:key="alwaysOnVpn"
             app:persistent="false"
             app:title="@string/always_on_vpn" />
+        <SwitchPreference
+            app:icon="@drawable/ic_baseline_block_24"
+            app:key="kill_switch"
+            app:summary="@string/kill_switch_summary"
+            app:title="@string/kill_switch" />
     </PreferenceCategory>
 
     <PreferenceCategory app:title="@string/cag_behaviour">

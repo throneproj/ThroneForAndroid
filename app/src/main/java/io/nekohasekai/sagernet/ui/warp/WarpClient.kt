@@ -8,6 +8,7 @@ import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.ktx.appRequestsNeedProxy
 import io.nekohasekai.sagernet.ktx.appRequestsViaProxy
+import io.nekohasekai.sagernet.ktx.noProfileRequestError
 import io.nekohasekai.sagernet.outbound.json.JsonInput
 import io.nekohasekai.sagernet.outbound.link.LinkCodec
 import kotlinx.coroutines.CancellationException
@@ -98,7 +99,7 @@ object WarpClient {
     fun proxy(): String {
         if (!appRequestsViaProxy()) return ""
         if (!DataStore.serviceState.connected) {
-            if (appRequestsNeedProxy()) error(app.getString(R.string.warp_proxy_not_started))
+            if (appRequestsNeedProxy()) error(noProfileRequestError(R.string.warp_proxy_not_started))
             return ""
         }
         if (DataStore.mixedInboundDisabled) return ""

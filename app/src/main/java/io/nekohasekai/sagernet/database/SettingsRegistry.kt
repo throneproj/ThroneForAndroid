@@ -187,6 +187,8 @@ object SettingsRegistry {
         ranges.all { SettingValidators.isPrivateRange(it) }
     }
     @JvmField val ENABLE_TUN_ROUTING = bool("enable_tun_routing", false)
+    /** Android: a blocking VPN in the gaps of VPN mode (bg/KillSwitch), not the desktop's firewall guard. */
+    @JvmField val KILL_SWITCH = bool("kill_switch", false)
 
     // ------------------------------------------------------------------------------------------------ routing
 
@@ -470,7 +472,7 @@ object SettingsRegistry {
         DISABLE_MIXED_INBOUND.key, INBOUND_ADDRESS.key, INBOUND_SOCKS_PORT.key, RANDOM_INBOUND_PORT.key,
         CUSTOM_INBOUND.key, INBOUND_AUTH.key, INBOUND_USER.key, INBOUND_PASS.key,
         ENABLE_TUN_ROUTING.key, VPN_MTU.key, DISABLE_PRIVATE_RANGE_BYPASS.key, VPN_PRIVATE_RANGES.key, VPN_IPV6.key,
-        VPN_TUN_IPV4_CIDR.key, VPN_TUN_IPV6_CIDR.key,
+        VPN_TUN_IPV4_CIDR.key, VPN_TUN_IPV6_CIDR.key, KILL_SWITCH.key,
         ENABLE_NTP.key, NTP_SERVER_ADDRESS.key, NTP_SERVER_PORT.key, NTP_INTERVAL.key, NTP_OUTBOUND.key,
         CORE_BOX_CLASH_API.key, CORE_BOX_CLASH_LISTEN_ADDR.key, CORE_BOX_CLASH_API_SECRET.key, CORE_BOX_API_SECRET.key,
         CORE_BOX_UNDERLYING_DNS.key, CORE_DNS_IN_PORT.key,

@@ -1466,6 +1466,11 @@
     <string name="vpn_ipv6">IPv6 Tun</string>
     <string name="vpn_ipv6_sum">به tun یک آدرس IPv6 بده و IPv6 را از آن مسیریابی کن</string>
     <string name="vpn_settings_missing">این دستگاه صفحه تنظیمات VPN ندارد</string>
+    <string name="kill_switch">Kill switch</string>
+    <string name="kill_switch_summary">در حالت VPN، همه ترافیک خارج از Throne را مسدود می‌کند، حتی وقتی هیچ پروفایلی روشن نیست</string>
+    <string name="kill_switch_blocking">Kill switch در حال مسدود کردن ترافیک است</string>
+    <string name="kill_switch_disable">غیرفعال کردن Kill switch</string>
+    <string name="kill_switch_blocks_request">تا زمانی که هیچ پروفایلی اجرا نشده، Kill switch این درخواست را مسدود می‌کند.</string>
     <string name="warp_api_hosts">دامنه‌های ثبت</string>
     <string name="warp_api_hosts_message">یک دامنه در هر خط. به ترتیب امتحان می‌شوند و اولین موردی که ثبت را بپذیرد استفاده می‌شود. برای استفاده از %s خالی بگذارید.</string>
     <string name="warp_core_unreachable">دسترسی به هسته ممکن نشد.</string>

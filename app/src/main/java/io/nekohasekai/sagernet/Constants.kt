@@ -98,5 +98,8 @@ object Action {
 
     /** The auto-selector [EXTRA_PROFILE_ID] goes back to automatic in the running core. */
     const val AUTO_SELECTOR_AUTOMATIC = "io.nekohasekai.sagernet.AUTO_SELECTOR_AUTOMATIC"
+
+    /** The kill switch goes off, from its notification or the settings: a VPN stopped behind it lets go. */
+    const val KILL_SWITCH_OFF = "io.nekohasekai.sagernet.KILL_SWITCH_OFF"
     const val EXTRA_PROFILE_ID = "profileId"
 }

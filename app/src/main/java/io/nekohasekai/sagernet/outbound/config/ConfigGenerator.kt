@@ -786,7 +786,8 @@ class ConfigGenerator @JvmOverloads constructor(
                 add("255.255.255.255/32")
                 addAll(pre.bypassedPrivateRanges)
             }
-            if (settings.enableTunRouting) {
+            // The kill switch lets nothing out around the tun and the core, so direct IPs reach the direct outbound (#2100).
+            if (settings.enableTunRouting && !settings.killSwitch) {
                 // The route rule drops a bare IPv6's zone (Prefixable), so the exclusion must too; anything unparsable fails that rule anyway.
                 for (item in pre.directIpCidrs) {
                     var text = item.trim()
