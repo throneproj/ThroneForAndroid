@@ -17,6 +17,7 @@ import org.yaml.snakeyaml.events.MappingStartEvent
 import org.yaml.snakeyaml.events.NodeEvent
 import org.yaml.snakeyaml.events.ScalarEvent
 import org.yaml.snakeyaml.events.SequenceStartEvent
+import org.yaml.snakeyaml.inspector.TagInspector
 import org.yaml.snakeyaml.nodes.MappingNode
 import org.yaml.snakeyaml.nodes.Node
 import org.yaml.snakeyaml.nodes.NodeId
@@ -72,9 +73,19 @@ object ClashYaml {
 
     private fun separatorTabs(text: String): String = if (text.indexOf('\t') < 0) text else ColonTabs(text).run()
 
-    /** Yaml(SafeConstructor()).load of the first document: the same Composer and LoaderOptions, so aliases and their limit are unchanged. */
+    /**
+     * SnakeYAML 2 refuses documents past 3 MB and unknown `!!` tags by default; fkYAML reads both, the text is already in
+     * memory and no tag ever instantiates a class here. The alias and nesting limits stay at their defaults.
+     */
+    private fun loaderOptions() = LoaderOptions().apply {
+        codePointLimit = Int.MAX_VALUE
+        tagInspector = TagInspector { true }
+    }
+
+    /** Yaml(SafeConstructor(options)).load of the first document: the same Composer, so aliases and their limit are unchanged. */
     private fun loadWhole(text: String): Document {
-        val composer = Composer(NonSpecificTag(ParserImpl(StreamReader(text), false)), FkResolver(), LoaderOptions())
+        val options = loaderOptions()
+        val composer = Composer(NonSpecificTag(ParserImpl(StreamReader(text), options)), FkResolver(), options)
         val root = if (composer.checkNode()) composer.node else null
         val constructor = NodeConstructor()
         if (root is MappingNode && root.tag == Tag.MAP && !root.isTwoStepsConstruction) return constructor.readRoot(root)
@@ -142,7 +153,7 @@ object ClashYaml {
             when (tag) {
                 Tag.NULL -> if (value.isEmpty() || value in FkScalars.NULLS) return null
                 Tag.BOOL -> FkScalars.bool(value)?.let { return it }
-                Tag.INT -> FkScalars.integer(value, node.isResolved)?.let { return it }
+                Tag.INT -> FkScalars.integer(value, node.tag === FkScalars.IMPLICIT_INT)?.let { return it }
                 else -> FkScalars.float(value)?.let { return it }
             }
             throw ScalarFailure(node, problem)
@@ -150,7 +161,7 @@ object ClashYaml {
     }
 
     /** SafeConstructor over one node at a time, each as a document of its own, with fkYAML's scalar conversions. */
-    private class NodeConstructor : SafeConstructor() {
+    private class NodeConstructor : SafeConstructor(loaderOptions()) {
         init {
             // fkYAML refuses a repeated mapping key ("Detected duplication in mapping keys").
             isAllowDuplicateKeys = false
@@ -209,6 +220,9 @@ object ClashYaml {
         private const val INT = 3
         private const val FLOAT = 4
 
+        /** Node.isResolved is gone in SnakeYAML 2: only [FkResolver] hands out this instance, so identity marks an untagged int. */
+        val IMPLICIT_INT = Tag(Tag.INT.value)
+
         val NULLS = setOf("~", "null", "Null", "NULL")
         private val TRUE = setOf("true", "True", "TRUE")
         private val FALSE = setOf("false", "False", "FALSE")
@@ -226,7 +240,7 @@ object ClashYaml {
             else -> when (scan(value)) {
                 NUL -> Tag.NULL
                 BOOL -> Tag.BOOL
-                INT -> if (integer(value, true) != null) Tag.INT else Tag.STR
+                INT -> if (integer(value, true) != null) IMPLICIT_INT else Tag.STR
                 FLOAT -> if (float(value) != null) Tag.FLOAT else Tag.STR
                 else -> Tag.STR
             }
@@ -574,9 +588,13 @@ object ClashYaml {
      * or a repeated key first, then the values of the fields.
      */
     private class StreamingRead(text: String) {
-        private val parser = ParserImpl(StreamReader(text), false)
+        private val options = loaderOptions()
+        private val parser = ParserImpl(StreamReader(text), options)
         private val resolver = FkResolver()
         private val constructor = NodeConstructor()
+
+        // Composer's nesting depth, counted the same way; past its limit the whole load fails with Composer's error.
+        private var depth = 1
 
         fun read(): Document {
             parser.getEvent()
@@ -628,6 +646,7 @@ object ClashYaml {
                 }
             }
             parser.getEvent()
+            enter()
             val items = if (keep) ArrayList<JsonObject>() else null
             var failure: RuntimeException? = null
             while (!parser.checkEvent(Event.ID.SequenceEnd)) {
@@ -641,8 +660,14 @@ object ClashYaml {
                 }
                 items?.add(toEntry(item))
             }
+            depth--
             parser.getEvent()
             return Value(failure, items)
+        }
+
+        private fun enter() {
+            if (depth > options.nestingDepthLimit) throw Unsupported()
+            depth++
         }
 
         /** Composer.composeNode for a document without anchors or explicit tags. */
@@ -650,7 +675,10 @@ object ClashYaml {
             val event = parser.getEvent()
             // Without anchors there are no aliases: the whole path takes over before anything is shared.
             if (event is NodeEvent && event.anchor != null) throw Unsupported()
-            return composeNode(event)
+            enter()
+            val node = composeNode(event)
+            depth--
+            return node
         }
 
         private fun composeNode(event: Event): Node = when (event) {

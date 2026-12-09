@@ -8,5 +8,5 @@ tasks.register<Delete>("clean") {
 }
 
 plugins {
-    id("com.google.devtools.ksp") version "2.3.14" apply false
+    id("com.google.devtools.ksp") version "2.3.15" apply false
 }
