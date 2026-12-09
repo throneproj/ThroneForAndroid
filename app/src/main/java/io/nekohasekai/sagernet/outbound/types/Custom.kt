@@ -269,16 +269,15 @@ class Custom : Outbound("custom") {
 
         /**
          * SubscriptionParser.cpp:396-402: one element of an Xray config array, or (Android only) a single config whose
-         * one egress dials through its siblings; its `inbounds` are dropped because Throne injects its own bridge inbound.
+         * one egress dials through its siblings. Only its client listener stays, for the bridge to take over at run time.
          * Null without `outbounds`.
          */
         @JvmStatic
         fun fromXrayFullConfig(cfg: JsonObject): Custom? {
             if (!cfg.contains("outbounds")) return null
             val stripped = cfg.copy()
-            // Their rules (often the only way into a balancer) must keep matching, now via the bridge.
-            routeXrayListenerRulesViaBridge(stripped)
-            stripped.remove("inbounds")
+            // The other inbounds only risk port-bind conflicts.
+            keepXrayClientListener(stripped)
             val custom = Custom()
             custom.subtype = CUSTOM_XRAY_FULL_CONFIG
             custom.config = JsonWriter.writeIndented(stripped)
@@ -287,40 +286,59 @@ class Custom : Outbound("custom") {
             return custom
         }
 
-        /** XrayFullConfigBridgeTag (xrayStreamSetting.h): the inbound Throne feeds an Xray full config through, in place of its own listeners. */
+        /** XrayFullConfigBridgeTag (xrayStreamSetting.h): the bridge inbound's tag when the config has no client listener to take over. */
         const val XRAY_FULL_CONFIG_BRIDGE_TAG = "throne-bridge"
 
         /**
-         * RouteXrayListenerRulesViaBridge (xrayStreamSetting.cpp): adds the bridge tag to every routing rule bound to a
-         * client listener inbound of [config], so bridged traffic takes those rules too. Edits [config] in place.
+         * XrayClientListenerIndex (xrayStreamSetting.cpp): the one listener other clients feed the device's traffic into,
+         * the SOCKS port 10808 they expect, else the first SOCKS one, else the first listener; -1 when there is none.
+         * Rules of the other listeners (a direct-only SOCKS, an HTTP for browsers) must not catch bridged traffic.
          */
         @JvmStatic
-        fun routeXrayListenerRulesViaBridge(config: JsonObject) {
-            // A dokodemo with a fixed target (api, dns-in) is not the client's traffic; mapping it would pull everything into its rule.
-            val listenerTags = HashSet<String>()
-            for (value in config.array("inbounds")) {
+        fun xrayClientListenerIndex(inbounds: JsonArray): Int {
+            var firstSocks = -1
+            var firstListener = -1
+            for ((i, value) in inbounds.withIndex()) {
                 val inbound = value as? JsonObject ?: continue
-                val tag = inbound.string("tag")
-                if (tag.isEmpty()) continue
                 val protocol = xrayLower(inbound.string("protocol"))
+                val socks = protocol == "socks" || protocol == "mixed"
+                // A dokodemo with a fixed target (api, dns-in) is not the client's traffic; taking it over would pull everything into its rules.
                 val transparent = (protocol == "dokodemo-door" || protocol == "tunnel") && inbound.obj("settings").bool("followRedirect")
-                if (transparent || protocol == "socks" || protocol == "mixed" || protocol == "http" || protocol == "tun") listenerTags.add(tag)
+                if (!socks && !transparent && protocol != "http" && protocol != "tun") continue
+                if (socks && JsonValues.variantToString(inbound["port"]).trim() == "10808") return i
+                if (socks && firstSocks < 0) firstSocks = i
+                if (firstListener < 0) firstListener = i
             }
-            if (listenerTags.isEmpty()) return
-            val rules = (config["routing"] as? JsonObject)?.get("rules") as? JsonArray ?: return
-            for (item in rules) {
-                val rule = item as? JsonObject ?: continue
-                val inboundTag = rule["inboundTag"]
-                // Xray's StringList also takes one comma-joined string, split without trimming.
-                val ruleTags = when (inboundTag) {
-                    is String -> inboundTag.split(',').toMutableList()
-                    is JsonArray -> inboundTag.strings()
-                    else -> continue
-                }
-                if (XRAY_FULL_CONFIG_BRIDGE_TAG in ruleTags || ruleTags.none { it in listenerTags }) continue
-                ruleTags.add(XRAY_FULL_CONFIG_BRIDGE_TAG)
-                rule["inboundTag"] = JsonArray().also { tags -> ruleTags.forEach { tags.add(it) } }
+            return if (firstSocks >= 0) firstSocks else firstListener
+        }
+
+        /** KeepXrayClientListener (xrayStreamSetting.cpp): drops every inbound but the client listener; true when any other was dropped. */
+        @JvmStatic
+        fun keepXrayClientListener(config: JsonObject): Boolean {
+            val inbounds = config.array("inbounds")
+            val at = xrayClientListenerIndex(inbounds)
+            var dropped = false
+            for (key in keysNamed(config, "inbounds")) {
+                val value = config.remove(key)
+                val onlyListener = key == "inbounds" && value is JsonArray && value.size == 1 && at >= 0
+                if (!isBlank(value) && !onlyListener) dropped = true
             }
+            if (at >= 0) config["inbounds"] = JsonArray.of(inbounds[at])
+            return dropped
+        }
+
+        /**
+         * TakeOverXrayListener (xrayStreamSetting.cpp): the bridge takes the listener's tag, sniffing and user level, so
+         * the config's routing applies to it unchanged; Throne keeps its own address, port, auth and UDP.
+         */
+        @JvmStatic
+        fun takeOverXrayListener(bridgeInbound: JsonObject, listener: JsonObject) {
+            val tag = listener.string("tag")
+            if (tag.isNotEmpty()) bridgeInbound["tag"] = tag
+            // An absent block is usually a template omission; Throne's own sniffing stays then.
+            if (listener.contains("sniffing")) bridgeInbound["sniffing"] = listener["sniffing"]?.let { JsonValues.deepCopy(it) }
+            val settings = listener["settings"] as? JsonObject
+            if (settings != null && settings.contains("userLevel")) bridgeInbound.obj("settings")["userLevel"] = settings["userLevel"]
         }
 
         private fun firstObject(arr: JsonArray): JsonObject =
@@ -807,9 +825,9 @@ private fun stripXrayOutbound(outbound: JsonObject, at: String, issues: MutableL
 }
 
 private fun stripXrayExposure(root: JsonObject, issues: MutableList<Issue>): Boolean {
-    // Android only: as for a subscription's Xray configs, rules bound to the dropped listeners keep matching via the bridge.
-    Custom.routeXrayListenerRulesViaBridge(root)
-    var removed = stripNamed(root, "inbounds", "", vtr(R.string.validation_custom_xray_inbounds), false, issues)
+    // The client listener stays: the bridge takes its place at run time and it never opens.
+    var removed = Custom.keepXrayClientListener(root)
+    if (removed) issues.add(Issue(Severity.Warning, "inbounds", vtr(R.string.validation_custom_xray_inbounds), ""))
     removed = stripNamed(root, "api", "", opensPortMessage(), false, issues) or removed
     removed = stripNamed(root, "metrics", "", opensPortMessage(), false, issues) or removed
     removed = stripNamed(root, "reverse", "", xrayReverseMessage(), false, issues) or removed

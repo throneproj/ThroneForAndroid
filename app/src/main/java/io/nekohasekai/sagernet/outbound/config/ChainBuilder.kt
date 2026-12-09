@@ -352,15 +352,19 @@ internal class ChainBuilder(
                 "destOverride" to JsonArray.of("http", "tls", "quic"),
                 "routeOnly" to false,
             )
-            // Reads the listener inbounds, so it must run before they are dropped.
-            Custom.routeXrayListenerRulesViaBridge(userXrayConfig)
+            // The bridge takes the place of the listener other clients feed, so the config's routing applies to it unchanged.
+            // Reads the inbounds, so it must run before they are dropped.
+            val listenerAt = Custom.xrayClientListenerIndex(userXrayConfig.array("inbounds"))
+            if (listenerAt >= 0) Custom.takeOverXrayListener(bridgeInbound, userXrayConfig.array("inbounds")[listenerAt] as JsonObject)
             if (req.sideXrayInstance) {
                 // Only what clashes with another instance goes; routing, balancers and observatories stay.
                 for (key in userXrayConfig.keys()) if (key.lowercase() in SIDE_INSTANCE_ISOLATED_KEYS) userXrayConfig.remove(key)
             }
             val inbounds = JsonArray()
             inbounds.add(bridgeInbound)
-            if (!state.forTest) for (item in userXrayConfig.array("inbounds")) inbounds.add(item)
+            if (!state.forTest) {
+                for ((i, item) in userXrayConfig.array("inbounds").withIndex()) if (i != listenerAt) inbounds.add(item)
+            }
             userXrayConfig["inbounds"] = inbounds
             if (ctx.xrayUseSystemCA) {
                 for (outbound in userXrayConfig.array("outbounds")) if (outbound is JsonObject) useXraySystemCA(outbound)
