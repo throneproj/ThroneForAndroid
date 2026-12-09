@@ -132,8 +132,6 @@ class CoreService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int =
         CoreForeground.onStartCommand(this, startId)
 
-    override fun onTimeout(startId: Int, fgsType: Int) = CoreForeground.onTimeout(this)
-
     override fun onDestroy() {
         CoreForeground.detach(this)
         super.onDestroy()
