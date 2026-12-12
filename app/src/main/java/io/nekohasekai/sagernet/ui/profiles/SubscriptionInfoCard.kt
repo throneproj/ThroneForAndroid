@@ -210,6 +210,8 @@ internal class SubscriptionInfoCard(val view: View, private val onHide: (ProxyGr
             val percent = info.percentUsed.toInt()
             quotaBar.setProgressCompat(if (info.total > 0) percent else 100, false)
             quotaBar.setIndicatorColor(if (info.isExpired(now) || (info.total > 0 && percent >= 90)) danger else ok)
+            // The desktop's tooltip; as with the expiry, a tooltip here would swallow the taps that open the sheet.
+            quotaBar.contentDescription = if (info.refill > 0) context.getString(R.string.subinfo_traffic_resets_on, displayTime(info.refill)) else null
         }
 
         expiry.isVisible = info.expire > 0
@@ -301,6 +303,7 @@ internal class SubscriptionInfoCard(val view: View, private val onHide: (ProxyGr
             }
             if ((info.expire - now) / 86400 <= 3) value.setTextColor(danger)
         }
+        if (info.refill > 0) row(R.string.subinfo_label_traffic_resets, displayTime(info.refill))
         if (group.subLastUpdate > 0) row(R.string.subinfo_label_last_update, displayTime(group.subLastUpdate))
         SubscriptionScheduler.resolve(group)?.let { auto ->
             val source = when (auto.source) {

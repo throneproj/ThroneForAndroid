@@ -163,6 +163,8 @@ object DnsTunnels {
                 val layer = if (name in TRANSPORT_PARAMS) transport else backend
                 if (layer.contains(key)) out.params[name] = jsonText(layer[key])
             }
+            // dnstm writes the SSH key's PEM text as backend.key.
+            if (!out.params.containsKey("pk") && backend.contains("key")) out.params["pk"] = jsonText(backend["key"])
             if (full && root.contains("resolvers")) {
                 out.resolvers = jsonStringList(root["resolvers"], "resolvers")
                 out.hasResolvers = true

@@ -9,10 +9,41 @@ import io.nekohasekai.sagernet.outbound.QtStrings
 import io.nekohasekai.sagernet.outbound.json.JsonObject
 import io.nekohasekai.sagernet.outbound.json.jsonObjectOf
 import io.nekohasekai.sagernet.outbound.link.Hosts
+import java.security.MessageDigest
 
 /** directDomainResolver (generate.cpp:788-790). */
 internal fun directDomainResolver(ctx: BuildContext): JsonObject =
     jsonObjectOf("server" to Tags.DNS_DIRECT, "strategy" to ctx.directDomainStrategy())
+
+/** echResolverTag (generate_dns.cpp): named after the resolver, not numbered, so hops of chains built apart that share one name one server. */
+internal fun echResolverTag(resolver: String): String {
+    val digest = MessageDigest.getInstance("SHA-256").digest(resolver.toByteArray(Charsets.UTF_8))
+    val hex = digest.take(4).joinToString("") { Integer.toHexString((it.toInt() and 0xff) or 0x100).substring(1) }
+    return "${Tags.DNS_ECH_PREFIX}-$hex"
+}
+
+/** customDnsObject (generate_dns.cpp): the user's DNS object stands in for the whole section, so none of the servers hops name exist (run builds only). */
+internal fun customDnsObject(ctx: BuildContext, state: BuildState): Boolean = !state.forTest && !ctx.routeOwnsDns && ctx.useDnsObject
+
+/** echResolverServer (generate_dns.cpp). */
+internal fun echResolverServer(tag: String, resolver: String, forTest: Boolean): JsonObject =
+    DnsServers.buildDnsObj(resolver, forTest).also {
+        it["tag"] = tag
+        it["domain_resolver"] = Tags.DNS_LOCAL
+    }
+
+/** addEchResolverServers (generate_dns.cpp): for a DNS section written before the chains, the dns-ech servers it lacks. */
+internal fun addEchResolverServers(state: BuildState) {
+    if (state.echResolvers.isEmpty() || !state.coreConfig.contains("dns")) return
+    val dns = state.coreConfig.obj("dns")
+    val servers = dns.array("servers")
+    val present = servers.mapTo(HashSet<String>()) { (it as? JsonObject)?.string("tag").orEmpty() }
+    for ((tag, resolver) in state.echResolvers) {
+        if (tag !in present) servers.add(echResolverServer(tag, resolver, state.forTest))
+    }
+    dns["servers"] = servers
+    state.coreConfig["dns"] = dns
+}
 
 /** DnsAddress (generate.h): [port] 0 means the type's default; [iface] is empty for dhcp://auto. */
 class DnsAddress(
@@ -251,13 +282,6 @@ object DnsServers {
         if (port != -1) res["server_port"] = port
         if (path.isNotEmpty()) res["path"] = path
         return res
-    }
-
-    /** usableEchResolver (generate.cpp): a resolver [parseDnsAddress] refuses, or a dhcp one, falls back to dns-direct like an unset one. */
-    @JvmStatic
-    fun usableEchResolver(resolver: String): Boolean {
-        val parsed = parseDnsAddress(resolver).address ?: return false
-        return parsed.type != "dhcp"
     }
 
     private val KNOWN_DOH = mapOf(

@@ -22,7 +22,7 @@
             app:icon="@drawable/ic_maps_directions_boat"
             app:key="server_ports"
             app:title="@string/mieru_server_ports"
-            app:dialogMessage="@string/port_ranges_comma_hint"
+            app:dialogMessage="@string/mieru_server_ports_hint"
             app:useSimpleSummaryProvider="true" />
         <moe.matsuri.nb4a.ui.SimpleMenuPreference
             app:icon="@drawable/ic_baseline_compare_arrows_24"
@@ -42,6 +42,10 @@
             app:key="password"
             app:title="@string/password"
             app:dialogLayout="@layout/layout_password_dialog" />
+    </PreferenceCategory>
+
+    <PreferenceCategory
+        app:title="@string/cag_advanced">
         <moe.matsuri.nb4a.ui.SimpleMenuPreference
             app:icon="@drawable/ic_baseline_low_priority_24"
             app:key="multiplexing"
@@ -50,11 +54,30 @@
             app:entryValues="@array/mieru_multiplexing_value"
             app:defaultValue=""
             app:useSimpleSummaryProvider="true" />
+        <moe.matsuri.nb4a.ui.SimpleMenuPreference
+            app:icon="@drawable/ic_baseline_speed_24"
+            app:key="handshake_mode"
+            app:title="@string/mieru_handshake"
+            app:entries="@array/mieru_handshake_entry"
+            app:entryValues="@array/mieru_handshake_value"
+            app:defaultValue=""
+            app:useSimpleSummaryProvider="true" />
+        <EditTextPreference
+            app:icon="@drawable/ic_baseline_tune_24"
+            app:key="mtu"
+            app:title="@string/mtu"
+            app:dialogMessage="@string/mieru_mtu_hint"
+            app:useSimpleSummaryProvider="true" />
         <EditTextPreference
             app:icon="@drawable/ic_baseline_shuffle_24"
             app:key="traffic_pattern"
             app:title="@string/mieru_traffic_pattern"
             app:useSimpleSummaryProvider="true" />
+        <Preference
+            app:icon="@drawable/ic_baseline_shuffle_24"
+            app:key="traffic_pattern_preset"
+            app:title="@string/mieru_preset_fixed_nonce"
+            app:summary="@string/mieru_preset_fixed_nonce_tip" />
     </PreferenceCategory>
 
 </PreferenceScreen>

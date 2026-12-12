@@ -9,12 +9,17 @@ import io.nekohasekai.sagernet.outbound.QtStrings
 import io.nekohasekai.sagernet.outbound.SecurityInfo
 import io.nekohasekai.sagernet.outbound.SecurityLevel
 import io.nekohasekai.sagernet.outbound.common.Multiplex
+import io.nekohasekai.sagernet.outbound.common.OUTBOUND_NETWORKS
+import io.nekohasekai.sagernet.outbound.common.importOutboundNetwork
 import io.nekohasekai.sagernet.outbound.json.JsonObject
 import io.nekohasekai.sagernet.outbound.link.Base64Strict
 import io.nekohasekai.sagernet.outbound.link.LinkBuilder
 import io.nekohasekai.sagernet.outbound.link.LinkCodec
 import io.nekohasekai.sagernet.outbound.link.LinkParser
+import io.nekohasekai.sagernet.outbound.link.LinkQuery
 import io.nekohasekai.sagernet.outbound.link.ParsedLink
+import io.nekohasekai.sagernet.outbound.link.XrayOnlyLinkLayer
+import io.nekohasekai.sagernet.outbound.link.reportXrayOnlyLinkKeys
 import io.nekohasekai.sagernet.validation.Empty
 import io.nekohasekai.sagernet.validation.Issue
 import io.nekohasekai.sagernet.validation.ParseDiag
@@ -37,13 +42,65 @@ val shadowsocksPlugins = listOf("", "obfs-local", "v2ray-plugin")
 private fun shadowsocksDecodeBase64(text: String): String =
     Base64Strict.decodeToString(text, urlSafe = true).ifEmpty { Base64Strict.decodeToString(text) }
 
-/** The core matches method names exactly; links and subscriptions often upper-case them. */
-private fun shadowsocksMethodName(method: String): String = QtStrings.trimmed(method).lowercase()
+/** The core matches method names exactly; links and subscriptions often upper-case them, and mihomo drops "-ietf". */
+private fun shadowsocksMethodName(method: String): String = when (val name = QtStrings.trimmed(method).lowercase()) {
+    "chacha20-poly1305" -> "chacha20-ietf-poly1305"
+    "xchacha20-poly1305" -> "xchacha20-ietf-poly1305"
+    else -> name
+}
 
-/** simple-obfs and Clash's obfs are the obfs-local plugin the core registers. */
-private fun shadowsocksPluginName(plugin: String): String {
-    val name = QtStrings.trimmed(plugin)
-    return if (name == "simple-obfs" || name == "obfs") "obfs-local" else name
+/** ShadowsocksPluginName: the plugin's name as the core registers it; simple-obfs and Clash's obfs are obfs-local, xray-plugin is v2ray-plugin. */
+fun shadowsocksPluginName(plugin: String): String = when (val name = QtStrings.trimmed(plugin)) {
+    "simple-obfs", "obfs" -> "obfs-local"
+    "xray-plugin" -> "v2ray-plugin"
+    else -> name
+}
+
+private fun shadowsocksShadowTlsSteps(): String = vtr(R.string.validation_ss_shadow_tls_steps)
+
+/** 3x-ui writes Xray's stream settings into ss:// links; the core's Shadowsocks has only SIP003 plugins. */
+private fun shadowsocksPlainStream(query: LinkQuery): Boolean {
+    fun value(key: String) = QtStrings.trimmed(query.valueFully(key)).lowercase()
+    fun refuse(field: String, text: String): Boolean {
+        ParseDiag.error(field, vtr(R.string.validation_ss_xray_stream), text)
+        return false
+    }
+    value("type").let { if (it.isNotEmpty() && it != "tcp" && it != "raw") return refuse("type", it) }
+    value("headerType").let { if (it == "http") return refuse("headerType", it) }
+    value("security").let { if (it.isNotEmpty() && it != "none") return refuse("security", it) }
+    return true
+}
+
+/** udp_over_tcp (sing-box's SOCKS and Shadowsocks) as a bool or {enabled, version}: the enabled flag and 1 or 2, 0 for the core's default. */
+internal fun importUdpOverTcp(value: Any?, enabled: Boolean, version: Int): Pair<Boolean, Int> {
+    if (value is Boolean) return value to version
+    if (value !is JsonObject) return enabled to version
+    var parsed = value.int("version")
+    if (parsed < 0 || parsed > 2) {
+        ParseDiag.warn("udp_over_tcp.version", vtr(R.string.validation_uot_version_reset), parsed.toString())
+        parsed = 0
+    }
+    return value.bool("enabled") to parsed
+}
+
+/** The udp_over_tcp value both exportToJson's: the object only when a version is set. */
+internal fun exportUdpOverTcp(enabled: Boolean, version: Int): Any? = when {
+    version != 0 -> JsonObject().also {
+        it["enabled"] = enabled
+        it["version"] = version
+    }
+    enabled -> true
+    else -> null
+}
+
+/** The udp_over_tcp value both builds write. */
+internal fun buildUdpOverTcp(version: Int): Any = if (version != 0) {
+    JsonObject().also {
+        it["enabled"] = true
+        it["version"] = version
+    }
+} else {
+    true
 }
 
 /** shadowsocks-android's legacy pattern: the method ends at the first ':' and the password at the last '@', unescaped. */
@@ -153,20 +210,38 @@ class Shadowsocks : Outbound("shadowsocks") {
     @JvmField var plugin: String = ""
     @JvmField var plugin_opts: String = ""
     @JvmField var uot: Boolean = false
+
+    /** 1 or 2; 0 is the core's default, 2. */
+    @JvmField var uot_version: Int = 0
+
+    /** tcp or udp restricts the outbound to that network; empty carries both. */
+    @JvmField var network: String = ""
     @JvmField var multiplex: Multiplex = Multiplex()
 
     override fun hasMux(): Boolean = true
     override fun getMux(): Multiplex = multiplex
 
+    // Validate warns instead: as the last hop behind ShadowTLS, the core never dials this address.
+    override fun serverAddressOptional(): Boolean = true
+    override fun serverPortOptional(): Boolean = true
+
     /** shadowsocks::ParseFromLink (shadowsocks.cpp): method and password are left to [validate]. */
     override fun parseFromLink(link: String): Boolean {
         val url: ParsedLink
         var legacyUserInfo: Pair<String, String>? = null
-        if (QtStrings.substrBefore(link, "#").contains("@")) {
+        val withoutFragment = QtStrings.substrBefore(link, "#")
+        if (QtStrings.substrBefore(withoutFragment, "?").contains("@")) {
             url = LinkParser.parse(link)
         } else {
-            // v2rayN format: the whole URL after the scheme is base64
-            var linkN = shadowsocksDecodeBase64(QtStrings.substrBefore(QtStrings.substrAfter(link, "://"), "#"))
+            // v2rayN format: the whole URL after the scheme is base64; Shadowrocket appends ?query to it, others /?query.
+            var body = QtStrings.substrAfter(withoutFragment, "://")
+            var linkQuery = ""
+            val mark = body.indexOf('?')
+            if (mark >= 0) {
+                linkQuery = body.substring(mark + 1)
+                body = body.substring(0, mark).removeSuffix("/")
+            }
+            var linkN = shadowsocksDecodeBase64(body)
             if (linkN.isEmpty()) {
                 ParseDiag.error("userinfo", vtr(R.string.validation_ss_link_format))
                 return false
@@ -177,11 +252,17 @@ class Shadowsocks : Outbound("shadowsocks") {
                 if (host.contains(':') && !host.startsWith('[')) host = "[$host]"
                 linkN = host + ":" + match.groupValues[4]
             }
+            if (linkQuery.isNotEmpty()) linkN += (if (linkN.contains('?')) "&" else "?") + linkQuery
             if (link.contains("#")) linkN += "#" + QtStrings.substrAfter(link, "#")
             url = LinkParser.parse("https://$linkN")
         }
         if (!url.isValid) return false
         val q = url.query
+        // Shadowrocket's ShadowTLS parameters for this server.
+        if (q.has("shadow-tls")) {
+            ParseDiag.error("shadow-tls", shadowsocksShadowTlsSteps())
+            return false
+        }
         // the desktop re-parses url.toString(), which round-trips to the same components
         super.parseFromLink(url)
 
@@ -211,6 +292,12 @@ class Shadowsocks : Outbound("shadowsocks") {
         plugin = shadowsocksPluginName(QtStrings.substrBefore(pluginSpec, ";"))
         plugin_opts = if (pluginSpec.contains(';')) QtStrings.trimmed(QtStrings.substrAfter(pluginSpec, ";")) else ""
         if (q.has("plugin-opts")) plugin_opts = QtStrings.trimmed(q.valueFully("plugin-opts"))
+        if (plugin.isEmpty() && !shadowsocksPlainStream(q)) return false
+        val tcpKeys = reportXrayOnlyLinkKeys(q, XrayOnlyLinkLayer.Tcp)
+        var usable = tcpKeys.usable
+        // Xray masks the UDP relay's packets as well.
+        if (tcpKeys.finalmask.contains("udp")) usable = reportXrayOnlyLinkKeys(q, XrayOnlyLinkLayer.Udp, listOf("vcn")).usable && usable
+        if (!usable) return false
         if (q.has("uot")) uot = q.valueFully("uot") == "true" || QtStrings.toInt(q.valueFully("uot")) > 0
         // the desktop hands the original text to the multiplex parser (not a valid URL in the v2rayN form)
         multiplex.parseFromLink(link)
@@ -225,17 +312,64 @@ class Shadowsocks : Outbound("shadowsocks") {
         baseParseFromClash(proxy)
         method = shadowsocksMethodName(proxy.string("cipher"))
         password = proxy.string("password")
+        // Only an explicit udp: false turns UDP off; see ClashProxy.hasUdp.
+        if (proxy.hasUdp && !proxy.bool("udp")) network = "tcp"
+        var usable = true
+        fun refuse(field: String, message: String, value: String = "") {
+            ParseDiag.error(field, message, value)
+            usable = false
+        }
         uot = proxy.bool("udp-over-tcp")
+        if (uot) {
+            // mihomo reads 0 as the legacy version 1; the core's default is 2.
+            val version = proxy.int("udp-over-tcp-version")
+            if (version in 0..2) uot_version = if (version == 2) 2 else 1
+            else refuse("udp-over-tcp-version", vtr(R.string.validation_ss_clash_uot_version), version.toString())
+        }
         val clashPlugin = proxy.string("plugin")
-        if (clashPlugin.isNotEmpty()) {
+        if (clashPlugin == "shadow-tls") {
+            refuse("plugin", shadowsocksShadowTlsSteps(), clashPlugin)
+        } else if (clashPlugin.isNotEmpty()) {
             val opts = proxy.obj("plugin-opts")
             if (clashPlugin != "v2ray-plugin" && clashPlugin != "obfs") {
-                ParseDiag.error("plugin", vtr(R.string.validation_ss_clash_plugin), clashPlugin)
+                refuse("plugin", vtr(R.string.validation_ss_clash_plugin), clashPlugin)
             } else if (clashPlugin == "v2ray-plugin") {
                 plugin = "v2ray-plugin"
+                // mihomo's HTTP upgrade has no WebSocket framing; the core's plugin speaks only WebSocket and QUIC.
+                if (opts.bool("v2ray-http-upgrade")) {
+                    refuse("plugin-opts.v2ray-http-upgrade", vtr(R.string.validation_ss_v2ray_http_upgrade))
+                }
+                // mihomo sends a Host header in place of host, and uses it as the TLS server name too.
+                var host = clashPluginHost(opts.string("host"))
+                val droppedHeaders = ArrayList<String>()
+                for ((key, value) in opts.stringMap("headers")) {
+                    if (!key.equals("Host", ignoreCase = true)) droppedHeaders.add(key)
+                    else if (value.isNotEmpty()) host = value
+                }
+                if (droppedHeaders.isNotEmpty()) {
+                    ParseDiag.warn("plugin-opts.headers", vtr(R.string.validation_ss_v2ray_headers), droppedHeaders.joinToString(", "))
+                }
+                // mihomo reads these only with tls.
+                if (opts.bool("tls")) {
+                    if (opts.string("certificate").isNotEmpty() || opts.string("private-key").isNotEmpty()) {
+                        refuse("plugin-opts.certificate", vtr(R.string.validation_ss_v2ray_client_cert))
+                    }
+                    if (opts.present("ech-opts") && opts.obj("ech-opts").bool("enable")) {
+                        refuse("plugin-opts.ech-opts", vtr(R.string.validation_ss_v2ray_ech))
+                    }
+                    if (opts.string("fingerprint").isNotEmpty()) {
+                        ParseDiag.warn("plugin-opts.fingerprint", vtr(R.string.validation_ss_v2ray_fingerprint))
+                    } else if (opts.bool("skip-cert-verify")) {
+                        ParseDiag.warn("plugin-opts.skip-cert-verify", vtr(R.string.validation_ss_v2ray_insecure))
+                    }
+                    val nameCertVerify = opts.string("name-cert-verify")
+                    if (nameCertVerify.isNotEmpty()) {
+                        ParseDiag.warn("plugin-opts.name-cert-verify", vtr(R.string.validation_ss_v2ray_name_cert_verify), nameCertVerify)
+                    }
+                }
                 val items = ArrayList<String>()
                 if (opts.bool("tls")) items.add("tls")
-                items.add("host=" + shadowsocksPluginValue(clashPluginHost(opts.string("host"))))
+                items.add("host=" + shadowsocksPluginValue(host))
                 opts.string("path").takeIf { it.isNotEmpty() }?.let { items.add("path=" + shadowsocksPluginValue(it)) }
                 opts.string("mode").takeIf { it.isNotEmpty() }?.let { items.add("mode=" + shadowsocksPluginValue(it)) }
                 // mihomo's mux defaults to on, as the core's does
@@ -250,7 +384,13 @@ class Shadowsocks : Outbound("shadowsocks") {
             }
         }
         multiplex.parseFromClash(proxy)
-        return true
+        // mihomo carries UDP inside the mux unless only-tcp is set, while the core would drop the mux for UDP over TCP.
+        val smux = proxy.obj("smux")
+        if (uot && smux.bool("enabled") && !smux.bool("only-tcp")) {
+            uot = false
+            uot_version = 0
+        }
+        return usable
     }
 
     /** shadowsocks::ParseFromJson (shadowsocks.cpp): also the DB loader, so only an import normalizes the names. */
@@ -266,9 +406,11 @@ class Shadowsocks : Outbound("shadowsocks") {
             plugin = shadowsocksPluginName(plugin)
         }
         if (obj.contains("udp_over_tcp")) {
-            if (obj.isBool("udp_over_tcp")) uot = obj.bool("udp_over_tcp")
-            if (obj.isObject("udp_over_tcp")) uot = obj.obj("udp_over_tcp").bool("enabled")
+            val (enabled, uotVersion) = importUdpOverTcp(obj["udp_over_tcp"], uot, uot_version)
+            uot = enabled
+            uot_version = uotVersion
         }
+        if (obj.contains("network")) network = importOutboundNetwork(obj["network"])
         if (obj.contains("multiplex")) multiplex.parseFromJson(obj.obj("multiplex"))
         return true
     }
@@ -283,8 +425,9 @@ class Shadowsocks : Outbound("shadowsocks") {
         if (obj.contains("plugin")) plugin = shadowsocksPluginName(obj.string("plugin"))
         if (obj.contains("plugin_opts")) plugin_opts = QtStrings.trimmed(obj.string("plugin_opts"))
         if (obj.contains("uot")) {
-            if (obj.isBool("uot")) uot = obj.bool("uot")
-            if (obj.isObject("uot")) uot = obj.obj("uot").bool("enabled")
+            val (enabled, uotVersion) = importUdpOverTcp(obj["uot"], uot, uot_version)
+            uot = enabled
+            uot_version = uotVersion
         }
         if (obj.contains("multiplex")) multiplex.parseFromJson(obj.obj("multiplex"))
         return server.isNotEmpty()
@@ -323,7 +466,8 @@ class Shadowsocks : Outbound("shadowsocks") {
         if (password.isNotEmpty()) obj["password"] = password
         if (plugin.isNotEmpty()) obj["plugin"] = plugin
         if (plugin_opts.isNotEmpty()) obj["plugin_opts"] = plugin_opts
-        if (uot) obj["udp_over_tcp"] = uot
+        exportUdpOverTcp(uot, uot_version)?.let { obj["udp_over_tcp"] = it }
+        if (network.isNotEmpty()) obj["network"] = network
         val muxObj = multiplex.exportToJson()
         if (muxObj.isNotEmpty()) obj["multiplex"] = muxObj
         return obj
@@ -342,7 +486,8 @@ class Shadowsocks : Outbound("shadowsocks") {
         if (password.isNotEmpty()) obj["password"] = password
         if (plugin.isNotEmpty()) obj["plugin"] = plugin
         if (plugin_opts.isNotEmpty()) obj["plugin_opts"] = plugin_opts
-        if (uot) obj["udp_over_tcp"] = uot
+        if (uot) obj["udp_over_tcp"] = buildUdpOverTcp(uot_version)
+        if (network.isNotEmpty()) obj["network"] = network
         val muxObj = multiplex.build(ctx)
         if (muxObj.isNotEmpty()) obj["multiplex"] = muxObj
         return BuildResult(obj)
@@ -354,6 +499,10 @@ class Shadowsocks : Outbound("shadowsocks") {
     /** shadowsocks::Validate (shadowsocks.cpp). */
     override fun validate(issues: MutableList<Issue>, ctx: BuildContext) {
         super.validate(issues, ctx)
+        val noServer = QtStrings.trimmed(server).isEmpty()
+        if (noServer || serverPort == 0) {
+            issues.addIssue(Severity.Warning, if (noServer) "server" else "server_port", vtr(R.string.validation_ss_last_hop))
+        }
         val methodMessage = Validation.oneOf(method, shadowsocksMethods, Empty.Required)
         if (methodMessage.isNotEmpty()) {
             issues.addIssue(Severity.Error, "method", methodMessage, method)
@@ -364,10 +513,16 @@ class Shadowsocks : Outbound("shadowsocks") {
         val pluginName = QtStrings.substrBefore(plugin, ";")
         val opts = if (plugin.contains(';')) QtStrings.substrAfter(plugin, ";") else plugin_opts
         val pluginMessage = Validation.oneOf(pluginName, shadowsocksPlugins)
-        if (pluginMessage.isNotEmpty()) {
+        if (pluginName == "shadow-tls") {
+            issues.addIssue(Severity.Error, "plugin", shadowsocksShadowTlsSteps(), pluginName)
+        } else if (pluginMessage.isNotEmpty()) {
             issues.addIssue(Severity.Error, "plugin", pluginMessage, pluginName)
         } else {
             issues.addIssue(Severity.Error, "plugin_opts", ShadowsocksChecks.shadowsocksPluginOpts(pluginName, opts), opts)
+        }
+        issues.addIssue(Severity.Error, "network", Validation.oneOf(network, OUTBOUND_NETWORKS), network)
+        if (uot && !multiplex.unspecified && multiplex.enabled) {
+            issues.addIssue(Severity.Warning, "multiplex", vtr(R.string.validation_uot_multiplex))
         }
     }
 

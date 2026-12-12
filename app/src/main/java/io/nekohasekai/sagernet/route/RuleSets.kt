@@ -5,7 +5,8 @@ import java.util.zip.CRC32
 
 object RuleSets {
     const val ADBLOCK_TAG = "throne-adblocksingbox"
-    const val ADBLOCK_URL = "https://raw.githubusercontent.com/217heidai/adblockfilters/main/rules/adblocksingbox.srs"
+    // Upstream publishes to the dist branch; main/rules/ stopped updating on 2026-10-29.
+    const val ADBLOCK_URL = "https://raw.githubusercontent.com/217heidai/adblockfilters/dist/adblocksingbox.srs"
 
     /** ruleset_mirror values (Const.hpp:51-61). */
     const val MIRROR_GITHUB = 0

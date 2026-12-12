@@ -7,6 +7,7 @@ import io.nekohasekai.sagernet.outbound.Outbound
 import io.nekohasekai.sagernet.outbound.QtStrings
 import io.nekohasekai.sagernet.outbound.SecurityInfo
 import io.nekohasekai.sagernet.outbound.SecurityLevel
+import io.nekohasekai.sagernet.outbound.import.ClashProxy
 import io.nekohasekai.sagernet.outbound.json.JsonArray
 import io.nekohasekai.sagernet.outbound.json.JsonObject
 import io.nekohasekai.sagernet.outbound.json.JsonValues
@@ -413,9 +414,9 @@ internal object VpnFileImport {
 
     /** vpnfiOvpnUnsupported (vpnFileImport.cpp): recognised, but nothing in the endpoint carries them. */
     val OVPN_UNSUPPORTED: Set<String> = setOf(
-        "askpass", "capath", "cryptoapicert", "engine", "extra-certs", "http-proxy", "http-proxy-option",
+        "askpass", "capath", "cryptoapicert", "engine", "extra-certs",
         "inactive", "link-mtu", "management", "management-hold", "management-query-passwords", "no-replay",
-        "ping-exit", "pkcs11-id", "pkcs11-providers", "providers", "socks-proxy", "tls-ciphersuites",
+        "ping-exit", "pkcs11-id", "pkcs11-providers", "providers", "tls-ciphersuites",
         "tls-crypt-v2-verify", "tls-export-cert", "x509-track", "x509-username-field",
     )
 
@@ -676,6 +677,53 @@ class OpenVpn : Outbound("openvpn") {
 
     /** openvpn::ParseFromLink (openvpn.cpp): the "link" is the text of an .ovpn file. */
     override fun parseFromLink(link: String): Boolean = parseOvpnConfig(link, null)
+
+    /** openvpn::ParseFromClash: mihomo's openvpn options are .ovpn directives, so they go through the .ovpn importer. */
+    override fun parseFromClash(node: JsonObject): Boolean {
+        val proxy = ClashProxy(node)
+        if (proxy.type != "openvpn") return false
+        fun text(key: String) = QtStrings.trimmed(proxy.string(key).replace("\r", ""))
+        val lines = arrayListOf("client")
+        fun directive(key: String, value: String) {
+            if (value.isNotEmpty()) lines.add("$key $value")
+        }
+        fun block(tag: String, body: String) {
+            if (body.isNotEmpty()) lines.addAll(listOf("<$tag>", body, "</$tag>"))
+        }
+        val port = proxy.int("port")
+        lines.add("remote ${text("server")} ${if (port > 0) port else 1194}")
+        directive("proto", text("proto"))
+        directive("dev", text("dev"))
+        directive("cipher", text("cipher"))
+        val ciphers = proxy.strings("data-ciphers").map { QtStrings.trimmed(it.replace("\r", "")) }.filter { it.isNotEmpty() }
+        directive("data-ciphers", ciphers.joinToString(":"))
+        directive("data-ciphers-fallback", text("data-ciphers-fallback"))
+        // mihomo's own defaults, not OpenVPN's: auth SHA256, and LZO framing only for yes or adaptive ("no" means none at all).
+        directive("auth", text("auth").ifEmpty { "SHA256" })
+        val lzo = text("comp-lzo").lowercase()
+        if (lzo == "yes" || lzo == "adaptive") directive("comp-lzo", lzo)
+        block("ca", text("ca"))
+        block("cert", text("cert"))
+        block("key", text("key"))
+        block("tls-auth", text("tls-auth"))
+        directive("key-direction", text("key-direction"))
+        block("tls-crypt", text("tls-crypt"))
+        block("tls-crypt-v2", text("tls-crypt-v2"))
+        proxy.int("ping").let { if (it > 0) directive("ping", it.toString()) }
+        proxy.int("ping-restart").let { if (it > 0) directive("ping-restart", it.toString()) }
+        proxy.int("mtu").let { if (it > 0) directive("tun-mtu", it.toString()) }
+
+        val problems = ArrayList<String>()
+        val ok = parseOvpnConfig(lines.joinToString("\n"), problems)
+        for ((i, problem) in problems.withIndex()) {
+            if (!ok && i == problems.size - 1) ParseDiag.error("", problem) else ParseDiag.warn("", problem)
+        }
+        if (!ok) return false
+        proxy.string("name").let { if (it.isNotEmpty()) name = it }
+        proxy.string("username").let { if (it.isNotEmpty()) username = it }
+        proxy.string("password").let { if (it.isNotEmpty()) password = it }
+        return true
+    }
 
     /**
      * openvpn::ParseFromJson (openvpn.cpp): enum-like values are trimmed; on import (and only then) an optional value
@@ -1552,6 +1600,16 @@ class OpenVpn : Outbound("openvpn") {
                 if (VpnFileImport.accept(key, value, Validation.int(value, 0, 65535), notes)) mtu = QtStrings.toInt(value)
                 continue
             }
+            if (key == "scramble") {
+                fatal = vtr(R.string.validation_ovpn_scramble)
+                continue
+            }
+            if (key == "http-proxy" || key == "socks-proxy") {
+                notes.add(vtr(R.string.validation_ovpn_note_proxy, key))
+                continue
+            }
+            // Options of the proxy reported above.
+            if (key == "http-proxy-option" || key == "http-proxy-retry" || key == "socks-proxy-retry") continue
 
             if (key in VpnFileImport.OVPN_IGNORED) continue
             if (key in VpnFileImport.OVPN_UNSUPPORTED) {

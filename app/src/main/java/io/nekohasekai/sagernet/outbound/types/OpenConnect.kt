@@ -1004,7 +1004,12 @@ class OpenConnect : Outbound("openconnect") {
             flush()
             return false
         }
-        OcImport.walkArgs(argv, this, notes)
+        val fatal = OcImport.walkArgs(argv, this, notes)
+        if (fatal.isNotEmpty()) {
+            notes.add(fatal)
+            flush()
+            return false
+        }
 
         if (server.isEmpty()) {
             notes.add(vtr(R.string.validation_oc_no_server))
@@ -1115,13 +1120,17 @@ private object OcImport {
         else -> ""
     }
 
-    /** vpnfiApplyOcOption: a value the endpoint would refuse is dropped with a note ([VpnFileImport.accept]). */
-    fun applyOption(out: OpenConnect, name: String, value: String, hasValue: Boolean, notes: MutableList<String>) {
+    /**
+     * vpnfiApplyOcOption: a value the endpoint would refuse is dropped with a note ([VpnFileImport.accept]). Returns
+     * the reason the profile cannot be imported, or "".
+     */
+    fun applyOption(out: OpenConnect, name: String, value: String, hasValue: Boolean, notes: MutableList<String>): String {
         when (name) {
             "protocol" -> {
+                // Another flavor would speak AnyConnect to the server, which never connects.
                 val flavor = value.lowercase()
                 if (flavor in OpenConnectChecks.FLAVORS) out.flavor = flavor
-                else notes.add(vtr(R.string.validation_oc_protocol_unsupported, value))
+                else return vtr(R.string.validation_oc_protocol_unsupported, value)
             }
             "juniper" -> out.flavor = "nc"
             "server" -> out.setServerUrl(value)
@@ -1195,7 +1204,7 @@ private object OcImport {
                 val equals = value.indexOf('=', colon + 1)
                 if (colon < 0 || equals < 0) {
                     notes.add(vtr(R.string.validation_oc_form_entry_format, value))
-                    return
+                    return ""
                 }
                 val entry = OpenConnect.FormEntry()
                 entry.form_id = value.substring(0, colon)
@@ -1205,14 +1214,19 @@ private object OcImport {
             }
             "proxy", "proxy-auth", "http-auth" -> notes.add(vtr(R.string.validation_oc_proxy_ignored, name))
             else -> {
-                if (name in IGNORED) return
+                if (name in IGNORED) return ""
                 notes.add(vtr(R.string.validation_oc_option_unknown, if (hasValue) "$name=$value" else name))
             }
         }
+        return ""
     }
 
-    /** vpnfiWalkOcArgs: GNU long options, bundled short options and the positional server. */
-    fun walkArgs(argv: List<String>, out: OpenConnect, notes: MutableList<String>) {
+    /** vpnfiWalkOcArgs: GNU long options, bundled short options and the positional server; returns the last fatal reason or "". */
+    fun walkArgs(argv: List<String>, out: OpenConnect, notes: MutableList<String>): String {
+        var fatal = ""
+        fun apply(name: String, value: String, hasValue: Boolean) {
+            applyOption(out, name, value, hasValue, notes).let { if (it.isNotEmpty()) fatal = it }
+        }
         var i = 0
         while (i < argv.size) {
             val token = argv[i]
@@ -1237,7 +1251,7 @@ private object OcImport {
                     value = argv[++i]
                     hasValue = true
                 }
-                applyOption(out, name, value, hasValue, notes)
+                apply(name, value, hasValue)
                 i++
                 continue
             }
@@ -1250,14 +1264,14 @@ private object OcImport {
                         break
                     }
                     if (name !in OPTION_HAS_VALUE) {
-                        applyOption(out, name, "", false, notes)
+                        apply(name, "", false)
                         c++
                         continue
                     }
                     var value = ""
                     if (c + 1 < token.length) value = token.substring(c + 1)
                     else if (i + 1 < argv.size) value = argv[++i]
-                    applyOption(out, name, value, true, notes)
+                    apply(name, value, true)
                     break
                 }
                 i++
@@ -1269,6 +1283,7 @@ private object OcImport {
             if (group.isNotEmpty()) out.server_path = group
             i++
         }
+        return fatal
     }
 
     /** vpnfiLooksLikeXml. */

@@ -9,14 +9,19 @@ import io.nekohasekai.sagernet.outbound.SecurityInfo
 import io.nekohasekai.sagernet.outbound.SecurityLevel
 import io.nekohasekai.sagernet.outbound.import.ClashProxy
 import io.nekohasekai.sagernet.outbound.json.JsonArray
+import io.nekohasekai.sagernet.outbound.json.JsonInput
 import io.nekohasekai.sagernet.outbound.json.JsonObject
 import io.nekohasekai.sagernet.outbound.json.JsonValues
 import io.nekohasekai.sagernet.outbound.json.jsonObjectOf
 import io.nekohasekai.sagernet.outbound.link.Base64Strict
 import io.nekohasekai.sagernet.outbound.link.Hosts
 import io.nekohasekai.sagernet.outbound.link.LinkBuilder
+import io.nekohasekai.sagernet.outbound.link.LinkCodec
 import io.nekohasekai.sagernet.outbound.link.LinkParser
+import io.nekohasekai.sagernet.outbound.link.LinkQuery
 import io.nekohasekai.sagernet.outbound.link.ParsedLink
+import io.nekohasekai.sagernet.outbound.link.XrayOnlyLinkLayer
+import io.nekohasekai.sagernet.outbound.link.reportXrayOnlyLinkKeys
 import io.nekohasekai.sagernet.validation.Empty
 import io.nekohasekai.sagernet.validation.Issue
 import io.nekohasekai.sagernet.validation.ParseDiag
@@ -30,6 +35,25 @@ import io.nekohasekai.sagernet.validation.vtr
 
 private const val WIREGUARD_INT_MAX = 2147483647L
 private const val WIREGUARD_UINT32_MAX = 4294967295L
+
+/** Cloudflare's WARP peer, the same for every account, and the endpoint Throne's registration falls back to. */
+private const val WIREGUARD_WARP_PEER_KEY = "bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo="
+private const val WIREGUARD_WARP_ENDPOINT = "engage.cloudflareclient.com"
+private const val WIREGUARD_WARP_PORT = 2408
+
+/** The AmneziaWG settings by their link and JSON names. */
+private val WIREGUARD_AMNEZIA_KEYS = listOf(
+    "jc", "jmin", "jmax", "s1", "s2", "s3", "s4", "h1", "h2", "h3", "h4", "i1", "i2", "i3", "i4", "i5",
+    "header_protection_key", "content_padding_addition", "rekey_after_time", "rekey_timeout",
+    "reject_after_time", "keepalive_timeout", "max_handshake_attempts", "random_trailers", "disable_cookies",
+)
+
+private val WIREGUARD_COUNTER_TAG = Regex("<\\s*c\\s*>", RegexOption.IGNORE_CASE)
+private val WIREGUARD_OBFS_NUMBERS = Regex("^\\d+(,\\d+){0,8}$")
+private val WIREGUARD_OBFS_LISTED = listOf("jc", "jmin", "jmax", "s1", "s2", "h1", "h2", "h3", "h4")
+
+/** Hiddify's noise presets that mimic a protocol, which junk packets do not. */
+private val WIREGUARD_NOISE_MIMICS = listOf("quic", "dns", "dns-google", "dns-cloudflare", "dns-www-cloudflare", "quic-mimic", "sip", "stun")
 
 /** Without a diagnostics scope (DB loads, clones) a parse keeps every value as it always did. */
 private fun wireguardKeep(field: String, value: String, rule: Rule): Boolean =
@@ -68,7 +92,97 @@ private fun wireguardReservedBase64(text: String, bytes: MutableList<Int>): Bool
     return true
 }
 
-private fun wireguardNumberList(text: String): Boolean = text.all { it in '0'..'9' || it == ',' || it == '-' || QtStrings.isSpace(it) }
+private fun wireguardNumberList(text: String): Boolean =
+    text.all { it in '0'..'9' || it == ',' || it == '-' || it == ';' || it == '[' || it == ']' || QtStrings.isSpace(it) }
+
+/** The core needs all three bytes, so a partial list is dropped rather than kept; WARP generators also write base64. */
+private fun wireguardReadReserved(field: String, raw: String, bytes: MutableList<Int>) {
+    val message = WireGuardChecks.wireguardReserved(raw, bytes)
+    if (message.isNotEmpty() && (wireguardNumberList(raw) || !wireguardReservedBase64(raw, bytes))) acceptOptional(field, message, raw)
+}
+
+private fun wireguardSplitTunnelWarn(field: String, allowedIps: List<String>) {
+    if (allowedIps.isEmpty() || wireguardFullTunnel(allowedIps)) return
+    ParseDiag.warn(field, vtr(R.string.validation_wg_allowed_ips_ignored), allowedIps.joinToString(", "))
+}
+
+/** wireguardJsonRange: a number, "n" or "lo-hi", or sing-box-extended's {"from": lo, "to": hi}. */
+private fun wireguardJsonRange(value: Any?): String = when (value) {
+    is String -> QtStrings.trimmed(value)
+    is Long, is Double -> JsonValues.variantToString(value)
+    is JsonObject -> {
+        val from = JsonValues.variantToString(value["from"])
+        val to = JsonValues.variantToString(value["to"])
+        if (from == to) from else "$from-$to"
+    }
+    else -> ""
+}
+
+/** Hiddify's sing-box writes the header protection key as 64 hex digits; the core takes base64. */
+private fun wireguardHeaderKey(key: String): String {
+    if (key.length != 64 || Validation.hex(key, 64, 64).isNotEmpty()) return key
+    return Base64Strict.encode(ByteArray(32) { key.substring(2 * it, 2 * it + 2).toInt(16).toByte() })
+}
+
+/**
+ * wireguardObfsParam: Karing and Shadowrocket links carry the AmneziaWG settings in obfs=amneziawg&obfsParam=, a JSON
+ * object or Shadowrocket's Jc,Jmin,Jmax,S1,S2,H1,H2,H3,H4. Returns the query with them added, or null to refuse the link.
+ */
+private fun wireguardObfsParam(query: LinkQuery): LinkQuery? {
+    var obfs = ""
+    var paramKey = ""
+    for ((key, value) in query.items) {
+        val name = LinkCodec.decodeComponent(key)
+        if (name.equals("obfs", ignoreCase = true)) obfs = QtStrings.trimmed(LinkCodec.decodeComponent(value))
+        else if (paramKey.isEmpty() && name.equals("obfsParam", ignoreCase = true)) paramKey = key
+    }
+    if (obfs.isNotEmpty() && !obfs.equals("amneziawg", ignoreCase = true) && !obfs.equals("none", ignoreCase = true)) {
+        ParseDiag.warn("obfs", vtr(R.string.validation_wg_obfs_unknown), obfs)
+    }
+    if (paramKey.isEmpty()) return query
+    val items = ArrayList(query.items)
+    fun has(name: String) = items.any { it.first == name }
+    val values = query.valueDecodings(paramKey, false).firstNotNullOfOrNull { JsonInput.parseObjectOrNull(it) }
+    if (values == null) {
+        val list = query.valueFully(paramKey).replace(" ", "")
+        if (list.isEmpty()) return query
+        if (!WIREGUARD_OBFS_NUMBERS.matches(list)) {
+            ParseDiag.error(paramKey, vtr(R.string.validation_wg_obfs_param))
+            return null
+        }
+        // A 0 in the list leaves that setting unset.
+        for ((i, item) in list.split(',').withIndex()) {
+            if (item.any { it != '0' } && !has(WIREGUARD_OBFS_LISTED[i])) items.add(WIREGUARD_OBFS_LISTED[i] to item)
+        }
+        return LinkQuery(items)
+    }
+    for (key in values.sortedKeys()) {
+        val folded = key.lowercase().replace("_", "").replace("-", "")
+        val name = WIREGUARD_AMNEZIA_KEYS.firstOrNull { it.replace("_", "") == folded }
+        if (name == null) {
+            ParseDiag.warn("$paramKey.$key", vtr(R.string.validation_wg_unknown_setting))
+            continue
+        }
+        if (has(name)) continue
+        val value = values[key]
+        val text = if (value is Boolean) (if (value) "true" else "false") else wireguardJsonRange(value)
+        items.add(name to text.replace("%", "%25"))
+    }
+    return LinkQuery(items)
+}
+
+/** wireguardWarpPeer: warp:// leaves the peer to WARP, its fixed key and the default endpoint when the host is a word such as auto. */
+private fun wireguardWarpPeer(peer: WireGuardPeer, url: ParsedLink) {
+    if (peer.public_key.isEmpty()) peer.public_key = WIREGUARD_WARP_PEER_KEY
+    if (url.port < 0) peer.port = WIREGUARD_WARP_PORT
+    if (Hosts.isIpAddress(peer.address) || peer.address.contains('.')) return
+    // Hiddify scans for a working endpoint on these.
+    if (peer.address.lowercase() in listOf("auto", "auto4", "auto6", "random")) {
+        ParseDiag.warn("server", vtr(R.string.validation_wg_warp_endpoint, WIREGUARD_WARP_ENDPOINT, WIREGUARD_WARP_PORT.toString()), peer.address)
+    }
+    peer.address = WIREGUARD_WARP_ENDPOINT
+    peer.port = WIREGUARD_WARP_PORT
+}
 
 /** As in Peer::ParseFromJson, a value that is not exactly three bytes is dropped; [text] is [ClashProxy.reserved]. */
 private fun wireguardClashReserved(text: String, bytes: MutableList<Int>) {
@@ -79,16 +193,13 @@ private fun wireguardClashReserved(text: String, bytes: MutableList<Int>) {
 
 /** A peer's allowed IPs, a string or a list of them; mihomo folds '_' into '-' when matching keys. */
 private fun wireguardClashAllowedIps(peer: ClashProxy): List<String> {
-    for (key in listOf("allowed-ips", "allowed_ips")) {
-        if (!peer.has(key)) continue
-        val node = peer.node
-        return when {
-            node.isString(key) -> listOf(node.string(key))
-            node.isArray(key) -> node.array(key).filterIsInstance<String>()
-            else -> emptyList()
-        }
+    val key = peer.keyOf("allowed-ips") ?: return emptyList()
+    val node = peer.node
+    return when {
+        node.isString(key) -> listOf(node.string(key))
+        node.isArray(key) -> node.array(key).filterIsInstance<String>()
+        else -> emptyList()
     }
-    return emptyList()
 }
 
 /** GFW-knocker Xray sends no noise for "none" or for a custom header that is not hex. */
@@ -121,15 +232,18 @@ object WireGuardChecks {
     @JvmField
     val AMNEZIA_PADDING_MAX: List<Long> = listOf(1544L, 1600L, 1628L, 1660L)
 
-    /** Three bytes separated by ',' or '-', as the editor and links write them; [bytes] receives them, or is cleared. */
+    private val RESERVED_SEPARATORS = Regex("[\\s,;-]+")
+
+    /** Three bytes separated by ',', '-', ';' or spaces, optionally in brackets; [bytes] receives them, or is cleared. */
     @JvmStatic
     @JvmOverloads
     fun wireguardReserved(text: String, bytes: MutableList<Int>? = null): String {
         bytes?.clear()
-        val t = QtStrings.trimmed(text)
+        var t = QtStrings.trimmed(text)
+        if (t.startsWith('[') && t.endsWith(']')) t = QtStrings.trimmed(t.substring(1, t.length - 1))
         if (t.isEmpty()) return ""
         val values = ArrayList<Int>()
-        for (part in QtStrings.splitSkipEmpty(t.replace('-', ','), ",")) {
+        for (part in t.split(RESERVED_SEPARATORS).filter { it.isNotEmpty() }) {
             val value = Validation.toInt(part)
             if (value == null || value < 0 || value > 255) {
                 values.clear()
@@ -256,7 +370,7 @@ class WireGuardPeer {
         val q = url.query
         address = url.host
         port = url.port(51820)
-        // Hiddify writes peer_pk; its parser also reads peerpk, peerpublickey, pub and peerpub.
+        // Hiddify writes peer_pk; its parser also reads peerpk, peerpublickey, pub and peerpub. Karing and Shadowrocket write publicKey.
         for (key in PUBLIC_KEY_KEYS) {
             if (!q.has(key)) continue
             public_key = QtStrings.trimmed(q.valueFully(key))
@@ -267,14 +381,7 @@ class WireGuardPeer {
             pre_shared_key = QtStrings.trimmed(q.valueFully(key))
             break
         }
-        if (q.has("reserved")) {
-            val raw = q.valueFully("reserved")
-            // The core needs all three bytes, so a partial list is dropped rather than kept; WARP generators also write base64.
-            val message = WireGuardChecks.wireguardReserved(raw, reserved)
-            if (message.isNotEmpty() && (wireguardNumberList(raw) || !wireguardReservedBase64(raw, reserved))) {
-                acceptOptional("reserved", message, raw)
-            }
-        }
+        if (q.has("reserved")) wireguardReadReserved("reserved", q.valueFully("reserved"), reserved)
         for (key in KEEPALIVE_KEYS) {
             if (!q.has(key)) continue
             val value = QtStrings.trimmed(q.valueFully(key))
@@ -291,6 +398,8 @@ class WireGuardPeer {
         if (obj.contains("port")) port = obj.int("port")
         if (obj.contains("public_key")) public_key = QtStrings.trimmed(obj.string("public_key"))
         if (obj.contains("pre_shared_key")) pre_shared_key = QtStrings.trimmed(obj.string("pre_shared_key"))
+        // Hiddify's awg endpoint spells it this way.
+        else if (obj.contains("preshared_key")) pre_shared_key = QtStrings.trimmed(obj.string("preshared_key"))
         if (obj.contains("reserved")) {
             val value = obj["reserved"]
             var text = ""
@@ -366,8 +475,8 @@ class WireGuardPeer {
     companion object {
         private val KEEPALIVE_RANGE = Regex("^\\d+-\\d+$")
         private val KEEPALIVE_KEYS = listOf("persistent_keepalive_interval", "persistent_keepalive", "keepalive")
-        private val PUBLIC_KEY_KEYS = listOf("public_key", "publickey", "peer_public_key", "peer_pk", "peerpk", "peerpublickey", "pub", "peerpub")
-        private val PRE_SHARED_KEY_KEYS = listOf("pre_shared_key", "preshared_key", "presharedkey", "psk")
+        private val PUBLIC_KEY_KEYS = listOf("public_key", "publickey", "publicKey", "peer_public_key", "peer_pk", "peerpk", "peerpublickey", "pub", "peerpub")
+        private val PRE_SHARED_KEY_KEYS = listOf("pre_shared_key", "preshared_key", "presharedkey", "presharedKey", "psk")
     }
 }
 
@@ -418,8 +527,8 @@ class WireGuard : Outbound("wireguard") {
     @JvmField var disable_cookies: Boolean = false
 
     /**
-     * wireguard::ParseFromLink: wg-quick / AmneziaWG INI text, or a wg:// / wireguard:// / awg:// URL. The scheme is
-     * not checked, and awg:// alone does not enable AmneziaWG; only its parameters do, as on the desktop.
+     * wireguard::ParseFromLink: wg-quick / AmneziaWG INI text, or a wg:// / wireguard:// / awg:// / amneziawg:// /
+     * warp:// URL. Only warp:// is told apart; awg:// alone does not enable AmneziaWG, only its parameters do.
      */
     override fun parseFromLink(link: String): Boolean {
         // wg(8) matches section names case-insensitively.
@@ -427,17 +536,26 @@ class WireGuard : Outbound("wireguard") {
 
         val url = LinkParser.parse(link)
         if (!url.isValid) return false
-        val q = url.query
+        // Hiddify's warp:// names an endpoint and noise; its user info is a device id or a license, never a key.
+        val warp = url.scheme.equals("warp", ignoreCase = true)
+        val q = wireguardObfsParam(url.query) ?: return false
+        val masksOk = reportXrayOnlyLinkKeys(q, XrayOnlyLinkLayer.Udp).usable
         super.parseFromLink(url)
 
         when {
             q.has("private_key") -> private_key = QtStrings.trimmed(q.valueFully("private_key"))
             q.has("privatekey") -> private_key = QtStrings.trimmed(q.valueFully("privatekey"))
+            q.has("privateKey") -> private_key = QtStrings.trimmed(q.valueFully("privateKey"))
             q.has("pk") -> private_key = QtStrings.trimmed(q.valueFully("pk"))
-            url.userName.isNotEmpty() -> private_key = QtStrings.trimmed(url.userName)
+            !warp && url.userName.isNotEmpty() -> private_key = QtStrings.trimmed(url.userName)
+        }
+        if (warp && private_key.isEmpty()) {
+            ParseDiag.error("private_key", vtr(R.string.validation_wg_warp_no_key))
+            return false
         }
 
         peer.parseFromLink(url)
+        if (warp) wireguardWarpPeer(peer, url)
         server = peer.address
         serverPort = peer.port
 
@@ -447,6 +565,9 @@ class WireGuard : Outbound("wireguard") {
             q.has("ip") -> address = QtStrings.splitSkipEmpty(q.valueFully("ip").replace(" ", ""), ",")
             q.has("localaddress") -> address = QtStrings.splitSkipEmpty(q.valueFully("localaddress").replace(" ", ""), ",")
         }
+        // WARP gives every device this IPv4 address, and its tunnel 1280 bytes.
+        if (warp && address.isEmpty()) address.add("172.16.0.2/32")
+        if (warp) mtu = 1280
 
         if (q.has("mtu")) {
             val value = QtStrings.trimmed(q.valueFully("mtu"))
@@ -490,38 +611,138 @@ class WireGuard : Outbound("wireguard") {
         strKey("i3") { i3 = it }
         strKey("i4") { i4 = it }
         strKey("i5") { i5 = it }
-        if (!strKey("header_protection_key") { header_protection_key = QtStrings.trimmed(it) }) {
-            strKey("headerprotectionkey") { header_protection_key = QtStrings.trimmed(it) }
+        // Panels' amneziawg:// links spell these without underscores, as the INI keys are.
+        fun aliasKey(key: String, set: (String) -> Unit) {
+            strKey(if (q.has(key)) key else key.replace("_", ""), set)
         }
-        if (!strKey("content_padding_addition") { content_padding_addition = QtStrings.trimmed(it) }) {
-            strKey("contentpaddingaddition") { content_padding_addition = QtStrings.trimmed(it) }
-        }
-        strKey("rekey_after_time") { rekey_after_time = QtStrings.trimmed(it) }
-        strKey("rekey_timeout") { rekey_timeout = QtStrings.trimmed(it) }
-        strKey("reject_after_time") { reject_after_time = QtStrings.trimmed(it) }
-        strKey("keepalive_timeout") { keepalive_timeout = QtStrings.trimmed(it) }
-        strKey("max_handshake_attempts") { max_handshake_attempts = QtStrings.trimmed(it) }
-        strKey("random_trailers") { random_trailers = parseAmneziaBool(it) }
-        strKey("disable_cookies") { disable_cookies = parseAmneziaBool(it) }
+        aliasKey("header_protection_key") { header_protection_key = QtStrings.trimmed(it) }
+        aliasKey("content_padding_addition") { content_padding_addition = QtStrings.trimmed(it) }
+        aliasKey("rekey_after_time") { rekey_after_time = QtStrings.trimmed(it) }
+        aliasKey("rekey_timeout") { rekey_timeout = QtStrings.trimmed(it) }
+        aliasKey("reject_after_time") { reject_after_time = QtStrings.trimmed(it) }
+        aliasKey("keepalive_timeout") { keepalive_timeout = QtStrings.trimmed(it) }
+        aliasKey("max_handshake_attempts") { max_handshake_attempts = QtStrings.trimmed(it) }
+        aliasKey("random_trailers") { random_trailers = parseAmneziaBool(it) }
+        aliasKey("disable_cookies") { disable_cookies = parseAmneziaBool(it) }
 
         fixAddress()
         address = wireguardDropBadAddresses(address)
-        return !(private_key.isEmpty() || peer.public_key.isEmpty() || server.isEmpty())
+        header_protection_key = wireguardHeaderKey(header_protection_key)
+        val allowedIps = ArrayList<String>()
+        for ((key, value) in q.items) {
+            if (LinkCodec.decodeComponent(key).lowercase().replace("_", "") != "allowedips") continue
+            allowedIps.addAll(QtStrings.splitSkipEmpty(LinkCodec.decodeComponent(value).replace(" ", ""), ","))
+        }
+        wireguardSplitTunnelWarn("allowed_ips", allowedIps)
+        val explicitJunk = q.has("jc") || q.has("jmin") || q.has("jmax")
+        xrayNoise(QtStrings.trimmed(q.valueFully("wnoise")), q.valueFully("wnoisecount"), q.valueFully("wpayloadsize"), explicitJunk)
+        if (q.has("ifp") || q.has("ifpm") || q.has("ifpp")) {
+            hiddifyNoise(
+                "ifpm", "ifpp", q.valueFully("ifp"), q.valueFully("ifps"), q.valueFully("ifpm"),
+                QtStrings.splitSkipEmpty(q.valueFully("ifpp"), ","),
+            )
+        }
+        if (enable_amnezia) counterTags("")
+
+        return masksOk && !(private_key.isEmpty() || peer.public_key.isEmpty() || server.isEmpty())
+    }
+
+    private fun signatures(): MutableList<String> = mutableListOf(i1, i2, i3, i4, i5)
+
+    private fun setSignatures(list: List<String>) {
+        i1 = list[0]
+        i2 = list[1]
+        i3 = list[2]
+        i4 = list[3]
+        i5 = list[4]
+    }
+
+    /** wireguardCounterTags: AmneziaWG 1.5's <c> packet counter is unknown to wireguard-go; I-packets are decoys the server never reads. */
+    private fun counterTags(prefix: String) {
+        if (!ParseDiag.active()) return
+        val list = signatures()
+        for (i in list.indices) {
+            if (!WIREGUARD_COUNTER_TAG.containsMatchIn(list[i])) continue
+            list[i] = list[i].replace(WIREGUARD_COUNTER_TAG, "<r 4>")
+            ParseDiag.warn("${prefix}i${i + 1}", vtr(R.string.validation_wg_counter_tag))
+        }
+        setSignatures(list)
+    }
+
+    /** wireguardXrayNoise: GFW-knocker Xray noise datagrams precede each handshake, as AmneziaWG junk packets do; explicit junk settings win. */
+    private fun xrayNoise(wnoise: String, count: String, size: String, explicitJunk: Boolean) {
+        if (!wireguardNoiseOn(wnoise)) return
+        val packets = wireguardNoiseRange(count, 1, 2, 50).second
+        if (packets <= 0) return
+        if (wnoise == "quicinit") dial.quic_opener = true
+        if (explicitJunk) return
+        val (low, high) = wireguardNoiseRange(size, 5, 10, 100)
+        jmin = low
+        jmax = high
+        jc = packets
+        enable_amnezia = true
+    }
+
+    /** wireguardHiddifyNoise: Hiddify's fake packets; templates in the I1-I5 syntax become I-packets, and a count with sizes becomes junk. */
+    private fun hiddifyNoise(modeField: String, packetsField: String, countText: String, sizeText: String, mode: String, packets: List<String>) {
+        var count = countText
+        var size = sizeText
+        // Its random preset is Xray's noise; the other presets mimic a protocol, which junk does not. Any other mode is plain junk.
+        val preset = QtStrings.trimmed(mode).lowercase()
+        if (preset == "random" || preset == "xray-random") {
+            if (QtStrings.trimmed(count).isEmpty()) count = "5"
+            if (QtStrings.trimmed(size).isEmpty()) size = "5-10"
+        } else if (preset in WIREGUARD_NOISE_MIMICS) {
+            ParseDiag.warn(modeField, vtr(R.string.validation_wg_noise_mode), mode)
+        }
+
+        val list = signatures()
+        val free = list.indices.filterTo(ArrayList()) { list[it].isEmpty() }
+        var overflow = false
+        for (packet in packets) {
+            val text = QtStrings.trimmed(packet)
+            // A <c> counter is rewritten later; a packet the core cannot build is a decoy the server does without.
+            if (text.isEmpty() ||
+                !acceptOptional(packetsField, WireGuardChecks.amneziaSignature(text.replace(WIREGUARD_COUNTER_TAG, "<r 4>")), text)
+            ) continue
+            if (free.isEmpty()) {
+                overflow = true
+                continue
+            }
+            list[free.removeAt(0)] = text
+            enable_amnezia = true
+        }
+        setSignatures(list)
+        if (overflow) ParseDiag.warn(packetsField, vtr(R.string.validation_wg_noise_packets))
+
+        // Without both a count and a size, Hiddify sends no junk either.
+        val junk = wireguardNoiseRange(count, 0, 0, 50).second
+        val sizes = wireguardNoiseRange(size, 0, 0, 1280)
+        if (junk <= 0 || sizes.second <= 0 || jc > 0 || jmin > 0 || jmax > 0) return
+        jmin = sizes.first
+        jmax = sizes.second
+        jc = junk
+        enable_amnezia = true
     }
 
     // The INI half of wireguard::ParseFromLink: keys are matched lower-cased and reported as written; no base parse,
     // so the name and dial fields stay untouched.
     private fun parseIni(text: String): Boolean {
-        var peers = 0
+        val peers = ArrayList<IniPeer>()
+        var peerSections = 0
+        // Peer keys written before the first [Peer] belong to it.
+        fun current(): IniPeer {
+            if (peers.isEmpty()) peers.add(IniPeer())
+            return peers.last()
+        }
         var mtuSet = false
-        val allowedIps = ArrayList<String>()
         for (line in QtStrings.split(text, "\n")) {
             // wg and wg-quick cut every line at '#'; keys and signature tags never contain one.
             val comment = line.indexOf('#')
             val trimmed = QtStrings.trimmed(if (comment < 0) line else line.substring(0, comment))
             if (trimmed.isEmpty() || trimmed.startsWith(';')) continue
             if (trimmed.equals("[Peer]", ignoreCase = true)) {
-                peers++
+                if (peerSections++ > 0 || peers.isEmpty()) peers.add(IniPeer())
                 continue
             }
             if (trimmed.equals("[Interface]", ignoreCase = true)) continue
@@ -538,10 +759,10 @@ class WireGuard : Outbound("wireguard") {
                     mtu = QtStrings.toInt(value)
                     mtuSet = true
                 }
-                "publickey" -> peer.public_key = value
-                "presharedkey", "preshared_key", "psk" -> peer.pre_shared_key = value
+                "publickey" -> current().peer.public_key = value
+                "presharedkey", "preshared_key", "psk" -> current().peer.pre_shared_key = value
                 "persistentkeepalive", "persistent_keepalive" ->
-                    if (wireguardKeep(rawKey, value) { WireGuardChecks.wireguardKeepalive(it) }) peer.persistent_keepalive = value
+                    if (wireguardKeep(rawKey, value) { WireGuardChecks.wireguardKeepalive(it) }) current().peer.persistent_keepalive = value
                 "endpoint" -> {
                     val lastColon = value.lastIndexOf(':')
                     if (lastColon != -1) {
@@ -553,13 +774,14 @@ class WireGuard : Outbound("wireguard") {
                         val message = Validation.port(portText)
                         if (message.isNotEmpty()) ParseDiag.error(rawKey, message, value)
                         val port = QtStrings.toInt(portText)
+                        val endpointPeer = current().peer
                         // Go's resolver does no IDNA mapping.
-                        peer.address = Hosts.toAceHost(host)
-                        peer.port = if (port > 0) port else 51820
-                        server = peer.address
-                        serverPort = peer.port
+                        endpointPeer.address = Hosts.toAceHost(host)
+                        endpointPeer.port = if (port > 0) port else 51820
                     }
                 }
+                // Not wg-quick's, but WARP generators write the client id here.
+                "reserved" -> wireguardReadReserved(rawKey, value, current().peer.reserved)
                 "jc" -> { jc = wireguardAmneziaInt(rawKey, value, WIREGUARD_INT_MAX, false); enable_amnezia = true }
                 "jmin" -> { jmin = wireguardAmneziaInt(rawKey, value, WIREGUARD_INT_MAX, false); enable_amnezia = true }
                 "jmax" -> { jmax = wireguardAmneziaInt(rawKey, value, WIREGUARD_INT_MAX, false); enable_amnezia = true }
@@ -585,7 +807,7 @@ class WireGuard : Outbound("wireguard") {
                 "maxhandshakeattempts", "max_handshake_attempts" -> { max_handshake_attempts = value; enable_amnezia = true }
                 "randomtrailers", "random_trailers" -> { random_trailers = parseAmneziaBool(value); enable_amnezia = true }
                 "disablecookies", "disable_cookies" -> { disable_cookies = parseAmneziaBool(value); enable_amnezia = true }
-                "allowedips" -> allowedIps.addAll(QtStrings.splitSkipEmpty(value.replace(" ", ""), ","))
+                "allowedips" -> current().allowedIps.addAll(QtStrings.splitSkipEmpty(value.replace(" ", ""), ","))
                 // wg-quick's host-side settings: Throne owns DNS and routing.
                 "dns", "listenport", "table", "fwmark", "saveconfig", "preup", "postup", "predown", "postdown" -> {}
                 else -> ParseDiag.warn(rawKey, vtr(R.string.validation_wg_unknown_setting))
@@ -594,18 +816,34 @@ class WireGuard : Outbound("wireguard") {
         // Android-only (#135): wg-quick derives a missing MTU from the route, which Android cannot, so the official
         // WireGuard / AmneziaWG Android clients' 1280 replaces the desktop's 1420.
         if (!mtuSet) mtu = 1280
-        if (peers > 1) ParseDiag.warn("[Peer]", vtr(R.string.validation_wg_peer_sections, peers.toString()))
-        if (allowedIps.isNotEmpty() && !wireguardFullTunnel(allowedIps)) {
-            ParseDiag.warn("AllowedIPs", vtr(R.string.validation_wg_allowed_ips_ignored), allowedIps.joinToString(", "))
+        // One peer runs: the first that can be dialed, else the last, whose gaps the checks below report.
+        if (peers.isNotEmpty()) {
+            val kept = peers.firstOrNull { it.peer.public_key.isNotEmpty() && it.peer.address.isNotEmpty() } ?: peers.last()
+            peer = kept.peer
+            server = peer.address
+            serverPort = peer.port
+            if (peers.size > 1) {
+                ParseDiag.warn(
+                    "[Peer]", vtr(R.string.validation_wg_peer_sections, peers.size.toString()),
+                    if (server.isEmpty()) "" else Hosts.displayAddress(server, serverPort),
+                )
+            }
+            wireguardSplitTunnelWarn("AllowedIPs", kept.allowedIps)
         }
         fixAddress()
         address = wireguardDropBadAddresses(address)
+        if (enable_amnezia) counterTags("")
         if (private_key.isEmpty() || peer.public_key.isEmpty()) return false
         if (server.isEmpty()) {
             ParseDiag.error("Endpoint", vtr(R.string.validation_wg_no_endpoint))
             return false
         }
         return true
+    }
+
+    private class IniPeer {
+        val peer = WireGuardPeer()
+        val allowedIps = ArrayList<String>()
     }
 
     /** wireguard::ParseFromClash (wireguard.cpp). */
@@ -616,7 +854,8 @@ class WireGuard : Outbound("wireguard") {
         private_key = QtStrings.trimmed(proxy.string("private-key"))
 
         // mihomo dials only the peers when there are any, and ignores the proxy-wide endpoint and keys.
-        val peers = if (node.isArray("peers")) node.array("peers").map { ClashProxy(it as? JsonObject ?: JsonObject()) } else emptyList()
+        val peersKey = proxy.keyOf("peers")
+        val peers = if (peersKey != null && node.isArray(peersKey)) node.array(peersKey).map { ClashProxy(it as? JsonObject ?: JsonObject()) } else emptyList()
         val peerField = if (peers.isEmpty()) "" else "peers[0]."
         if (peers.isEmpty()) {
             peer.address = server
@@ -633,9 +872,7 @@ class WireGuard : Outbound("wireguard") {
             // mihomo's bind falls back to the proxy-wide reserved for a peer without its own.
             wireguardClashReserved(first.reserved("reserved").ifEmpty { proxy.reserved("reserved") }, peer.reserved)
             val allowedIps = wireguardClashAllowedIps(first).flatMap { QtStrings.splitSkipEmpty(it.replace(" ", ""), ",") }
-            if (allowedIps.isNotEmpty() && !wireguardFullTunnel(allowedIps)) {
-                ParseDiag.warn("peers[0].allowed-ips", vtr(R.string.validation_wg_allowed_ips_ignored), allowedIps.joinToString(", "))
-            }
+            wireguardSplitTunnelWarn("peers[0].allowed-ips", allowedIps)
             if (peers.size > 1) ParseDiag.warn("peers", vtr(R.string.validation_wg_peers, peers.size.toString()))
             server = peer.address
             serverPort = peer.port
@@ -654,7 +891,7 @@ class WireGuard : Outbound("wireguard") {
         proxy.int("workers").let { if (it > 0) worker_count = it }
 
         // A null option leaves mihomo's pointer nil, so it is not AmneziaWG.
-        val awg = if (node.isObject("amnezia-wg-option")) proxy.obj("amnezia-wg-option") else null
+        val awg = if (proxy.keyOf("amnezia-wg-option")?.let { node.isObject(it) } == true) proxy.obj("amnezia-wg-option") else null
         if (awg != null) {
             enable_amnezia = true
             fun int(key: String, max: Long, mustMatchServer: Boolean, set: (Int) -> Unit) {
@@ -691,24 +928,14 @@ class WireGuard : Outbound("wireguard") {
             random_trailers = awg.bool("random-trailers")
             disable_cookies = awg.bool("disable-cookies")
         }
-        // GFW-knocker noise datagrams precede each handshake, as AmneziaWG junk packets do; explicit junk settings win.
-        val wnoise = QtStrings.trimmed(proxy.string("wnoise"))
-        if (wireguardNoiseOn(wnoise)) {
-            val count = wireguardNoiseRange(proxy.string("wnoisecount"), 1, 2, 50).second
-            if (count > 0) {
-                if (wnoise == "quicinit") dial.quic_opener = true
-                if (awg == null || (awg.string("jc").isEmpty() && awg.string("jmin").isEmpty() && awg.string("jmax").isEmpty())) {
-                    val (low, high) = wireguardNoiseRange(proxy.string("wpayloadsize"), 5, 10, 100)
-                    jmin = low
-                    jmax = high
-                    jc = count
-                    enable_amnezia = true
-                }
-            }
-        }
+        xrayNoise(
+            QtStrings.trimmed(proxy.string("wnoise")), proxy.string("wnoisecount"), proxy.string("wpayloadsize"),
+            awg != null && (awg.string("jc").isNotEmpty() || awg.string("jmin").isNotEmpty() || awg.string("jmax").isNotEmpty()),
+        )
 
         fixAddress()
         address = wireguardDropBadAddresses(address)
+        if (enable_amnezia) counterTags("amnezia-wg-option.")
         if (private_key.isEmpty()) ParseDiag.error("private-key", Validation.required(private_key))
         if (peer.public_key.isEmpty()) ParseDiag.error(peerField + "public-key", Validation.required(peer.public_key))
         if (server.isEmpty()) ParseDiag.error(peerField + "server", vtr(R.string.validation_server_missing))
@@ -717,7 +944,9 @@ class WireGuard : Outbound("wireguard") {
 
     /** wireguard::ParseFromJson: the DB loader too, so only an import drops values. */
     override fun parseFromJson(obj: JsonObject): Boolean {
-        if (obj.isEmpty() || obj.string("type") != "wireguard") return false
+        // Hiddify's sing-box writes AmneziaWG as an endpoint type of its own.
+        val type = obj.string("type")
+        if (obj.isEmpty() || (type != "wireguard" && type != "awg")) return false
         super.parseFromJson(obj)
         if (obj.contains("private_key")) private_key = QtStrings.trimmed(obj.string("private_key"))
         // The sing-box < 1.11 outbound keys a peer by server and server_port, and without peers carries it at the top level.
@@ -729,6 +958,7 @@ class WireGuard : Outbound("wireguard") {
                 if (first.contains("server_port")) first["port"] = first["server_port"]
             }
             peer.parseFromJson(first)
+            wireguardSplitTunnelWarn("peers[0].allowed_ips", jsonStringList(first["allowed_ips"], "peers[0].allowed_ips"))
             if (peers.size > 1 && ParseDiag.active()) {
                 ParseDiag.warn("peers", vtr(R.string.validation_wg_peers, peers.size.toString()))
             }
@@ -752,7 +982,28 @@ class WireGuard : Outbound("wireguard") {
             val value = QtStrings.trimmed(obj.string("udp_timeout"))
             if (wireguardKeep("udp_timeout", value, Validation.Rules.duration())) udp_timeout = value
         }
-        if (obj.contains("amnezia_wg")) amneziaFromJson(obj.obj("amnezia_wg"))
+
+        // Throne's amnezia_wg, Hiddify's awg, sing-box-extended's amnezia, or sing-box-lx's keys at the top level.
+        val block = listOf("amnezia_wg", "awg", "amnezia").firstOrNull { obj.isObject(it) } ?: ""
+        val source = if (block.isEmpty()) obj else obj.obj(block)
+        val amnezia = JsonObject()
+        for (key in WIREGUARD_AMNEZIA_KEYS) {
+            if (source.contains(key)) amnezia[key] = source[key]
+        }
+        amneziaFromJson(amnezia)
+        val prefix = if (block.isEmpty()) "" else "$block."
+        // Hiddify and sing-box-lx build I1 as a decoy of this protocol before every handshake.
+        val masquerade = QtStrings.trimmed(source.string("ip"))
+        if (masquerade.isNotEmpty()) ParseDiag.warn(prefix + "ip", vtr(R.string.validation_wg_masquerade), masquerade)
+        val fake = obj.obj("noise").obj("fake_packet")
+        if (fake.bool("enabled")) {
+            hiddifyNoise(
+                "noise.fake_packet.mode", "noise.fake_packet.packets", wireguardJsonRange(fake["count"]), wireguardJsonRange(fake["size"]),
+                fake.string("mode"), jsonStringList(fake["packets"], "noise.fake_packet.packets"),
+            )
+        }
+        if (enable_amnezia) counterTags(prefix)
+
         fixAddress()
         address = wireguardDropBadAddresses(address)
         return true
@@ -977,33 +1228,25 @@ class WireGuard : Outbound("wireguard") {
         if (obj.contains("s2")) s2 = obj.int("s2")
         if (obj.contains("s3")) s3 = obj.int("s3")
         if (obj.contains("s4")) s4 = obj.int("s4")
-        // A number keeps its own text: uint32 headers fall outside QJsonValue::toInt's range.
-        fun text(key: String): String = if (obj.isNumber(key)) obj.variantString(key) else obj.string(key)
-        if (obj.contains("h1")) h1 = QtStrings.trimmed(text("h1"))
-        if (obj.contains("h2")) h2 = QtStrings.trimmed(text("h2"))
-        if (obj.contains("h3")) h3 = QtStrings.trimmed(text("h3"))
-        if (obj.contains("h4")) h4 = QtStrings.trimmed(text("h4"))
-        if (obj.contains("i1")) i1 = text("i1")
-        if (obj.contains("i2")) i2 = text("i2")
-        if (obj.contains("i3")) i3 = text("i3")
-        if (obj.contains("i4")) i4 = text("i4")
-        if (obj.contains("i5")) i5 = text("i5")
-        if (obj.contains("header_protection_key")) header_protection_key = QtStrings.trimmed(obj.string("header_protection_key"))
-        if (obj.contains("content_padding_addition")) content_padding_addition = amneziaRange(obj["content_padding_addition"])
-        if (obj.contains("rekey_after_time")) rekey_after_time = amneziaRange(obj["rekey_after_time"])
-        if (obj.contains("rekey_timeout")) rekey_timeout = amneziaRange(obj["rekey_timeout"])
-        if (obj.contains("reject_after_time")) reject_after_time = amneziaRange(obj["reject_after_time"])
-        if (obj.contains("keepalive_timeout")) keepalive_timeout = amneziaRange(obj["keepalive_timeout"])
-        if (obj.contains("max_handshake_attempts")) max_handshake_attempts = amneziaRange(obj["max_handshake_attempts"])
+        // Headers and ranges come as text, a number (uint32 headers fall outside QJsonValue::toInt's range) or a {from, to} object.
+        if (obj.contains("h1")) h1 = wireguardJsonRange(obj["h1"])
+        if (obj.contains("h2")) h2 = wireguardJsonRange(obj["h2"])
+        if (obj.contains("h3")) h3 = wireguardJsonRange(obj["h3"])
+        if (obj.contains("h4")) h4 = wireguardJsonRange(obj["h4"])
+        if (obj.contains("i1")) i1 = obj.string("i1")
+        if (obj.contains("i2")) i2 = obj.string("i2")
+        if (obj.contains("i3")) i3 = obj.string("i3")
+        if (obj.contains("i4")) i4 = obj.string("i4")
+        if (obj.contains("i5")) i5 = obj.string("i5")
+        if (obj.contains("header_protection_key")) header_protection_key = wireguardHeaderKey(QtStrings.trimmed(obj.string("header_protection_key")))
+        if (obj.contains("content_padding_addition")) content_padding_addition = wireguardJsonRange(obj["content_padding_addition"])
+        if (obj.contains("rekey_after_time")) rekey_after_time = wireguardJsonRange(obj["rekey_after_time"])
+        if (obj.contains("rekey_timeout")) rekey_timeout = wireguardJsonRange(obj["rekey_timeout"])
+        if (obj.contains("reject_after_time")) reject_after_time = wireguardJsonRange(obj["reject_after_time"])
+        if (obj.contains("keepalive_timeout")) keepalive_timeout = wireguardJsonRange(obj["keepalive_timeout"])
+        if (obj.contains("max_handshake_attempts")) max_handshake_attempts = wireguardJsonRange(obj["max_handshake_attempts"])
         if (obj.contains("random_trailers")) random_trailers = obj.bool("random_trailers")
         if (obj.contains("disable_cookies")) disable_cookies = obj.bool("disable_cookies")
-    }
-
-    /** wireguard::AmneziaRangeFromJson: ranges are written as strings, but sing-box also accepts a bare number. */
-    private fun amneziaRange(value: Any?): String = when (value) {
-        is String -> QtStrings.trimmed(value)
-        is Long, is Double -> JsonValues.variantToString(value)
-        else -> JsonValues.toInt(value).toString()
     }
 
     /** wireguard::FixAddress: bare IPs get /32 or /128 (the core needs a prefix); empty items are dropped. */

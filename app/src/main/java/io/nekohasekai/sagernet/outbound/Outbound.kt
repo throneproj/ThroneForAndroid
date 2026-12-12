@@ -194,8 +194,8 @@ abstract class Outbound(@JvmField var type: String) {
      */
     fun effectiveSecurity(skipCert: Boolean): SecurityInfo {
         var info = security()
-        // Only TLS::Build injects skip_cert: naive builds its own TLS object, and custom JSON passes through untouched.
-        if (info.caVerified && hasTls() && !limitedTls() && skipCert) {
+        // TLS::Build and xrayTLS::Build inject skip_cert: naive builds its own TLS object, and custom JSON passes through untouched.
+        if (info.caVerified && (isXray() || (hasTls() && !limitedTls())) && skipCert) {
             info = info.copy(label = "Compromised", level = SecurityLevel.Weak, compromised = true)
         }
         if (!info.isDangerous) return info

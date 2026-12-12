@@ -11,6 +11,8 @@ import io.nekohasekai.sagernet.database.ProxyGroup
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.ktx.readableMessage
+import io.nekohasekai.sagernet.outbound.`import`.ImportReport
+import io.nekohasekai.sagernet.outbound.`import`.ReportAction
 import io.nekohasekai.sagernet.validation.vtr
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -113,8 +115,10 @@ object SubscriptionQueue {
 
     private fun stateLocked(gid: Long, state: Int) = broadcast { it.onState(gid, state) }
 
-    internal fun report(gid: Long, title: String, text: String, popup: Boolean) =
-        broadcast { it.onReport(gid, title, text, popup) }
+    internal fun report(gid: Long, title: String, text: String, popup: Boolean, actions: List<ReportAction> = emptyList()) {
+        val encoded = ReportAction.toJson(actions)
+        broadcast { it.onReport(gid, title, text, popup, encoded) }
+    }
 
     internal fun error(gid: Long, message: String) = broadcast { it.onError(gid, message) }
 
@@ -204,8 +208,14 @@ object SubscriptionQueue {
         val content = url.trim()
         synchronized(lock) {
             enqueueLocked(Job(-1L, batch = false, foreground = true) {
-                val fetched = SubscriptionFetch.fetch(content, content, RequestIdentity.resolve(null))
-                if (fetched.error != null) {
+                val identity = RequestIdentity.resolve(null)
+                val fetched = SubscriptionFetch.fetch(content, content, identity)
+                if (fetched.hwid.refused()) {
+                    val refusal = ImportReport()
+                    refusal.addFatal(SubscriptionRefresh.hwidImportRefusal(identity.sendHwid, fetched.hwid))
+                    Logs.w(refusal.text())
+                    report(gid, vtr(R.string.validation_import_title), refusal.text(), true)
+                } else if (fetched.error != null) {
                     error(gid, fetched.error)
                 } else {
                     val emptyReason = if (SubscriptionRefresh.looksLikeWebPage(fetched.body)) vtr(R.string.validation_import_web_page) else ""

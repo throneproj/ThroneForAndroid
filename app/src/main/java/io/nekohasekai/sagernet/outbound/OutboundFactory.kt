@@ -127,12 +127,18 @@ object OutboundFactory {
         Protocol("anytls", listOf("anytls://"), listOf("anytls"), listOf("anytls")),
         Protocol("mieru", listOf("mierus://", "mieru://"), listOf("mieru"), listOf("mieru")),
         Protocol("snell", listOf("snell://"), listOf("snell"), listOf("snell")),
-        Protocol("hysteria", listOf("hysteria://", "hysteria2://", "hy2://"), listOf("hysteria", "hysteria2"), listOf("hysteria", "hysteria2")),
+        Protocol(
+            "hysteria",
+            listOf("hysteria://", "hysteria2://", "hy2://", "hysteria2+realm://", "hy2+realm://", "hysteria2+realm+http://", "hy2+realm+http://"),
+            listOf("hysteria", "hysteria2"), listOf("hysteria", "hysteria2"),
+        ),
         Protocol("tuic", listOf("tuic://"), listOf("tuic"), listOf("tuic")),
-        Protocol("trusttunnel", listOf("tt://"), listOf("trusttunnel"), emptyList()),
+        Protocol("trusttunnel", listOf("tt://"), listOf("trusttunnel"), listOf("trusttunnel")),
         Protocol("shadowtls", listOf("shadowtls://"), listOf("shadowtls"), emptyList()),
-        Protocol("wireguard", listOf("awg://", "wg://", "wireguard://"), listOf("wireguard"), listOf("wireguard")),
-        Protocol("masque", emptyList(), listOf("masque"), listOf("masque")),
+        Protocol("wireguard", listOf("awg://", "amneziawg://", "wg://", "wireguard://", "warp://"), listOf("wireguard", "awg"), listOf("wireguard")),
+        Protocol("masque", listOf("masque://"), listOf("masque"), listOf("masque")),
+        Protocol("openvpn", emptyList(), listOf("openvpn-client"), listOf("openvpn")),
+        Protocol("openconnect", emptyList(), listOf("openconnect"), emptyList()),
         Protocol("ssh", listOf("ssh://"), listOf("ssh"), listOf("ssh")),
         Protocol("naive", listOf("naive+https://", "naive+quic://"), listOf("naive"), emptyList()),
         // dnst:// links of the masterdns transport go to masterdns, see parseLink.
@@ -221,7 +227,9 @@ object OutboundFactory {
             (encryption.isNotEmpty() && encryption != "none") ||
             query.valueFully("extra").isNotEmpty() ||
             // sing-box REALITY cannot verify the ML-DSA-65 signature
-            (reality && QtStrings.trimmed(query.valueFully("pqv")).isNotEmpty())
+            (reality && QtStrings.trimmed(query.valueFully("pqv")).isNotEmpty()) ||
+            // sing-box's gRPC escapes a custom path (a service name starting with '/'), which Xray dials
+            (transport == "grpc" && query.valueFully("serviceName").startsWith('/'))
         // sing-box's http transport speaks the raw HTTP header only in plaintext; TLS (which a bare sni also enables) turns it into h2
         val rawHttpOverTls = (transport.isEmpty() || transport == "raw") &&
             query.valueFully("headerType") == "http" &&

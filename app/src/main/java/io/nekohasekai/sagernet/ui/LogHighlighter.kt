@@ -139,6 +139,7 @@ class LogHighlighter(private val palette: LogPalette) {
     private var metaEnd = -1
     private var idStart = -1
     private var idEnd = -1
+    private var counterEnd = -1
     private var bodyStart = 0
 
     /** ClassifyLogLine: the level of [line] from its prefix alone, Info when it has none. */
@@ -147,8 +148,17 @@ class LogHighlighter(private val palette: LogPalette) {
         return level
     }
 
-    /** Colours [line], which [out] holds from [offset]. */
-    fun paint(out: Spannable, offset: Int, line: String) {
+    /**
+     * InspectLogLine's gutter: the characters of [line] before a wrapped line continues, past the level, or at it
+     * behind a timestamp; 0 when no prefix matches.
+     */
+    fun gutter(line: String): Int {
+        parse(line)
+        return parsedGutter(line)
+    }
+
+    /** Colours [line], which [out] holds from [offset]; returns its [gutter]. */
+    fun paint(out: Spannable, offset: Int, line: String): Int {
         parse(line)
         if (timeStart >= 0) color(out, offset + timeStart, offset + timeEnd, palette.muted)
         val alarming = level == LogLevel.WARN || level == LogLevel.ERROR
@@ -181,6 +191,14 @@ class LogHighlighter(private val palette: LogPalette) {
                 color(out, offset + tokens.start(), offset + tokens.end(), tokenColor)
             } while (tokens.find())
         }
+        return parsedGutter(line)
+    }
+
+    private fun parsedGutter(line: String): Int {
+        // Behind a timestamp, wrapped text lines up with the level rather than following it.
+        var end = if (timeStart >= 0) timeEnd else max(max(wordEnd, counterEnd), 0)
+        if (end > 0 && end < line.length && line[end] == ' ') end++
+        return end
     }
 
     private fun isAddress(m: Matcher): Boolean {
@@ -213,6 +231,7 @@ class LogHighlighter(private val palette: LogPalette) {
         metaEnd = -1
         idStart = -1
         idEnd = -1
+        counterEnd = -1
         bodyStart = 0
         if (line.isEmpty()) return
         val first = line[0]
@@ -231,6 +250,7 @@ class LogHighlighter(private val palette: LogPalette) {
                 level = levelOf(line, singBox.start(2), singBox.end(2))
                 wordStart = singBox.start(2)
                 wordEnd = singBox.end(2)
+                counterEnd = singBox.end(3)
                 meta(singBox, 3)
                 meta(singBox, 4)
                 id(singBox, 5)

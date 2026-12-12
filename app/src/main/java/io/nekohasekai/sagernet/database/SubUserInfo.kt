@@ -21,6 +21,8 @@ data class SubUserInfo(
     var total: Long = 0L,
     /** Epoch seconds, 0 = none. */
     var expire: Long = 0L,
+    /** Epoch seconds of the next traffic reset (subscription-refill-date), 0 = none. */
+    var refill: Long = 0L,
     var title: String = "",
     var webUrl: String = "",
     var supportUrl: String = "",
@@ -47,6 +49,7 @@ data class SubUserInfo(
         if (download > 0) json["download"] = download
         if (total > 0) json["total"] = total
         if (expire > 0) json["expire"] = expire
+        if (refill > 0) json["refill"] = refill
         if (title.isNotEmpty()) json["title"] = title
         if (webUrl.isNotEmpty()) json["web_url"] = webUrl
         if (supportUrl.isNotEmpty()) json["support_url"] = supportUrl
@@ -72,6 +75,7 @@ data class SubUserInfo(
                 download = json.variantLong("download"),
                 total = json.variantLong("total"),
                 expire = json.variantLong("expire"),
+                refill = json.variantLong("refill"),
                 title = json.string("title"),
                 webUrl = json.string("web_url"),
                 supportUrl = json.string("support_url"),

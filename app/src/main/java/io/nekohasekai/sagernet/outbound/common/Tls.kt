@@ -119,6 +119,86 @@ private fun tlsHasText(lines: List<String>): Boolean = lines.any { QtStrings.tri
 /** tlsLinkList (TLS.cpp): link values trimmed, empty items dropped (an empty ALPN entry makes Go abort every handshake). */
 private fun tlsLinkList(value: String): MutableList<String> = value.split(',').map { QtStrings.trimmed(it) }.filterTo(ArrayList()) { it.isNotEmpty() }
 
+/** tlsLinkFlag (TLS.cpp): other clients write link switches as 1, true, yes or on, in any case. */
+private fun tlsLinkFlag(value: String): Boolean = listOf("1", "true", "yes", "on").any { it.equals(QtStrings.trimmed(value), ignoreCase = true) }
+
+private val XRAY_FINGERPRINT_EXACT = mapOf(
+    "hellogolang" to TLS_UNSAFE_FINGERPRINT,
+    "randomizednoalpn" to "randomized",
+    "hellorandomized" to "randomized",
+    "hellorandomizedalpn" to "randomized",
+    "hellorandomizednoalpn" to "randomized",
+    "hellochrome_100_psk" to "chrome_psk",
+    "hellochrome_112_psk_shuf" to "chrome_psk_shuffle",
+    "hellochrome_114_padding_psk_shuf" to "chrome_padding_psk_shuffle",
+    "hellochrome_115_pq" to "chrome_pq",
+    "hellochrome_115_pq_psk" to "chrome_pq_psk",
+    "hellochrome_120_pq" to "chrome_pq",
+)
+
+private val XRAY_FINGERPRINT_FAMILY = Regex("^hello(chrome|firefox|safari|ios|android|edge|360|qq)_")
+
+/** xrayFingerprintFamily (TLS.cpp): Xray's lowercased uTLS names by the closest sing-box hello; a pinned version gets its family's current one. */
+private fun xrayFingerprintFamily(name: String): String =
+    XRAY_FINGERPRINT_EXACT[name] ?: XRAY_FINGERPRINT_FAMILY.find(name)?.groupValues?.get(1) ?: ""
+
+private val CLASH_ECH_BASE64 = Regex("(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?")
+
+/** clashEch (TLS.cpp): mihomo takes ECH only with enable on and decodes config as padded standard base64; its http proxy has no ech-opts. */
+private fun clashEch(tls: Tls, proxy: ClashProxy) {
+    if (!proxy.present("ech-opts") || proxy.type == "http") return
+    val opts = proxy.obj("ech-opts")
+    if (!opts.bool("enable")) return
+    val config = QtStrings.trimmed(opts.string("config").replace("\r", "").replace("\n", ""))
+    if (config.isNotEmpty()) {
+        if (!CLASH_ECH_BASE64.matches(config)) {
+            ParseDiag.error("ech-opts.config", vtr(R.string.validation_tls_ech_config_base64), config)
+            return
+        }
+        tls.ech.config = Ech.normalizeConfig(listOf(config))
+    } else {
+        // Without a config the core fetches it as the HTTPS record of this name, which an IP address does not have.
+        tls.ech.serverName = QtStrings.trimmed(opts.string("query-server-name"))
+        val name = tls.ech.serverName.ifEmpty { QtStrings.trimmed(tls.server_name) }
+        if (Hosts.isIpAddress(name)) {
+            ParseDiag.error("ech-opts.query-server-name", vtr(R.string.validation_tls_ech_query_ip), name)
+            return
+        }
+    }
+    tls.ech.enabled = true
+}
+
+/** clashClientCertificate (TLS.cpp): mihomo loads PEM text, else reads each from a file. */
+private fun clashClientCertificate(tls: Tls, proxy: ClashProxy) {
+    val certificate = QtStrings.trimmed(proxy.string("certificate"))
+    val key = QtStrings.trimmed(proxy.string("private-key"))
+    if (certificate.isEmpty() && key.isEmpty()) return
+    if (certificate.isEmpty() || key.isEmpty()) {
+        ParseDiag.error(
+            if (certificate.isEmpty()) "certificate" else "private-key",
+            TlsChecks.clientCertificatePair(certificate.isNotEmpty(), key.isNotEmpty()),
+        )
+        return
+    }
+    fun pemLines(text: String): MutableList<String> = text.replace("\r", "").split('\n').filterTo(ArrayList()) { it.isNotEmpty() }
+    if (certificate.contains("-----BEGIN")) tls.client_certificate = pemLines(certificate) else tls.client_certificate_path = certificate
+    if (key.contains("-----BEGIN")) tls.client_key = pemLines(key) else tls.client_key_path = key
+}
+
+/**
+ * clashNameCertVerify (TLS.cpp): mihomo checks the certificate against this name instead of the SNI, even under
+ * skip-cert-verify; a pin stands in for both. TrustTunnel maps the name itself, and mihomo's MASQUE ignores it.
+ */
+private fun clashNameCertVerify(tls: Tls, proxy: ClashProxy) {
+    val name = QtStrings.trimmed(proxy.string("name-cert-verify"))
+    if (name.isEmpty() || tls.certificate_sha256.isNotEmpty() || proxy.type == "trusttunnel" || proxy.type == "masque") return
+    if (tls.insecure) {
+        ParseDiag.warn("name-cert-verify", vtr(R.string.validation_tls_name_cert_verify_insecure), name)
+    } else if (!name.equals(QtStrings.trimmed(tls.server_name), ignoreCase = true)) {
+        ParseDiag.warn("name-cert-verify", vtr(R.string.validation_tls_name_cert_verify), name)
+    }
+}
+
 private fun tlsCipherSuiteRule(name: String): String = when (name) {
     in TLS_SECURE_CIPHER_SUITES -> ""
     in TLS_INSECURE_CIPHER_SUITES -> vtr(R.string.validation_tls_cipher_insecure)
@@ -167,6 +247,8 @@ fun importTlsFingerprint(raw: String, field: String): String {
     if (message.isEmpty()) return fingerprint
     val lower = fingerprint.lowercase()
     if (TlsChecks.singBoxFingerprint(lower).isEmpty()) return lower
+    val family = xrayFingerprintFamily(lower)
+    if (family.isNotEmpty()) return family
     acceptOptional(field, message, fingerprint)
     return ""
 }
@@ -636,6 +718,7 @@ class Tls {
     @JvmField var client_certificate_path: String = ""
     @JvmField var client_key: MutableList<String> = ArrayList()
     @JvmField var client_key_path: String = ""
+    @JvmField var handshake_timeout: String = ""
     @JvmField var fragment: Boolean = false
     @JvmField var fragment_unspecified: Boolean = true
     @JvmField var fragment_fallback_delay: String = ""
@@ -700,6 +783,7 @@ class Tls {
             Severity.Error, "tls.curve_preferences",
             Validation.eachItem(curve_preferences.joinToString(","), Validation.Split.Comma, { TlsChecks.tlsCurve(it) }),
         )
+        issues.addIssue(Severity.Error, "tls.handshake_timeout", Validation.duration(handshake_timeout), handshake_timeout)
         if (utls.supported && utls.enabled) {
             issues.addIssue(Severity.Error, "tls.utls.fingerprint", TlsChecks.singBoxFingerprint(utls.fingerPrint), utls.fingerPrint)
         }
@@ -752,12 +836,12 @@ class Tls {
         val security = QtStrings.trimmed(q.valueFully("security")).lowercase()
         val securityOff = security == "none" || security == "false" || security == "0"
         if (security.isNotEmpty()) enabled = security == "tls" || security == "true" || security == "1" || security == "reality"
-        if (q.has("disable_sni")) disable_sni = q.valueFully("disable_sni").replace("1", "true") == "true"
+        if (q.has("disable_sni")) disable_sni = tlsLinkFlag(q.valueFully("disable_sni"))
         if (q.has("sni")) server_name = QtStrings.trimmed(q.valueFully("sni"))
         if (q.has("peer")) server_name = QtStrings.trimmed(q.valueFully("peer"))
-        if (q.has("allowInsecure")) insecure = q.valueFully("allowInsecure").replace("1", "true") == "true"
-        if (q.has("allow_insecure")) insecure = q.valueFully("allow_insecure").replace("1", "true") == "true"
-        if (q.has("insecure")) insecure = q.valueFully("insecure").replace("1", "true") == "true"
+        for (key in listOf("allowInsecure", "allow_insecure", "insecure")) {
+            if (q.has(key)) insecure = tlsLinkFlag(q.valueFully(key))
+        }
         if (q.has("alpn")) alpn = tlsLinkList(q.valueFully("alpn"))
         min_version = checked("tls_min_version", min_version) { TlsChecks.tlsVersion(it) }
         max_version = checked("tls_max_version", max_version) { TlsChecks.tlsVersion(it) }
@@ -853,6 +937,7 @@ class Tls {
         if (obj.contains("client_certificate_path")) client_certificate_path = obj.string("client_certificate_path")
         if (obj.contains("client_key")) client_key = tlsPemLines(obj["client_key"], "tls.client_key")
         if (obj.contains("client_key_path")) client_key_path = obj.string("client_key_path")
+        handshake_timeout = checked("handshake_timeout", handshake_timeout) { Validation.duration(it) }
         if (obj.contains("fragment")) {
             fragment = obj.bool("fragment")
             fragment_unspecified = false
@@ -883,11 +968,11 @@ class Tls {
 
     /**
      * TLS::ParseFromClash (TLS.cpp): `servername`, then `sni`, then the server itself name the certificate. mihomo's
-     * `fingerprint` is the certificate pin, hex like Xray's pcs; [readPin] false skips it, which mihomo ignores where
-     * the protocol's tls switch is off.
+     * `fingerprint` is the certificate pin, hex like Xray's pcs. [tlsOn] false skips what mihomo reads only under TLS:
+     * the pin, client certificate, ech-opts and name-cert-verify; its REALITY handshake leaves out the last three.
      */
     @JvmOverloads
-    fun parseFromClash(proxy: ClashProxy, readPin: Boolean = true): Boolean {
+    fun parseFromClash(proxy: ClashProxy, tlsOn: Boolean = true): Boolean {
         enabled = proxy.bool("tls")
         server_name = proxy.string("servername").ifEmpty { proxy.string("sni") }.ifEmpty { proxy.string("server") }
         insecure = proxy.bool("skip-cert-verify")
@@ -895,17 +980,21 @@ class Tls {
             val protocol = QtStrings.trimmed(s)
             if (protocol.isNotEmpty()) alpn.add(protocol)
         }
-        if (readPin) {
+        if (tlsOn) {
             val pin = proxy.string("fingerprint")
             if (pin.isNotEmpty()) certificate_sha256 = certificateSha256FromPcs(pin, "fingerprint")
         }
         utls.parseFromClash(proxy)
         reality.parseFromClash(proxy)
+        if (!tlsOn || reality.enabled) return true
+        clashClientCertificate(this, proxy)
+        clashEch(this, proxy)
+        clashNameCertVerify(this, proxy)
         return true
     }
 
-    /** TLS::ParseFromClash(object, readPin) on the raw Clash node. */
-    fun parseFromClash(node: JsonObject, readPin: Boolean): Boolean = parseFromClash(ClashProxy(node), readPin)
+    /** TLS::ParseFromClash(object, tlsOn) on the raw Clash node. */
+    fun parseFromClash(node: JsonObject, tlsOn: Boolean): Boolean = parseFromClash(ClashProxy(node), tlsOn)
 
     /** TLS::ExportToLink (TLS.cpp). */
     fun exportToLink(): List<Pair<String, String>> {
@@ -964,6 +1053,7 @@ class Tls {
         if (client_certificate_path.isNotEmpty()) obj["client_certificate_path"] = client_certificate_path
         if (client_key.isNotEmpty()) obj["client_key"] = JsonValues.stringArray(client_key)
         if (client_key_path.isNotEmpty()) obj["client_key_path"] = client_key_path
+        if (handshake_timeout.isNotEmpty()) obj["handshake_timeout"] = handshake_timeout
         if (!fragment_unspecified) obj["fragment"] = fragment
         if (fragment_fallback_delay.isNotEmpty()) obj["fragment_fallback_delay"] = fragment_fallback_delay
         if (record_fragment) obj["record_fragment"] = record_fragment
@@ -1017,6 +1107,7 @@ class Tls {
         if (client_certificate_path.isNotEmpty()) obj["client_certificate_path"] = client_certificate_path
         if (client_key.isNotEmpty()) obj["client_key"] = JsonValues.stringArray(client_key)
         if (client_key_path.isNotEmpty()) obj["client_key_path"] = client_key_path
+        if (handshake_timeout.isNotEmpty()) obj["handshake_timeout"] = handshake_timeout
         // the "custom" implementation is emitted at the dialer level by Outbound.baseBuild instead
         if (fragmentEffectivelyOn(ctx) && ctx.fragmentImplementation != "custom") {
             obj["fragment"] = true

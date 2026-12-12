@@ -334,6 +334,7 @@ internal class ChainBuilder(
                 state.error = "Custom Xray full config is not valid JSON"
                 return ingressTag
             }
+            io.nekohasekai.sagernet.outbound.common.upgradeXrayConfig(userXrayConfig)
             // A pre-reserved 0 means the caller's reservation failed; reserve again rather than bake in a dead port.
             var port = req.xrayFullConfigPort
             if (port <= 0) port = state.ports.reserve(1, custom.bridgeHost)[0]
@@ -457,6 +458,8 @@ internal class ChainBuilder(
      * `warp-bypass`, the tag rules name to skip WARP.
      */
     private fun buildSingboxChain(hops: List<Hop>, opts: HopChainOptions) {
+        // Off while a custom DNS object leaves out the dns-ech servers.
+        val echResolverServers = !customDnsObject(ctx, state)
         for (idx in hops.indices) {
             var tag = hopTag(opts.prefix, opts.startSuffix + idx)
             val nextTag = if (idx < hops.size - 1) hopTag(opts.prefix, opts.startSuffix + idx + 1) else ""
@@ -475,10 +478,18 @@ internal class ChainBuilder(
             // A system interface needs a TUN only the VpnService may open; the userspace stack runs the same endpoint.
             if (TypeAccess.asCustom(hop.outbound) != null) SYSTEM_STACK_ENDPOINTS[obj.string("type")]?.let { obj.remove(it) }
             obj["tag"] = tag
-            state.collectEchQueryName(hop.outbound)
             state.collectDnsTunnelDomains(hop.outbound)
+            // ECH fetches its config list through this key alone; the dns-ech server is direct and rule-free, so it also serves the realm and detour cases below.
+            val echResolver = if (echResolverServers) hopEchResolver(hop.outbound) else ""
+            if (echResolver.isNotEmpty()) {
+                val echTag = echResolverTag(echResolver)
+                state.echResolvers[echTag] = echResolver
+                obj["domain_resolver"] = directDomainResolver(ctx).also { it["server"] = echTag }
+            }
             // Realm reads its STUN resolver off this key only; without it the hosts go through DNS rules (:1356-1358).
-            if (TypeAccess.realmActive(hop.outbound)) obj["domain_resolver"] = jsonObjectOf("server" to Tags.DNS_DIRECT)
+            if (TypeAccess.realmActive(hop.outbound) && !obj.contains("domain_resolver")) {
+                obj["domain_resolver"] = jsonObjectOf("server" to Tags.DNS_DIRECT)
+            }
             val tail = nextTag.isEmpty() && opts.tailDetour.isNotEmpty()
             if (nextTag.isNotEmpty() && opts.link) obj["detour"] = nextTag
             if (tail) obj["detour"] = opts.tailDetour

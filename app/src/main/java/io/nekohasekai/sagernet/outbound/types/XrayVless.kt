@@ -14,6 +14,7 @@ import io.nekohasekai.sagernet.outbound.common.stripXrayDialerState
 import io.nekohasekai.sagernet.outbound.common.stripXrayFinalmaskKeyLog
 import io.nekohasekai.sagernet.outbound.common.withXrayDownloadLeg
 import io.nekohasekai.sagernet.outbound.common.xrayDownloadLeg
+import io.nekohasekai.sagernet.outbound.common.xrayTlsPinsPeer
 import io.nekohasekai.sagernet.outbound.import.ClashProxy
 import io.nekohasekai.sagernet.outbound.json.JsonInput
 import io.nekohasekai.sagernet.outbound.json.JsonObject
@@ -110,7 +111,7 @@ object XrayVlessChecks {
         return vtr(R.string.validation_xray_vless_vision)
     }
 
-    /** Xray runs XDRIVE only for VLESS with encryption, no flow, and Mux on (Keep Default counts: the build turns it on). */
+    /** Xray runs XDRIVE only for VLESS with encryption and no flow. */
     @JvmStatic
     fun xrayXDriveEncryption(encryption: String, network: String): String {
         if (normalizeXrayNetwork(network.trim()) != "xdrive" || XrayVless.isVlessEncrypted(encryption.trim())) return ""
@@ -124,11 +125,18 @@ object XrayVlessChecks {
         return vtr(R.string.validation_xray_xdrive_flow)
     }
 
-    /** [muxState] as XrayMultiplex.getMuxState(): 0 Keep Default, 1 On, 2 Off, 3 Custom. */
+    /** A warning for Mux Off, which Xray overrides on XDRIVE; [muxState] as XrayMultiplex.getMuxState(): 0 Keep Default, 1 On, 2 Off, 3 Custom. */
     @JvmStatic
     fun xrayXDriveMux(muxState: Int, network: String): String {
         if (normalizeXrayNetwork(network.trim()) != "xdrive" || muxState != 2) return ""
         return vtr(R.string.validation_xray_xdrive_mux)
+    }
+
+    /** A warning for TCP muxed over XHTTP; [multiplex] as XrayMuxSettings.build(). */
+    @JvmStatic
+    fun xrayXHTTPMux(multiplex: JsonObject, network: String): String {
+        if (normalizeXrayNetwork(network.trim()) != "xhttp" || multiplex.int("concurrency") <= 0) return ""
+        return vtr(R.string.validation_xray_xhttp_mux)
     }
 }
 
@@ -153,7 +161,7 @@ class XrayVless : Outbound("xrayvless") {
     /** xrayVless::ParseFromClash. */
     override fun parseFromClash(node: JsonObject): Boolean {
         val proxy = ClashProxy(node)
-        if (proxy.type != "vless") return false
+        if (proxy.type != "vless" || proxy.reportTlsWrapper("VLESS")) return false
         baseParseFromClash(proxy)
         uuid = proxy.string("uuid")
         val clashFlow = proxy.string("flow")
@@ -207,6 +215,8 @@ class XrayVless : Outbound("xrayvless") {
         if (iface.isNotEmpty()) dial.bind_interface = iface
         val mux = source.obj("mux")
         if (mux.isNotEmpty()) multiplex.parseFromJson(mux)
+        // Xray now reads only settings.multiplex and ignores the old top-level mux, which stays Throne's storage.
+        (settings["multiplex"] as? JsonObject)?.let { multiplex.parseFromMultiplex(it) }
         if (ParseDiag.active()) {
             flow = importFlow(flow)
             encryption = importEncryption(encryption)
@@ -267,23 +277,22 @@ class XrayVless : Outbound("xrayvless") {
     override fun buildXray(ctx: BuildContext): BuildResult {
         val obj = JsonObject()
         obj["protocol"] = "vless"
-        obj["settings"] = settingsJson()
+        val settings = settingsJson()
+        val network = normalizeXrayNetwork(streamSetting.network)
+        // Xray multiplexes XDRIVE even without settings.multiplex; Keep Default sends the preset there.
+        val xdrive = network == "xdrive"
+        // Each XDNS connection is its own mKCP session that opens a socket per resolver; Mux shares one. XHTTP pools
+        // connections with its own XMUX, and Xray servers from 24.12 until VLESS Multiplex refuse TCP muxed over it.
+        val muxObj = multiplex.buildMux(ctx, xdrive || streamSetting.isXdns() || (network != "xhttp" && ctx.xrayMuxDefaultOn))
+        if (muxObj.isNotEmpty()) {
+            // Xray refuses "skip" on XDRIVE, where no traffic may leave the mux.
+            if (xdrive && muxObj.string("xudpProxyUDP443") == "skip") muxObj.remove("xudpProxyUDP443")
+            settings["multiplex"] = muxObj
+        }
+        obj["settings"] = settings
         val stream = streamSetting.build(ctx, displayTypeAndName())
         if (!stream.ok) return BuildResult(JsonObject(), stream.error)
         if (stream.json.isNotEmpty()) obj["streamSettings"] = stream.json
-        // Xray refuses XDRIVE without Mux, so Keep Default turns it on there.
-        val muxRequired = normalizeXrayNetwork(streamSetting.network) == "xdrive"
-        // Each XDNS connection is its own mKCP session that opens a socket per resolver; Mux shares one.
-        val muxObj = multiplex.buildMux(ctx, muxRequired || streamSetting.isXdns() || ctx.xrayMuxDefaultOn)
-        if (muxObj.isNotEmpty()) {
-            // It also refuses any traffic leaving the mux there, which a preset may ask for.
-            if (muxRequired) {
-                if (muxObj.int("concurrency") < 0) muxObj.remove("concurrency")
-                if (muxObj.int("xudpConcurrency") < 0) muxObj.remove("xudpConcurrency")
-                if (muxObj.string("xudpProxyUDP443") == "skip") muxObj.remove("xudpProxyUDP443")
-            }
-            obj["mux"] = muxObj
-        }
         return BuildResult(obj)
     }
 
@@ -301,12 +310,18 @@ class XrayVless : Outbound("xrayvless") {
     /** xrayVless.h. */
     override fun displayType(): String = "VLESS (Xray)"
 
-    /** xrayVless::GetSecurity: VLESS Encryption wraps the whole XHTTP connection, so the download leg cannot weaken it. */
+    /** xrayVless::GetSecurity. */
     override fun security(): SecurityInfo {
-        val info = super.security()
+        var info = super.security()
+        val tls = streamSetting.tls
+        if (streamSetting.security == "tls" && !xrayTlsPinsPeer(tls.pinnedPeerCertSha256, tls.verifyPeerCertByName)) {
+            // Without a pin or names only the CA check stands, which allowInsecure and the global skip_cert turn off.
+            info = if (tls.allowInsecure) info.copy(label = "Insecure TLS", level = SecurityLevel.Weak) else info.copy(caVerified = true)
+        }
+        // VLESS Encryption wraps the whole XHTTP connection and authenticates the server, so neither TLS nor the download leg can weaken it.
         if (isVlessEncrypted(encryption)) {
-            if (info.level == SecurityLevel.None) return info.copy(label = "Encrypted", level = SecurityLevel.Secure)
-            return info
+            if (info.level == SecurityLevel.None || info.level == SecurityLevel.Weak) info = info.copy(label = "Encrypted", level = SecurityLevel.Secure)
+            return info.copy(caVerified = false)
         }
         if (normalizeXrayNetwork(streamSetting.network) != "xhttp") return info
         val stream = jsonObjectOf("network" to "xhttp", "xhttpSettings" to streamSetting.xhttp.exportToJson())
@@ -338,7 +353,7 @@ class XrayVless : Outbound("xrayvless") {
         issues.addIssue(Severity.Error, "encryption", XrayVlessChecks.xrayVlessEncryption(encryption))
         issues.addIssue(Severity.Error, "flow", flowProblem(), flow)
         issues.addIssue(Severity.Error, "encryption", XrayVlessChecks.xrayXDriveEncryption(encryption, streamSetting.network))
-        issues.addIssue(Severity.Error, "mux", XrayVlessChecks.xrayXDriveMux(multiplex.getMuxState(), streamSetting.network))
+        issues.addIssue(Severity.Warning, "mux", XrayVlessChecks.xrayXDriveMux(multiplex.getMuxState(), streamSetting.network))
         multiplex.validate(issues)
     }
 
@@ -399,6 +414,7 @@ class XrayVless : Outbound("xrayvless") {
             if (user.contains("id")) simple["id"] = user["id"]
             simple["encryption"] = if (user.contains("encryption")) user["encryption"] else "none"
             if (user.contains("flow")) simple["flow"] = user["flow"]
+            if (settings.contains("multiplex")) simple["multiplex"] = settings["multiplex"]
             val normalized = obj.copy()
             normalized["settings"] = simple
             return normalized

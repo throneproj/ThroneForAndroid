@@ -44,8 +44,20 @@ object ClashYaml {
     @JvmStatic
     fun proxies(text: String): List<JsonObject>? = document(text).proxies
 
-    /** The parsed document: [proxies] null without a `proxies` sequence; [proxyProviders] whether the mapping lists `proxy-providers`. */
-    class Document(@JvmField val proxies: List<JsonObject>?, @JvmField val mapping: Boolean, @JvmField val proxyProviders: Boolean)
+    /** The parsed document: [proxies] null without a `proxies` sequence; [proxyProviders] null without a `proxy-providers` key. */
+    class Document(@JvmField val proxies: List<JsonObject>?, @JvmField val mapping: Boolean, @JvmField val proxyProviders: List<ProxyProvider>?)
+
+    /** clash::proxyProvider: an entry of the top-level proxy-providers mapping, named by its key. */
+    class ProxyProvider(@JvmField val name: String, @JvmField val type: String, @JvmField val url: String)
+
+    /** ReadProxyProviders (clash.cpp): in key order; anything but a mapping lists none. Provider fields fold case only. */
+    private fun readProxyProviders(value: Any?): List<ProxyProvider> {
+        val providers = convert(value) as? JsonObject ?: return emptyList()
+        return providers.keys().sorted().map { name ->
+            val provider = ClashProxy(providers[name] as? JsonObject ?: JsonObject(), ClashProxy.KeyMatch.Case)
+            ProxyProvider(name, provider.string("type"), provider.string("url"))
+        }
+    }
 
     /**
      * [proxies] with what Parser::clash reports about a document without proxies. YAML errors propagate as exceptions.
@@ -93,8 +105,9 @@ object ClashYaml {
     }
 
     private fun rootDocument(data: Any?): Document {
-        val root = data as? Map<*, *> ?: return Document(null, false, false)
-        return Document((root["proxies"] as? List<*>)?.let(::convertEntries), true, root.containsKey("proxy-providers"))
+        val root = data as? Map<*, *> ?: return Document(null, false, null)
+        val providers = if (root.containsKey("proxy-providers")) readProxyProviders(root["proxy-providers"]) else null
+        return Document((root["proxies"] as? List<*>)?.let(::convertEntries), true, providers)
     }
 
     /** Each entry is released once converted, so the maps and their JsonObjects are never all alive together. */
@@ -199,11 +212,11 @@ object ClashYaml {
             flattenMapping(root)
             if (root.value.any { it.keyNode.isTwoStepsConstruction }) return rootDocument(constructNode(root))
             var proxies: Any? = null
-            var proxyProviders = false
+            var proxyProviders: List<ProxyProvider>? = null
             for (tuple in root.value) {
                 val key = constructNode(tuple.keyNode)
                 val value = constructNode(tuple.valueNode)
-                if (key == "proxies") proxies = value else if (key == "proxy-providers") proxyProviders = true
+                if (key == "proxies") proxies = value else if (key == "proxy-providers") proxyProviders = readProxyProviders(value)
             }
             return Document((proxies as? List<*>)?.let(::convertEntries), true, proxyProviders)
         }
@@ -575,8 +588,8 @@ object ClashYaml {
         }
     }
 
-    /** A top-level value: the first failure constructing it and, for `proxies`, its converted items. */
-    private class Value(@JvmField val failure: RuntimeException?, @JvmField val items: List<JsonObject>?) {
+    /** A top-level value: the first failure constructing it, for `proxies` its converted items, for `proxy-providers` the value. */
+    private class Value(@JvmField val failure: RuntimeException?, @JvmField val items: List<JsonObject>?, @JvmField val value: Any? = null) {
         companion object {
             val NONE = Value(null, null)
         }
@@ -619,7 +632,7 @@ object ClashYaml {
                     }
                 }
                 val construct = keyFailure == null
-                val value = readValue(construct, keep = construct && key == "proxies")
+                val value = readValue(construct, keep = construct && key == "proxies", keepValue = construct && key == "proxy-providers")
                 if (construct) lastField[key] = fields.size
                 fields.add(value)
             }
@@ -629,18 +642,19 @@ object ClashYaml {
             keyFailure?.let { throw it }
             for (field in fields) field.failure?.let { throw it }
             val proxies = lastField["proxies"]?.let { fields[it].items }
-            return Document(proxies, true, "proxy-providers" in lastField)
+            val providers = lastField["proxy-providers"]?.let { readProxyProviders(fields[it].value) }
+            return Document(proxies, true, providers)
         }
 
-        /** A sequence is composed and constructed item by item; [keep] converts the items into entries. */
-        private fun readValue(construct: Boolean, keep: Boolean): Value {
+        /** A sequence is composed and constructed item by item; [keep] converts the items into entries, [keepValue] keeps any other value. */
+        private fun readValue(construct: Boolean, keep: Boolean, keepValue: Boolean): Value {
             val start = parser.peekEvent()
             if (start !is SequenceStartEvent || start.tag != null || start.anchor != null) {
                 val node = compose()
                 if (!construct) return Value.NONE
                 return try {
-                    constructor.constructNode(node)
-                    Value.NONE
+                    val value = constructor.constructNode(node)
+                    if (keepValue) Value(null, null, value) else Value.NONE
                 } catch (e: RuntimeException) {
                     Value(e, null)
                 }

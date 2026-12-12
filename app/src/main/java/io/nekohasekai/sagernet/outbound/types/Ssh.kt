@@ -13,6 +13,7 @@ import io.nekohasekai.sagernet.outbound.json.JsonValues
 import io.nekohasekai.sagernet.outbound.link.Base64Strict
 import io.nekohasekai.sagernet.outbound.link.LinkBuilder
 import io.nekohasekai.sagernet.outbound.link.LinkParser
+import io.nekohasekai.sagernet.outbound.link.LinkQuery
 import io.nekohasekai.sagernet.validation.Issue
 import io.nekohasekai.sagernet.validation.ParseDiag
 import io.nekohasekai.sagernet.validation.Severity
@@ -52,6 +53,71 @@ private fun sshLinkItems(raw: String, field: String): List<String> {
         }
     }
     return items
+}
+
+/** pem.Decode skips the "Key: value" header lines, then needs padded standard base64. */
+private fun sshPemBodyValid(body: String): Boolean {
+    val data = body.split('\n').filter { !it.contains(':') }.joinToString("").replace(WHITESPACE, "")
+    if (data.isEmpty() || data.length % 4 != 0) return false
+    return Base64Strict.decode(data) != null
+}
+
+private val WHITESPACE = Regex("\\s")
+private val PEM_BLOCK = Regex("-----BEGIN ([A-Z0-9 ]*PRIVATE KEY)-----(.*?)-----END \\1-----", RegexOption.DOT_MATCHES_ALL)
+private val HOST_KEY_SEPARATOR = Regex("[\\r\\n]+|,(?=\\s*(?:ssh-|ecdsa-|sk-|rsa-))")
+private val HOST_KEY_TEXT_FORM = Regex("^(?:ssh-|ecdsa-|sk-)|[\\s,]")
+private val OPENSSH_MAGIC = "openssh-key-v1\u0000".toByteArray(Charsets.ISO_8859_1)
+
+/** The private key PEM block in [raw], with LF line ends; a block flattened onto one line gets its line breaks back. */
+private fun sshPemText(raw: String): String {
+    val text = raw.replace("\r\n", "\n").replace('\r', '\n')
+    val match = PEM_BLOCK.find(text) ?: return ""
+    var body = QtStrings.trimmed(match.groupValues[2])
+    if (!body.contains('\n')) {
+        val lines = ArrayList<String>()
+        for (token in body.split(WHITESPACE).filter { it.isNotEmpty() }) {
+            // A legacy encryption header, such as "Proc-Type: 4,ENCRYPTED", keeps its value on its line.
+            if (lines.isNotEmpty() && lines.last().endsWith(':')) lines[lines.size - 1] = lines.last() + " " + token
+            else lines.add(token)
+        }
+        body = lines.joinToString("\n")
+    }
+    if (!sshPemBodyValid(body)) return ""
+    val label = match.groupValues[1]
+    return "-----BEGIN $label-----\n$body\n-----END $label-----\n"
+}
+
+/** The core fails to start on a key it cannot parse, so anything but PEM, base64 of PEM or a bare OpenSSH key is dropped. */
+private fun sshLinkPrivateKey(query: LinkQuery, field: String): String {
+    for (text in query.valueDecodings(field, false)) {
+        sshPemText(text).let { if (it.isNotEmpty()) return it }
+        val data = text.replace(WHITESPACE, "")
+        var decoded = Base64Strict.decode(data) ?: ByteArray(0)
+        if (decoded.isEmpty()) decoded = Base64Strict.decode(data, urlSafe = true) ?: ByteArray(0)
+        if (decoded.isEmpty()) continue
+        sshPemText(String(decoded, Charsets.UTF_8)).let { if (it.isNotEmpty()) return it }
+        // A headerless OpenSSH key, which ray2sing wraps in the armor too.
+        if (decoded.size >= OPENSSH_MAGIC.size && decoded.copyOfRange(0, OPENSSH_MAGIC.size).contentEquals(OPENSSH_MAGIC)) {
+            return "-----BEGIN OPENSSH PRIVATE KEY-----\n" + Base64Strict.encode(decoded) + "\n-----END OPENSSH PRIVATE KEY-----\n"
+        }
+    }
+    ParseDiag.warn(field, vtr(R.string.validation_ssh_link_private_key))
+    return ""
+}
+
+/** Hiddify writes the key lines as text joined by ','; a ',' inside a line, as in a host list, is not followed by a key type. */
+private fun sshLinkHostKeyLines(text: String): List<String> =
+    text.split(HOST_KEY_SEPARATOR).map { QtStrings.trimmed(it) }.filter { it.isNotEmpty() }
+
+private fun sshLinkHostKeys(query: LinkQuery, field: String): List<String> {
+    val literal = QtStrings.trimmed(query.valueFully(field))
+    if (!HOST_KEY_TEXT_FORM.containsMatchIn(literal)) return sshLinkItems(literal, field)
+    // A form encoder writes each line's space as '+', which the base64 blob also holds literally.
+    for (text in query.valueDecodings(field, false)) {
+        val lines = sshLinkHostKeyLines(text)
+        if (lines.all { SshChecks.sshHostKey(it).isEmpty() }) return lines
+    }
+    return sshLinkHostKeyLines(literal)
 }
 
 /** The Checks of ssh.h. */
@@ -140,11 +206,13 @@ class Ssh : Outbound("ssh") {
         super.parseFromLink(url)
         if (q.has("user")) user = q.valueFully("user")
         if (q.has("password")) password = q.valueFully("password")
-        val privateKeyB64 = q.valueFully("private_key")
-        if (privateKeyB64.isNotEmpty()) private_key = String(Base64Strict.decodeLenient(privateKeyB64), Charsets.UTF_8)
+        // Throne's own links carry base64 of the key in private_key, Hiddify's the PEM text in private_key and pk.
+        fun filled(key: String) = QtStrings.trimmed(q.valueFully(key)).isNotEmpty()
+        val keyField = if (filled("private_key")) "private_key" else "pk"
+        if (filled(keyField)) private_key = sshLinkPrivateKey(q, keyField)
         if (q.has("private_key_path")) private_key_path = q.valueFully("private_key_path")
         if (q.has("private_key_passphrase")) private_key_passphrase = q.valueFully("private_key_passphrase")
-        host_key.addAll(sshLinkItems(q.valueFully("host_key"), "host_key"))
+        host_key.addAll(sshLinkHostKeys(q, if (filled("host_key")) "host_key" else "hk"))
         host_key_algorithms.addAll(sshLinkItems(q.valueFully("host_key_algorithms"), "host_key_algorithms"))
         if (q.has("client_version")) client_version = QtStrings.trimmed(q.valueFully("client_version"))
         if (!q.has("user") && url.userName.isNotEmpty()) user = url.userName

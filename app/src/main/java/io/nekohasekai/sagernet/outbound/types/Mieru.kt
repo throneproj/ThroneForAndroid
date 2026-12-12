@@ -10,6 +10,8 @@ import io.nekohasekai.sagernet.outbound.SecurityLevel
 import io.nekohasekai.sagernet.outbound.import.ClashProxy
 import io.nekohasekai.sagernet.outbound.json.JsonArray
 import io.nekohasekai.sagernet.outbound.json.JsonObject
+import io.nekohasekai.sagernet.outbound.link.Base64Strict
+import io.nekohasekai.sagernet.outbound.link.Hosts
 import io.nekohasekai.sagernet.outbound.link.LinkBuilder
 import io.nekohasekai.sagernet.outbound.link.LinkCodec
 import io.nekohasekai.sagernet.outbound.link.LinkParser
@@ -19,6 +21,7 @@ import io.nekohasekai.sagernet.validation.Severity
 import io.nekohasekai.sagernet.validation.Validation
 import io.nekohasekai.sagernet.validation.acceptOptional
 import io.nekohasekai.sagernet.validation.addIssue
+import io.nekohasekai.sagernet.validation.vplural
 import io.nekohasekai.sagernet.validation.vtr
 
 /** mieru.h mieruTransports. */
@@ -29,6 +32,22 @@ val mieruMultiplexing = listOf("", "MULTIPLEXING_OFF", "MULTIPLEXING_LOW", "MULT
 
 /** mieruMultiplexingLevels: the core also accepts the protobuf's MULTIPLEXING_DEFAULT. */
 private val mieruMultiplexingLevels = mieruMultiplexing + "MULTIPLEXING_DEFAULT"
+
+/** mieru.h mieruHandshakeModes. */
+val mieruHandshakeModes = listOf("", "HANDSHAKE_STANDARD", "HANDSHAKE_NO_WAIT")
+
+private val mieruHandshakeLevels = mieruHandshakeModes + "HANDSHAKE_DEFAULT"
+
+/** mieru.h mieruHttpNoncePattern: mieru #336, a fixed nonce that opens like an HTTP request line ("GET / HTTP/1", "POST / HTTP/", "HEAD / HTTP/"). */
+const val MIERU_HTTP_NONCE_PATTERN =
+    "IlAIAyoYNDc0NTU0MjAyZjIwNDg1NDU0NTAyZjMxKhg1MDRmNTM1NDIwMmYyMDQ4NTQ1NDUwMmYqGDQ4NDU0MTQ0MjAyZjIwNDg1NDU0NTAyZg=="
+
+/** MieruSplitBinding (mieru.cpp): "8964/udp" as its port part and upper-cased protocol; the protocol is empty without a slash. */
+fun mieruSplitBinding(item: String): Pair<String, String> {
+    val slash = item.indexOf('/')
+    if (slash < 0) return QtStrings.trimmed(item) to ""
+    return QtStrings.trimmed(item.substring(0, slash)) to QtStrings.trimmed(item.substring(slash + 1)).uppercase()
+}
 
 /** The Checks of mieru.h. */
 object MieruChecks {
@@ -45,9 +64,28 @@ object MieruChecks {
         return ""
     }
 
+    internal fun mieruPortOrRange(port: String): String = if (port.contains('-')) mieruPortRange(port) else Validation.port(port)
+
+    internal fun mieruBindingItem(item: String): String {
+        val (port, protocol) = mieruSplitBinding(item)
+        if (protocol.isNotEmpty() && protocol !in mieruTransports) return vtr(R.string.validation_mieru_binding_protocol)
+        return mieruPortOrRange(port)
+    }
+
     /** MieruServerPorts: the core reads each range with Sscanf("%d-%d"), so a single port must be written n-n. */
     @JvmStatic
     fun mieruServerPorts(ports: String): String = Validation.eachItem(ports, Validation.Split.Comma, { mieruPortRange(it) })
+
+    /** MieruPortBindings: ports or begin-end ranges, each optionally followed by /TCP or /UDP. */
+    @JvmStatic
+    fun mieruPortBindings(bindings: String): String = Validation.eachItem(bindings, Validation.Split.Comma, { mieruBindingItem(it) })
+
+    /** MieruMtu: UDP only; 0 keeps mieru's default. */
+    @JvmStatic
+    fun mieruMtu(mtu: String): String {
+        if (QtStrings.trimmed(mtu) == "0") return ""
+        return Validation.int(mtu, 1280, 1500)
+    }
 
     /** MieruTrafficPattern: the core decodes it as padded standard base64. */
     @JvmStatic
@@ -64,48 +102,179 @@ class Mieru : Outbound("mieru") {
     @JvmField var username: String = ""
     @JvmField var password: String = ""
     @JvmField var multiplexing: String = ""
+    @JvmField var handshake_mode: String = ""
+
+    /** UDP only; 0 keeps mieru's default. */
+    @JvmField var mtu: Int = 0
     @JvmField var traffic_pattern: String = ""
 
-    /** Comma-separated port ranges ("9000-9010,9020-9030"); exported as sing-box's server_ports array. */
+    /** Comma-separated port ranges ("9000-9010,9020-9030") on [transport]; exported as sing-box's server_ports array. */
     @JvmField var server_ports: String = ""
 
-    /** mieru::ParseFromLink: only mieru's "simple" link is mappable; the base64-protobuf "standard" link is rejected. */
+    /** Comma-separated ports or ranges with their own protocol ("8964/UDP,9000-9010/TCP"); without one they use [transport]. */
+    @JvmField var port_bindings: String = ""
+
+    private class MieruPort(val port: String, val protocol: String)
+
+    /**
+     * mieru::ParseFromLink: the "simple" mierus:// link, or the base64 ClientConfig of "mieru export config", which
+     * has no '@' where the simple form always carries a user.
+     */
     override fun parseFromLink(link: String): Boolean {
+        if (link.startsWith("mieru://", ignoreCase = true) && !QtStrings.substrBefore(link, "#").contains('@')) return parseConfigLink(link)
         val url = LinkParser.parse(link)
-        if (!url.isValid || url.host.isEmpty() || url.query.isEmpty()) return false
+        if (!url.isValid || url.host.isEmpty()) return false
         val q = url.query
         super.parseFromLink(url)
         username = url.userName
         password = url.password
 
-        // mieru pairs every port with its own protocol; one transport is modelled, so the first one wins
-        val protocols = q.items.filter { it.first == "protocol" }
-        if (protocols.isNotEmpty()) transport = LinkCodec.decodeComponent(protocols[0].second).uppercase()
+        // mieru form-encodes its query, so a space in the profile name arrives as '+'.
+        profileName(LinkCodec.decodeFully(LinkCodec.recodeQueryFullyEncoded(q.value("profile")).replace('+', ' ')))
+        // The n-th port pairs with the n-th protocol.
+        val protocols = q.items.filter { it.first == "protocol" }.map { LinkCodec.decodeComponent(it.second) }
+        val ports = ArrayList<MieruPort>()
+        for ((i, item) in q.items.filter { it.first == "port" }.withIndex()) {
+            val port = QtStrings.trimmed(LinkCodec.decodeComponent(item.second))
+            if (port.isNotEmpty()) ports.add(MieruPort(port, QtStrings.trimmed(protocols.getOrElse(i) { "" }).uppercase()))
+        }
+        // Husi writes its one port in the authority and no port items.
+        if (ports.isEmpty() && serverPort > 0) ports.add(MieruPort(serverPort.toString(), QtStrings.trimmed(protocols.getOrElse(0) { "" }).uppercase()))
+        assignPorts(ports)
 
-        // the core only accepts ranges in server_ports, so an extra single port becomes "N-N"
+        if (q.has("multiplexing")) multiplexing = q.valueFully("multiplexing")
+        if (q.has("handshake-mode")) handshake_mode = q.valueFully("handshake-mode")
+        if (q.has("mtu")) importMtu(q.valueFully("mtu"))
+        // mieru percent-encodes the base64 '+' and '/', which only the fully decoded form turns back
+        if (q.has("traffic-pattern")) traffic_pattern = q.valueFully("traffic-pattern")
+        importTuning()
+        return true
+    }
+
+    /** mieruProfileName: a link without a #name takes mieru's profile name, unless it is the stock "default". */
+    private fun profileName(profile: String) {
+        val trimmed = QtStrings.trimmed(profile)
+        if (name.isEmpty() && trimmed != "default") name = trimmed
+    }
+
+    /**
+     * mieruAssignPorts: the first port's protocol becomes [transport]; ports on another protocol keep it in
+     * [port_bindings], and the core only accepts ranges in server_ports, so an extra single port becomes "N-N".
+     */
+    private fun assignPorts(ports: List<MieruPort>) {
+        if (ports.isNotEmpty() && ports[0].protocol.isNotEmpty()) transport = ports[0].protocol
         val ranges = ArrayList<String>()
+        val bindings = ArrayList<String>()
         var haveSinglePort = false
         serverPort = 0
-        for (item in q.items) {
-            if (item.first != "port") continue
-            val port = QtStrings.trimmed(LinkCodec.decodeComponent(item.second))
-            if (port.isEmpty()) continue
-            if (port.contains('-')) {
-                if (acceptOptional("port", MieruChecks.mieruPortRange(port), port)) ranges.add(port)
-            } else if (!acceptOptional("port", Validation.port(port), port)) {
-                continue
-            } else if (!haveSinglePort) {
+        for (item in ports) {
+            val port = item.port
+            val protocol = item.protocol.ifEmpty { transport }
+            if (!acceptOptional("port", MieruChecks.mieruPortOrRange(port), port)) continue
+            val range = port.contains('-')
+            if (protocol != transport) {
+                if (acceptOptional("protocol", Validation.oneOf(protocol, mieruTransports), protocol)) bindings.add("$port/$protocol")
+            } else if (!range && !haveSinglePort) {
                 serverPort = QtStrings.toInt(port)
                 haveSinglePort = true
             } else {
-                ranges.add("$port-$port")
+                ranges.add(if (range) port else "$port-$port")
             }
         }
         server_ports = ranges.joinToString(",")
+        port_bindings = bindings.joinToString(",")
+    }
 
-        if (q.has("multiplexing")) multiplexing = q.valueFully("multiplexing")
-        // mieru percent-encodes the base64 '+' and '/', which only the fully decoded form turns back
-        if (q.has("traffic-pattern")) traffic_pattern = q.valueFully("traffic-pattern")
+    /** parseMieruConfigLink: mieru://<base64 ClientConfig>, appctl/proto/clientcfg.proto and base.proto. */
+    private fun parseConfigLink(link: String): Boolean {
+        val hash = link.indexOf('#')
+        if (hash >= 0) name = QtStrings.trimmed(LinkCodec.decodeFully(link.substring(hash + 1)))
+        var encoded = QtStrings.trimmed(LinkCodec.decodeFully(if (hash < 0) link.substring(8) else link.substring(8, hash)))
+        while (encoded.length % 4 != 0) encoded += "="
+        val decoded = Base64Strict.decode(encoded, urlSafe = encoded.contains('-') || encoded.contains('_')) ?: return false
+
+        val profiles = ArrayList<ByteArray>()
+        var active = ""
+        val config = MieruProto.fields(decoded) { f ->
+            if (f.number == 1L && f.wire == 2) profiles.add(f.bytes)
+            else if (f.number == 2L && f.wire == 2) active = f.text()
+            true
+        }
+        if (!config || profiles.isEmpty()) return false
+
+        fun nameOf(profile: ByteArray): String {
+            var profileName = ""
+            MieruProto.fields(profile) { f ->
+                if (f.number == 1L && f.wire == 2) profileName = f.text()
+                true
+            }
+            return profileName
+        }
+        var chosen = profiles[0]
+        for (profile in profiles) {
+            if (active.isNotEmpty() && nameOf(profile) == active) chosen = profile
+        }
+        if (profiles.size > 1) ParseDiag.warn("profiles", vplural(R.plurals.validation_mieru_more_profiles, profiles.size - 1))
+
+        val servers = ArrayList<ByteArray>()
+        var dialer = false
+        var hashed = false
+        val profileOk = MieruProto.fields(chosen) { f ->
+            when (f.number) {
+                1L -> profileName(f.text())
+                2L -> return@fields MieruProto.fields(f.bytes) { user ->
+                    if (user.number == 1L && user.wire == 2) username = user.text()
+                    else if (user.number == 2L && user.wire == 2) password = user.text()
+                    else if (user.number == 3L && user.wire == 2) hashed = user.bytes.isNotEmpty()
+                    true
+                }
+                3L -> servers.add(f.bytes)
+                4L -> importMtu(f.varint.toInt().toString())
+                5L -> return@fields MieruProto.fields(f.bytes) { level ->
+                    if (level.number == 1L && level.wire == 0) multiplexing = MieruProto.enumName(level.varint, mieruMultiplexing)
+                    true
+                }
+                6L -> handshake_mode = MieruProto.enumName(f.varint, mieruHandshakeModes)
+                // Kept as the same protobuf bytes, which is what the outbound's traffic_pattern holds.
+                7L -> traffic_pattern = Base64Strict.encode(f.bytes)
+                8L -> dialer = true
+            }
+            true
+        }
+        if (!profileOk || servers.isEmpty()) return false
+        if (password.isEmpty() && hashed) {
+            ParseDiag.error("password", vtr(R.string.validation_mieru_hashed_password))
+            return false
+        }
+        if (servers.size > 1) ParseDiag.warn("servers", vplural(R.plurals.validation_mieru_more_servers, servers.size - 1))
+        if (dialer) ParseDiag.warn("dialer", vtr(R.string.validation_mieru_dialer))
+
+        var ip = ""
+        var domain = ""
+        val ports = ArrayList<MieruPort>()
+        val serverOk = MieruProto.fields(servers[0]) server@{ f ->
+            if (f.number == 1L && f.wire == 2) {
+                ip = f.text()
+            } else if (f.number == 2L && f.wire == 2) {
+                domain = f.text()
+            } else if (f.number == 3L && f.wire == 2) {
+                var port = ""
+                var protocol = ""
+                val bindingOk = MieruProto.fields(f.bytes) { b ->
+                    if (b.number == 1L && b.wire == 0) port = b.varint.toInt().toString()
+                    else if (b.number == 2L && b.wire == 0) protocol = MieruProto.enumName(b.varint, MIERU_PROTO_TRANSPORTS)
+                    else if (b.number == 3L && b.wire == 2) port = QtStrings.trimmed(b.text())
+                    true
+                }
+                if (!bindingOk) return@server false
+                ports.add(MieruPort(port, protocol))
+            }
+            true
+        }
+        if (!serverOk) return false
+        // mieru ignores ipAddress when domainName is set.
+        server = if (domain.isEmpty()) QtStrings.trimmed(ip) else Hosts.toAceHost(QtStrings.trimmed(domain))
+        assignPorts(ports)
         importTuning()
         return true
     }
@@ -122,6 +291,7 @@ class Mieru : Outbound("mieru") {
         val clashTransport = proxy.string("transport")
         if (clashTransport.isNotEmpty()) transport = QtStrings.trimmed(clashTransport).uppercase()
         multiplexing = proxy.string("multiplexing")
+        handshake_mode = proxy.string("handshake-mode")
         traffic_pattern = proxy.string("traffic-pattern")
         importTuning()
         return true
@@ -135,6 +305,8 @@ class Mieru : Outbound("mieru") {
         if (obj.contains("username")) username = obj.string("username")
         if (obj.contains("password")) password = obj.string("password")
         if (obj.contains("multiplexing")) multiplexing = obj.string("multiplexing")
+        if (obj.contains("handshake_mode")) handshake_mode = obj.string("handshake_mode")
+        if (obj.contains("mtu")) mtu = obj.int("mtu")
         if (obj.contains("traffic_pattern")) traffic_pattern = obj.string("traffic_pattern")
         if (obj.contains("server_ports")) {
             // sing-box also takes a single range as a plain string
@@ -144,18 +316,35 @@ class Mieru : Outbound("mieru") {
                 obj.array("server_ports").strings().joinToString(",") { it.trim() }
             }
         }
+        if (obj.contains("port_bindings")) port_bindings = bindingsFromJson(obj.array("port_bindings")).joinToString(",")
         if (ParseDiag.active()) {
             transport = transport.trim().uppercase()
             importTuning()
+            if (!acceptOptional("mtu", MieruChecks.mieruMtu(mtu.toString()), mtu.toString())) mtu = 0
+            port_bindings = Validation.items(port_bindings, Validation.Split.Comma)
+                .filter { acceptOptional("port_bindings", MieruChecks.mieruBindingItem(it), it) }
+                .joinToString(",")
         }
         return true
     }
 
-    /** mieruImportTuning: an unknown multiplexing level or a malformed traffic pattern is dropped; a missing = padding is restored. */
+    /** mieruImportMtu. */
+    private fun importMtu(raw: String) {
+        val text = QtStrings.trimmed(raw)
+        if (acceptOptional("mtu", MieruChecks.mieruMtu(text), text)) mtu = QtStrings.toInt(text)
+    }
+
+    /**
+     * mieruImportTuning: an unknown multiplexing level, handshake mode or a malformed traffic pattern is dropped; a
+     * missing = padding is restored. Husi writes MEDIUM for mieru's MIDDLE.
+     */
     private fun importTuning() {
-        multiplexing = QtStrings.trimmed(multiplexing)
+        multiplexing = QtStrings.trimmed(multiplexing).uppercase()
+        if (multiplexing == "MULTIPLEXING_MEDIUM") multiplexing = "MULTIPLEXING_MIDDLE"
+        handshake_mode = QtStrings.trimmed(handshake_mode).uppercase()
         var pattern = QtStrings.trimmed(traffic_pattern)
         if (!acceptOptional("multiplexing", Validation.oneOf(multiplexing, mieruMultiplexingLevels), multiplexing)) multiplexing = ""
+        if (!acceptOptional("handshake_mode", Validation.oneOf(handshake_mode, mieruHandshakeLevels), handshake_mode)) handshake_mode = ""
         if (Validation.base64(pattern).isEmpty()) {
             while (pattern.length % 4 != 0) pattern += "="
         }
@@ -201,7 +390,7 @@ class Mieru : Outbound("mieru") {
         val obj = JsonObject()
         obj["type"] = "mieru"
         obj.merge(baseExportToJson())
-        writeFields(obj)
+        writeFields(obj, mtu != 0)
         return obj
     }
 
@@ -210,18 +399,35 @@ class Mieru : Outbound("mieru") {
         val obj = JsonObject()
         obj["type"] = "mieru"
         obj.merge(baseBuild(ctx))
-        writeFields(obj)
+        writeFields(obj, mtu > 0)
         return BuildResult(obj)
     }
 
-    private fun writeFields(obj: JsonObject) {
+    private fun writeFields(obj: JsonObject, writeMtu: Boolean) {
         obj["transport"] = if (transport.isEmpty()) "TCP" else transport
         if (username.isNotEmpty()) obj["username"] = username
         if (password.isNotEmpty()) obj["password"] = password
         if (multiplexing.isNotEmpty()) obj["multiplexing"] = multiplexing
+        if (handshake_mode.isNotEmpty()) obj["handshake_mode"] = handshake_mode
+        if (writeMtu) obj["mtu"] = mtu
         if (traffic_pattern.isNotEmpty()) obj["traffic_pattern"] = traffic_pattern
         val ports = serverPortsArray()
         if (ports.isNotEmpty()) obj["server_ports"] = ports
+        val bindings = bindingsJson()
+        if (bindings.isNotEmpty()) obj["port_bindings"] = bindings
+    }
+
+    /** mieruBindingsJson: sing-box's port_bindings objects, a port or a port_range with an optional transport. */
+    private fun bindingsJson(): JsonArray {
+        val array = JsonArray()
+        for (item in Validation.items(port_bindings, Validation.Split.Comma)) {
+            val (port, protocol) = mieruSplitBinding(item)
+            val binding = JsonObject()
+            if (port.contains('-')) binding["port_range"] = port else binding["port"] = QtStrings.toInt(port)
+            if (protocol.isNotEmpty()) binding["transport"] = protocol
+            array.add(binding)
+        }
+        return array
     }
 
     /** mieru.cpp:11-18 splitServerPorts. */
@@ -237,8 +443,9 @@ class Mieru : Outbound("mieru") {
     /** mieru.cpp:147-150. */
     override fun displayType(): String = "Mieru"
 
-    /** mieru::ServerPortOptional: server_ports supplies the ports. */
-    override fun serverPortOptional(): Boolean = serverPortsArray().isNotEmpty()
+    /** mieru::ServerPortOptional: server_ports or port_bindings supply the ports. */
+    override fun serverPortOptional(): Boolean =
+        serverPortsArray().isNotEmpty() || Validation.items(port_bindings, Validation.Split.Comma).isNotEmpty()
 
     /** mieru::Validate. */
     override fun validate(issues: MutableList<Issue>, ctx: BuildContext) {
@@ -247,10 +454,79 @@ class Mieru : Outbound("mieru") {
         issues.addIssue(Severity.Error, "password", Validation.required(password))
         issues.addIssue(Severity.Error, "transport", Validation.oneOf(transport, mieruTransports), transport)
         issues.addIssue(Severity.Error, "multiplexing", Validation.oneOf(multiplexing, mieruMultiplexingLevels), multiplexing)
+        issues.addIssue(Severity.Error, "handshake_mode", Validation.oneOf(handshake_mode, mieruHandshakeLevels), handshake_mode)
+        issues.addIssue(Severity.Error, "mtu", MieruChecks.mieruMtu(mtu.toString()), mtu.toString())
         issues.addIssue(Severity.Error, "server_ports", MieruChecks.mieruServerPorts(server_ports), server_ports)
+        issues.addIssue(Severity.Error, "port_bindings", MieruChecks.mieruPortBindings(port_bindings), port_bindings)
         issues.addIssue(Severity.Error, "traffic_pattern", MieruChecks.mieruTrafficPattern(traffic_pattern))
     }
 
     /** mieru.cpp:152-155. */
     override fun security(): SecurityInfo = SecurityInfo("Encrypted", "", SecurityLevel.Secure)
+
+    private companion object {
+        /** base.proto TransportProtocol. */
+        val MIERU_PROTO_TRANSPORTS = listOf("UNKNOWN_TRANSPORT_PROTOCOL", "UDP", "TCP")
+
+        /** mieruBindingsFromJson. */
+        fun bindingsFromJson(array: JsonArray): List<String> = array.map { value ->
+            val binding = value as? JsonObject ?: JsonObject()
+            val range = QtStrings.trimmed(binding.string("port_range"))
+            val item = if (range.isEmpty()) binding.int("port").toString() else range
+            val protocol = QtStrings.trimmed(binding.string("transport"))
+            if (protocol.isEmpty()) item else "$item/$protocol"
+        }
+    }
+}
+
+/** The protobuf wire format, enough to read mieru's exported ClientConfig. */
+private object MieruProto {
+    class Field(val number: Long, val wire: Int, val varint: Long, val bytes: ByteArray) {
+        fun text(): String = String(bytes, Charsets.UTF_8)
+    }
+
+    private fun readVarint(data: ByteArray, at: IntArray): Long? {
+        var value = 0L
+        var shift = 0
+        while (shift < 64) {
+            if (at[0] >= data.size) return null
+            val byte = data[at[0]++].toInt() and 0xFF
+            value = value or ((byte and 0x7F).toLong() shl shift)
+            if (byte and 0x80 == 0) return value
+            shift += 7
+        }
+        return null
+    }
+
+    /** forEachProtoField: [visit] for each field of a message; false when the message is malformed or [visit] refuses a field. */
+    fun fields(data: ByteArray, visit: (Field) -> Boolean): Boolean {
+        val at = intArrayOf(0)
+        while (at[0] < data.size) {
+            val key = readVarint(data, at) ?: return false
+            val wire = (key and 7L).toInt()
+            var varint = 0L
+            var bytes = ByteArray(0)
+            when (wire) {
+                0 -> varint = readVarint(data, at) ?: return false
+                1, 5 -> {
+                    val size = if (wire == 1) 8 else 4
+                    if (data.size - at[0] < size) return false
+                    at[0] += size
+                }
+                2 -> {
+                    val length = readVarint(data, at) ?: return false
+                    if (length < 0 || length > data.size - at[0]) return false
+                    bytes = data.copyOfRange(at[0], at[0] + length.toInt())
+                    at[0] += length.toInt()
+                }
+                else -> return false
+            }
+            if (!visit(Field(key ushr 3, wire, varint, bytes))) return false
+        }
+        return true
+    }
+
+    /** protoEnumName. */
+    fun enumName(value: Long, names: List<String>): String =
+        if (value >= 0 && value < names.size) names[value.toInt()] else java.lang.Long.toUnsignedString(value)
 }

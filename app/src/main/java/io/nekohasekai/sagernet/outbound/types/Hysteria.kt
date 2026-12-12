@@ -9,6 +9,8 @@ import io.nekohasekai.sagernet.outbound.QtStrings
 import io.nekohasekai.sagernet.outbound.SecurityInfo
 import io.nekohasekai.sagernet.outbound.common.QuicFields
 import io.nekohasekai.sagernet.outbound.common.Tls
+import io.nekohasekai.sagernet.outbound.json.JsonArray
+import io.nekohasekai.sagernet.outbound.json.JsonNull
 import io.nekohasekai.sagernet.outbound.json.JsonObject
 import io.nekohasekai.sagernet.outbound.json.JsonValues
 import io.nekohasekai.sagernet.outbound.json.jsonObjectOf
@@ -17,7 +19,8 @@ import io.nekohasekai.sagernet.outbound.link.Hosts
 import io.nekohasekai.sagernet.outbound.link.LinkBuilder
 import io.nekohasekai.sagernet.outbound.link.LinkCodec
 import io.nekohasekai.sagernet.outbound.link.LinkParser
-import io.nekohasekai.sagernet.outbound.link.ParsedLink
+import io.nekohasekai.sagernet.outbound.link.XrayOnlyLinkLayer
+import io.nekohasekai.sagernet.outbound.link.reportXrayOnlyLinkKeys
 import io.nekohasekai.sagernet.validation.Empty
 import io.nekohasekai.sagernet.validation.Issue
 import io.nekohasekai.sagernet.validation.ParseDiag
@@ -28,9 +31,6 @@ import io.nekohasekai.sagernet.validation.acceptOptional
 import io.nekohasekai.sagernet.validation.addIssue
 import io.nekohasekai.sagernet.validation.jsonStringList
 import io.nekohasekai.sagernet.validation.vtr
-import java.nio.ByteBuffer
-import java.nio.charset.CharacterCodingException
-import java.nio.charset.CodingErrorAction
 import kotlin.math.floor
 import kotlin.math.pow
 
@@ -319,7 +319,7 @@ class Hysteria : Outbound("hysteria") {
 
     /**
      * hysteria.cpp: the official hysteria2 URI pins a certificate's SHA-256 in hex (its normalizeCertHash strips ':'
-     * and '-'), sing-box's certificate_sha256 holds it in base64 and, unlike the official client, matches only the leaf.
+     * and '-'), sing-box's certificate_sha256 holds it in base64; both match only the leaf certificate.
      */
     private fun parsePinSha256(value: String) {
         for (raw in QtStrings.splitSkipEmpty(value, ",")) {
@@ -339,21 +339,29 @@ class Hysteria : Outbound("hysteria") {
         }
     }
 
-    /** hysteria::ParseFromLink (hysteria.cpp): a bare-number hop interval is seconds ([hopDuration]). */
+    /**
+     * hysteria::ParseFromLink (hysteria.cpp): a bare-number hop interval is seconds ([hopDuration]). The official realm
+     * URI, which mihomo also reads as hy2+realm, names the rendezvous server in its address and the password in auth=.
+     */
     override fun parseFromLink(link: String): Boolean {
-        val url = LinkParser.parse(link)
+        val realmMatch = REALM_SCHEME.find(link)
+        val realm = realmMatch != null
+        var portList = ""
+        // Read as a hysteria2:// link, a realm one leaves pinSHA256 to the code below as well.
+        val parsedLink = if (realmMatch != null) {
+            "hysteria2" + link.substring(realmMatch.value.length - 3)
+        } else {
+            cutPortList(link).also { portList = it.second }.first
+        }
+        val url = LinkParser.parse(parsedLink)
         if (!url.isValid) {
-            if (!url.invalidPortOnly) return false
-            // The port list is whatever follows QUrl::authority() in the link text; the first occurrence is searched,
-            // so a recoded user-info, a normalised host or a host that also occurs in the scheme make the desktop
-            // silently drop the list (reproduced as is)
-            val authority = prettyAuthority(link, url)
-            val portStartIndex = link.indexOf(authority) + authority.length
-            val match = if (portStartIndex <= link.length) PORT_LIST.find(link.substring(portStartIndex)) else null
-            if (match != null) server_ports = portsToPorts(QtStrings.splitSkipEmpty(match.groupValues[1], ","))
+            // A port list is cut out by now, so this is a single port QUrl cannot read.
+            if (url.invalidPort) ParseDiag.error("server_port", vtr(R.string.validation_port))
+            return false
         }
         val q = url.query
         super.parseFromLink(url)
+        if (portList.isNotEmpty()) server_ports = portsToPorts(portList.split(','))
         var bareMax: String? = null
         if (url.scheme == "hysteria") {
             protocol_version = "1"
@@ -369,22 +377,46 @@ class Hysteria : Outbound("hysteria") {
             }
         } else {
             protocol_version = "2"
-            password = if (url.password.isEmpty()) url.userName else url.userName + ":" + url.password
+            val userInfo = if (url.password.isEmpty()) url.userName else url.userName + ":" + url.password
+            if (realm) {
+                password = q.valueFully("auth")
+                if (password.isEmpty()) ParseDiag.error("auth", vtr(R.string.validation_hysteria_realm_link_auth))
+                realm_enabled = true
+                val scheme = if (realmMatch?.groupValues?.getOrNull(1).isNullOrEmpty()) "https" else "http"
+                realm_server_url = "$scheme://" + Hosts.formatForUrl(url.host) + (if (url.port >= 0) ":${url.port}" else "")
+                realm_token = userInfo
+                if (realm_token.isEmpty()) ParseDiag.error("token", vtr(R.string.validation_hysteria_realm_link_token))
+                realm_id = url.path.removePrefix("/")
+                if (realm_id.contains('/')) ParseDiag.error("realm_id", vtr(R.string.validation_hysteria_realm_link_id), realm_id)
+                for ((key, value) in q.items) {
+                    if (key != "stun") continue
+                    val stun = QtStrings.trimmed(LinkCodec.decodeComponent(value))
+                    if (stun.isNotEmpty()) realm_stun_servers.add(stun)
+                }
+                if (realm_stun_servers.isEmpty()) realm_stun_servers = REALM_STUN_SERVERS.toMutableList()
+                val localPort = QtStrings.trimmed(q.valueFully("lport"))
+                if (localPort.isNotEmpty()) ParseDiag.warn("lport", vtr(R.string.validation_hysteria_realm_link_lport), localPort)
+            } else {
+                password = userInfo
+            }
             if (q.has("obfs-password")) obfs = q.valueFully("obfs-password")
+            // 3x-ui writes the gecko sizes as v2rayN does, in camelCase.
+            fun sizeKey(snake: String, camel: String) = if (q.has(snake)) snake else if (q.has(camel)) camel else ""
+            val minKey = sizeKey("min_packet_size", "minPacketSize")
+            val maxKey = sizeKey("max_packet_size", "maxPacketSize")
             obfs_type = when {
                 q.has("obfs") -> hysteriaObfsType(q.valueFully("obfs"))
-                q.has("min_packet_size") || q.has("max_packet_size") -> "gecko"
-                else -> "salamander"
+                minKey.isEmpty() && maxKey.isEmpty() -> "salamander"
+                else -> "gecko"
             }
-            if (q.has("min_packet_size")) {
-                val value = QtStrings.trimmed(q.valueFully("min_packet_size"))
-                if (keep("min_packet_size", value, Validation.Rules.int(0, 2048))) min_packet_size = QtStrings.toInt(value)
+            if (minKey.isNotEmpty()) {
+                val value = QtStrings.trimmed(q.valueFully(minKey))
+                if (keep(minKey, value, Validation.Rules.int(0, 2048))) min_packet_size = QtStrings.toInt(value)
             }
-            if (q.has("max_packet_size")) {
-                val value = QtStrings.trimmed(q.valueFully("max_packet_size"))
-                if (keep("max_packet_size", value, Validation.Rules.int(0, 2048))) max_packet_size = QtStrings.toInt(value)
+            if (maxKey.isNotEmpty()) {
+                val value = QtStrings.trimmed(q.valueFully(maxKey))
+                if (keep(maxKey, value, Validation.Rules.int(0, 2048))) max_packet_size = QtStrings.toInt(value)
             }
-            if (obfs_type == "gecko") dropBadGeckoSizes()
             if (q.has("hop_interval_max")) {
                 val raw = QtStrings.trimmed(q.valueFully("hop_interval_max"))
                 val value = hopDuration(raw)
@@ -411,8 +443,12 @@ class Hysteria : Outbound("hysteria") {
                 if (value != raw) bareInterval = raw
             }
         }
-        if (q.has("mport")) server_ports = portsToPorts(QtStrings.splitSkipEmpty(q.valueFully("mport"), ","))
-        dropBadBareHops("hop_interval", bareInterval, bareMax)
+        // v2rayN and 3x-ui write mport, PasarGuard mports; either replaces a port list in the address. Realm has no port hopping.
+        for (key in listOf("mport", "mports")) {
+            if (realm || !q.has(key)) continue
+            val ports = portsToPorts(q.valueFully(key).split(','))
+            if (ports.isNotEmpty()) server_ports = ports
+        }
         tls.parseFromLink(url)
         tls.enabled = true
         if (q.has("pinSHA256")) parsePinSha256(q.valueFully("pinSHA256"))
@@ -420,8 +456,188 @@ class Hysteria : Outbound("hysteria") {
         if (protocol_version == "1") {
             foldV1Quic(q.valueFully("recv_window_conn"), q.valueFully("recv_window"), q.valueFully("disable_mtu_discovery") == "true")
         }
-        if (serverPort == 0 && server_ports.isEmpty()) serverPort = 443
+
+        if (protocol_version == "2" && !realm) {
+            val result = reportXrayOnlyLinkKeys(q, XrayOnlyLinkLayer.Quic, listOf("salamander", "udphop", "quicParams"))
+            applyFinalmask(if (q.has("fm")) "fm" else "finalmask", result.finalmask)
+        } else {
+            reportXrayOnlyLinkKeys(q, XrayOnlyLinkLayer.Quic)
+        }
+        if (protocol_version == "2" && obfs_type == "gecko") dropBadGeckoSizes()
+        dropBadBareHops("hop_interval", bareInterval, bareMax)
+
+        if (realm) {
+            server = ""
+            serverPort = 0
+        } else if (serverPort == 0 && server_ports.isEmpty()) {
+            serverPort = 443
+        }
         return true
+    }
+
+    /** hysteriaFinalmaskHops: Xray's port hopping (the udphop mask, or quicParams.udpHop before Xray 26.9.9); the link's own ports and interval win. */
+    private fun finalmaskHops(field: String, ports: MutableList<String>, interval: Any?, periodic: Boolean) {
+        if (server_ports.isEmpty()) server_ports = ports
+        if (!periodic || hop_interval.isNotEmpty()) return
+        val range = xrayRange(interval)
+        val text = jsonNumberText(interval)
+        if (range == null) {
+            acceptOptional("$field.interval", vtr(R.string.validation_hysteria_xray_interval), text)
+        } else if (range.first < 5 && range.second > 0) {
+            // Xray refuses these as well.
+            acceptOptional("$field.interval", vtr(R.string.validation_hysteria_hop_minimum), text)
+        } else if (range.second > 0) {
+            hop_interval = "${range.first}s"
+            if (range.second > range.first && hop_interval_max.isEmpty()) hop_interval_max = "${range.second}s"
+        }
+    }
+
+    /** hysteriaFinalmaskSalamander: Xray's salamander mask, which a packetSize turns into gecko; the link's own obfs keys win otherwise. */
+    private fun finalmaskSalamander(field: String, settings: JsonObject) {
+        val sizeValue = jsonField(settings, "packetSize")
+        val sizeText = jsonNumberText(sizeValue)
+        var size = xrayRange(sizeValue)
+        if (size == null) {
+            acceptOptional("$field.settings.packetSize", Validation.intOrRange(sizeText, 1, 2048, Empty.Required), sizeText)
+            size = 0 to 0
+        }
+        val gecko = size.second > 0
+        if (!obfsActive()) {
+            obfs = JsonValues.toStringValue(jsonField(settings, "password"))
+            obfs_type = if (gecko) "gecko" else "salamander"
+        } else if (gecko && obfs_type == "salamander") {
+            ParseDiag.warn(field, vtr(R.string.validation_hysteria_xray_gecko), sizeText)
+            obfs_type = "gecko"
+        }
+        if (gecko && obfs_type == "gecko" && min_packet_size == 0 && max_packet_size == 0) {
+            min_packet_size = size.first
+            max_packet_size = size.second
+        }
+    }
+
+    /** hysteriaFinalmaskQuicParams: Xray's quicParams; the link's own keys win. */
+    private fun finalmaskQuicParams(at: String, params: JsonObject, hopMask: Boolean) {
+        val hop = jsonField(params, "udpHop")
+        if (!hopMask && hop is JsonObject) {
+            val ports = xrayPorts(jsonField(hop, "ports"))
+            if (ports.isNotEmpty()) finalmaskHops("$at.udpHop", ports, jsonField(hop, "interval"), true)
+        }
+        var congestion = QtStrings.trimmed(JsonValues.toStringValue(jsonField(params, "congestion"))).lowercase()
+        if (!keep("$at.congestion", congestion, Validation.Rules.oneOf(listOf("brutal", "force-brutal", "bbr", "reno")))) congestion = ""
+        // The link's own upmbps already picks Brutal for clients that ignore finalmask.
+        if (congestion == "reno" && up_mbps == 0) ParseDiag.warn("$at.congestion", vtr(R.string.validation_hysteria_xray_reno), congestion)
+        // sing-box sends with Brutal whenever up is set, so BBR and Reno leave brutalUp out.
+        if (up_mbps == 0 && congestion != "bbr" && congestion != "reno") up_mbps = xrayBandwidth("$at.brutalUp", jsonField(params, "brutalUp"))
+        if (down_mbps == 0) down_mbps = xrayBandwidth("$at.brutalDown", jsonField(params, "brutalDown"))
+        val profile = QtStrings.trimmed(JsonValues.toStringValue(jsonField(params, "bbrProfile"))).lowercase()
+        if (bbr_profile.isEmpty() && profile.isNotEmpty() && keep("$at.bbrProfile", profile, Validation.Rules.oneOf(hysteriaBBRProfiles))) {
+            bbr_profile = profile
+        }
+        fun seconds(key: String, current: String): String {
+            val value = JsonValues.toInteger(jsonField(params, key))
+            return if (value > 0 && current.isEmpty()) "${value}s" else current
+        }
+        quic.idle_timeout = seconds("maxIdleTimeout", quic.idle_timeout)
+        quic.keep_alive_period = seconds("keepAlivePeriod", quic.keep_alive_period)
+        // quic-go grows each window from init to max; sing-box runs one fixed size, so the maximum wins.
+        fun window(maxKey: String, initKey: String, current: String): String {
+            var bytes = JsonValues.toInteger(jsonField(params, maxKey))
+            if (bytes <= 0) bytes = JsonValues.toInteger(jsonField(params, initKey))
+            return if (bytes > 0 && current.isEmpty()) bytes.toString() else current
+        }
+        quic.stream_receive_window = window("maxStreamReceiveWindow", "initStreamReceiveWindow", quic.stream_receive_window)
+        quic.connection_receive_window = window("maxConnectionReceiveWindow", "initConnectionReceiveWindow", quic.connection_receive_window)
+        if (JsonValues.toBool(jsonField(params, "disablePathMTUDiscovery")) && !quic.disable_path_mtu_discovery && quic.disable_path_mtu_discovery_unspecified) {
+            quic.disable_path_mtu_discovery = true
+            quic.disable_path_mtu_discovery_unspecified = false
+        }
+        if (JsonValues.toBool(jsonField(params, "disableChromeParrot"))) disable_chrome_parrot = true
+    }
+
+    /** hysteriaApplyFinalmask: Xray's finalmask on a hysteria2 link, which Remnawave and PasarGuard write next to the plain keys. */
+    private fun applyFinalmask(key: String, finalmask: JsonObject) {
+        var salamander = false
+        var hopMask = false
+        val masks = finalmask.array("udp")
+        for (i in 0 until masks.size) {
+            val mask = masks[i] as? JsonObject ?: JsonObject()
+            val type = mask.string("type")
+            val settings = mask.obj("settings")
+            val field = "$key.udp[$i]"
+            if (type == "salamander") {
+                // A second one would obfuscate twice.
+                if (salamander) {
+                    ParseDiag.error(field, vtr(R.string.validation_xray_mask_needed), type)
+                    continue
+                }
+                salamander = true
+                finalmaskSalamander(field, settings)
+            } else if (type == "udphop") {
+                hopMask = true
+                val modes = JsonValues.toStringValue(jsonField(settings, "mode")).split(',').map { QtStrings.trimmed(it).lowercase() }
+                val ports = xrayPorts(jsonField(settings, "remotePorts"))
+                // intervalLocal alone only renews the local socket.
+                if (ports.isEmpty() || !(modes.contains("intervalremote") || modes.contains("perconnremote"))) {
+                    ParseDiag.warn(field, vtr(R.string.validation_xray_mask_dropped), type)
+                    continue
+                }
+                finalmaskHops("$field.settings", ports, jsonField(settings, "interval"), modes.contains("intervalremote"))
+                val ips = jsonField(settings, "remoteIPs") as? JsonArray
+                if (ips != null && ips.isNotEmpty()) {
+                    ParseDiag.warn("$field.settings.remoteIPs", vtr(R.string.validation_hysteria_xray_remote_ips), ips.joinToString(",") { JsonValues.toStringValue(it) })
+                }
+            }
+        }
+        val params = jsonField(finalmask, "quicParams")
+        if (params is JsonObject) finalmaskQuicParams("$key.quicParams", params, hopMask)
+    }
+
+    /** hysteriaClashHopRange: mihomo's hy2 hop-interval, seconds as "a" or "a-b" in either order, read only with ports; 0 is 30 and anything under 5 is 5. */
+    private fun clashHopRange(text: String): Boolean {
+        val match = CLASH_HOP_RANGE.matchEntire(text) ?: return false
+        var start = match.groupValues[1].toLong()
+        var end = match.groupValues[2].ifEmpty { match.groupValues[1] }.toLong()
+        if (start > end) start = end.also { end = start }
+        if (server_ports.isEmpty()) return true
+        start = if (start == 0L) 30L else maxOf(start, 5L)
+        end = maxOf(end, start)
+        hop_interval = "${start}s"
+        if (end > start) hop_interval_max = "${end}s"
+        return true
+    }
+
+    /** hysteriaRealmFromClash: mihomo's realm-opts. Its TLS settings are for server-url, which the core reaches through realm.http_client. */
+    private fun realmFromClash(opts: ClashProxy) {
+        realm_enabled = true
+        realm_server_url = QtStrings.trimmed(opts.string("server-url"))
+        realm_token = opts.string("token")
+        realm_id = opts.string("realm-id")
+        for (stun in opts.strings("stun-servers")) {
+            val server = QtStrings.trimmed(stun)
+            if (server.isNotEmpty()) realm_stun_servers.add(server)
+        }
+        val tlsObject = JsonObject()
+        QtStrings.trimmed(opts.string("sni")).let { if (it.isNotEmpty()) tlsObject["server_name"] = it }
+        if (opts.bool("skip-cert-verify")) tlsObject["insecure"] = true
+        val alpn = JsonArray()
+        for (protocol in opts.strings("alpn")) {
+            val value = QtStrings.trimmed(protocol)
+            if (value.isNotEmpty()) alpn.add(value)
+        }
+        if (alpn.isNotEmpty()) tlsObject["alpn"] = alpn
+        val pin = QtStrings.trimmed(opts.string("fingerprint")).replace(":", "")
+        if (pin.isNotEmpty()) {
+            if (Validation.hex(pin, 64, 64, true, Empty.Required).isEmpty()) {
+                val bytes = ByteArray(32) { pin.substring(2 * it, 2 * it + 2).toInt(16).toByte() }
+                tlsObject["certificate_sha256"] = JsonArray.of(Base64Strict.encode(bytes))
+            } else {
+                ParseDiag.error("realm-opts.fingerprint", vtr(R.string.validation_tls_pin_hex), pin)
+            }
+        }
+        for (key in listOf("certificate", "private-key", "name-cert-verify")) {
+            if (opts.string(key).isNotEmpty()) ParseDiag.warn("realm-opts.$key", vtr(R.string.validation_hysteria_realm_tls_ignored))
+        }
+        if (tlsObject.isNotEmpty()) realm_http_client = jsonObjectOf("tls" to tlsObject)
     }
 
     /**
@@ -436,30 +652,47 @@ class Hysteria : Outbound("hysteria") {
             else -> return false
         }
         baseParseFromClash(proxy)
+        val v1 = protocol_version == "1"
+        // mihomo wants a server and port next to realm-opts as well, but dials neither.
+        val realmOpts = proxy.obj("realm-opts")
+        val realm = !v1 && realmOpts.bool("enable")
+
         val ports = proxy.string("ports")
-        if (ports.isNotEmpty()) server_ports = portsToPorts(ports.split(CLASH_PORT_SEPARATOR).filter { it.isNotEmpty() })
+        if (!realm && ports.isNotEmpty()) server_ports = portsToPorts(ports.split(CLASH_PORT_SEPARATOR).filter { it.isNotEmpty() })
         val rawHop = QtStrings.trimmed(proxy.string("hop-interval"))
-        val hopInterval = hopDuration(rawHop)
-        if (hopInterval.isNotEmpty() && keep("hop-interval", hopInterval, Validation.Rules.duration())) {
-            hop_interval = hopInterval
-            dropBadBareHops("hop-interval", rawHop.takeIf { it != hopInterval }, null)
+        if (!realm && rawHop.isNotEmpty() && (v1 || !clashHopRange(rawHop))) {
+            val hopInterval = hopDuration(rawHop)
+            if (keep("hop-interval", hopInterval, Validation.Rules.duration())) {
+                hop_interval = hopInterval
+                dropBadBareHops("hop-interval", rawHop.takeIf { it != hopInterval }, null)
+            }
         }
         val up = proxy.string("up")
         if (up.isNotEmpty()) up_mbps = bandwidth("up", up)
         val down = proxy.string("down")
         if (down.isNotEmpty()) down_mbps = bandwidth("down", down)
-        if (protocol_version == "1") {
-            rejectTransport("protocol", proxy.string("protocol"))
-            val authString = proxy.string("auth-str").ifEmpty { proxy.string("auth_str") }
-            if (authString.isNotEmpty()) {
+        if (v1) {
+            // mihomo's Stash spellings win over up and down, and obfs-protocol over protocol.
+            proxy.int("up-speed").let { if (it > 0) up_mbps = it }
+            proxy.int("down-speed").let { if (it > 0) down_mbps = it }
+            val obfsProtocol = proxy.string("obfs-protocol")
+            if (obfsProtocol.isNotEmpty()) rejectTransport("obfs-protocol", obfsProtocol) else rejectTransport("protocol", proxy.string("protocol"))
+            // mihomo sends the base64 auth over auth-str.
+            val base64Auth = proxy.string("auth")
+            val authString = proxy.string("auth-str")
+            if (base64Auth.isNotEmpty()) {
+                auth = base64Auth
+                auth_type = "BASE64"
+            } else if (authString.isNotEmpty()) {
                 auth = authString
                 auth_type = "STRING"
             }
             val clashObfs = proxy.string("obfs")
             if (clashObfs.isNotEmpty()) obfs = clashObfs
-            val windowConn = proxy.int("recv-window-conn").takeIf { it > 0 } ?: proxy.int("recv_window_conn")
-            val window = proxy.int("recv-window").takeIf { it > 0 } ?: proxy.int("recv_window")
-            foldV1Quic(windowConn.toString(), window.toString(), proxy.bool("disable_mtu_discovery"))
+            val windowConn = proxy.int("recv-window-conn")
+            val window = proxy.int("recv-window")
+            // mihomo runs recv-window-conn as the stream window and recv-window as the connection one, the reverse of sing-box's keys.
+            foldV1Quic(window.toString(), windowConn.toString(), proxy.bool("disable_mtu_discovery"))
         } else {
             val clashPassword = proxy.string("password")
             if (clashPassword.isNotEmpty()) password = clashPassword
@@ -467,10 +700,35 @@ class Hysteria : Outbound("hysteria") {
             obfs_type = hysteriaObfsType(proxy.string("obfs"))
             val obfsPassword = proxy.string("obfs-password")
             if (obfsPassword.isNotEmpty()) obfs = obfsPassword
+            if (obfs_type == "gecko") {
+                val minSize = proxy.int("obfs-min-packet-size")
+                if (minSize != 0 && keep("obfs-min-packet-size", minSize.toString(), Validation.Rules.int(0, 2048))) min_packet_size = minSize
+                val maxSize = proxy.int("obfs-max-packet-size")
+                if (maxSize != 0 && keep("obfs-max-packet-size", maxSize.toString(), Validation.Rules.int(0, 2048))) max_packet_size = maxSize
+                dropBadGeckoSizes()
+            }
+            val profile = QtStrings.trimmed(proxy.string("bbr-profile")).lowercase()
+            if (profile.isNotEmpty() && keep("bbr-profile", profile, Validation.Rules.oneOf(hysteriaBBRProfiles))) bbr_profile = profile
+            clashWindow(proxy, "max-stream-receive-window", "initial-stream-receive-window")?.let { quic.stream_receive_window = it }
+            clashWindow(proxy, "max-connection-receive-window", "initial-connection-receive-window")?.let { quic.connection_receive_window = it }
+            if (realm) realmFromClash(realmOpts)
         }
         tls.parseFromClash(proxy)
         tls.enabled = true
+        if (realm) {
+            server = ""
+            serverPort = 0
+        }
         return true
+    }
+
+    /** hysteriaClashWindow: a mihomo hysteria2 receive window; sing-box runs one fixed size, so the maximum wins over the initial one. */
+    private fun clashWindow(proxy: ClashProxy, maxKey: String, initialKey: String): String? {
+        val maxText = proxy.string(maxKey)
+        val useMax = maxText.isNotEmpty()
+        val value = QtStrings.trimmed(if (useMax) maxText else proxy.string(initialKey))
+        if (value.isEmpty() || value == "0") return null
+        return value.takeIf { keep(if (useMax) maxKey else initialKey, it, Validation.Rules.int(1, Long.MAX_VALUE)) }
     }
 
     /**
@@ -809,23 +1067,100 @@ class Hysteria : Outbound("hysteria") {
     }
 
     companion object {
-        private val PORT_LIST = Regex("^:([\\d,\\-]+)")
         private val PORT_RANGE_SEPARATOR = Regex("[:-]")
-        private const val HEX = "0123456789ABCDEF"
-
-        // Escapes QUrl::authority() prints decoded (PrettyDecoded user-info): unreserved, space, the unsafe set except
-        // the backtick, and the gen-delims that cannot occur unescaped in an authority. Everything else, in particular
-        // ':' '@' '[' ']' '%' '`', the sub-delims and control characters, stays percent-encoded (upper-case hex).
-        private const val DECODED_IN_AUTHORITY = " -._~\"<>\\^{|}/?#"
-
         private val V1_WINDOW = Regex("\\+?[0-9]+")
         private val CLASH_PORT_SEPARATOR = Regex("[,/]")
         private val CLASH_BANDWIDTH = Regex("^(\\d+(?:\\.\\d+)?)\\s*([KMGTkmgt]?)(?:([bB])(?:ps|/s)?|ps)?$")
         private const val SPEED_PREFIXES = "KMGTPE"
+        private val REALM_SCHEME = Regex("^(?:hysteria2|hy2)\\+realm(\\+http)?://")
+        private val XRAY_RANGE = Regex("^(\\d{1,9})(?:-(\\d{1,9}))?$")
+        private val CLASH_HOP_RANGE = Regex("^[\\[ \\]]*(\\d{1,18})[\\[ \\]]*(?:-[\\[ \\]]*(\\d{1,18})[\\[ \\]]*)?$")
+
+        /** The official client's STUN servers, for a realm link without stun=. */
+        private val REALM_STUN_SERVERS = listOf("stun.nextcloud.com:3478", "stun.sip.us:3478", "global.stun.twilio.com:3478")
 
         /** hysteriaKeep: without a diagnostics scope (DB loads, clones) a parse keeps every value as it always did. */
         private fun keep(field: String, value: String, rule: Rule): Boolean =
             !ParseDiag.active() || acceptOptional(field, rule(value), value)
+
+        /** hysteriaJsonField: Go's encoding/json falls back to a key in another letter case; null when absent. */
+        private fun jsonField(obj: JsonObject, key: String): Any? {
+            if (obj.contains(key)) return obj[key]
+            val match = obj.sortedKeys().firstOrNull { it.equals(key, ignoreCase = true) } ?: return null
+            return obj[match]
+        }
+
+        /** A JSON number as QString::number(double) prints it, any other value as QJsonValue::toString(). */
+        private fun jsonNumberText(value: Any?): String =
+            if (value is Long || value is Double) QtStrings.numberG((value as Number).toDouble()) else JsonValues.toStringValue(value)
+
+        /** hysteriaXrayRange: Xray's Int32Range, a number or "a-b" in either order; unset is 0-0, null when unreadable. */
+        private fun xrayRange(value: Any?): Pair<Int, Int>? {
+            val text = when (value) {
+                null, JsonNull -> return 0 to 0
+                is Long -> return if (value < -Int.MAX_VALUE || value > Int.MAX_VALUE) null else value.toInt() to value.toInt()
+                is Double -> {
+                    if (value != Math.floor(value) || Math.abs(value) > Int.MAX_VALUE) return null
+                    return value.toInt() to value.toInt()
+                }
+                is String -> QtStrings.trimmed(value)
+                else -> return null
+            }
+            if (text.isEmpty()) return 0 to 0
+            val match = XRAY_RANGE.matchEntire(text) ?: return null
+            val from = match.groupValues[1].toInt()
+            val to = match.groupValues[2].ifEmpty { match.groupValues[1] }.toInt()
+            return minOf(from, to) to maxOf(from, to)
+        }
+
+        /** hysteriaXrayPorts: Xray's PortList, a number or a comma list of ports and a-b ranges. */
+        private fun xrayPorts(value: Any?): MutableList<String> = portsToPorts(
+            if (value is Long || value is Double) listOf(JsonValues.toInteger(value).toString()) else JsonValues.toStringValue(value).split(','),
+        )
+
+        /** hysteriaXrayBandwidth: bits per second with decimal units in any letter case; a bare number is Mbps, as Remnawave reads brutalUp for other clients. */
+        private fun xrayBandwidth(field: String, value: Any?): Int = when (value) {
+            is Long, is Double -> bandwidth(field, ClashProxy.formatDouble((value as Number).toDouble()))
+            is String -> bandwidth(field, value.lowercase())
+            else -> 0
+        }
+
+        /**
+         * hysteriaCutPortList: mihomo's splitHysteria2Ports, IPv6 hosts included. A port list in the address is cut
+         * out, leaving its first port for the URL parser; returns the link and the list ("" when none).
+         */
+        private fun cutPortList(link: String): Pair<String, String> {
+            val schemeEnd = link.indexOf("://")
+            if (schemeEnd < 0) return link to ""
+            val from = schemeEnd + 3
+            var end = link.length
+            for (i in from until link.length) {
+                val c = link[i]
+                if (c == '/' || c == '?' || c == '#') {
+                    end = i
+                    break
+                }
+            }
+            var host = from
+            val at = link.lastIndexOf('@', end - 1)
+            if (at >= from) host = at + 1
+            var colon = -1
+            if (host < end && link[host] == '[') {
+                val closing = link.indexOf(']', host)
+                if (closing > host && closing + 1 < end && link[closing + 1] == ':') colon = closing + 1
+            } else {
+                val last = link.lastIndexOf(':', end - 1)
+                if (last >= host) colon = last
+            }
+            if (colon < 0) return link to ""
+            val text = link.substring(colon + 1, end)
+            val listed = text.indexOfAny(charArrayOf(',', '-'))
+            if (listed < 0) return link to ""
+            val first = QtStrings.trimmed(text.substring(0, listed))
+            // An overlong port would not parse, so only a valid first port stays.
+            val kept = if (Validation.port(first).isEmpty()) ":$first" else ""
+            return link.substring(0, colon) + kept + link.substring(end) to text
+        }
 
         /** hysteriaV1Window (hysteria.cpp): a deprecated v1 window as the core reads it, a positive whole number of bytes. */
         private fun v1Window(text: String): String {
@@ -939,106 +1274,6 @@ class Hysteria : Outbound("hysteria") {
                 result.add(if (range.size == 2) "${range[0]}:${range[1]}" else "$v:$v")
             }
             return result
-        }
-
-        /**
-         * QUrl::authority() of a link whose only error is the port: the user-info as Qt re-prints it inside an authority,
-         * '@' whenever user-info was present, and the host in its Unicode form; no port.
-         */
-        private fun prettyAuthority(link: String, url: ParsedLink): String {
-            val hierStart = if (url.scheme.isNotEmpty()) url.scheme.length + 1 else 0
-            val sb = StringBuilder()
-            if (link.startsWith("//", hierStart)) {
-                var end = link.length
-                for (i in hierStart + 2 until link.length) {
-                    val c = link[i]
-                    if (c == '/' || c == '?' || c == '#') {
-                        end = i
-                        break
-                    }
-                }
-                val auth = link.substring(hierStart + 2, end)
-                val at = auth.indexOf('@')
-                if (at >= 0) {
-                    val userInfo = auth.substring(0, at)
-                    val delim = userInfo.indexOf(':')
-                    sb.append(recodeUserInfo(if (delim >= 0) userInfo.substring(0, delim) else userInfo, encodeColon = true))
-                    if (delim >= 0) sb.append(':').append(recodeUserInfo(userInfo.substring(delim + 1), encodeColon = false))
-                    sb.append('@')
-                }
-            }
-            sb.append(prettyHost(url.host, bracketed = true))
-            return sb.toString()
-        }
-
-        private fun isAlnum(c: Char): Boolean = c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9'
-
-        private fun escapeByte(s: String, i: Int): Int {
-            if (i + 2 >= s.length || s[i] != '%') return -1
-            val h = Character.digit(s[i + 1], 16)
-            val l = Character.digit(s[i + 2], 16)
-            return if (h < 0 || l < 0) -1 else (h shl 4) or l
-        }
-
-        private fun appendEscape(sb: StringBuilder, byte: Int) {
-            sb.append('%').append(HEX[(byte shr 4) and 0xF]).append(HEX[byte and 0xF])
-        }
-
-        // One raw user-info component (TolerantMode) to its PrettyDecoded-in-authority form; the ':' delimiter is
-        // encoded in the user name only (userNameInAuthority vs passwordInAuthority in qurl.cpp)
-        private fun recodeUserInfo(raw: String, encodeColon: Boolean): String {
-            val s = LinkCodec.tolerant(raw)
-            val sb = StringBuilder(s.length)
-            var i = 0
-            while (i < s.length) {
-                val c = s[i]
-                val b = escapeByte(s, i)
-                if (b < 0) {
-                    if (c == '[' || c == ']' || c == '`' || c.code < 0x20 || c.code == 0x7F || (encodeColon && c == ':')) appendEscape(sb, c.code)
-                    else sb.append(c)
-                    i++
-                    continue
-                }
-                if (b < 0x80) {
-                    val ch = b.toChar()
-                    if (isAlnum(ch) || DECODED_IN_AUTHORITY.indexOf(ch) >= 0) sb.append(ch) else appendEscape(sb, b)
-                    i += 3
-                    continue
-                }
-                val consumed = decodeUtf8Escapes(s, i, b, sb)
-                if (consumed > 0) {
-                    i += consumed
-                } else {
-                    appendEscape(sb, b)
-                    i += 3
-                }
-            }
-            return sb.toString()
-        }
-
-        // A run of consecutive escapes forming one strictly valid UTF-8 sequence is decoded; returns the characters consumed
-        private fun decodeUtf8Escapes(s: String, start: Int, lead: Int, sb: StringBuilder): Int {
-            val need = when (lead) {
-                in 0xC2..0xDF -> 2
-                in 0xE0..0xEF -> 3
-                in 0xF0..0xF4 -> 4
-                else -> return 0
-            }
-            val bytes = ByteArray(need)
-            for (k in 0 until need) {
-                val b = escapeByte(s, start + 3 * k)
-                if (b < 0) return 0
-                bytes[k] = b.toByte()
-            }
-            return try {
-                val decoder = Charsets.UTF_8.newDecoder()
-                    .onMalformedInput(CodingErrorAction.REPORT)
-                    .onUnmappableCharacter(CodingErrorAction.REPORT)
-                sb.append(decoder.decode(ByteBuffer.wrap(bytes)))
-                3 * need
-            } catch (e: CharacterCodingException) {
-                0
-            }
         }
 
         /**

@@ -1,6 +1,9 @@
 package io.nekohasekai.sagernet.outbound.import
 
 import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.outbound.json.JsonArray
+import io.nekohasekai.sagernet.outbound.json.JsonInput
+import io.nekohasekai.sagernet.outbound.json.JsonObject
 import io.nekohasekai.sagernet.validation.Issue
 import io.nekohasekai.sagernet.validation.Severity
 import io.nekohasekai.sagernet.validation.vplural
@@ -16,7 +19,66 @@ class ParseReport(
     @JvmField val imported: Boolean,
     @JvmField val issues: List<Issue>,
     @JvmField val document: Boolean = false,
+    /** Subscriptions the item points at instead of carrying profiles (clash proxy-providers, wrapped links). */
+    @JvmField val subscriptions: List<LinkedSubscription> = emptyList(),
 )
+
+/** LinkedSubscription (SubscriptionParser.hpp): a subscription an import found but did not download. */
+class LinkedSubscription(@JvmField val name: String, @JvmField val url: String)
+
+/**
+ * ImportReport::Action: a button of the report box. The box may be shown by another process than the one that made
+ * the report, so an action is a [kind] with its data rather than code.
+ */
+class ReportAction(
+    @JvmField val label: String,
+    @JvmField val kind: Int,
+    @JvmField val gid: Long = 0L,
+    @JvmField val subscriptions: List<LinkedSubscription> = emptyList(),
+) {
+    companion object {
+        /** Turn Send HWID on for group [gid], then update it. */
+        const val SEND_HWID = 1
+
+        /** Subscribe to each of [subscriptions]. */
+        const val ADD_SUBSCRIPTIONS = 2
+
+        @JvmStatic
+        fun toJson(actions: List<ReportAction>): String {
+            if (actions.isEmpty()) return ""
+            val out = JsonArray()
+            for (action in actions) {
+                val subscriptions = JsonArray()
+                for (sub in action.subscriptions) {
+                    subscriptions.add(JsonObject().also {
+                        it["name"] = sub.name
+                        it["url"] = sub.url
+                    })
+                }
+                out.add(JsonObject().also {
+                    it["label"] = action.label
+                    it["kind"] = action.kind.toLong()
+                    it["gid"] = action.gid
+                    it["subscriptions"] = subscriptions
+                })
+            }
+            return out.toCompact()
+        }
+
+        @JvmStatic
+        fun fromJson(text: String?): List<ReportAction> {
+            if (text.isNullOrEmpty()) return emptyList()
+            val array = JsonInput.parse(text).value as? JsonArray ?: return emptyList()
+            return array.mapNotNull { item ->
+                val obj = item as? JsonObject ?: return@mapNotNull null
+                val subscriptions = obj.array("subscriptions").mapNotNull { sub ->
+                    (sub as? JsonObject)?.let { LinkedSubscription(it.string("name"), it.string("url")) }
+                }
+                ReportAction(obj.string("label"), obj.int("kind"), obj.integer("gid"), subscriptions)
+            }
+        }
+    }
+}
 
 /**
  * ImportReport (include/configs/sub/ImportReport.hpp, src/configs/sub/ImportReport.cpp): aggregates per-item parse
@@ -38,6 +100,12 @@ class ImportReport {
     private val fatal = ArrayList<String>()
     private val groups = ArrayList<Group>()
     private val groupIndex = HashMap<String, Int>()
+    private val linked = ArrayList<LinkedSubscription>()
+    private val actionList = ArrayList<ReportAction>()
+
+    /** Subscriptions the parsed items point at, once per URL. */
+    val linkedSubscriptions: List<LinkedSubscription> get() = linked
+    val actions: List<ReportAction> get() = actionList
 
     fun add(report: ParseReport) {
         if (!report.document) {
@@ -66,6 +134,9 @@ class ImportReport {
             }
             if (example.isNotEmpty() && example !in group.examples) group.examples.add(example)
         }
+        for (subscription in report.subscriptions) {
+            if (linked.none { it.url == subscription.url }) linked.add(subscription)
+        }
     }
 
     fun addAll(reports: List<ParseReport>) {
@@ -79,6 +150,16 @@ class ImportReport {
 
     fun setImported(count: Int) {
         importedCount = count
+    }
+
+    fun addAction(action: ReportAction) {
+        actionList.add(action)
+    }
+
+    /** offerLinkedSubscriptions (GroupUpdater.cpp): one button subscribing to every linked subscription. */
+    fun offerLinkedSubscriptions() {
+        if (linked.isEmpty()) return
+        addAction(ReportAction(vplural(R.plurals.validation_import_add_linked, linked.size), ReportAction.ADD_SUBSCRIPTIONS, subscriptions = linked.toList()))
     }
 
     fun hasProblems(): Boolean = failedCount > 0 || warnedCount > 0 || fatal.isNotEmpty() || groups.isNotEmpty()

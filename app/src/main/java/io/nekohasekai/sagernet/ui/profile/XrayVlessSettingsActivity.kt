@@ -5,10 +5,13 @@ import androidx.preference.PreferenceCategory
 import androidx.preference.PreferenceFragmentCompat
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
+import io.nekohasekai.sagernet.database.SettingsMapper
+import io.nekohasekai.sagernet.outbound.common.MUX_CUSTOM
 import io.nekohasekai.sagernet.outbound.common.ResolverChecks
 import io.nekohasekai.sagernet.outbound.common.ResolverFlavor
 import io.nekohasekai.sagernet.outbound.common.XrayChecks
 import io.nekohasekai.sagernet.outbound.common.XrayKcp
+import io.nekohasekai.sagernet.outbound.common.XrayMuxSettings
 import io.nekohasekai.sagernet.outbound.common.XrayXDrive
 import io.nekohasekai.sagernet.outbound.common.normalizeXrayNetwork
 import io.nekohasekai.sagernet.outbound.common.upgradeXrayFinalmask
@@ -21,6 +24,7 @@ import io.nekohasekai.sagernet.ui.iplist.ResolverListRow
 import io.nekohasekai.sagernet.ui.json.ProfileJson
 import io.nekohasekai.sagernet.ui.scan.ScannerUi
 import io.nekohasekai.sagernet.validation.CommonChecks
+import io.nekohasekai.sagernet.validation.Severity
 import io.nekohasekai.sagernet.validation.Validation
 
 /** The Xray-core VLESS outbound: uuid / encryption / flow, the Xray stream settings and the Xray mux. */
@@ -93,6 +97,7 @@ class XrayVlessSettingsActivity : BindingSettingsActivity<XrayVless>() {
         pbm.text("$STREAM.tls.verifyPeerCertByName")
         pbm.text("$STREAM.tls.echConfigList")
         pbm.text("$STREAM.tls.cipherSuites")
+        pbm.bool("$STREAM.tls.allowInsecure")
 
         pbm.text("$STREAM.reality.serverName")
         pbm.text("$STREAM.reality.fingerprint")
@@ -356,8 +361,22 @@ class XrayVlessSettingsActivity : BindingSettingsActivity<XrayVless>() {
             XrayVlessChecks.xrayXDriveEncryption(cached("encryption"), cached("$STREAM.network"))
         }
         XrayMuxBlock.bindValidation(this)
-        addRule(listOf("multiplex.enabled", "$STREAM.network")) {
+        addRule(listOf("multiplex.enabled", "$STREAM.network"), Severity.Warning) {
             XrayVlessChecks.xrayXDriveMux(cached("multiplex.enabled").toIntOrNull() ?: 0, cached("$STREAM.network"))
+        }
+        val muxPreset = XrayMuxSettings.preset(SettingsMapper.buildContext())
+        addRule(listOf("multiplex.enabled", "multiplex.concurrency", "multiplex.xudpConcurrency", "$STREAM.network"), Severity.Warning) {
+            val state = cached("multiplex.enabled").toIntOrNull() ?: 0
+            if (state != 1 && state != MUX_CUSTOM) return@addRule ""
+            val settings = if (state == MUX_CUSTOM) {
+                XrayMuxSettings(
+                    concurrency = cached("multiplex.concurrency").toIntOrNull() ?: 0,
+                    xudp_concurrency = cached("multiplex.xudpConcurrency").toIntOrNull() ?: 0,
+                )
+            } else {
+                muxPreset
+            }
+            XrayVlessChecks.xrayXHTTPMux(settings.build(), cached("$STREAM.network"))
         }
     }
 

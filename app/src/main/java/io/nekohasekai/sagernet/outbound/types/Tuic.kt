@@ -135,6 +135,17 @@ class Tuic : Outbound("tuic") {
         tls.parseFromClash(proxy)
         tls.enabled = true
         tls.disable_sni = proxy.bool("disable-sni")
+        // mihomo offers h3 when alpn is unset, which TUIC servers expect.
+        if (tls.alpn.isEmpty()) tls.alpn = mutableListOf("h3")
+        // mihomo runs recv-window-conn as the stream window and recv-window as the connection one.
+        val streamWindow = proxy.int("recv-window-conn")
+        val connectionWindow = proxy.int("recv-window")
+        if (streamWindow > 0) quic.stream_receive_window = streamWindow.toString()
+        if (connectionWindow > 0) quic.connection_receive_window = connectionWindow.toString()
+        if (proxy.bool("disable_mtu_discovery")) {
+            quic.disable_path_mtu_discovery = true
+            quic.disable_path_mtu_discovery_unspecified = false
+        }
         return true
     }
 

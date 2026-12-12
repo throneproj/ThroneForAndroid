@@ -22,6 +22,32 @@ private val MUX_PROTOCOLS = listOf("smux", "yamux", "h2mux")
 /** kMuxCustom (multiplex.h:9-10): "Custom" in the profile's Keep Default / On / Off / Custom multiplex menu. */
 const val MUX_CUSTOM = 3
 
+private val CLASH_BARE_INTEGER = Regex("[+-]?[0-9]+")
+private val CLASH_RATE = Regex("(\\d+)\\s*([KMGT]?)([Bb])ps")
+
+/**
+ * clashBrutalMbps (multiplex.cpp): mihomo StringToBps; a bare integer is Mbps, else "<n> [K|M|G|T]bps" in bits or
+ * "...Bps" in bytes. 0 when missing or unreadable.
+ */
+private fun clashBrutalMbps(field: String, raw: String): Int {
+    var text = QtStrings.trimmed(raw)
+    if (text.isEmpty()) return 0
+    if (CLASH_BARE_INTEGER.matches(text)) text.toLongOrNull()?.let { text = "$it Mbps" }
+    val match = CLASH_RATE.matchEntire(text)
+    if (!acceptOptional(field, if (match != null) "" else vtr(R.string.validation_mux_brutal_speed), raw)) return 0
+    val (digits, prefix, unit) = match!!.destructured
+    var mbps = digits.toDouble() * when (prefix) {
+        "K" -> 1e-3
+        "M" -> 1.0
+        "G" -> 1e3
+        "T" -> 1e6
+        else -> 1e-6
+    }
+    if (unit == "B") mbps *= 8
+    if (mbps <= 0) return 0
+    return Math.floor(mbps + 0.5).coerceIn(1.0, Int.MAX_VALUE.toDouble()).toInt()
+}
+
 /**
  * A multiplex edited through the Keep Default (0) / On (1) / Off (2) / Custom ([MUX_CUSTOM]) menu (multiplex.h:64-82,
  * xrayMultiplex.h): Custom is On with settings of its own, and [S] is one complete setup of them.
@@ -264,7 +290,10 @@ class Multiplex : MuxStateModel<MuxSettings> {
         return true
     }
 
-    /** Multiplex::ParseFromClash (multiplex.cpp): `max-streams` wins over the connection pair. */
+    /**
+     * Multiplex::ParseFromClash (multiplex.cpp): `max-streams` wins over the connection pair. Only an explicit
+     * udp: false turns UDP off, and the shadowsocks import never does, so only-tcp is otherwise reported.
+     */
     fun parseFromClash(proxy: ClashProxy): Boolean {
         val smux = proxy.obj("smux")
         enabled = smux.bool("enabled")
@@ -281,6 +310,16 @@ class Multiplex : MuxStateModel<MuxSettings> {
             min_streams = smux.int("min-streams")
         }
         padding = smux.bool("padding")
+        if (!enabled) return true
+        val brutalOpts = smux.obj("brutal-opts")
+        if (brutalOpts.bool("enabled")) {
+            brutal.enabled = true
+            brutal.up_mbps = clashBrutalMbps("smux.brutal-opts.up", brutalOpts.string("up"))
+            brutal.down_mbps = clashBrutalMbps("smux.brutal-opts.down", brutalOpts.string("down"))
+        }
+        if (smux.bool("only-tcp") && (!proxy.hasUdp || proxy.type == "ss" || proxy.bool("udp"))) {
+            ParseDiag.warn("smux.only-tcp", vtr(R.string.validation_mux_only_tcp))
+        }
         return true
     }
 

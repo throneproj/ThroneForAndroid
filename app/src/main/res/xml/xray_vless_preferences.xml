@@ -475,6 +475,11 @@
             app:title="@string/cipher_suites"
             app:dialogMessage="@string/xray_cipher_suites_hint"
             app:useSimpleSummaryProvider="true" />
+        <SwitchPreference
+            app:icon="@drawable/ic_notification_enhanced_encryption"
+            app:key="streamSetting.tls.allowInsecure"
+            app:title="@string/allow_insecure"
+            app:summary="@string/xray_allow_insecure_sum" />
     </PreferenceCategory>
 
     <PreferenceCategory

@@ -12,6 +12,7 @@ import io.nekohasekai.sagernet.outbound.withPrivateServer
 import io.nekohasekai.sagernet.outbound.common.XrayChecks
 import io.nekohasekai.sagernet.outbound.common.normalizeXrayNetwork
 import io.nekohasekai.sagernet.outbound.common.stripXrayFinalmaskKeyLog
+import io.nekohasekai.sagernet.outbound.common.upgradeXrayOutbound
 import io.nekohasekai.sagernet.outbound.common.withXrayDownloadLeg
 import io.nekohasekai.sagernet.outbound.common.xrayDownloadLeg
 import io.nekohasekai.sagernet.outbound.common.xrayFinalmaskHasXdns
@@ -226,9 +227,9 @@ class Custom : Outbound("custom") {
         return BuildResult(configObject())
     }
 
-    /** custom.h:148-155: domain resolution is wired on at instance creation, not as sockopt.domainStrategy. */
+    /** custom.h: domain resolution is wired on at instance creation, not as sockopt.domainStrategy; Xray now refuses the legacy shapes upgradeXrayOutbound rewrites. */
     override fun buildXray(ctx: BuildContext): BuildResult =
-        if (subtype == CUSTOM_XRAY_OUTBOUND) BuildResult(configObject()) else BuildResult(JsonObject())
+        if (subtype == CUSTOM_XRAY_OUTBOUND) BuildResult(configObject().also { upgradeXrayOutbound(it) }) else BuildResult(JsonObject())
 
     companion object {
         /** custom.h:10-13 */
@@ -515,13 +516,10 @@ class Custom : Outbound("custom") {
             if (protocol.isEmpty() || isXrayInfra(protocol)) return JsonObject()
             val id = JsonObject()
             id["protocol"] = protocol
-            val settings = o.obj("settings")
-            var peer = JsonObject()
-            if (settings.contains("vnext")) peer = firstObject(settings.array("vnext"))
-            else if (settings.contains("servers")) peer = firstObject(settings.array("servers"))
+            val peer = xrayOutboundPeer(o)
             if (peer.isNotEmpty()) {
-                peer["address"]?.let { id["server"] = it }
-                peer["port"]?.let { id["server_port"] = it }
+                xrayAgreed(peer, "address")?.let { id["server"] = it }
+                xrayAgreed(peer, "port")?.let { id["server_port"] = it }
             }
             val stream = o.obj("streamSettings")
             val sid = JsonObject()

@@ -68,10 +68,10 @@ object MasterDnsChecks {
     }
 }
 
-// RESOLVER_BALANCING_STRATEGY ids: 0 and 2 are both round robin.
+// RESOLVER_BALANCING_STRATEGY ids: 0 and 2 are both round robin; 9, common score ranking, has no core counterpart and takes its default.
 private val MASTERDNS_BALANCING_IDS = listOf(
     "round_robin", "random", "round_robin", "least_loss", "lowest_latency", "hybrid", "loss_then_latency",
-    "least_loss_top_random", "least_loss_top_round_robin",
+    "least_loss_top_random", "least_loss_top_round_robin", "least_loss",
 )
 
 private val MASTERDNS_SEPARATORS = Regex("[,;\\t\\n\\u000B\\f\\r ]+")

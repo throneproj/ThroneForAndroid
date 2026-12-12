@@ -285,8 +285,9 @@ class MainActivity : ThemedActivity(),
         val scheme = uri.scheme?.lowercase()
         if (scheme == "content" || scheme == "file") return openFile(uri)
         val link = uri.toString()
-        if (SubscribeFlows.subscribeLink(link) != null) displayFragmentWithId(R.id.nav_group)
-        if (scheme == "clash" || scheme == "throne" && !uri.host.equals("add", ignoreCase = true)) {
+        val wrapped = ProfileImport.unwrapSubscriptionLink(link)
+        if (wrapped.url.isNotEmpty()) displayFragmentWithId(R.id.nav_group)
+        if (!wrapped.none || scheme == "clash" || scheme == "throne" && !uri.host.equals("add", ignoreCase = true)) {
             SubscribeFlows.importText(this, link)
         } else {
             runOnDefaultDispatcher { importProfile(uri) }
@@ -335,7 +336,8 @@ class MainActivity : ThemedActivity(),
             val report = result.report()
             onMainDispatcher {
                 if (report.hasProblems()) {
-                    SubscriptionReportDialog.show(this@MainActivity, getString(R.string.validation_import_title), report.text())
+                    report.offerLinkedSubscriptions()
+                    SubscriptionReportDialog.show(this@MainActivity, getString(R.string.validation_import_title), report.text(), report.actions)
                 } else {
                     alert(getString(R.string.no_proxies_found)).show()
                 }

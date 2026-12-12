@@ -85,6 +85,11 @@
             app:title="@string/alpn"
             app:dialogMessage="@string/one_per_line"
             app:useSimpleSummaryProvider="true" />
+        <EditTextPreference
+            app:icon="@drawable/ic_baseline_timelapse_24"
+            app:key="tls.handshake_timeout"
+            app:title="@string/tls_handshake_timeout"
+            app:useSimpleSummaryProvider="true" />
         <SwitchPreference
             app:icon="@drawable/ic_notification_enhanced_encryption"
             app:key="tls.insecure"

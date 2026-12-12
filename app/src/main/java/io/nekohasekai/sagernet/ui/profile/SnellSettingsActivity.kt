@@ -4,8 +4,11 @@ import androidx.preference.PreferenceFragmentCompat
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.outbound.types.Snell
+import io.nekohasekai.sagernet.outbound.types.SnellChecks
+import io.nekohasekai.sagernet.ui.ValidationForm
+import io.nekohasekai.sagernet.validation.Severity
 
-/** Snell v4 (obfs) and v6 (mode); the core speaks no other client version. */
+/** Snell v4 and v5 (obfs) and v6 (mode); v5 is dialed with the v4 client. */
 class SnellSettingsActivity : BindingSettingsActivity<Snell>() {
 
     override fun createEntity() = Snell()
@@ -32,6 +35,12 @@ class SnellSettingsActivity : BindingSettingsActivity<Snell>() {
             val v6 = version == "6"
             setVisible(!v6, "obfs_mode", "obfs_host")
             setVisible(v6, "mode")
+        }
+    }
+
+    override fun ValidationForm.bindValidation() {
+        addRule(listOf("mode"), Severity.Warning) {
+            SnellChecks.snellModeWarning(DataStore.profileCacheStore.getString("mode").orEmpty())
         }
     }
 

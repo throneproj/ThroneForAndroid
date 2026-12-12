@@ -9,6 +9,7 @@ import io.nekohasekai.sagernet.database.ProfileManager
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.ktx.readableMessage
+import io.nekohasekai.sagernet.outbound.`import`.ReportAction
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -46,6 +47,8 @@ object SubscriptionClient {
         val popup: Boolean,
         val error: Boolean,
         val reload: Boolean = false,
+        /** The report box's buttons. */
+        val actions: List<ReportAction> = emptyList(),
     )
 
     /** The registration outlives the last collector by this much (configuration changes). */
@@ -286,9 +289,9 @@ object SubscriptionClient {
                 }
             }
 
-            override fun onReport(gid: Long, title: String?, text: String?, popup: Boolean) {
+            override fun onReport(gid: Long, title: String?, text: String?, popup: Boolean, actions: String?) {
                 if (!active.get()) return
-                mutableReports.tryEmit(Report(gid, title.orEmpty(), text.orEmpty(), popup, error = false))
+                mutableReports.tryEmit(Report(gid, title.orEmpty(), text.orEmpty(), popup, error = false, actions = ReportAction.fromJson(actions)))
             }
 
             override fun onError(gid: Long, message: String?) {

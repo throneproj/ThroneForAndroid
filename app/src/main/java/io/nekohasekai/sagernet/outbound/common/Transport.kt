@@ -4,9 +4,11 @@ import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.outbound.BuildContext
 import io.nekohasekai.sagernet.outbound.import.ClashProxy
 import io.nekohasekai.sagernet.outbound.QtStrings
+import io.nekohasekai.sagernet.outbound.json.JsonArray
 import io.nekohasekai.sagernet.outbound.json.JsonObject
 import io.nekohasekai.sagernet.outbound.json.JsonValues
 import io.nekohasekai.sagernet.outbound.link.Hosts
+import io.nekohasekai.sagernet.outbound.link.LinkCodec
 import io.nekohasekai.sagernet.outbound.link.LinkParser
 import io.nekohasekai.sagernet.outbound.link.ParsedLink
 import io.nekohasekai.sagernet.validation.CommonChecks
@@ -35,6 +37,65 @@ fun singBoxTransportType(type: String): String {
 fun tlsForTransport(tls: JsonObject, transportType: String): JsonObject {
     if (transportType != "quic" || tls.contains("reality") || !tls.contains("utls")) return tls
     return tls.copy().also { it.remove("utls") }
+}
+
+/**
+ * TransportForTls (transport.cpp): the built transport for the built TLS; sing-box ws sends the server address as the
+ * Host, Xray the SNI. REALITY's server name is the camouflage target, which Xray never sends as the Host.
+ */
+fun transportForTls(transport: JsonObject, tls: JsonObject): JsonObject {
+    val serverName = tls.string("server_name")
+    if (transport.string("type") != "ws" || !tls.bool("enabled") || tls.contains("reality") || serverName.isEmpty()) return transport
+    val headers = transport.obj("headers").copy()
+    if (headers.keys().any { it.equals("Host", ignoreCase = true) }) return transport
+    headers["Host"] = serverName
+    return transport.copy().also { it["headers"] = headers }
+}
+
+/** ReportGrpcCustomPath (transport.cpp): Xray and mihomo dial a service name that starts with / as the request path, which sing-box cannot. */
+fun reportGrpcCustomPath(serviceName: String, field: String) {
+    if (!serviceName.startsWith('/')) return
+    ParseDiag.warn(field, vtr(R.string.validation_transport_grpc_custom_path), serviceName)
+}
+
+/** outboundNetworks (transport.h): sing-box's network restriction on VMess, VLESS and Trojan; empty carries both TCP and UDP. */
+val OUTBOUND_NETWORKS = listOf("", "tcp", "udp")
+
+/** ImportOutboundNetwork (transport.cpp): a sing-box network (tcp, udp, or a list of them) as an [OUTBOUND_NETWORKS] item; an unknown one is reported. */
+fun importOutboundNetwork(value: Any?): String {
+    val raw = if (value is JsonArray) value.map { it as? String ?: "" } else listOf(value as? String ?: "")
+    val items = Validation.items(raw.joinToString(",").lowercase(), Validation.Split.Comma)
+    if (items.all { it == "tcp" || it == "udp" }) return if ("tcp" in items && "udp" in items) "" else items.firstOrNull() ?: ""
+    ParseDiag.warn("network", vtr(R.string.validation_snell_network_unknown), items.joinToString(","))
+    return ""
+}
+
+/** The path, early data length and header name after [takePathEarlyData]. */
+private class PathEarlyData(val path: String, val maxEarlyData: Int, val headerName: String)
+
+/**
+ * takePathEarlyData (transport.cpp): Xray takes the length from the first ed item of the path's query and sends the
+ * path without any ed item; null when there is no non-empty ed item.
+ */
+private fun takePathEarlyData(path: String, headerName: String): PathEarlyData? {
+    val mark = path.indexOf('?')
+    if (mark < 0) return null
+    val kept = ArrayList<String>()
+    var value: String? = null
+    for (item in path.substring(mark + 1).split('&')) {
+        if (item.isEmpty()) continue
+        val eq = item.indexOf('=')
+        if (LinkCodec.decodeFully(if (eq < 0) item else item.substring(0, eq)) != "ed") {
+            kept.add(item)
+        } else if (value == null) {
+            value = if (eq < 0) "" else LinkCodec.decodeFully(item.substring(eq + 1))
+        }
+    }
+    if (value.isNullOrEmpty()) return null
+    val newPath = if (kept.isEmpty()) path.substring(0, mark) else path.substring(0, mark + 1) + kept.joinToString("&")
+    val length = QtStrings.toIntOrNull(value)
+    val early = if (length != null && length > 0) length else 0
+    return PathEarlyData(newPath, early, if (early > 0) "Sec-WebSocket-Protocol" else headerName)
 }
 
 /** The core decodes each type strictly, so a key kept from another type in the editor would refuse to start. */
@@ -85,9 +146,22 @@ class Transport {
     @JvmField var max_early_data: Int = 0
     @JvmField var early_data_header_name: String = ""
     @JvmField var service_name: String = ""
+    @JvmField var permit_without_stream: Boolean = false
 
     /** Never persisted: the parsed source asked for the raw TCP HTTP header, which sing-box reproduces only without TLS. */
     @JvmField var rawHttpHeader: Boolean = false
+
+    /**
+     * Transport::TakeWsEarlyData (transport.cpp): moves Xray's early data, an ed item anywhere in a ws or httpupgrade
+     * path's query, into max_early_data; sing-box would send the item escaped inside the path, which an Xray server refuses.
+     */
+    fun takeWsEarlyData() {
+        if (type != "ws" && type != "httpupgrade") return
+        val taken = takePathEarlyData(path, early_data_header_name) ?: return
+        path = taken.path
+        max_early_data = taken.maxEarlyData
+        early_data_header_name = taken.headerName
+    }
 
     fun parseFromLink(link: String): Boolean = parseFromLink(LinkParser.parse(link))
 
@@ -127,6 +201,12 @@ class Transport {
         max_early_data = readQueryInt(q, "max_early_data", max_early_data)
         if (q.has("early_data_header_name")) early_data_header_name = q.valueFully("early_data_header_name")
         if (q.has("serviceName")) service_name = q.valueFully("serviceName")
+        if (q.has("permit_without_stream")) {
+            val value = QtStrings.trimmed(q.valueFully("permit_without_stream"))
+            permit_without_stream = value == "true" || value == "1"
+        }
+        takeWsEarlyData()
+        if (type == "grpc") reportGrpcCustomPath(service_name, "serviceName")
         return true
     }
 
@@ -169,6 +249,8 @@ class Transport {
         if (obj.contains("max_early_data")) max_early_data = obj.int("max_early_data")
         if (obj.contains("early_data_header_name")) early_data_header_name = obj.string("early_data_header_name")
         if (obj.contains("service_name")) service_name = obj.string("service_name")
+        if (obj.contains("permit_without_stream")) permit_without_stream = obj.bool("permit_without_stream")
+        takeWsEarlyData()
         return true
     }
 
@@ -202,6 +284,7 @@ class Transport {
             val servername = proxy.string("servername")
             if (headerHost.isNotEmpty()) host = headerHost else if (servername.isNotEmpty()) host = servername
             path = wsPath
+            takeWsEarlyData()
             return true
         }
         val grpcServiceName = proxy.obj("grpc-opts").string("grpc-service-name")
@@ -209,6 +292,7 @@ class Transport {
             type = "grpc"
             // mihomo dials /GunService/Tun without a name, sing-box would dial //Tun.
             service_name = grpcServiceName.ifEmpty { "GunService" }
+            reportGrpcCustomPath(service_name, "grpc-opts.grpc-service-name")
             return true
         }
         val h2 = proxy.obj("h2-opts")
@@ -266,16 +350,14 @@ class Transport {
         val obj = JsonObject()
         if (type.isEmpty() || type == "tcp") return obj
         obj["type"] = type
-        if (path.contains("?ed=")) {
-            val spl = path.split("?ed=")
-            obj["path"] = spl[0]
-            obj["max_early_data"] = QtStrings.toInt(spl[1])
-            obj["early_data_header_name"] = "Sec-WebSocket-Protocol"
-        } else {
-            if (path.isNotEmpty()) obj["path"] = path
-            if (max_early_data > 0) obj["max_early_data"] = max_early_data
-            if (early_data_header_name.isNotEmpty()) obj["early_data_header_name"] = early_data_header_name
-        }
+        // A path typed in the editor may still carry the ed item.
+        val taken = if (type == "ws" || type == "httpupgrade") takePathEarlyData(path, early_data_header_name) else null
+        val exportPath = taken?.path ?: path
+        val earlyData = taken?.maxEarlyData ?: max_early_data
+        val earlyDataHeader = taken?.headerName ?: early_data_header_name
+        if (exportPath.isNotEmpty()) obj["path"] = exportPath
+        if (earlyData > 0) obj["max_early_data"] = earlyData
+        if (earlyDataHeader.isNotEmpty()) obj["early_data_header_name"] = earlyDataHeader
         if (method.isNotEmpty()) obj["method"] = method
         if (headers.isNotEmpty()) obj["headers"] = JsonValues.pairListToObject(headers)
         if (host.isNotEmpty()) {
@@ -289,6 +371,7 @@ class Transport {
         if (idle_timeout.isNotEmpty()) obj["idle_timeout"] = idle_timeout
         if (ping_timeout.isNotEmpty()) obj["ping_timeout"] = ping_timeout
         if (service_name.isNotEmpty()) obj["service_name"] = service_name
+        if (permit_without_stream) obj["permit_without_stream"] = true
         return obj
     }
 

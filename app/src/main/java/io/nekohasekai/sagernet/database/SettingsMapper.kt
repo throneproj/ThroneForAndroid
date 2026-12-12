@@ -6,6 +6,7 @@ import io.nekohasekai.sagernet.outbound.BuildContext
 import io.nekohasekai.sagernet.outbound.Outbound
 import io.nekohasekai.sagernet.outbound.OutboundChecks
 import io.nekohasekai.sagernet.outbound.OutboundFactory
+import io.nekohasekai.sagernet.outbound.common.upgradeXrayConfig
 import io.nekohasekai.sagernet.outbound.config.GeneratorSettings
 import io.nekohasekai.sagernet.outbound.config.MemberCheck
 import io.nekohasekai.sagernet.outbound.config.RoutingInput
@@ -237,6 +238,7 @@ object SettingsMapper {
                 outbound.isXrayFullConfig() -> {
                     val config = (outbound as Custom).configObject()
                     config.remove("inbounds")
+                    upgradeXrayConfig(config)
                     try {
                         Mobile.checkXrayConfig(config.toCompact())
                         null

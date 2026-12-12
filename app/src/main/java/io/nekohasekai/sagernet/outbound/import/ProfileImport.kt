@@ -25,6 +25,7 @@ import io.nekohasekai.sagernet.outbound.types.Custom
 import io.nekohasekai.sagernet.outbound.types.OpenConnect
 import io.nekohasekai.sagernet.outbound.types.OpenVpn
 import io.nekohasekai.sagernet.outbound.types.Shadowsocks
+import io.nekohasekai.sagernet.outbound.types.TrustTunnel
 import io.nekohasekai.sagernet.outbound.types.WireGuard
 import io.nekohasekai.sagernet.outbound.types.XrayVless
 import io.nekohasekai.sagernet.validation.Issue
@@ -122,6 +123,189 @@ object ProfileImport {
     fun isRoutingLink(line: String): Boolean {
         val scheme = linkScheme(line)
         return scheme.isNotEmpty() && line.regionMatches(scheme.length, "://routing/", 0, 11, ignoreCase = true)
+    }
+
+    /**
+     * WrappedSubscription (SubscriptionParser.hpp): what another app's import link (happ://add/..., *://install-config?url=...,
+     * sing-box://import-remote-profile?url=...) or throne://addsub carries. [url] is the http(s) subscription URL, empty
+     * when there is none; [refusal] says why the link cannot be added.
+     */
+    class WrappedSubscription(@JvmField val url: String = "", @JvmField val name: String = "", @JvmField val refusal: String = "") {
+        val none: Boolean get() = url.isEmpty() && refusal.isEmpty()
+    }
+
+    private val CRYPT_COMMAND = Regex("crypt[0-9]*")
+
+    /** UnwrapSubscriptionLink (SubscriptionParser.cpp). */
+    @JvmStatic
+    fun unwrapSubscriptionLink(link: String): WrappedSubscription {
+        val none = WrappedSubscription()
+        val text = QtStrings.trimmed(link)
+        val sep = text.indexOf("://")
+        if (sep <= 0 || text.contains('\n')) return none
+        val scheme = text.substring(0, sep).lowercase()
+        // A share link of a protocol Throne imports is never a wrapper, whatever its host is called.
+        if (OutboundFactory.typeForScheme(text) != null) return none
+        var rest = text.substring(sep + 3)
+        // The fragment names the subscription (hiddify, sing-box); it is never sent to the server.
+        var fragment = ""
+        val hash = rest.indexOf('#')
+        if (hash >= 0) {
+            fragment = QtStrings.trimmed(LinkCodec.decodeFully(rest.substring(hash + 1)))
+            rest = rest.substring(0, hash)
+        }
+        var end = 0
+        while (end < rest.length && rest[end] != '/' && rest[end] != '?') end++
+        val command = rest.substring(0, end).lowercase()
+        val tail = rest.substring(end)
+
+        val name = StringBuilder()
+        var candidate = ""
+        val queryForm = tail.startsWith('?') || tail.startsWith("/?")
+        when {
+            scheme == "throne" -> {
+                if (command != "addsub") return none
+                val payload = if (tail.startsWith('/')) tail.substring(1) else ""
+                // A plain URL, else base64 (which never starts with "http") of the URL with its name as the fragment.
+                if (payload.startsWith("http", ignoreCase = true)) {
+                    candidate = payload
+                } else {
+                    val query = payload.indexOf('?')
+                    val encoded = LinkCodec.decodeFully(if (query < 0) payload else payload.substring(0, query))
+                    val decoded = (Base64Strict.decode(encoded) ?: Base64Strict.decode(encoded, urlSafe = true))
+                        ?.toString(Charsets.UTF_8).orEmpty()
+                    val inner = QtStrings.trimmed(decoded)
+                    val innerHash = inner.indexOf('#')
+                    if (innerHash >= 0) {
+                        name.append(LinkCodec.decodeFully(inner.substring(innerHash + 1)))
+                        candidate = inner.substring(0, innerHash)
+                    } else {
+                        candidate = inner
+                    }
+                }
+            }
+
+            scheme == "http" || scheme == "https" -> return none
+            // happ://crypt/ to crypt5/, v2raytun://crypt/: encrypted with the app's own key.
+            CRYPT_COMMAND.matches(command) -> return WrappedSubscription(refusal = vtr(R.string.validation_import_wrapped_encrypted, scheme))
+            command == "add" || command == "import" -> {
+                // happ://add/<url>, streisand://import/<url>, hiddify://import/<url>#name
+                if (queryForm) candidate = wrappedQueryUrl(tail.substring(tail.indexOf('?') + 1), name)
+                else if (tail.startsWith('/')) candidate = tail.substring(1)
+            }
+
+            command == "install-config" || command == "import-remote-profile" || command == "subscription" -> {
+                if (queryForm) candidate = wrappedQueryUrl(tail.substring(tail.indexOf('?') + 1), name)
+            }
+
+            else -> return none
+        }
+
+        if (candidate.startsWith("http%3a", ignoreCase = true) || candidate.startsWith("https%3a", ignoreCase = true)) {
+            candidate = LinkCodec.decodeFully(candidate)
+        }
+        val url = wrappedHttpUrl(candidate)
+        if (url.isEmpty()) return WrappedSubscription(refusal = vtr(R.string.validation_import_wrapped_no_url, scheme))
+        return WrappedSubscription(url, name.toString().ifEmpty { fragment })
+    }
+
+    private fun wrappedHttpUrl(candidate: String): String {
+        val text = QtStrings.trimmed(candidate)
+        val url = LinkParser.parse(text)
+        if (!url.isValid || url.host.isEmpty() || (url.scheme != "http" && url.scheme != "https")) return ""
+        return text
+    }
+
+    /**
+     * The url parameter: percent-encoded up to the next '&', or raw to the end of the query (Remnawave appends it last)
+     * unless an '&' comes before the raw URL's own '?' (Marzban pages append &name= after it). A name= parameter fills
+     * [name] while it is empty.
+     */
+    private fun wrappedQueryUrl(query: String, name: StringBuilder): String {
+        var start = if (query.startsWith("url=", ignoreCase = true)) 0 else -1
+        if (start < 0) {
+            val found = query.indexOf("&url=", ignoreCase = true)
+            if (found >= 0) start = found + 1
+        }
+        if (start < 0) return ""
+        fun readName(params: String) {
+            for (param in params.split('&')) {
+                if (name.isEmpty() && param.startsWith("name=", ignoreCase = true)) {
+                    name.append(QtStrings.trimmed(LinkCodec.decodeFully(param.substring(5))))
+                }
+            }
+        }
+        readName(query.substring(0, start))
+        val value = query.substring(start + 4)
+        if (value.startsWith("http://", ignoreCase = true) || value.startsWith("https://", ignoreCase = true)) {
+            val cut = value.indexOf('&')
+            val ownQuery = value.indexOf('?')
+            if (cut < 0 || (ownQuery in 0 until cut)) return value
+            readName(value.substring(cut + 1))
+            return value.substring(0, cut)
+        }
+        val amp = value.indexOf('&')
+        if (amp >= 0) readName(value.substring(amp + 1))
+        return LinkCodec.decodeFully(if (amp < 0) value else value.substring(0, amp))
+    }
+
+    /** looksLikeSip008Array (SubscriptionParser.cpp). */
+    private fun looksLikeSip008Array(doc: Any): Boolean {
+        if (doc !is JsonArray || doc.isEmpty()) return false
+        val first = doc[0] as? JsonObject ?: return false
+        return first.contains("server") && first.contains("server_port") && first.contains("method")
+    }
+
+    /** The JSON a TrustTunnel endpoint serves at its subscription path (lib/src/subscription.rs). */
+    private fun looksLikeTrustTunnelSubscription(doc: Any): Boolean =
+        doc is JsonObject && doc.contains("upstream_protocol") && doc.contains("hostname") && doc.contains("address") && doc.contains("username")
+
+    /** trustTunnelSubscriptionOutbound: the deep link's fields in the sing-box shape TrustTunnel.parseFromJson reads. */
+    private fun trustTunnelSubscriptionOutbound(sub: JsonObject): JsonObject {
+        val out = JsonObject()
+        out["type"] = "trusttunnel"
+        val address = LinkParser.parse("tt://" + QtStrings.trimmed(sub.string("address")))
+        out["server"] = address.host
+        out["server_port"] = address.port(443)
+        out["username"] = sub.string("username")
+        out["password"] = sub.string("password")
+        if (sub.string("upstream_protocol") == "http3") out["quic"] = true
+        for ((from, to) in listOf("custom_sni" to "custom_sni", "client_random_prefix" to "client_random", "client_random_auth_key" to "client_random_auth_key")) {
+            val value = QtStrings.trimmed(sub.string(from))
+            if (value.isNotEmpty()) out[to] = value
+        }
+        // The auth key takes priority over client_random_prefix, as in the official client.
+        if (out.contains("client_random_auth_key")) out.remove("client_random")
+        val tls = JsonObject()
+        tls["enabled"] = true
+        tls["server_name"] = QtStrings.trimmed(sub.string("hostname"))
+        if (sub.bool("skip_verification")) tls["insecure"] = true
+        val pem = QtStrings.trimmed(sub.string("certificate").replace("\r", ""))
+        if (pem.isNotEmpty()) tls["certificate"] = pem
+        // anti_dpi splits the ClientHello across segments, as the deep link's tag 0x0A does.
+        if (sub.bool("anti_dpi")) tls["fragment"] = true
+        val profile = QtStrings.trimmed(sub.string("tls_profile"))
+        if (profile.isNotEmpty() && profile.lowercase() !in TrustTunnel.TLS_PROFILES) {
+            ParseDiag.warn("tls_profile", vtr(R.string.validation_import_tt_tls_profile), profile)
+        }
+        out["tls"] = tls
+        val name = QtStrings.trimmed(sub.string("name"))
+        if (name.isNotEmpty()) out["tag"] = name
+        return out
+    }
+
+    /** singBoxReportUnmodelled: set sing-box keys no profile stores; local knobs such as kernel TLS go silently. */
+    private fun singBoxReportUnmodelled(out: JsonObject, issues: MutableList<Issue>) {
+        val dropped = ArrayList<String>()
+        val tls = out.obj("tls")
+        val engine = QtStrings.trimmed(tls.string("engine"))
+        if (engine.isNotEmpty() && engine != "go") dropped.add("tls.engine")
+        val tricks = tls.obj("tls_tricks")
+        for (key in listOf("padding_mode", "padding_size", "padding_sni")) {
+            if (QtStrings.trimmed(tricks.string(key)).isNotEmpty()) dropped.add("tls.tls_tricks.$key")
+        }
+        if (dropped.isEmpty()) return
+        issues.add(parserWarning(vtr(R.string.validation_import_singbox_unstorable, dropped.joinToString(", "))))
     }
 
     private enum class SingBoxSubType { OutboundInJson, OutboundJsonArray, OutboundObject, Invalid }
@@ -308,7 +492,7 @@ object ProfileImport {
                     XrayKey("verifyPeerCertByName", v, true, true), XrayKey("alpn", XrayValue.TextOrList, true, false),
                     XrayKey("fingerprint", v, true, false), XrayKey("cipherSuites", v, true, false),
                     XrayKey("echConfigList", v, true, true), XrayKey("useSystemCA", XrayValue.Flag, true, false),
-                    XrayKey("allowInsecure", XrayValue.Flag, false, false),
+                    XrayKey("allowInsecure", XrayValue.Flag, true, false),
                     XrayKey("minVersion", v, false, false), XrayKey("maxVersion", v, false, false),
                     XrayKey("curvePreferences", XrayValue.TextOrList, false, false),
                 ), found,
@@ -381,21 +565,30 @@ object ProfileImport {
         }
 
         /** [source] is a function: labels are only built for items that have something to report. */
-        private fun report(source: () -> String, imported: Boolean, issues: List<Issue>) {
+        private fun report(source: () -> String, imported: Boolean, issues: List<Issue>, subscriptions: List<LinkedSubscription> = emptyList()) {
             // A view such as ClashProxy re-reads a key for each block that uses it: one bad value, one issue.
-            reports.add(ParseReport(source(), imported, issues.distinct()))
+            reports.add(ParseReport(source(), imported, issues.distinct(), subscriptions = subscriptions))
         }
 
         /** About the whole document rather than one profile: its errors become the import's reasons. */
-        private fun reportDocument(source: String, issues: List<Issue>) {
-            reports.add(ParseReport(source, false, issues.distinct(), document = true))
+        private fun reportDocument(source: String, issues: List<Issue>, subscriptions: List<LinkedSubscription> = emptyList()) {
+            reports.add(ParseReport(source, false, issues.distinct(), document = true, subscriptions = subscriptions))
         }
 
         /**
          * Parser::accept: the import checks after a parse; an Error refuses the profile, warnings travel with it.
          * Android also refuses what the core it would run in cannot run (#63, [CoreSupport]).
          */
-        private fun accept(outbound: Outbound?, parsed: Boolean, issues: MutableList<Issue>, source: () -> String) {
+        private fun accept(outbound: Outbound?, parsed: Boolean, issues: MutableList<Issue>, source: () -> String) =
+            accept(outbound, parsed, issues, emptyList(), source)
+
+        private fun accept(
+            outbound: Outbound?,
+            parsed: Boolean,
+            issues: MutableList<Issue>,
+            subscriptions: List<LinkedSubscription>,
+            source: () -> String,
+        ) {
             var imported = false
             if (outbound == null || !parsed) {
                 if (!Validation.hasError(issues)) issues.add(parserError(vtr(R.string.validation_import_unparsed)))
@@ -409,7 +602,7 @@ object ProfileImport {
                 CoreSupport.problem(outbound)?.let { issues.add(parserError(it)) }
                 imported = !Validation.hasError(issues)
             }
-            if (!imported || issues.isNotEmpty()) report(source, imported, issues)
+            if (!imported || issues.isNotEmpty() || subscriptions.isNotEmpty()) report(source, imported, issues, subscriptions)
             if (imported) produced.add(outbound!!)
         }
 
@@ -536,8 +729,16 @@ object ProfileImport {
                 return
             }
 
+            if (looksLikeSip008Array(doc)) {
+                sip008(doc as JsonArray)
+                return
+            }
+            if (looksLikeTrustTunnelSubscription(doc)) {
+                trustTunnelSubscription(doc as JsonObject)
+                return
+            }
             if (text.contains("version") && text.contains("servers")) {
-                sip008(doc)
+                sip008((doc as? JsonObject)?.array("servers") ?: JsonArray())
                 return
             }
             // mihomo loads JSON configs too: YAML is a superset of JSON.
@@ -619,6 +820,9 @@ object ProfileImport {
                 val outbound = OutboundFactory.newByType(profileType)
                 val issues = ArrayList<Issue>()
                 val parsed = !outbound.invalid && guarded(issues) { outbound.parseFromJson(out) }
+                // PasarGuard marks every WireGuard endpoint system; a kernel interface needs privileges and is Throne's to choose.
+                if (parsed && outbound is WireGuard) outbound.system = false
+                if (parsed) singBoxReportUnmodelled(out, issues)
                 accept(outbound, parsed, issues, source)
             }
             for ((i, outbound) in outbounds.withIndex()) handle(outbound, false, i + 1)
@@ -766,8 +970,7 @@ object ProfileImport {
         }
 
         /** Parser::sip008 (SubscriptionParser.cpp). */
-        private fun sip008(doc: Any) {
-            val servers = (doc as? JsonObject)?.array("servers") ?: return
+        private fun sip008(servers: JsonArray) {
             for ((i, o) in servers.withIndex()) {
                 val index = i + 1
                 val source = { vtr(R.string.validation_import_sip008_server, index.toString()) }
@@ -783,17 +986,47 @@ object ProfileImport {
             }
         }
 
+        /** Parser::trustTunnelSubscription (SubscriptionParser.cpp). */
+        private fun trustTunnelSubscription(sub: JsonObject) {
+            val trustTunnel = TrustTunnel()
+            val issues = ArrayList<Issue>()
+            val parsed = guarded(issues) {
+                if (!trustTunnel.parseFromJson(trustTunnelSubscriptionOutbound(sub))) return@guarded false
+                // The deep link's mapping: chrome_canary, okhttp and boringssl have no fingerprint of their own name.
+                val profile = sub.string("tls_profile").trim()
+                if (profile.lowercase() in TrustTunnel.TLS_PROFILES) trustTunnel.applyTlsProfile(profile)
+                true
+            }
+            if (parsed && trustTunnel.name.isEmpty()) trustTunnel.name = sub.string("hostname").trim()
+            accept(trustTunnel, parsed, issues) { vtr(R.string.validation_import_tt_subscription) }
+        }
+
         /** Parser::clash (SubscriptionParser.cpp): one entry at a time; an unreadable entry is reported, the rest still import. */
         private fun clash(text: String) {
             try {
                 val doc = ClashYaml.document(text)
                 val proxies = doc.proxies
+                val providers = if (doc.mapping) doc.proxyProviders else null
+                val providerIssues = ArrayList<Issue>()
+                val linked = ArrayList<LinkedSubscription>()
+                for (provider in providers.orEmpty()) {
+                    val url = provider.url.trim()
+                    val scheme = LinkParser.parse(url).scheme
+                    if (scheme == "http" || scheme == "https") {
+                        providerIssues.add(parserWarning(vtr(R.string.validation_import_clash_provider_linked, provider.name, url)))
+                        linked.add(LinkedSubscription(provider.name, url))
+                    } else {
+                        providerIssues.add(parserWarning(vtr(R.string.validation_import_clash_provider_unread, provider.name)))
+                    }
+                }
                 if (proxies.isNullOrEmpty()) {
-                    val message = if (doc.mapping && doc.proxyProviders) vtr(R.string.validation_import_clash_providers)
+                    val message = if (providers != null) vtr(R.string.validation_import_clash_providers)
                     else vtr(R.string.validation_import_clash_no_proxies)
-                    reportDocument("", listOf(parserError(message)))
+                    providerIssues.add(0, parserError(message))
+                    reportDocument("", providerIssues, linked)
                     return
                 }
+                if (providerIssues.isNotEmpty()) reportDocument("", providerIssues, linked)
                 for ((i, node) in proxies.withIndex()) {
                     val index = i + 1
                     try {
@@ -801,7 +1034,7 @@ object ProfileImport {
                     } catch (e: Exception) {
                         val reason = e.message?.takeIf { it.isNotBlank() }?.let { vtr(R.string.validation_import_clash_unreadable_reason, it) }
                             ?: vtr(R.string.validation_import_clash_unreadable)
-                        report({ clashSource(ClashProxy(node).string("name"), index) }, false, listOf(parserError(reason)))
+                        report({ clashSource(ClashProxy.proxyName(node), index) }, false, listOf(parserError(reason)))
                     }
                 }
             } catch (e: Exception) {
@@ -830,6 +1063,8 @@ object ProfileImport {
                 } else {
                     val created = OutboundFactory.newByType(if (clashUsesXrayVless(proxy)) "xrayvless" else profileType)
                     parsed = created.parseFromClash(node)
+                    val dialer = proxy.string("dialer-proxy").trim()
+                    if (dialer.isNotEmpty()) ParseDiag.warn("dialer-proxy", vtr(R.string.validation_import_clash_dialer_proxy, dialer))
                     // #63 (Android only): what the entry asked for that its parse dropped without a trace.
                     if (parsed) CoreSupport.clashProblem(proxy, created)?.let { issues.add(parserError(it)) }
                     outbound = created
@@ -861,13 +1096,17 @@ object ProfileImport {
                 val flow = QtStrings.trimmed(proxy.string("flow")).lowercase()
                 val encryption = proxy.string("encryption")
                 val network = proxy.string("network")
+                // Not normalizeXrayNetwork: XrayStreamSetting.parseFromClash folds only tcp.
+                val transport = if (network == "tcp") "raw" else network
                 OutboundFactory.VlessTraits(
-                    // Not normalizeXrayNetwork: XrayStreamSetting.parseFromClash folds only tcp.
-                    transport = if (network == "tcp") "raw" else network,
+                    transport = transport,
                     reality = proxy.bool("tls") && proxy.obj("reality-opts").string("public-key").isNotEmpty(),
                     // sing-box VLESS rejects the vision-udp443 flow; Xray accepts it.
                     xrayOnly = (encryption.isNotEmpty() && encryption != "none") ||
-                        !(flow.isEmpty() || flow == "none" || flow == "xtls-rprx-vision"),
+                        !(flow.isEmpty() || flow == "none" || flow == "xtls-rprx-vision") ||
+                        QtStrings.trimmed(proxy.string("name-cert-verify")).isNotEmpty() ||
+                        // sing-box's gRPC escapes a custom path (a service name starting with '/'), which Xray dials.
+                        (transport == "grpc" && proxy.obj("grpc-opts").string("grpc-service-name").startsWith('/')),
                 )
             }
             return OutboundFactory.useXrayVless(traits, preference)
@@ -964,6 +1203,13 @@ object ProfileImport {
             val profileType = OutboundFactory.typeForScheme(line)
             if (profileType == null) {
                 if (isRoutingLink(line)) return
+                val wrapped = unwrapSubscriptionLink(line)
+                if (!wrapped.none) {
+                    val message = wrapped.refusal.ifEmpty { vtr(R.string.validation_import_wrapped_link) }
+                    val linked = if (wrapped.url.isNotEmpty()) listOf(LinkedSubscription(wrapped.name, wrapped.url)) else emptyList()
+                    reportDocument(linkSource(line, null), listOf(parserWarning(message)), linked)
+                    return
+                }
                 val written = linkScheme(line)
                 if (written.isNotEmpty()) {
                     val lower = written.lowercase()
@@ -986,7 +1232,13 @@ object ProfileImport {
             val issues = ArrayList<Issue>()
             val parsed = ParseDiag.scoped(issues) { outbound.parseFromLink(parseText) }
             if (parsed && profileType == "wireguard") setNameIfEmpty(outbound, overrideName)
-            accept(outbound, parsed, issues) { linkSource(line, outbound) }
+            // A refused TrustTunnel deep link may still name its subscription, which the report offers to add.
+            val linked = ArrayList<LinkedSubscription>()
+            if (!parsed && profileType == "trusttunnel") {
+                val url = TrustTunnel.deepLinkSubscription(line)
+                if (url.isNotEmpty()) linked.add(LinkedSubscription(outbound.name.trim(), url))
+            }
+            accept(outbound, parsed, issues, linked) { linkSource(line, outbound) }
         }
 
         /** Parser::jsonLink (SubscriptionParser.cpp): `throne://add/<base64 of ExportToJson>` or `json://#<base64url>`. */
@@ -1214,8 +1466,8 @@ object ProfileImport {
     }
 
     // PCRE2's ASCII \s and \b spelled out: Android's ICU engine reads them as Unicode.
-    private val OPENCONNECT_CLI = Regex("""(?:^|[ \t\n\u000B\f\r])--protocol[= ](?:anyconnect|nc|gp|pulse|f5|fortinet)(?![A-Za-z0-9_])""")
-    private val OPENCONNECT_FILE = Regex("""[ \t]*protocol(?:[ \t]*=[ \t]*|[ \t]+)(?:anyconnect|nc|gp|pulse|f5|fortinet)[ \t]*""")
+    private val OPENCONNECT_CLI = Regex("""(?:^|[ \t\n\u000B\f\r])--protocol[= ](?:anyconnect|nc|gp|pulse|f5|fortinet|array)(?![A-Za-z0-9_])""")
+    private val OPENCONNECT_FILE = Regex("""[ \t]*protocol(?:[ \t]*=[ \t]*|[ \t]+)(?:anyconnect|nc|gp|pulse|f5|fortinet|array)[ \t]*""")
 
     /** hasWireGuardSections (SubscriptionParser.cpp): shared by document and vpnLink so both agree on what a WireGuard conf is. */
     private fun hasWireGuardSections(text: String): Boolean {

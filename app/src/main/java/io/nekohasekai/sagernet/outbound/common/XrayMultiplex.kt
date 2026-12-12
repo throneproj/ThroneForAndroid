@@ -45,23 +45,34 @@ private fun readJsonCount(obj: JsonObject, key: String, current: Int?): Int? {
     return value
 }
 
-/** XrayMuxSettings (xrayMultiplex.h:20-35, xrayMultiplex.cpp:154-180): the global preset, or a profile's own under Custom. */
+/** readMultiplexCount (xrayMultiplex.cpp): Xray refuses a negative count in settings.multiplex. */
+private fun readMultiplexCount(obj: JsonObject, key: String): Int {
+    val value = obj.int(key)
+    val text = value.toString()
+    if (ParseDiag.active() && !acceptOptional("settings.multiplex.$key", Validation.int(text, 0, XRAY_MUX_MAX_COUNT.toLong()), text)) return 0
+    return value
+}
+
+/** XrayMuxSettings (xrayMultiplex.h, xrayMultiplex.cpp): the global preset, or a profile's own under Custom. */
 data class XrayMuxSettings(
-    /** Streams per connection; 0 is Xray's 8 and -1 sends TCP outside the mux. */
+    /** Streams per connection; 0 stands for the old default of 8 and -1 sends TCP outside the mux. */
     val concurrency: Int = 8,
     /** Throne's Xray fork caps the pool here; 0 leaves it unbounded. */
     val max_connections: Int = 0,
-    /** 0 carries UDP on the TCP connections, -1 sends it outside the mux. */
+    /** 0 carries UDP on the TCP connections; -1 gives each UDP flow its own connection. */
     val xudp_concurrency: Int = 16,
     val xudp_proxy_udp443: String = "reject",
 ) {
-    /** XrayMuxSettings::Build (xrayMultiplex.cpp:172-180): the enabled mux object for the Xray config. */
+    /** XrayMuxSettings::Build (xrayMultiplex.cpp): the VLESS/VMess settings.multiplex object; empty when neither TCP nor UDP is muxed. */
     fun build(): JsonObject {
+        // In settings.multiplex 0 turns a pool off and UDP without a pool rides the TCP one; UDP kept out of a TCP mux gets a connection per flow.
+        val tcp = if (concurrency < 0) 0 else if (concurrency == 0) 8 else concurrency
+        val udp = if (xudp_concurrency >= 0) xudp_concurrency else if (tcp > 0) 1 else 0
+        if (tcp == 0 && udp == 0) return JsonObject()
         val obj = JsonObject()
-        obj["enabled"] = true
-        if (concurrency != 0) obj["concurrency"] = concurrency
+        if (tcp > 0) obj["concurrency"] = tcp
+        if (udp > 0) obj["xudpConcurrency"] = udp
         if (max_connections > 0) obj["maxConnections"] = max_connections
-        if (xudp_concurrency != 0) obj["xudpConcurrency"] = xudp_concurrency
         if (xudp_proxy_udp443.isNotEmpty()) obj["xudpProxyUDP443"] = xudp_proxy_udp443
         return obj
     }
@@ -132,6 +143,28 @@ class XrayMultiplex : MuxStateModel<XrayMuxSettings> {
         }
         dropLegacyXudpDefault()
         return true
+    }
+
+    /** xrayMultiplex::ParseFromMultiplex (xrayMultiplex.cpp): upstream's settings.multiplex, where a count of 0 turns that pool off. */
+    fun parseFromMultiplex(obj: JsonObject) {
+        val tcp = readMultiplexCount(obj, "concurrency")
+        val xudp = readMultiplexCount(obj, "xudpConcurrency")
+        val connections = readMultiplexCount(obj, "maxConnections")
+        var udp443 = XrayMuxSettings().xudp_proxy_udp443
+        if (obj.contains("xudpProxyUDP443")) {
+            val value = obj.string("xudpProxyUDP443")
+            if (!ParseDiag.active() || acceptOptional("settings.multiplex.xudpProxyUDP443", XrayMuxChecks.xrayXudpProxyUDP443(value), value)) {
+                if (value.isNotEmpty()) udp443 = value
+            }
+        }
+        useDefault = false
+        enabled = tcp > 0 || xudp > 0
+        // Every field is set, so neither the preset nor the legacy xudp default can fill one in.
+        if (enabled) {
+            setCustomSettings(XrayMuxSettings(if (tcp > 0) tcp else -1, connections, xudp, udp443))
+        } else {
+            clearOwnSettings()
+        }
     }
 
     /** xrayMultiplex::ParseFromClash (xrayMultiplex.cpp:64-75): `max-streams` wins over the connection pair. */
@@ -231,7 +264,7 @@ class XrayMultiplex : MuxStateModel<XrayMuxSettings> {
     /** xrayMultiplex::Build (xrayMultiplex.cpp:103-105). */
     fun build(ctx: BuildContext): JsonObject = buildMux(ctx, ctx.xrayMuxDefaultOn)
 
-    /** xrayMultiplex::BuildMux (xrayMultiplex.cpp:107-110): Keep Default resolves to [defaultOn]; only Custom builds from the own settings. */
+    /** xrayMultiplex::BuildMux (xrayMultiplex.cpp): the settings.multiplex object, empty when off; Keep Default resolves to [defaultOn]; only Custom builds from the own settings. */
     fun buildMux(ctx: BuildContext, defaultOn: Boolean): JsonObject {
         if (if (useDefault) !defaultOn else !enabled) return JsonObject()
         return (if (isCustom()) customSettings(ctx) else XrayMuxSettings.preset(ctx)).build()

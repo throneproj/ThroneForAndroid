@@ -239,6 +239,13 @@
                 <data android:scheme="wireguard" />
                 <data android:scheme="wg" />
                 <data android:scheme="awg" />
+                <data android:scheme="amneziawg" />
+                <data android:scheme="warp" />
+                <data android:scheme="masque" />
+                <data android:scheme="hysteria2+realm" />
+                <data android:scheme="hy2+realm" />
+                <data android:scheme="hysteria2+realm+http" />
+                <data android:scheme="hy2+realm+http" />
                 <data android:scheme="tt" />
                 <data android:scheme="dnst" />
                 <data android:scheme="slipnet" />

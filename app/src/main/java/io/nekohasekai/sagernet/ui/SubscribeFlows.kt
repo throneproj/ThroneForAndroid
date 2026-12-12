@@ -18,7 +18,7 @@ import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.ktx.onMainDispatcher
 import io.nekohasekai.sagernet.ktx.readableMessage
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
-import io.nekohasekai.sagernet.outbound.link.Base64Strict
+import io.nekohasekai.sagernet.outbound.`import`.ProfileImport
 import io.nekohasekai.sagernet.ui.route.RouteImports
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -34,9 +34,6 @@ import java.util.zip.ZipInputStream
  */
 object SubscribeFlows {
 
-    /** A subscription to add: the URL and the group name the link suggests (may be empty). */
-    class SubscribeLink(val url: String, val name: String)
-
     private const val MAX_IMPORT_FILE_SIZE = 50L * 1024 * 1024
 
     /**
@@ -51,8 +48,10 @@ object SubscribeFlows {
             openDeepLink(activity, content, gid)
             return
         }
-        subscribeLink(content)?.let {
-            addSubscription(activity, it.url, it.name)
+        // Another app's subscription link (happ://add/..., *://install-config?url=...) is added like throne://addsub.
+        val wrapped = ProfileImport.unwrapSubscriptionLink(content)
+        if (!wrapped.none) {
+            addWrapped(activity, wrapped)
             return
         }
         if (content.startsWith("http://") || content.startsWith("https://")) {
@@ -67,7 +66,7 @@ object SubscribeFlows {
         val batch = ArrayList<String>()
         for (payload in payloads.map { it.trim() }.filter { it.isNotEmpty() }) {
             val single = payload.startsWith("http://") || payload.startsWith("https://") ||
-                payload.startsWith("throne://") || subscribeLink(payload) != null
+                payload.startsWith("throne://") || !ProfileImport.unwrapSubscriptionLink(payload).none
             if (single) importText(activity, payload, gid) else batch.add(payload)
         }
         if (batch.isNotEmpty()) importInto(activity, batch.joinToString("\n"), gid)
@@ -99,27 +98,17 @@ object SubscribeFlows {
             .show()
     }
 
-    /**
-     * throne://addsub/<base64 of "url#name"> (handle_deeplink_impl) or clash://install-config?url=&name=;
-     * null for any other text. An addsub link whose payload does not decode is null too (the desktop ignores it).
-     */
-    fun subscribeLink(text: String): SubscribeLink? {
-        val content = text.trim()
-        if (content.contains('\n')) return null
-        if (content.startsWith("clash://install-config", ignoreCase = true)) {
-            val uri = Uri.parse(content)
-            return SubscribeLink(uri.getQueryParameter("url").orEmpty(), uri.getQueryParameter("name").orEmpty())
+    /** A wrapped subscription link: the refusal as a warning, else "Add this subscription?". */
+    private fun addWrapped(activity: FragmentActivity, wrapped: ProfileImport.WrappedSubscription) {
+        if (wrapped.refusal.isNotEmpty()) {
+            MaterialAlertDialogBuilder(activity)
+                .setTitle(R.string.grp_add_subscription)
+                .setMessage(wrapped.refusal)
+                .setPositiveButton(android.R.string.ok, null)
+                .show()
+            return
         }
-        if (!content.startsWith("throne://")) return null
-        val uri = Uri.parse(content)
-        if (!uri.host.equals("addsub", ignoreCase = true)) return null
-        val path = uri.path ?: return null
-        if (!path.startsWith('/')) return null
-        val data = Base64Strict.decode(path.substring(1))?.takeIf { it.isNotEmpty() }?.toString(Charsets.UTF_8)
-            ?: return null
-        val hash = data.indexOf('#')
-        if (hash < 0) return SubscribeLink(data.trim(), "")
-        return SubscribeLink(data.substring(0, hash).trim(), Uri.decode(data.substring(hash + 1)))
+        addSubscription(activity, wrapped.url, wrapped.name)
     }
 
     /**
@@ -152,7 +141,7 @@ object SubscribeFlows {
         for (payload in payloads) {
             val text = payload.text
             val single = text.startsWith("http://") || text.startsWith("https://") || text.startsWith("throne://") ||
-                subscribeLink(text) != null
+                !ProfileImport.unwrapSubscriptionLink(text).none
             if (single) importText(activity, text, gid, payload.name) else batch.add(payload)
         }
         if (batch.isNotEmpty()) importInto(activity, batch, gid)
@@ -166,10 +155,8 @@ object SubscribeFlows {
         when {
             command.equals("add", ignoreCase = true) -> importInto(activity, link, gid)
             RouteImports.isRouteLink(link) -> importRoute(activity, link)
-            command.equals("addsub", ignoreCase = true) -> {
-                val sub = subscribeLink(link) ?: return
-                addSubscription(activity, sub.url, sub.name)
-            }
+            // From the raw link: Uri splits a plain subscription URL's own query off the path.
+            command.equals("addsub", ignoreCase = true) -> addWrapped(activity, ProfileImport.unwrapSubscriptionLink(link))
 
             else -> {
                 val message = activity.getString(R.string.grp_unknown_deeplink, command)

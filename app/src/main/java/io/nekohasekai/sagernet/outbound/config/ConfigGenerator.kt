@@ -496,7 +496,7 @@ class ConfigGenerator @JvmOverloads constructor(
         val ctx = buildContext.copy(buildingTestConfig = true)
         val state = BuildState(forTest = true, ports)
         val chains = ChainBuilder(profiles, ctx, state)
-        // The DNS section comes before the chains here, so their ECH query names are collected up front (:2714-2719).
+        // The DNS section comes before the chains here, so their dns-ech servers are collected up front (generate_test.cpp).
         for (candidate in candidates) {
             for (hopId in chains.unwrapChain(candidate.id)) profiles.get(hopId)?.let { state.collectEchQueryName(it) }
         }
@@ -626,6 +626,8 @@ class ConfigGenerator @JvmOverloads constructor(
             tagToProfileId[tag] = id
             suffix++
         }
+        // The group front and landing hops the up-front collection did not see.
+        addEchResolverServers(state)
 
         buildXrayConfig(state)
         if (state.failed) return GeneratedConfig.failure(state.error)
@@ -823,7 +825,7 @@ class ConfigGenerator @JvmOverloads constructor(
             buildAutoSelectorGroup(state, chains, reads, profile, profileId, plan, request)
             if (state.failed) return
             if (warpWrap) {
-                buildExitInFrontOfSelector(state)
+                buildExitInFrontOfSelector(chains, request.headsResolveViaDns)
                 if (state.failed) return
             }
         } else if (aroundSelector != null && plan != null) {
@@ -1136,18 +1138,17 @@ class ConfigGenerator @JvmOverloads constructor(
         return rejected
     }
 
-    /** buildExitInFrontOfSelector (generate_outbounds.cpp): the group holds warp-bypass, so the exit is `proxy` dialing through it. */
-    private fun buildExitInFrontOfSelector(state: BuildState) {
-        val exit = ExitHop.outbound(settings) ?: return
-        val result = exit.buildChecked(buildContext)
-        if (!result.ok) {
-            state.error += result.error
-            return
-        }
-        val obj = result.json
-        obj["tag"] = Tags.PROXY
-        obj["detour"] = Tags.WARP_BYPASS
-        if (exit.isEndpoint()) state.endpoints.add(obj) else state.outbounds.add(obj)
+    /**
+     * buildExitInFrontOfSelector (generate_outbounds.cpp): the group holds warp-bypass, so the exit is `proxy` dialing
+     * through it, built as a one-hop chain so it gets a hop's domain_resolver.
+     */
+    private fun buildExitInFrontOfSelector(chains: ChainBuilder, headsResolveViaDns: Boolean) {
+        chains.buildOutboundChain(
+            ChainRequest(
+                listOf(WarpHop.PROFILE_ID), Tags.MAIN_CHAIN_PREFIX, includeProxy = true,
+                tailDetour = Tags.WARP_BYPASS, tailResolvesViaDns = headsResolveViaDns,
+            ),
+        )
     }
 
     /**
@@ -1155,7 +1156,7 @@ class ConfigGenerator @JvmOverloads constructor(
      * values in [settings] are RouteDns::Current's; a routing profile with its own DNS also overrides the DNS object.
      */
     private fun buildDnsSection(state: BuildState, useDnsObj: Boolean) {
-        if (!buildContext.routeOwnsDns && buildContext.useDnsObject && useDnsObj) {
+        if (useDnsObj && customDnsObject(buildContext, state)) {
             val dns = JsonInput.parseObject(settings.dnsObject)
             if (settings.deferRuleSets && dns.isArray("rules")) {
                 // As in appendDnsRoutingRules; a whole rule goes, since dropping only its rule_set would widen it.
@@ -1226,16 +1227,21 @@ class ConfigGenerator @JvmOverloads constructor(
             )
         }
 
-        if (!state.forTest && state.echQueryNames.isNotEmpty()) {
-            appendDnsRoute(
-                headRules,
-                jsonObjectOf("domain" to JsonValues.stringArray(state.echQueryNames), "query_type" to JsonArray.of("HTTPS")),
-                Tags.DNS_DIRECT, false, race,
-            )
-        }
-
         if (!state.forTest && state.dnsTunnelDomains.isNotEmpty()) {
             appendDnsRoute(headRules, jsonObjectOf("domain_suffix" to JsonValues.stringArray(state.dnsTunnelDomains)), Tags.DNS_DIRECT, false, race)
+        }
+
+        // An ad domain's HTTPS record carries ECH keys, which would hide from the route rule's sniffer the name it blocks on.
+        // Ahead of the VPN gates, whose resolvers would hand the keys out. A deferred start leaves rule-sets out of DNS rules.
+        if (!state.forTest && settings.adblockEnable && !settings.deferRuleSets) {
+            headRules.add(
+                jsonObjectOf(
+                    "rule_set" to JsonArray.of(RuleSets.ADBLOCK_TAG),
+                    "query_type" to JsonArray.of("HTTPS"),
+                    "action" to "predefined",
+                    "rcode" to "NOERROR",
+                ),
+            )
         }
 
         // Strict tunnel DNS takes every query that would otherwise go to dns-remote.
@@ -1293,20 +1299,10 @@ class ConfigGenerator @JvmOverloads constructor(
         dnsLocalObj["tag"] = Tags.DNS_LOCAL
         servers.add(dnsLocalObj)
 
-        // Each resolver's rule is prepended to the head rules in turn (:1150-1165), so the last one leads.
-        val echRules = ArrayList<JsonObject>()
-        var echDnsIdx = 0
-        for ((name, resolver) in state.echResolvers) {
-            val tag = hopTag(Tags.DNS_ECH_PREFIX, echDnsIdx++)
-            val echDnsObj = DnsServers.buildDnsObj(resolver, state.forTest)
-            echDnsObj["tag"] = tag
-            echDnsObj["domain_resolver"] = Tags.DNS_LOCAL
-            servers.add(echDnsObj)
-            echRules.add(0, jsonObjectOf("domain" to JsonArray.of(name), "query_type" to JsonArray.of("HTTPS"), "action" to "route", "server" to tag))
-        }
+        // Named by the hops' domain_resolver only: the core's ECH query skips DNS rules.
+        for ((tag, resolver) in state.echResolvers) servers.add(echResolverServer(tag, resolver, state.forTest))
 
         val allRules = JsonArray()
-        for (rule in echRules) allRules.add(rule)
         for (rule in headRules) allRules.add(rule)
         for (rule in rules) allRules.add(rule)
         val dns = jsonObjectOf("servers" to servers, "rules" to allRules, "cache_capacity" to settings.dnsCacheCapacity)
@@ -1570,7 +1566,9 @@ class ConfigGenerator @JvmOverloads constructor(
         return out
     }
 
-    private fun adblockRule(): JsonObject = jsonObjectOf("action" to "reject", "rule_set" to JsonArray.of(RuleSets.ADBLOCK_TAG))
+    // no_drop: past 50 rejects in 30 s the core would silently drop instead, stalling ad-heavy pages on SYN retries.
+    private fun adblockRule(): JsonObject =
+        jsonObjectOf("action" to "reject", "no_drop" to true, "rule_set" to JsonArray.of(RuleSets.ADBLOCK_TAG))
 
     /**
      * buildRuleSetArray (:1916-1955): the profile's sets, then adblock; always present. No update_interval or
@@ -1778,7 +1776,6 @@ private class ChainBuildMark(private val state: BuildState) {
     private val singIngressTags = state.singIngressTags.size
     private val singToXrayBridges = state.singToXrayBridges.size
     private val xrayToSingBridges = state.xrayToSingBridges.size
-    private val echQueryNames = state.echQueryNames.size
     private val dnsTunnelDomains = state.dnsTunnelDomains.size
     private val echResolvers = HashSet(state.echResolvers.keys)
     private val vpnEndpointTags = HashMap(state.vpnEndpointTags)
@@ -1799,7 +1796,6 @@ private class ChainBuildMark(private val state: BuildState) {
         truncate(state.singIngressTags, singIngressTags)
         truncate(state.singToXrayBridges, singToXrayBridges)
         truncate(state.xrayToSingBridges, xrayToSingBridges)
-        truncate(state.echQueryNames, echQueryNames)
         truncate(state.dnsTunnelDomains, dnsTunnelDomains)
         state.echResolvers.keys.retainAll(echResolvers)
         state.vpnEndpointTags.clear()

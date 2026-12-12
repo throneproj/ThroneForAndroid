@@ -77,7 +77,7 @@ class TrustTunnelSettingsActivity : BindingSettingsActivity<TrustTunnel>() {
         // QUIC dials through qtls, which takes no uTLS config (dialog_edit_profile.cpp:759-763); it is TLS 1.3 only,
         // where Go does not let the cipher suites be chosen
         onSwitch("quic") { quic ->
-            for (key in arrayOf("tls.utls.fingerPrint", "tls.cipher_suites")) findPreference<Preference>(key)?.isEnabled = !quic
+            for (key in arrayOf("tls.utls.fingerPrint", "tls.cipher_suites", "tls.handshake_timeout")) findPreference<Preference>(key)?.isEnabled = !quic
             setVisible(quic, "dial.quic_opener")
         }
     }

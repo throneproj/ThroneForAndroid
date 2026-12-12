@@ -56,7 +56,7 @@
             app:icon="@drawable/ic_action_dns"
             app:key="resolvers.lines"
             app:title="@string/dns_tunnel_resolvers"
-            app:dialogMessage="@string/dns_tunnel_resolvers_hint"
+            app:dialogMessage="@string/dnstt_resolvers_hint"
             app:useSimpleSummaryProvider="true" />
         <moe.matsuri.nb4a.ui.SimpleMenuPreference
             app:icon="@drawable/ic_baseline_view_list_24"
@@ -171,6 +171,10 @@
             app:icon="@drawable/ic_baseline_timelapse_24"
             app:key="keepalive_interval"
             app:title="@string/dnstt_keepalive_interval" />
+        <EditTextPreference
+            app:icon="@drawable/ic_baseline_hourglass_empty_24"
+            app:key="handshake_timeout"
+            app:title="@string/dnstt_handshake_timeout" />
         <EditTextPreference
             app:icon="@drawable/ic_baseline_speed_24"
             app:key="rps"

@@ -1,6 +1,7 @@
 package io.nekohasekai.sagernet.outbound.config
 
 import io.nekohasekai.sagernet.outbound.Outbound
+import io.nekohasekai.sagernet.outbound.QtStrings
 import io.nekohasekai.sagernet.outbound.json.JsonArray
 import io.nekohasekai.sagernet.outbound.json.JsonObject
 import io.nekohasekai.sagernet.outbound.link.Hosts
@@ -127,6 +128,20 @@ internal class Prerequisites {
     val ruleSets = LinkedHashMap<String, String>()
 }
 
+/**
+ * hopEchResolver (generate_chain.cpp): the resolver a hop's ECH fetches its config list through, "" without one; one
+ * [DnsServers.parseDnsAddress] refuses, or a dhcp one, counts as unset.
+ */
+internal fun hopEchResolver(hop: Outbound): String {
+    if (!hop.hasTls()) return ""
+    val tls = hop.getTls()
+    if (!tls.enabled || !tls.ech.enabled) return ""
+    if (tls.ech.config.isNotEmpty() || tls.ech.config_path.isNotEmpty()) return ""
+    val resolver = QtStrings.trimmed(tls.ech.resolver)
+    val parsed = DnsServers.parseDnsAddress(resolver).address ?: return ""
+    return if (parsed.type == "dhcp") "" else resolver
+}
+
 /** The per-build state of generate.cpp:180-207 that the sections share; [ports] takes every bridge port reserved. */
 internal class BuildState(val forTest: Boolean, val ports: PortLease) {
     var singToXrayTransitioned = false
@@ -143,13 +158,10 @@ internal class BuildState(val forTest: Boolean, val ports: PortLease) {
     val singToXrayBridges = ArrayList<BridgeConfig>()
     val xrayToSingBridges = ArrayList<BridgeConfig>()
 
-    /** Names whose HTTPS record a hop's ECH needs to fetch; they must not resolve over the proxy they unlock. */
-    val echQueryNames = ArrayList<String>()
-
     /** DNS tunnel domains; a loopback stub resolver forwarding them back through the Tun must not reach dns-remote. */
     val dnsTunnelDomains = ArrayList<String>()
 
-    /** ECH query name -> the hop's own resolver, key-sorted like the desktop's QMap (generate.cpp:209). */
+    /** dns-ech server tag -> the resolver a hop's ECH fetches its config list through, key-sorted like the desktop's QMap. */
     val echResolvers = TreeMap<String, String>()
 
     /** OpenVPN / OpenConnect hop tag -> "openvpn" | "openconnect" while its tunnel DNS is on, key-sorted like the desktop's QMap. */
@@ -172,23 +184,10 @@ internal class BuildState(val forTest: Boolean, val ports: PortLease) {
 
     val failed: Boolean get() = error.isNotEmpty()
 
-    /**
-     * collectEchQueryName (generate.cpp:1403-1420): without a static config the core fetches the ECH list over DNS
-     * first, and via dns-remote that dials the same hop. The core queries query_server_name when set, else the TLS
-     * server name, else the dial host.
-     */
+    /** collectEchQueryName (generate_chain.cpp): records the dns-ech server the hop's ECH resolver needs, if it has one. */
     fun collectEchQueryName(hop: Outbound) {
-        if (!hop.hasTls()) return
-        val tls = hop.getTls()
-        if (!tls.enabled || !tls.ech.enabled) return
-        if (tls.ech.config.isNotEmpty() || tls.ech.config_path.isNotEmpty()) return
-        val name = Hosts.toAceHost(tls.ech.serverName.ifEmpty { tls.server_name }.ifEmpty { hop.server }.trim())
-        if (name.isEmpty() || Hosts.isIpAddress(name)) return
-        if (DnsServers.usableEchResolver(tls.ech.resolver)) {
-            if (!echResolvers.containsKey(name)) echResolvers[name] = tls.ech.resolver
-        } else if (!echQueryNames.contains(name)) {
-            echQueryNames.add(name)
-        }
+        val resolver = hopEchResolver(hop)
+        if (resolver.isNotEmpty()) echResolvers[echResolverTag(resolver)] = resolver
     }
 
     /** collectDnsTunnelDomains (generate.cpp). */

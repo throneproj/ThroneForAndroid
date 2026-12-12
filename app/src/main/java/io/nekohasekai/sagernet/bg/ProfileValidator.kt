@@ -8,6 +8,7 @@ import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.outbound.BuildContext
 import io.nekohasekai.sagernet.outbound.OutboundChecks
 import io.nekohasekai.sagernet.outbound.OutboundFactory
+import io.nekohasekai.sagernet.outbound.common.upgradeXrayConfig
 import io.nekohasekai.sagernet.outbound.json.JsonArray
 import io.nekohasekai.sagernet.outbound.json.JsonInput
 import io.nekohasekai.sagernet.outbound.json.jsonObjectOf
@@ -101,6 +102,8 @@ object ProfileValidator {
                     ?: return invalid("Custom Xray full config is not valid JSON")
                 // Throne never runs these; it prepends its own bridge inbound instead.
                 xrayConf.remove("inbounds")
+                // Checked as buildOutboundChain runs it: Xray now refuses the legacy shapes this rewrites.
+                upgradeXrayConfig(xrayConf)
                 return check(xrayConf.toCompact(), xray = true) { error ->
                     // Left to fail at test time, where the missing geo asset is named.
                     if (XrayGeoAssets.isGeoError(error)) Verdict.VALID
@@ -139,6 +142,7 @@ object ProfileValidator {
         val xrayConf = JsonInput.parseObjectOrNull(config)?.takeIf { it.isNotEmpty() }
             ?: return "Custom Xray full config is not valid JSON"
         xrayConf.remove("inbounds")
+        upgradeXrayConfig(xrayConf)
         return try {
             Mobile.checkXrayConfig(xrayConf.toCompact())
             null

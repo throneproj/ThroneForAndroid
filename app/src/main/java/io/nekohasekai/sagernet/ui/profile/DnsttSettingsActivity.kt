@@ -56,6 +56,7 @@ class DnsttSettingsActivity : BindingSettingsActivity<Dnstt>() {
         pbm.text("ssh_client_version")
         pbm.text("idle_timeout")
         pbm.text("keepalive_interval")
+        pbm.text("handshake_timeout")
     }
 
     private val socksRows = arrayOf("socks_username", "socks_password", "socks_udp_over_tcp")
@@ -99,6 +100,7 @@ class DnsttSettingsActivity : BindingSettingsActivity<Dnstt>() {
         public_key = public_key.trim()
         idle_timeout = idle_timeout.trim()
         keepalive_interval = keepalive_interval.trim()
+        handshake_timeout = handshake_timeout.trim()
         socks_username = socks_username.trim()
         ss_method = ss_method.trim()
         ssh_user = ssh_user.trim()
@@ -130,6 +132,7 @@ class DnsttSettingsActivity : BindingSettingsActivity<Dnstt>() {
             defaultSummary("max_qname_len") { if (native()) "101" else "253" },
             defaultSummary("idle_timeout") { if (native()) "10s" else "2m" },
             defaultSummary("keepalive_interval") { if (native()) "2s" else "10s" },
+            defaultSummary("handshake_timeout") { "15s" },
             defaultSummary(KEY_RPS) { null },
         )
         payloadRow = findPreference("payload")

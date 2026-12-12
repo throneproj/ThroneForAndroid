@@ -217,6 +217,7 @@ object TlsBlock {
         pbm.text("$prefix.server_name")
         pbm.bool("$prefix.insecure")
         pbm.text("$prefix.alpn")
+        pbm.text("$prefix.handshake_timeout")
         pbm.text("$prefix.min_version")
         pbm.text("$prefix.max_version")
         pbm.text("$prefix.cipher_suites")
@@ -300,6 +301,11 @@ object TlsBlock {
 
         presetTriSummary("$prefix.fragment", presets.fragmentDefaultOn)
         presetTriSummary("$prefix.tls_tricks", presets.tlsTricksDefaultOn)
+        presetTextSummary("$prefix.handshake_timeout", "", "15s")
+        findPreference<EditTextPreference>("$prefix.handshake_timeout")?.setOnPreferenceChangeListener { row, newValue ->
+            (row as EditTextPreference).text = (newValue as String).trim()
+            false
+        }
         // the custom implementation fragments at the dialer and has no fallback delay (TLS.cpp:540-543)
         if (presets.fragmentImplementation == "custom") {
             findPreference<Preference>(delayKey)?.isEnabled = false
@@ -585,6 +591,8 @@ object TransportBlock {
             setVisible(type == "http" || type == "grpc", "$prefix.idle_timeout", "$prefix.ping_timeout")
             setVisible(type == "ws", "$prefix.max_early_data", "$prefix.early_data_header_name")
             setVisible(type == "grpc", "$prefix.service_name")
+            // QUIC handshakes ignore it (dialog_edit_profile_singbox.cpp updateTlsControlsEnabled)
+            findPreference<Preference>("tls.handshake_timeout")?.isEnabled = type != "quic"
         }
     }
 }
@@ -614,6 +622,7 @@ fun ValidationForm.bindProfileBlocks(outbound: Outbound) {
     if (outbound.hasTls()) {
         addAlias("tls.ech.query_server_name", "tls.ech.queryTarget")
         bind("tls.ech.queryTarget", ::echResolverRule).warning()
+        bind("tls.handshake_timeout", Validation.Rules.duration())
     }
     if (outbound.hasTransport()) {
         bind("transport.headers", ::headerLines)

@@ -534,8 +534,9 @@
         <item>MULTIPLEXING_MIDDLE</item>
         <item>MULTIPLEXING_HIGH</item>
     </string-array>
-    <string-array name="snell_supported_versions" translatable="false">
+    <string-array name="snell_versions" translatable="false">
         <item>4</item>
+        <item>5</item>
         <item>6</item>
     </string-array>
     <string-array name="masque_http_version_entry">
@@ -832,5 +833,15 @@
         <item>@string/warp_http3_fallback</item>
         <item>@string/warp_http3_only</item>
         <item>HTTP/2</item>
+    </string-array>
+    <string-array name="mieru_handshake_entry">
+        <item>@string/tri_state_default</item>
+        <item>HANDSHAKE_STANDARD</item>
+        <item>HANDSHAKE_NO_WAIT</item>
+    </string-array>
+    <string-array name="mieru_handshake_value" translatable="false">
+        <item></item>
+        <item>HANDSHAKE_STANDARD</item>
+        <item>HANDSHAKE_NO_WAIT</item>
     </string-array>
 </resources>

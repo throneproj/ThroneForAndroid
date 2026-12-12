@@ -22,8 +22,8 @@
             app:icon="@drawable/ic_baseline_update_24"
             app:key="version"
             app:title="@string/snell_version"
-            app:entries="@array/snell_supported_versions"
-            app:entryValues="@array/snell_supported_versions"
+            app:entries="@array/snell_versions"
+            app:entryValues="@array/snell_versions"
             app:defaultValue="4"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference

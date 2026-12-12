@@ -7,13 +7,24 @@ import io.nekohasekai.sagernet.outbound.BuildResult
 import io.nekohasekai.sagernet.outbound.Outbound
 import io.nekohasekai.sagernet.outbound.SecurityInfo
 import io.nekohasekai.sagernet.outbound.SecurityLevel
+import io.nekohasekai.sagernet.outbound.QtStrings
 import io.nekohasekai.sagernet.outbound.common.QuicFields
 import io.nekohasekai.sagernet.outbound.common.Tls
+import io.nekohasekai.sagernet.outbound.common.certificatePinsFromHex
+import io.nekohasekai.sagernet.outbound.config.WarpHop
+import io.nekohasekai.sagernet.outbound.json.JsonInput
 import io.nekohasekai.sagernet.outbound.json.JsonObject
 import io.nekohasekai.sagernet.outbound.json.JsonValues
+import io.nekohasekai.sagernet.outbound.link.Hosts
+import io.nekohasekai.sagernet.outbound.link.LinkCodec
+import io.nekohasekai.sagernet.outbound.link.LinkParser
+import io.nekohasekai.sagernet.outbound.link.LinkQuery
+import io.nekohasekai.sagernet.outbound.link.XrayOnlyLinkLayer
+import io.nekohasekai.sagernet.outbound.link.reportXrayOnlyLinkKeys
 import io.nekohasekai.sagernet.validation.Empty
 import io.nekohasekai.sagernet.validation.Issue
 import io.nekohasekai.sagernet.validation.ParseDiag
+import io.nekohasekai.sagernet.validation.Rule
 import io.nekohasekai.sagernet.validation.Severity
 import io.nekohasekai.sagernet.validation.Validation
 import io.nekohasekai.sagernet.validation.acceptOptional
@@ -22,6 +33,49 @@ import io.nekohasekai.sagernet.validation.jsonStringList
 import io.nekohasekai.sagernet.validation.vtr
 
 private val masqueHttpVersions = listOf("0", "2", "3")
+
+/** The edge Throne's WARP registration hands out; it serves both HTTP/3 and HTTP/2. */
+private const val MASQUE_WARP_ENDPOINT = "162.159.198.2"
+
+/** WARP gives every device this IPv4 address. */
+private const val MASQUE_WARP_ADDRESS = "172.16.0.2/32"
+
+/** mihomo's h3-l4proxy default, an edge that only proxies TCP. */
+private const val MASQUE_L4PROXY_SNI = "consumer-masque-proxy.cloudflareclient.com"
+
+private val MASQUE_PEM_ARMOUR = Regex("-----(BEGIN|END)[^-]*-----")
+private val MASQUE_SPACE = Regex("\\s+")
+private val MASQUE_LIST_SEPARATORS = Regex("[,\\s]+")
+
+/** Without a diagnostics scope (DB loads, clones) a parse keeps every value as it always did. */
+private fun masqueKeep(field: String, value: String, rule: Rule): Boolean =
+    !ParseDiag.active() || acceptOptional(field, rule(value), value)
+
+/** masqueLinkParams: Hiddify reads link keys in any case and without '_' or '-', so the same key comes in several spellings. */
+private fun masqueLinkParams(query: LinkQuery): Map<String, String> {
+    val params = HashMap<String, String>()
+    for ((key, value) in query.items) {
+        val name = LinkCodec.decodeComponent(key).lowercase().replace("_", "").replace("-", "")
+        if (!params.containsKey(name)) params[name] = QtStrings.trimmed(LinkCodec.decodeComponent(value))
+    }
+    return params
+}
+
+/** masqueLinkKey: the core takes padded standard base64 of DER; links also carry PEM armour, line breaks, the URL-safe alphabet or no padding. */
+private fun masqueLinkKey(raw: String): String {
+    var key = raw.replace(MASQUE_PEM_ARMOUR, "").replace(MASQUE_SPACE, "")
+    key = key.replace('-', '+').replace('_', '/').trimEnd('=')
+    if (key.isNotEmpty()) key += "=".repeat((4 - key.length % 4) % 4)
+    return key
+}
+
+/** masqueSignIn: the sign-in header of a generic MASQUE server, as 3x-ui writes it in place of a WARP key. */
+private fun masqueSignIn(query: LinkQuery): Boolean {
+    for (text in query.valueDecodings("headers", true)) {
+        if (JsonInput.parseObject(text).keys().any { it.equals("authorization", ignoreCase = true) }) return true
+    }
+    return false
+}
 
 /** The Checks of masque.h. */
 object MasqueChecks {
@@ -36,8 +90,8 @@ object MasqueChecks {
 }
 
 /**
- * masque (include/configs/outbounds/masque.h, src/configs/outbounds/masque.cpp): a sing-box endpoint.
- * No share link exists.
+ * masque (include/configs/outbounds/masque.h, src/configs/outbounds/masque.cpp): a sing-box endpoint. It exports no
+ * share link; masque:// links of other apps' WARP dialects are read.
  */
 class Masque : Outbound("masque") {
     @JvmField var private_key: String = ""
@@ -83,10 +137,108 @@ class Masque : Outbound("masque") {
         issues.addIssue(Severity.Error, "http_version", Validation.oneOf(version, masqueHttpVersions), version)
     }
 
+    /** masque::ParseFromLink (masque.cpp): the WARP dialects of v2rayNG, MahsaNG and Hiddify; a link for a generic MASQUE server is refused. */
+    override fun parseFromLink(link: String): Boolean {
+        // Split by hand: a '/' left raw in a base64 key would end QUrl's authority.
+        val schemeEnd = link.indexOf("://")
+        if (schemeEnd < 0) return false
+        val start = schemeEnd + 3
+        val hash = link.indexOf('#', start)
+        var authorityEnd = link.indexOf('?', start)
+        if (authorityEnd < 0 || (hash >= 0 && hash < authorityEnd)) authorityEnd = if (hash < 0) link.length else hash
+        val authority = link.substring(start, authorityEnd)
+        val at = authority.lastIndexOf('@')
+        val hostPort = authority.substring(at + 1).substringBefore('/')
+        val clean = link.substring(0, start) + hostPort + link.substring(authorityEnd)
+
+        val url = LinkParser.parse(clean)
+        if (!url.isValid) return false
+        val q = url.query
+        val params = masqueLinkParams(q)
+        fun param(vararg names: String): String = names.firstNotNullOfOrNull { name -> params[name]?.takeIf { it.isNotEmpty() } } ?: ""
+        val defaultSni = tls.server_name
+        super.parseFromLink(url)
+
+        // Hiddify passes the key as a parameter, with its device id in the user info; v2rayNG and MahsaNG put the key there.
+        var key = param("privatekey", "key")
+        if (key.isEmpty() && at > 0) key = QtStrings.trimmed(LinkCodec.decodeFully(authority.substring(0, at)))
+        if (key.isEmpty()) {
+            if (masqueSignIn(q)) ParseDiag.error("headers", vtr(R.string.validation_masque_link_sign_in))
+            else ParseDiag.error("private_key", vtr(R.string.validation_masque_link_no_key))
+            return false
+        }
+        private_key = masqueLinkKey(key)
+        peer_public_key = masqueLinkKey(param("publickey", "peer", "peerpublickey", "endpointpublickey"))
+
+        // Hiddify names a device by a host without a dot and puts the edge in a parameter.
+        val endpoint = param("endpoint", "endpoint6")
+        if (endpoint.isNotEmpty()) {
+            val (host, port) = WarpHop.splitEndpoint(endpoint, 443)
+            server = Hosts.toAceHost(host)
+            serverPort = port
+        } else if (!Hosts.isIpAddress(server) && !server.contains('.')) {
+            server = MASQUE_WARP_ENDPOINT
+            serverPort = 443
+        }
+        if (serverPort == 0) serverPort = 443
+
+        val addresses = ArrayList<String>()
+        for (name in listOf("address", "addr", "ip", "ipv4", "localaddress", "addr6", "ipv6addr")) {
+            addresses.addAll(QtStrings.splitSkipEmpty(params[name].orEmpty(), ","))
+        }
+        address = hostPrefixed(addresses).distinct().toMutableList()
+        if (ParseDiag.active()) address = address.filterTo(ArrayList()) { acceptOptional("address", Validation.cidr(it), it) }
+        if (address.isEmpty()) address.add(MASQUE_WARP_ADDRESS)
+        param("mtu").let { if (it.isNotEmpty() && masqueKeep("mtu", it, Validation.Rules.int(0, 65535))) mtu = QtStrings.toInt(it) }
+
+        // h2 or h3 alone pins that carrier, as the source apps do; anything else is HTTP/3 falling back to HTTP/2.
+        var carrier = param("transport", "vhttp", "alpn").lowercase()
+        val h2 = param("h2")
+        if (carrier.isEmpty() && (h2 == "1" || h2.lowercase() == "true")) carrier = "h2"
+        val carriers = carrier.split(MASQUE_LIST_SEPARATORS).filter { it.isNotEmpty() }
+        if ("h2" in carriers && "h3" !in carriers) {
+            http_version = 2
+            disable_version_fallback = false
+        } else if ("h3" in carriers && "h2" !in carriers) {
+            http_version = 3
+            disable_version_fallback = true
+        }
+
+        // TLS would read peer as the server name and alpn as its own; here they are the edge's key and the carrier.
+        tls.parseFromLink(url)
+        tls.enabled = true
+        tls.alpn.clear()
+        tls.server_name = param("sni", "masquesni", "servername").ifEmpty { defaultSni }
+        param("masqueinsecure").let { if (it.isNotEmpty()) tls.insecure = it == "1" || it.lowercase() == "true" }
+        // The peer key already pins the edge, and the core refuses a second pin beside it.
+        val pins = param("pin", "pinnedpeerpublickeysha256", "certificatepublickeysha256")
+        if (pins.isNotEmpty() && peer_public_key.isEmpty()) tls.certificate_public_key_sha256 = certificatePinsFromHex(QtStrings.splitSkipEmpty(pins, ","))
+
+        var keepalive = param("keepalive", "keepaliveperiod", "udpkeepaliveperiod")
+        if (keepalive.isNotEmpty()) {
+            // MahsaNG writes seconds.
+            if (Validation.toInt(keepalive) != null) keepalive += "s"
+            if (masqueKeep("keepalive", keepalive, Validation.Rules.duration())) quic.keep_alive_period = keepalive
+        }
+        // MahsaNG's Xray noise goes ahead of the QUIC handshake, as the opener's decoy does.
+        val noise = param("wnoise").lowercase()
+        if (http_version != 2 && noise.isNotEmpty() && noise != "none") dial.quic_opener = true
+
+        val generic = ArrayList<String>()
+        if (params["headers"].orEmpty().isNotEmpty()) generic.add("headers")
+        params["path"].orEmpty().let { if (it.isNotEmpty() && it != "/") generic.add("path") }
+        params["host"].orEmpty().let { if (it.isNotEmpty() && !it.equals("cloudflareaccess.com", ignoreCase = true)) generic.add("host") }
+        if (generic.isNotEmpty()) ParseDiag.warn(generic.joinToString(", "), vtr(R.string.validation_masque_link_generic))
+
+        val masksOk = reportXrayOnlyLinkKeys(q, if (http_version == 2) XrayOnlyLinkLayer.Tcp else XrayOnlyLinkLayer.Quic).usable
+        return masksOk && private_key.isNotEmpty() && server.isNotEmpty()
+    }
+
     /** masque::ParseFromClash (masque.cpp): mihomo never falls back between carriers, so `h2` pins HTTP/2 and anything else HTTP/3. */
     override fun parseFromClash(node: JsonObject): Boolean {
         val proxy = ClashProxy(node)
         if (proxy.type != "masque") return false
+        val defaultSni = tls.server_name
         baseParseFromClash(proxy)
         if (serverPort == 0) serverPort = 443
         private_key = proxy.string("private-key")
@@ -98,12 +250,29 @@ class Masque : Outbound("masque") {
         if (sni.isNotEmpty()) tls.server_name = sni
         tls.insecure = proxy.bool("skip-cert-verify")
         tls.enabled = true
-        if (proxy.string("network") == "h2") {
+        val network = proxy.string("network")
+        if (network == "h2") {
             http_version = 2
             disable_version_fallback = false
         } else {
             http_version = 3
             disable_version_fallback = true
+        }
+
+        // h3-l4proxy sends one TCP CONNECT per connection to a proxy-only edge; the same WARP device also runs the full tunnel.
+        if (network == "h3-l4proxy") {
+            ParseDiag.warn("network", vtr(R.string.validation_masque_l4proxy), network)
+            // The proxy mode needs no tunnel address, so the entry may have none.
+            if (address.isEmpty()) address.add(MASQUE_WARP_ADDRESS)
+            if (tls.server_name.equals(MASQUE_L4PROXY_SNI, ignoreCase = true)) tls.server_name = defaultSni
+        }
+        // The core always opens the tunnel at mihomo's default, https://cloudflareaccess.com.
+        val uri = QtStrings.trimmed(proxy.string("uri"))
+        if (uri.isNotEmpty()) {
+            val target = LinkParser.parse(uri)
+            val standard = target.host.equals("cloudflareaccess.com", ignoreCase = true) && target.port(443) == 443 &&
+                (target.path.isEmpty() || target.path == "/") && !uri.substringBefore('#').contains('?')
+            if (!standard) ParseDiag.warn("uri", vtr(R.string.validation_masque_uri), uri)
         }
         return private_key.isNotEmpty()
     }

@@ -33,6 +33,7 @@ abstract class StandardV2RaySettingsActivity<T : Outbound> : BindingSettingsActi
         pbm.text("security")
         pbm.text("flow")
         pbm.text("packet_encoding")
+        pbm.text("network")
         pbm.bool("global_padding")
         pbm.bool("authenticated_length")
         TransportBlock.bind(pbm)

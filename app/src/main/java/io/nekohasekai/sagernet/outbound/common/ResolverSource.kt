@@ -6,10 +6,13 @@ import io.nekohasekai.sagernet.outbound.BuildContext
 import io.nekohasekai.sagernet.outbound.QtStrings
 import io.nekohasekai.sagernet.outbound.json.JsonArray
 import io.nekohasekai.sagernet.outbound.json.JsonObject
+import io.nekohasekai.sagernet.outbound.json.JsonValues
 import io.nekohasekai.sagernet.outbound.json.jsonObjectOf
 import io.nekohasekai.sagernet.outbound.link.Hosts
+import io.nekohasekai.sagernet.outbound.link.LinkCodec
 import io.nekohasekai.sagernet.scan.IpListEntry
 import io.nekohasekai.sagernet.scan.IpListsRepo
+import io.nekohasekai.sagernet.validation.Empty
 import io.nekohasekai.sagernet.validation.Family
 import io.nekohasekai.sagernet.validation.ParseDiag
 import io.nekohasekai.sagernet.validation.Validation
@@ -116,6 +119,8 @@ object ResolverSources {
 
     private val URL_SCHEMES = listOf("udp", "tcp", "tls", "https")
 
+    private val TLS_OPTION_KEYS = listOf("sni", "insecure", "fp", "alpn")
+
     private enum class Kind { Skip, System, Host, Range, Url }
 
     private class Line {
@@ -126,6 +131,10 @@ object ResolverSources {
         var path = ""
         var bits = 0
         var v6 = false
+        var serverName = ""
+        var insecure = false
+        var fingerprint = ""
+        var alpn = ArrayList<String>()
         var error = ""
     }
 
@@ -163,12 +172,60 @@ object ResolverSources {
         return true
     }
 
+    // "custom" needs the padding settings of a whole TLS profile.
+    private fun usableFingerprint(fingerprint: String): Boolean =
+        fingerprint != "custom" && TlsChecks.singBoxFingerprint(fingerprint).isEmpty()
+
+    /** resolverSourceTlsOptions: the options of a tls:// or https:// dnstt line, named as in share links. */
+    private fun tlsOptions(query: String, line: Line): String {
+        val seen = HashSet<String>()
+        for (pair in query.split('&')) {
+            if (pair.isEmpty()) continue
+            val eq = pair.indexOf('=')
+            val key = QtStrings.trimmed(LinkCodec.decodeFully(if (eq < 0) pair else pair.substring(0, eq))).lowercase()
+            val raw = if (eq < 0) "" else pair.substring(eq + 1)
+            val value = QtStrings.trimmed(LinkCodec.decodeFully(raw))
+            if (key !in TLS_OPTION_KEYS) return vtr(R.string.validation_resolver_option_unknown, key)
+            if (!seen.add(key)) return vtr(R.string.validation_resolver_option_repeated, key)
+            when (key) {
+                "sni" -> {
+                    Validation.host(value, Empty.Allowed).let { if (it.isNotEmpty()) return it }
+                    line.serverName = Hosts.toAceHost(value)
+                    if (line.serverName.startsWith('[')) line.serverName = line.serverName.substring(1, line.serverName.length - 1)
+                }
+                "insecure" -> {
+                    val flag = value.lowercase()
+                    if (flag == "1" || flag == "true") line.insecure = true
+                    else if (flag.isNotEmpty() && flag != "0" && flag != "false") return vtr(R.string.validation_use_true_false)
+                }
+                "fp" -> {
+                    if (!usableFingerprint(value.lowercase())) return vtr(R.string.validation_tls_fingerprint_unknown, value)
+                    line.fingerprint = value.lowercase()
+                }
+                else -> {
+                    // Split before decoding, so an escaped comma stays inside its protocol.
+                    for (item in raw.split(',')) {
+                        val protocol = QtStrings.trimmed(LinkCodec.decodeFully(item))
+                        if (protocol.isNotEmpty()) line.alpn.add(protocol)
+                    }
+                }
+            }
+        }
+        return ""
+    }
+
     private fun parseUrl(text: String, flavor: ResolverFlavor): Line {
         val invalid = { failed(shapeMessage(flavor)) }
         val sep = text.indexOf("://")
         val scheme = text.substring(0, sep).lowercase()
         if (scheme !in URL_SCHEMES || (flavor == ResolverFlavor.Xdns && scheme == "tls")) return invalid()
         var authority = text.substring(sep + 3)
+        var options = ""
+        val mark = if (isDnstt(flavor)) authority.indexOf('?') else -1
+        if (mark >= 0) {
+            options = authority.substring(mark + 1)
+            authority = authority.substring(0, mark)
+        }
         var path = ""
         val slash = authority.indexOf('/')
         if (slash >= 0) {
@@ -176,7 +233,7 @@ object ResolverSources {
             authority = authority.substring(0, slash)
         }
         val bad = { c: Char -> QtStrings.isSpace(c) || c == '?' || c == '#' || c == '@' }
-        if (authority.isEmpty() || authority.any(bad) || path.any(bad)) return invalid()
+        if (authority.isEmpty() || authority.any(bad) || path.any(bad) || options.any(bad)) return invalid()
         if (path.isNotEmpty() && path != "/" && scheme != "https") return failed(vtr(R.string.validation_resolver_path))
         var host = authority
         var port: String? = null
@@ -210,6 +267,9 @@ object ResolverSources {
         line.host = if (Validation.ip(host).isEmpty()) canonicalIp(host) else Hosts.toAceHost(host)
         line.v6 = host.contains(':')
         line.path = if (path == "/") "" else path
+        if (mark >= 0) {
+            line.error = if (scheme != "tls" && scheme != "https") vtr(R.string.validation_resolver_options_tls_only) else tlsOptions(options, line)
+        }
         return line
     }
 
@@ -373,9 +433,12 @@ object ResolverSources {
         if (line.scheme == "https" && line.path.isNotEmpty()) obj["path"] = line.path
         if (line.scheme == "tls" || line.scheme == "https") {
             val tls = jsonObjectOf("enabled" to true)
-            if (Validation.ip(line.host).isNotEmpty()) tls["server_name"] = line.host
-            // uTLS::Build's rule: the global fingerprint, never "unsafe".
-            val fingerprint = QtStrings.trimmed(utlsFingerprint)
+            if (line.serverName.isNotEmpty()) tls["server_name"] = line.serverName
+            else if (Validation.ip(line.host).isNotEmpty()) tls["server_name"] = line.host
+            if (line.insecure) tls["insecure"] = true
+            if (line.alpn.isNotEmpty()) tls["alpn"] = JsonValues.stringArray(line.alpn)
+            // uTLS::Build's rule: the line's fingerprint, else the global one, never "unsafe".
+            val fingerprint = line.fingerprint.ifEmpty { QtStrings.trimmed(utlsFingerprint) }
             if (fingerprint.isNotEmpty() && fingerprint != TLS_UNSAFE_FINGERPRINT) {
                 tls["utls"] = jsonObjectOf("enabled" to true, "fingerprint" to fingerprint)
             }
@@ -384,7 +447,48 @@ object ResolverSources {
         return obj
     }
 
-    private fun key(obj: JsonObject): String = "${obj.string("type")}|${obj.string("server")}|${obj.int("server_port")}|${obj.string("path")}"
+    private fun key(obj: JsonObject): String {
+        val key = "${obj.string("type")}|${obj.string("server")}|${obj.int("server_port")}|${obj.string("path")}"
+        return if (obj.isObject("tls")) key + "|" + obj.obj("tls").toCompact() else key
+    }
+
+    /** resolverSourceJsonSet: whether a sing-box TLS value is set to something a resolver line would lose. */
+    private fun jsonSet(value: Any?): Boolean = when (value) {
+        is Boolean -> value
+        is Long -> value != 0L
+        is Double -> value != 0.0
+        is String -> QtStrings.trimmed(value).isNotEmpty()
+        is JsonArray -> value.isNotEmpty()
+        is JsonObject -> if (value.contains("enabled")) value.bool("enabled") else value.isNotEmpty()
+        else -> false
+    }
+
+    private val TLS_LINE_KEPT = listOf("enabled", "server_name", "insecure", "utls", "alpn")
+
+    /** resolverSourceTlsLine: a sing-box resolver's TLS settings as line options; set ones a line cannot carry go to [dropped]. */
+    private fun tlsLine(tls: JsonObject, server: String, dropped: MutableList<String>): String {
+        val options = ArrayList<String>()
+        val name = Hosts.toAceHost(QtStrings.trimmed(tls.string("server_name")))
+        if (name.isNotEmpty() && !name.equals(server, ignoreCase = true)) {
+            if (Validation.host(name).isEmpty()) options.add("sni=" + LinkCodec.percentEncodeAll(name)) else dropped.add("server_name")
+        }
+        if (tls.bool("insecure")) options.add("insecure=1")
+        val utls = tls.obj("utls")
+        if (utls.bool("enabled")) {
+            // sing-box's own default when uTLS is on without a fingerprint.
+            val fingerprint = QtStrings.trimmed(utls.string("fingerprint")).lowercase().ifEmpty { "chrome" }
+            if (usableFingerprint(fingerprint)) options.add("fp=$fingerprint") else dropped.add("utls")
+        }
+        val alpn = tls["alpn"]
+        val protocols = (if (alpn is JsonArray) alpn.toList() else listOf(alpn)).mapNotNull { item ->
+            QtStrings.trimmed(item as? String ?: "").takeIf { it.isNotEmpty() }?.let { LinkCodec.percentEncodeAll(it).replace("%2F", "/") }
+        }
+        if (protocols.isNotEmpty()) options.add("alpn=" + protocols.joinToString(","))
+        for (key in tls.sortedKeys()) {
+            if (key !in TLS_LINE_KEPT && jsonSet(tls[key])) dropped.add(key)
+        }
+        return options.joinToString("&")
+    }
 
     /** ResolverLimit: the most resolvers used, typed lines first, then the IP list; MasterDns shares its pair limit among the [domains]. */
     @JvmStatic
@@ -537,8 +641,13 @@ object ResolverSources {
             val path = QtStrings.trimmed(obj.string("path"))
             if (type == "https" && path.isNotEmpty()) line += if (path.startsWith('/')) path else "/$path"
         }
-        val serverName = QtStrings.trimmed(obj.obj("tls").string("server_name"))
-        val why = if (serverName.isNotEmpty() && Hosts.toAceHost(serverName) != server) vtr(R.string.validation_resolver_server_name) else ""
+        var why = ""
+        if (type == "tls" || type == "https") {
+            val dropped = ArrayList<String>()
+            val options = tlsLine(obj.obj("tls"), server, dropped)
+            if (options.isNotEmpty()) line += "?$options"
+            if (dropped.isNotEmpty()) why = vtr(R.string.validation_resolver_tls_dropped, dropped.joinToString(", "))
+        }
         return DnsttResolverLine(line, tcpFallback, why)
     }
 
