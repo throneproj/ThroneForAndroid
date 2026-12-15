@@ -24,9 +24,9 @@ import java.text.DateFormat
 import java.util.Date
 
 /**
- * Settings › Core › Xray geo assets: where geoip.dat and geosite.dat come from (the provider combos of
- * dialog_basic_settings.cpp:260-290) and the installed files with "Download now" (:510-575). A changed source drops
- * the file it replaces; the next config that needs it downloads it again.
+ * Settings › Routing › Xray geo assets, also in the Routing screen's menu: where geoip.dat and geosite.dat come from
+ * (the provider combos of dialog_basic_settings.cpp:260-290) and the installed files with "Download now" (:510-575).
+ * A changed source drops the file it replaces; the next config that needs it downloads it again.
  */
 class XrayGeoSettingsFragment : SettingsScreenFragment(R.xml.settings_xray_geo) {
 

@@ -56,7 +56,7 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Tools › Backup: the desktop's "Backup and Restore" (dialog_basic_settings.cpp:575-835) on `.thrbackup` files. A
+ * Backup & restore: the desktop's "Backup and Restore" (dialog_basic_settings.cpp:575-835) on `.thrbackup` files. A
  * backup (saved, shared or uploaded to WebDAV) holds the checked parts; a restore accepts any stream that starts
  * with "THRN", shows the desktop's part dialog, stops the service and restarts the app afterwards.
  */

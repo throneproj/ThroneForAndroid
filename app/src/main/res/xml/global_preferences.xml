@@ -67,6 +67,7 @@
         app:summary="@string/settings_diagnostics_sum"
         app:title="@string/settings_diagnostics" />
     <Preference
+        app:fragment="io.nekohasekai.sagernet.ui.BackupFragment"
         app:icon="@drawable/ic_file_cloud_queue"
         app:key="settingsBackup"
         app:summary="@string/settings_backup_sum"

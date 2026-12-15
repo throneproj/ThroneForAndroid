@@ -49,9 +49,6 @@ class SettingsFragment : ToolbarFragment(R.layout.layout_config_settings),
             childFragmentManager.beginTransaction()
                 .replace(R.id.settings, SettingsPreferenceFragment())
                 .commitAllowingStateLoss()
-            arguments?.getString(ARG_SCREEN)?.let { name ->
-                openScreen(name, arguments?.getCharSequence(ARG_SCREEN_TITLE), Bundle())
-            }
         }
         syncToolbar()
     }
@@ -77,19 +74,6 @@ class SettingsFragment : ToolbarFragment(R.layout.layout_config_settings),
             .replace(R.id.settings, fragment)
             .addToBackStack(null)
             .commitAllowingStateLoss()
-    }
-
-    companion object {
-        private const val ARG_SCREEN = "screen"
-        private const val ARG_SCREEN_TITLE = "screenTitle"
-
-        /** The settings with the sub-screen [fragmentClass] open on top of the root. */
-        fun forScreen(fragmentClass: String, title: CharSequence) = SettingsFragment().apply {
-            arguments = Bundle().apply {
-                putString(ARG_SCREEN, fragmentClass)
-                putCharSequence(ARG_SCREEN_TITLE, title)
-            }
-        }
     }
 
     private fun syncToolbar() {

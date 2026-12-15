@@ -90,8 +90,8 @@ fun View.crossFadeFrom(other: View) {
 fun Fragment.snackbar(textId: Int) = snackbar(getString(textId))
 
 fun Fragment.snackbar(text: CharSequence): Snackbar {
-    // 1. the fragment's activity
-    (activity as? MainActivity)?.takeIf { it.window != null }?.let { host ->
+    // 1. the fragment's activity (MainActivity or a settings screen over it)
+    (activity as? ThemedActivity)?.takeIf { it.window != null }?.let { host ->
         try {
             return host.snackbar(text)
         } catch (e: Exception) {
@@ -123,7 +123,7 @@ fun Fragment.snackbar(text: CharSequence): Snackbar {
 
 /** [snackbar] with a Toast fallback when no host is usable; never throws. */
 fun Fragment.safeSnackbar(text: CharSequence) {
-    val host = activity as? MainActivity ?: MessageStore.getCurrentActivity() as? MainActivity
+    val host = activity as? ThemedActivity ?: MessageStore.getCurrentActivity() as? MainActivity
     if (host != null && host.window != null) {
         try {
             host.snackbar(text).show()

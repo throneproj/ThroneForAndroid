@@ -5,7 +5,7 @@
     <string name="github">کد منبع</string>
     <string name="app_version">نسخه برنامه</string>
     <string name="version_x">نسخه (%s)</string>
-    <string name="menu_configuration">پیکربندی</string>
+    <string name="menu_configuration">پروفایل‌ها</string>
     <string name="menu_group">گروه‌ها</string>
     <string name="menu_about">درباره برنامه</string>
     <string name="theme">ظاهر</string>
@@ -13,7 +13,7 @@
     <string name="quick_toggle">تغییر وضعیت</string>
     <string name="quick_enable">فعال‌سازی</string>
     <string name="quick_disable">غیرفعال‌سازی</string>
-    <string name="menu_dashboard">sing-box تنظیمات</string>
+    <string name="menu_dashboard">داشبورد sing-box</string>
     <!-- externel -->
     <string name="action_copy">کپی</string>
     <!-- group -->
@@ -209,8 +209,7 @@
     <string name="ssh_auth_type_none">هیچ کدام</string>
     <string name="ssh_private_key">کلید خصوصی</string>
     <string name="ssh_private_key_passphrase">عبارات عبور کلید خصوصی</string>
-    <string name="menu_tools">ابزارها</string>
-    <string name="menu_log">آمار و اطلاعات</string>
+    <string name="menu_log">گزارش‌ها</string>
     <string name="clear_logcat">پاک‌کردن اطلاعات Logcat</string>
     <string name="wireguard_local_address">نشانی محلی</string>
     <string name="wireguard_public_key">کلید عمومی همتا</string>
@@ -415,6 +414,7 @@
     <string name="anytls_idle_session_timeout">مهلت نشست بیکار</string>
     <string name="anytls_min_idle_session">حداقل نشست‌های بیکار</string>
     <string name="app_not_installed">%s (نصب نشده)</string>
+    <string name="route_add">افزودن پروفایل مسیریابی</string>
     <string name="auto_connect_superseded">جایگزین‌شده توسط VPN همیشه‌روشن</string>
     <string name="auto_update_interval">بازه به‌روزرسانی</string>
     <string name="auto_update_interval_sum">%d دقیقه</string>
@@ -649,6 +649,7 @@
     <string name="cag_private_range_bypass">دور زدن محدوده خصوصی</string>
     <string name="cag_profile_list">فهرست پروفایل‌ها</string>
     <string name="cag_remote_profiles">پروفایل‌های مسیریابی راه دور</string>
+    <string name="cag_route_data">فهرست‌ها و داده‌های جغرافیایی</string>
     <string name="cag_route_profiles">پروفایل‌های مسیریابی</string>
     <string name="cag_security">امنیت</string>
     <string name="cag_statistics">آمار</string>
@@ -1073,11 +1074,14 @@
     <string name="route_clone">شبیه‌سازی</string>
     <string name="route_cloned">%s اضافه شد</string>
     <string name="route_delete_last">پروفایل‌های مسیریابی نمی‌توانند خالی باشند، پروفایل دیگری اضافه کنید یا این را ویرایش کنید</string>
-    <string name="route_download_empty">بسته پروفایل مسیریابی موجود نیست. فهرست مخزن را تازه کنید و دوباره تلاش کنید.</string>
-    <string name="route_download_profiles">دانلود پروفایل‌ها</string>
+    <string name="route_download_empty">هیچ پروفایل داخلی پیدا نشد.</string>
+    <string name="route_refresh_list">تازه‌سازی</string>
+    <string name="route_country_china">چین</string>
+    <string name="route_country_iran">ایران</string>
+    <string name="route_country_russia">روسیه</string>
+    <string name="route_download_profiles">پروفایل‌های داخلی</string>
     <string name="route_export_package_note">قوانینی که با برنامه‌ها مطابقت دارند فقط روی اندروید کار می‌کنند. دسکتاپ شرط برنامه را نادیده می‌گیرد، بنابراین چنین قانونی با هر اتصالی مطابقت می‌یابد.</string>
     <string name="route_export_warnings_title">با هشدار برون‌بری شد</string>
-    <string name="route_import">درون‌ریزی</string>
     <string name="route_import_clipboard_profile">پروفایل مسیریابی \"%s\" از حافظه درون‌ریزی شود؟</string>
     <string name="route_import_clipboard_rules">فهرست قوانین مسیریابی از حافظه درون‌ریزی شود؟</string>
     <string name="route_import_clipboard_title">درون‌ریزی از حافظه</string>
@@ -1101,9 +1105,8 @@
     <string name="route_item_remote_never">راه دور · هنوز به‌روزرسانی نشده</string>
     <string name="route_item_remote_updated">راه دور · به‌روزرسانی‌شده %s</string>
     <string name="route_link_copied">کپی شد!</string>
-    <string name="route_new">جدید</string>
-    <string name="route_new_remote">پروفایل راه دور</string>
-    <string name="route_new_structured">پروفایل ساخت‌یافته</string>
+    <string name="route_new_remote">پروفایل راه دور از URL</string>
+    <string name="route_new_structured">پروفایل جدید</string>
     <string name="route_options">گزینه‌های بیشتر</string>
     <string name="route_profile_add_rule">افزودن قانون</string>
     <string name="route_profile_auto_update">به‌روزرسانی خودکار</string>
@@ -1130,8 +1133,6 @@
     <string name="route_profile_title">پروفایل مسیریابی</string>
     <string name="route_profile_url">URL</string>
     <string name="route_profile_url_hint">https://… (پیوند throne://route، base64، یا JSON)</string>
-    <string name="route_profiles">پروفایل‌های مسیریابی</string>
-    <string name="route_profiles_sum">ایجاد، ویرایش، درون‌ریزی و دانلود پروفایل‌های مسیریابی</string>
     <string name="route_raw_not_usable">پروفایل‌های مسیریابی خام از دسکتاپ Throne را نمی‌توان روی اندروید استفاده کرد.</string>
     <string name="route_raw_notice">این پروفایل مسیریابی خام روی دسکتاپ Throne ساخته شده است. بدون تغییر نگه داشته می‌شود تا پشتیبان‌ها آن را به دسکتاپ بازگردانند؛ اندروید نمی‌تواند آن را ویرایش یا استفاده کند.</string>
     <string name="route_raw_fallback_log">پروفایل مسیریابی خام «%1$s» از دسکتاپ Throne را نمی‌توان روی اندروید استفاده کرد؛ به‌جای آن با «%2$s» مسیریابی می‌شود.</string>
@@ -1142,7 +1143,6 @@
     <string name="route_remote_add_title">افزودن پروفایل‌های مسیریابی راه دور</string>
     <string name="route_remote_auto_update">به‌روزرسانی خودکار</string>
     <string name="route_remote_invalid">پیوند حاوی هیچ پروفایل مسیریابی راه دور معتبری نبود.</string>
-    <string name="route_repo_done">فهرست مخزن تازه شد: %1$d مجموعه قانون، %2$d بسته پروفایل</string>
     <string name="route_repo_failed">برخی فایل‌ها دانلود نشدند:\n%s</string>
     <string name="route_repo_running">در حال دانلود فهرست مجموعه قوانین و پروفایل‌های مسیریابی…</string>
     <string name="route_rule_action">کنش</string>
@@ -1216,7 +1216,7 @@
     <string name="route_summary_private_source_ip">IP مبدأ خصوصی</string>
     <string name="route_switched">پروفایل مسیریابی: %s</string>
     <string name="route_group_keeps_own">گروه \"%1$s\" از پروفایل مسیریابی خودش استفاده می‌کند، بنابراین پروفایل در حال اجرا همان را نگه می‌دارد.</string>
-    <string name="route_update_all">به‌روزرسانی همه پروفایل‌های راه دور</string>
+    <string name="route_update_all">به‌روزرسانی پروفایل‌های راه دور</string>
     <string name="route_update_cancelled">لغو شد: %1$d از %2$d به‌روزرسانی شد، %3$d شکست خورد.</string>
     <string name="route_update_cancelled_title">به‌روزرسانی لغو شد</string>
     <string name="route_update_cancelling">در حال لغو…</string>
@@ -1258,7 +1258,7 @@
     <string name="settings_presets">از پیش‌تنظیم‌ها</string>
     <string name="settings_presets_sum">مالتی‌پلکس، قطعه‌بندی TLS، uTLS، پیش‌فرض‌های HTTP/2 و QUIC</string>
     <string name="settings_routing">مسیریابی</string>
-    <string name="settings_routing_sum">استراتژی‌های دامنه، آینه مجموعه قوانین، AdBlock، به‌روزرسانی پروفایل‌ها</string>
+    <string name="settings_routing_sum">استراتژی‌های دامنه، مجموعه قوانین، AdBlock، فهرست‌های IP، داده‌های جغرافیایی</string>
     <string name="settings_subscriptions_sum">به‌روزرسانی خودکار، شناسه سخت‌افزار، عامل کاربر، درخواست‌های خود برنامه</string>
     <string name="settings_testing">آزمایش</string>
     <string name="settings_testing_sum">آزمایش‌های تأخیر و سرعت</string>
@@ -3152,7 +3152,6 @@
         <item quantity="one">%d نقطه پایانی یافت شد</item>
         <item quantity="other">%d نقطه پایانی یافت شدند</item>
     </plurals>
-    <string name="iplist_manage">مدیریت فهرست‌های IP</string>
     <string name="iplist_title">فهرست‌های IP</string>
     <string name="iplist_empty">هنوز هیچ فهرست IP وجود ندارد.</string>
     <string name="iplist_new">جدید</string>

@@ -260,7 +260,6 @@
     <string name="ssh_auth_type_none">None</string>
     <string name="ssh_private_key">Private key</string>
     <string name="ssh_private_key_passphrase">Private key passphrase</string>
-    <string name="menu_tools">Tools</string>
     <string name="menu_log">Logs</string>
     <string name="clear_logcat">Clear logs</string>
     <string name="wireguard_local_address">Local address</string>
@@ -668,7 +667,7 @@
     <string name="settings_tun">TUN / VPN</string>
     <string name="settings_tun_sum">Stack, MTU, IPv6, private ranges, per-app proxy</string>
     <string name="settings_routing">Routing</string>
-    <string name="settings_routing_sum">Domain strategies, rule-set mirror, AdBlock, profile updates</string>
+    <string name="settings_routing_sum">Domain strategies, rule-sets, AdBlock, IP lists, geo assets</string>
     <string name="settings_dns">DNS</string>
     <string name="settings_dns_sum">DNS servers, FakeIP, predefined answers, cache</string>
     <string name="settings_presets">Presets</string>
@@ -694,6 +693,7 @@
     <string name="cag_tun_address">Tun address</string>
     <string name="cag_common">Common</string>
     <string name="cag_remote_profiles">Remote route profiles</string>
+    <string name="cag_route_data">Lists and geo assets</string>
     <string name="cag_dns_servers">Servers</string>
     <string name="cag_cache">Cache</string>
     <string name="cag_mux_sing_box">Multiplex (sing-box)</string>
@@ -864,13 +864,16 @@
     <!-- routing: route profiles, rules and pickers -->
     <string name="picker_selected">%d selected</string>
     <string name="app_not_installed">%s (not installed)</string>
-    <string name="route_new">New</string>
-    <string name="route_new_structured">Structured profile</string>
-    <string name="route_new_remote">Remote profile</string>
-    <string name="route_import">Import</string>
-    <string name="route_download_profiles">Download profiles</string>
-    <string name="route_download_empty">No route profile bundles are available. Refresh the repository list and try again.</string>
-    <string name="route_update_all">Update all remote profiles</string>
+    <string name="route_add">Add routing profile</string>
+    <string name="route_new_structured">New profile</string>
+    <string name="route_new_remote">Remote profile from URL</string>
+    <string name="route_download_profiles">Built-in profiles</string>
+    <string name="route_download_empty">No built-in profiles found.</string>
+    <string name="route_refresh_list">Refresh</string>
+    <string name="route_country_china">China</string>
+    <string name="route_country_iran">Iran</string>
+    <string name="route_country_russia">Russia</string>
+    <string name="route_update_all">Update remote profiles</string>
     <string name="route_update_rule_sets">Update rule-sets</string>
     <string name="route_refresh_repo">Refresh repository list</string>
     <string name="route_settings">Routing settings</string>
@@ -945,12 +948,9 @@
         <item quantity="other">%d remote rule-sets refreshed</item>
     </plurals>
     <string name="route_repo_running">Downloading the rule-set list and the route profiles…</string>
-    <string name="route_repo_done">Repository list refreshed: %1$d rule-sets, %2$d profile bundles</string>
     <string name="route_repo_failed">Some files could not be downloaded:\n%s</string>
     <string name="route_profile_quick_switch">Routing profile</string>
     <string name="route_profile_current">Current routing profile</string>
-    <string name="route_profiles">Routing profiles</string>
-    <string name="route_profiles_sum">Create, edit, import and download routing profiles</string>
     <string name="cag_route_profiles">Routing profiles</string>
     <string name="route_profile_title">Route profile</string>
     <string name="route_profile_name">Name</string>
@@ -2863,7 +2863,7 @@
     <string name="subs_filter_unknown_type">Unknown protocol in Remove types, ignored: %1$s</string>
     <string name="subs_running_updated_later">%1$s was changed by the update while running; the change applies on its next start.</string>
     <string name="subs_running_updated_reconnect">%1$s was changed by the update; reconnecting with its new settings.</string>
-    <string name="route_tester">Route path lookup</string>
+    <string name="route_tester">Route lookup</string>
     <string name="route_tester_target">Test against</string>
     <string name="route_tester_target_running">Running configuration</string>
     <string name="route_tester_draft">%1$s (unsaved changes)</string>
@@ -3318,7 +3318,6 @@
     </plurals>
 
     <!-- IP lists manager and editor, endpoint and resolver sources -->
-    <string name="iplist_manage">Manage IP lists</string>
     <string name="iplist_title">IP lists</string>
     <string name="iplist_empty">No IP lists yet.</string>
     <string name="iplist_new">New</string>

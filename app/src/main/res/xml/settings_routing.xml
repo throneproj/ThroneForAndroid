@@ -2,12 +2,6 @@
 <PreferenceScreen xmlns:app="http://schemas.android.com/apk/res-auto">
     <PreferenceCategory app:title="@string/cag_route_profiles">
         <Preference
-            app:icon="@drawable/ic_maps_directions"
-            app:key="routeProfiles"
-            app:persistent="false"
-            app:summary="@string/route_profiles_sum"
-            app:title="@string/route_profiles" />
-        <Preference
             app:icon="@drawable/ic_baseline_legend_toggle_24"
             app:key="currentRouteProfile"
             app:persistent="false"
@@ -53,6 +47,21 @@
             app:key="routeAutoUpdateInterval"
             app:persistent="false"
             app:title="@string/auto_update_interval" />
+    </PreferenceCategory>
+
+    <PreferenceCategory app:title="@string/cag_route_data">
+        <Preference
+            app:icon="@drawable/ic_baseline_filter_list_24"
+            app:key="routeIpLists"
+            app:persistent="false"
+            app:title="@string/iplist_title" />
+        <Preference
+            app:fragment="io.nekohasekai.sagernet.ui.settings.XrayGeoSettingsFragment"
+            app:icon="@drawable/baseline_public_24"
+            app:key="xrayGeoAssets"
+            app:persistent="false"
+            app:summary="@string/xray_geo_assets_sum"
+            app:title="@string/xray_geo_assets" />
     </PreferenceCategory>
 
     <PreferenceCategory app:title="@string/warp_settings">

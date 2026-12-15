@@ -63,7 +63,7 @@ class GeneralSettingsFragment : SettingsScreenFragment(R.xml.settings_general) {
             pref<Preference>(Key.METERED_NETWORK).remove()
         }
         pref<SwitchPreference>(Key.HIDE_FROM_RECENT_APPS).setOnPreferenceChangeListener { _, newValue ->
-            (activity as? MainActivity)?.applyHideFromRecentApps(newValue as Boolean)
+            MainActivity.applyHideFromRecentApps(requireContext(), newValue as Boolean)
             true
         }
         reloadOn(Key.METERED_NETWORK, Key.ALLOW_BYPASS)

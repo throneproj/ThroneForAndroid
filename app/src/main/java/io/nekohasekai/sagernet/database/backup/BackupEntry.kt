@@ -13,7 +13,7 @@ object BackupEntry {
     private var pending: Uri? = null
 
     /**
-     * True when [uri] starts with the "THRN" magic; then Tools › Backup opens with the restore dialog for it. The
+     * True when [uri] starts with the "THRN" magic; then Backup & restore opens with the restore dialog for it. The
      * magic is read on the calling thread.
      */
     fun open(activity: FragmentActivity, uri: Uri): Boolean {
@@ -27,7 +27,7 @@ object BackupEntry {
         synchronized(this) { pending = uri }
         activity.runOnUiThread {
             if (activity is MainActivity) {
-                activity.displayFragmentWithId(R.id.nav_tools)
+                activity.displayFragmentWithId(R.id.nav_backup)
             } else {
                 activity.startActivity(
                     Intent(activity, MainActivity::class.java).setAction(Intent.ACTION_VIEW).setData(uri)
@@ -38,6 +38,6 @@ object BackupEntry {
         return true
     }
 
-    /** The Uri [open] handed to the Tools screen, once. */
+    /** The Uri [open] handed to the Backup & restore page, once. */
     fun takePending(): Uri? = synchronized(this) { pending.also { pending = null } }
 }

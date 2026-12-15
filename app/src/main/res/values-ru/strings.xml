@@ -68,7 +68,7 @@
 <string name="direct_dns">Прямой DNS</string>
 <string name="disable">Отключить</string>
 <string name="dns_routing_message">Разрешить домены в обходных маршрутах с помощью Direct DNS. Помните о потенциальных утечках DNS</string>
-<string name="document">Документы</string>
+    <string name="document">Документация</string>
 <string name="early_data_header_name">Имя заголовка ранних данных</string>
 <string name="ech_config">Конфигурация ECH</string>
 <string name="edit">Редактировать</string>
@@ -111,12 +111,11 @@
 <string name="log_level">Тип журнала</string>
 <string name="log_level_help">Удерживайте для настройки размера буфера.</string>
 <string name="menu_about">О приложении</string>
-<string name="menu_configuration">Конфигурация</string>
+    <string name="menu_configuration">Профили</string>
 <string name="menu_dashboard">Панель sing-box</string>
 <string name="menu_group">Группы</string>
 <string name="menu_log">Журналы</string>
-<string name="menu_route">Маршруты</string>
-<string name="menu_tools">Инструменты</string>
+    <string name="menu_route">Маршрутизация</string>
 <string name="metered">Подсказка о соединении с лимитным тарифным планом</string>
 <string name="metered_summary">Подсказывать системе, что VPN следует рассматривать как сеть с лимитным тарифным планом</string>
 <string name="allow_bypass">Разрешить приложениям обходить VPN</string>
@@ -392,6 +391,7 @@
     <string name="anytls_idle_session_timeout">Тайм-аут простоя сессии</string>
     <string name="anytls_min_idle_session">Минимум простаивающих сессий</string>
     <string name="app_not_installed">%s (не установлено)</string>
+    <string name="route_add">Добавить маршрутизирующий профиль</string>
     <string name="auto_connect_superseded">Переопределяется всегда активным VPN</string>
     <string name="auto_update_interval">Интервал обновления</string>
     <string name="auto_update_interval_sum">%d мин</string>
@@ -629,6 +629,7 @@
     <string name="cag_private_range_bypass">Обход частных диапазонов</string>
     <string name="cag_profile_list">Список профилей</string>
     <string name="cag_remote_profiles">Удалённые маршрутизирующие профили</string>
+    <string name="cag_route_data">Списки и геоданные</string>
     <string name="cag_route_profiles">Маршрутизирующие профили</string>
     <string name="cag_security">Безопасность</string>
     <string name="cag_statistics">Статистика</string>
@@ -1053,11 +1054,14 @@
     <string name="route_clone">Клонировать</string>
     <string name="route_cloned">Добавлено: %s</string>
     <string name="route_delete_last">Список маршрутизирующих профилей не может быть пустым; добавьте другой профиль или отредактируйте этот</string>
-    <string name="route_download_empty">Нет доступных пакетов маршрутизирующих профилей. Обновите список репозиториев и повторите попытку.</string>
-    <string name="route_download_profiles">Загрузить профили</string>
+    <string name="route_download_empty">Встроенные профили не найдены.</string>
+    <string name="route_refresh_list">Обновить</string>
+    <string name="route_country_china">Китай</string>
+    <string name="route_country_iran">Иран</string>
+    <string name="route_country_russia">Россия</string>
+    <string name="route_download_profiles">Встроенные профили</string>
     <string name="route_export_package_note">Правила с условием по приложению работают только на Android. Рабочий стол игнорирует это условие, и там такое правило совпадает с каждым соединением.</string>
     <string name="route_export_warnings_title">Экспортировано с предупреждениями</string>
-    <string name="route_import">Импорт</string>
     <string name="route_import_clipboard_profile">Импортировать маршрутизирующий профиль «%s» из буфера обмена?</string>
     <string name="route_import_clipboard_rules">Импортировать список маршрутизирующих правил из буфера обмена?</string>
     <string name="route_import_clipboard_title">Импорт из буфера обмена</string>
@@ -1081,9 +1085,8 @@
     <string name="route_item_remote_never">Удалённый · ещё не обновлялся</string>
     <string name="route_item_remote_updated">Удалённый · обновлён %s</string>
     <string name="route_link_copied">Скопировано!</string>
-    <string name="route_new">Создать</string>
-    <string name="route_new_remote">Удалённый профиль</string>
-    <string name="route_new_structured">Структурированный профиль</string>
+    <string name="route_new_remote">Удалённый профиль по ссылке</string>
+    <string name="route_new_structured">Новый профиль</string>
     <string name="route_options">Другие параметры</string>
     <string name="route_profile_add_rule">Добавить правило</string>
     <string name="route_profile_auto_update">Автообновление</string>
@@ -1110,8 +1113,6 @@
     <string name="route_profile_title">Маршрутный профиль</string>
     <string name="route_profile_url">URL</string>
     <string name="route_profile_url_hint">https://… (ссылка throne://route, base64 или JSON)</string>
-    <string name="route_profiles">Маршрутизирующие профили</string>
-    <string name="route_profiles_sum">Создание, редактирование, импорт и загрузка маршрутизирующих профилей</string>
     <string name="route_raw_not_usable">Необработанные маршрутизирующие профили из Throne desktop нельзя использовать на Android.</string>
     <string name="route_raw_notice">Этот необработанный маршрутизирующий профиль создан в Throne desktop. Он сохранён без изменений, чтобы резервные копии вернули его на рабочий стол; Android не может его редактировать или использовать.</string>
     <string name="route_raw_fallback_log">Необработанный маршрутизирующий профиль «%1$s» из Throne desktop нельзя использовать на Android; вместо него используется «%2$s».</string>
@@ -1122,7 +1123,6 @@
     <string name="route_remote_add_title">Добавить удалённые маршрутизирующие профили</string>
     <string name="route_remote_auto_update">Автообновление</string>
     <string name="route_remote_invalid">В ссылке не оказалось допустимых удалённых маршрутизирующих профилей.</string>
-    <string name="route_repo_done">Список репозиториев обновлён: наборов правил — %1$d, пакетов профилей — %2$d</string>
     <string name="route_repo_failed">Не удалось загрузить некоторые файлы:\n%s</string>
     <string name="route_repo_running">Загружаем список наборов правил и маршрутные профили…</string>
     <string name="route_rule_action">Действие</string>
@@ -1196,7 +1196,7 @@
     <string name="route_summary_private_source_ip">частный IP источника</string>
     <string name="route_switched">Маршрутизирующий профиль: %s</string>
     <string name="route_group_keeps_own">Группа «%1$s» использует собственный маршрутизирующий профиль, поэтому работающий профиль сохраняет его.</string>
-    <string name="route_update_all">Обновить все удалённые профили</string>
+    <string name="route_update_all">Обновить удалённые профили</string>
     <string name="route_update_cancelled">Отменено: обновлено %1$d из %2$d, не удалось %3$d.</string>
     <string name="route_update_cancelled_title">Обновление отменено</string>
     <string name="route_update_cancelling">Отмена…</string>
@@ -1238,7 +1238,7 @@
     <string name="settings_presets">Пресеты</string>
     <string name="settings_presets_sum">Мультиплексирование, фрагментация TLS, uTLS, значения HTTP/2 и QUIC по умолчанию</string>
     <string name="settings_routing">Маршрутизация</string>
-    <string name="settings_routing_sum">Стратегии доменов, зеркало наборов правил, AdBlock, обновление профилей</string>
+    <string name="settings_routing_sum">Стратегии доменов, наборы правил, AdBlock, списки IP, геоданные</string>
     <string name="settings_subscriptions_sum">Автообновление, HWID, UserAgent, собственные запросы приложения</string>
     <string name="settings_testing">Тестирование</string>
     <string name="settings_testing_sum">Тесты задержки и скорости</string>
@@ -2840,7 +2840,7 @@
     <string name="chain_step_group_proxy_missing">Фронтовый или посадочный прокси группы больше не существует</string>
     <string name="chain_step_group_proxy_invalid">Фронтовый или посадочный прокси группы недействителен; подробности в журнале</string>
     <string name="chain_step_untestable">Цепочки со звеном с пользовательской конфигурацией Xray нельзя проверить</string>
-    <string name="route_tester">Поиск пути маршрута</string>
+    <string name="route_tester">Поиск маршрута</string>
     <string name="route_tester_target">Что проверять</string>
     <string name="route_tester_target_running">Запущенная конфигурация</string>
     <string name="route_tester_draft">%1$s (несохранённые изменения)</string>
@@ -3246,7 +3246,6 @@
         <item quantity="many">Найдено %d конечных точек</item>
         <item quantity="other">Найдено %d конечных точек</item>
     </plurals>
-    <string name="iplist_manage">Управление списками IP</string>
     <string name="iplist_title">Списки IP</string>
     <string name="iplist_empty">Списков IP пока нет.</string>
     <string name="iplist_new">Создать</string>

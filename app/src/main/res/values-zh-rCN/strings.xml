@@ -219,7 +219,6 @@
     <string name="ssh_auth_type_none">无</string>
     <string name="clear_logcat">清空日志</string>
     <string name="menu_log">日志</string>
-    <string name="menu_tools">工具</string>
     <string name="wireguard_local_address">本地地址</string>
     <string name="wireguard_public_key">节点公钥</string>
     <string name="wireguard_psk">节点预共享密钥</string>
@@ -411,6 +410,7 @@
     <string name="anytls_idle_session_timeout">空闲会话超时</string>
     <string name="anytls_min_idle_session">最小空闲会话数</string>
     <string name="app_not_installed">%s（未安装）</string>
+    <string name="route_add">添加路由配置</string>
     <string name="auto_connect_superseded">已被始终开启的 VPN 取代</string>
     <string name="auto_update_interval">更新间隔</string>
     <string name="auto_update_interval_sum">%d 分钟</string>
@@ -645,6 +645,7 @@
     <string name="cag_private_range_bypass">私有网段绕过</string>
     <string name="cag_profile_list">配置列表</string>
     <string name="cag_remote_profiles">远程路由配置</string>
+    <string name="cag_route_data">列表与 Geo 资源</string>
     <string name="cag_route_profiles">路由配置</string>
     <string name="cag_security">安全</string>
     <string name="cag_statistics">统计</string>
@@ -1070,11 +1071,14 @@
     <string name="route_clone">克隆</string>
     <string name="route_cloned">已添加 %s</string>
     <string name="route_delete_last">路由配置不能为空，请尝试添加另一个配置或编辑当前配置</string>
-    <string name="route_download_empty">没有可用的路由配置包。请刷新仓库列表后重试。</string>
-    <string name="route_download_profiles">下载配置</string>
+    <string name="route_download_empty">未找到内置路由配置。</string>
+    <string name="route_refresh_list">刷新</string>
+    <string name="route_country_china">中国</string>
+    <string name="route_country_iran">伊朗</string>
+    <string name="route_country_russia">俄罗斯</string>
+    <string name="route_download_profiles">内置路由配置</string>
     <string name="route_export_package_note">匹配应用的规则仅在 Android 上生效。桌面版会忽略应用条件，因此在那里此类规则匹配所有连接。</string>
     <string name="route_export_warnings_title">已导出，但有警告</string>
-    <string name="route_import">导入</string>
     <string name="route_import_clipboard_profile">从剪贴板导入路由配置「%s」？</string>
     <string name="route_import_clipboard_rules">从剪贴板导入路由规则列表？</string>
     <string name="route_import_clipboard_title">从剪贴板导入</string>
@@ -1098,9 +1102,8 @@
     <string name="route_item_remote_never">远程 · 尚未更新</string>
     <string name="route_item_remote_updated">远程 · 已于 %s 更新</string>
     <string name="route_link_copied">已复制！</string>
-    <string name="route_new">新建</string>
-    <string name="route_new_remote">远程配置</string>
-    <string name="route_new_structured">结构化配置</string>
+    <string name="route_new_remote">从 URL 添加远程配置</string>
+    <string name="route_new_structured">新建配置</string>
     <string name="route_options">更多选项</string>
     <string name="route_profile_add_rule">添加规则</string>
     <string name="route_profile_auto_update">自动更新</string>
@@ -1127,8 +1130,6 @@
     <string name="route_profile_title">路由配置</string>
     <string name="route_profile_url">URL</string>
     <string name="route_profile_url_hint">https://…（throne://route 链接、base64 或 JSON）</string>
-    <string name="route_profiles">路由配置</string>
-    <string name="route_profiles_sum">创建、编辑、导入与下载路由配置</string>
     <string name="route_raw_not_usable">来自 Throne 桌面版的原始路由配置无法在 Android 上使用。</string>
     <string name="route_raw_notice">此原始路由配置在 Throne 桌面版上创建。保持原样以便备份后交回桌面版；Android 无法编辑或使用它。</string>
     <string name="route_raw_fallback_log">来自 Throne 桌面版的原始路由配置 \"%1$s\" 无法在 Android 上使用；改用 \"%2$s\" 进行路由。</string>
@@ -1139,7 +1140,6 @@
     <string name="route_remote_add_title">添加远程路由配置</string>
     <string name="route_remote_auto_update">自动更新</string>
     <string name="route_remote_invalid">链接中不包含任何有效的远程路由配置。</string>
-    <string name="route_repo_done">仓库列表已刷新：%1$d 个规则集，%2$d 个配置包</string>
     <string name="route_repo_failed">部分文件下载失败：\n%s</string>
     <string name="route_repo_running">正在下载规则集列表与路由配置…</string>
     <string name="route_rule_action">动作</string>
@@ -1213,7 +1213,7 @@
     <string name="route_summary_private_source_ip">私有源 IP</string>
     <string name="route_switched">路由配置：%s</string>
     <string name="route_group_keeps_own">分组 \"%1$s\" 使用自己的路由配置，因此正在运行的配置会继续使用它。</string>
-    <string name="route_update_all">更新全部远程配置</string>
+    <string name="route_update_all">更新远程配置</string>
     <string name="route_update_cancelled">已取消：更新了 %2$d 个中的 %1$d 个，%3$d 个失败。</string>
     <string name="route_update_cancelled_title">更新已取消</string>
     <string name="route_update_cancelling">正在取消…</string>
@@ -1255,7 +1255,7 @@
     <string name="settings_presets">预设</string>
     <string name="settings_presets_sum">多路复用、TLS 分片、uTLS、HTTP/2 与 QUIC 默认值</string>
     <string name="settings_routing">路由</string>
-    <string name="settings_routing_sum">域名策略、规则集镜像、AdBlock、配置更新</string>
+    <string name="settings_routing_sum">域名策略、规则集、AdBlock、IP 列表、Geo 资源</string>
     <string name="settings_subscriptions_sum">自动更新、HWID、UserAgent、应用请求</string>
     <string name="settings_testing">测试</string>
     <string name="settings_testing_sum">延迟与速度测试</string>
@@ -2747,7 +2747,7 @@
     <string name="chain_step_group_proxy_missing">分组的前置或落地代理已不存在</string>
     <string name="chain_step_group_proxy_invalid">分组的前置或落地代理无效；详情见日志</string>
     <string name="chain_step_untestable">含自定义 Xray 配置跳的链无法测试</string>
-    <string name="route_tester">路由路径查询</string>
+    <string name="route_tester">路由查询</string>
     <string name="route_tester_target">测试对象</string>
     <string name="route_tester_target_running">运行中的配置</string>
     <string name="route_tester_draft">%1$s(未保存的更改)</string>
@@ -3090,7 +3090,6 @@
     <plurals name="scan_warp_log_found">
         <item quantity="other">已找到 %d 个端点</item>
     </plurals>
-    <string name="iplist_manage">管理 IP 列表</string>
     <string name="iplist_title">IP 列表</string>
     <string name="iplist_empty">还没有 IP 列表。</string>
     <string name="iplist_new">新建</string>

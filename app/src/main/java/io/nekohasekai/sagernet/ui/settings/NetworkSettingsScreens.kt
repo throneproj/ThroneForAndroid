@@ -18,7 +18,7 @@ import io.nekohasekai.sagernet.group.RemoteRouteUpdater
 import io.nekohasekai.sagernet.ktx.needReload
 import io.nekohasekai.sagernet.ui.AppManagerActivity
 import io.nekohasekai.sagernet.ui.GroupSettingsActivity
-import io.nekohasekai.sagernet.ui.MainActivity
+import io.nekohasekai.sagernet.ui.iplist.IpListsActivity
 import io.nekohasekai.sagernet.ui.route.RouteQuickSwitch
 import io.nekohasekai.sagernet.validation.Empty
 import io.nekohasekai.sagernet.validation.Family
@@ -232,14 +232,14 @@ class TunSettingsFragment : SettingsScreenFragment(R.xml.settings_tun) {
 }
 
 /**
- * Routing Settings › Common (domain strategies, rule-set mirror), AdBlock and the remote route profile auto update;
- * the route profiles themselves live on the Route screen.
+ * Routing Settings › Common (domain strategies, rule-set mirror), AdBlock, the remote route profile auto update, the
+ * IP lists and Xray geo assets; the route profiles themselves live on the Routing screen.
  */
 class RoutingSettingsFragment : SettingsScreenFragment(R.xml.settings_routing) {
 
     override fun bind() {
-        pref<Preference>(KEY_ROUTE_PROFILES).setOnPreferenceClickListener {
-            (activity as? MainActivity)?.displayFragmentWithId(R.id.nav_route)
+        pref<Preference>(KEY_IP_LISTS).setOnPreferenceClickListener {
+            startActivity(Intent(requireContext(), IpListsActivity::class.java))
             true
         }
         pref<Preference>(KEY_CURRENT_ROUTE).setOnPreferenceClickListener {
@@ -295,7 +295,7 @@ class RoutingSettingsFragment : SettingsScreenFragment(R.xml.settings_routing) {
     private companion object {
         const val KEY_AUTO_UPDATE = "routeAutoUpdateEnabled"
         const val KEY_AUTO_UPDATE_INTERVAL = "routeAutoUpdateInterval"
-        const val KEY_ROUTE_PROFILES = "routeProfiles"
+        const val KEY_IP_LISTS = "routeIpLists"
         const val KEY_CURRENT_ROUTE = "currentRouteProfile"
     }
 }

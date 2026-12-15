@@ -38,15 +38,15 @@
             android:id="@+id/nav_traffic"
             android:icon="@drawable/ic_baseline_transform_24"
             android:title="@string/menu_dashboard" />
-        <item
-            android:id="@+id/nav_tools"
-            android:icon="@drawable/baseline_construction_24"
-            android:title="@string/menu_tools" />
     </group>
 
     <group
         android:id="@+id/about"
         android:checkableBehavior="single">
+        <item
+            android:id="@+id/nav_backup"
+            android:icon="@drawable/ic_file_cloud_queue"
+            android:title="@string/settings_backup" />
         <item
             android:id="@+id/nav_faq"
             android:icon="@drawable/ic_baseline_menu_book_24"

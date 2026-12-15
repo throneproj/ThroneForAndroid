@@ -56,6 +56,8 @@ import io.nekohasekai.sagernet.ui.route.RouteQuickSwitch
 import io.nekohasekai.sagernet.ui.route.RouteTesterActivity
 import io.nekohasekai.sagernet.ui.route.RouteTexts
 import io.nekohasekai.sagernet.ui.settings.RoutingSettingsFragment
+import io.nekohasekai.sagernet.ui.settings.SettingsScreenActivity
+import io.nekohasekai.sagernet.ui.settings.XrayGeoSettingsFragment
 import io.nekohasekai.sagernet.widget.QRCodeDialog
 import io.nekohasekai.sagernet.widget.applyListInsets
 import kotlinx.coroutines.Dispatchers
@@ -67,8 +69,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * The route profiles (the desktop Routes dialog): tap to make one current, long press and drag to reorder,
- * per-profile edit / clone / share / update / delete, and the toolbar's new, import, download, update and repository
- * actions.
+ * per-profile edit / clone / share / update / delete. The toolbar's Add holds every way to get a profile, Update the
+ * remote profiles and rule-sets; the overflow leads to the routing tools and settings.
  */
 class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItemClickListener {
 
@@ -114,10 +116,9 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
         super.onDestroyView()
     }
 
-    /** "Update rule-sets" needs a running service (actionUpdate_Rule_Sets is enabled only while a profile runs). */
+    /** "Update rule-sets" greys out only while it runs; tapped while stopped, it says the service must be running. */
     fun onServiceStateChanged() {
-        toolbar?.menu?.findItem(R.id.action_route_update_rule_sets)?.isEnabled =
-            DataStore.serviceState.started && !ruleSetUpdateBusy
+        toolbar?.menu?.findItem(R.id.action_route_update_rule_sets)?.isEnabled = !ruleSetUpdateBusy
     }
 
     private fun reload() {
@@ -143,15 +144,17 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
             R.id.action_route_update_all -> updateAll()
             R.id.action_route_update_rule_sets -> updateRuleSets()
             R.id.action_route_tester -> startActivity(Intent(requireContext(), RouteTesterActivity::class.java))
-            R.id.action_route_refresh_repo -> refreshRepository()
             R.id.action_route_ip_lists -> startActivity(Intent(requireContext(), IpListsActivity::class.java))
-            R.id.action_routing_settings -> (activity as? MainActivity)?.openSettingsScreen(
-                RoutingSettingsFragment::class.java.name, getString(R.string.settings_routing)
-            )
+            R.id.action_route_geo_assets -> openSettings(XrayGeoSettingsFragment::class.java.name, R.string.xray_geo_assets)
+            R.id.action_routing_settings -> openSettings(RoutingSettingsFragment::class.java.name, R.string.route_settings)
 
             else -> return false
         }
         return true
+    }
+
+    private fun openSettings(fragmentClass: String, title: Int) {
+        startActivity(SettingsScreenActivity.intent(requireContext(), fragmentClass, getString(title)))
     }
 
     private fun message(title: Int, text: String) {
@@ -365,21 +368,33 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
 
     // ------------------------------------------------------------------------------------------------ remote
 
+    /**
+     * The built-in profiles of the routeprofiles repository, by country (the desktop's "Download routing profile");
+     * Refresh downloads the repository list first, as does an empty list.
+     */
     private fun downloadProfiles() {
         viewLifecycleOwner.lifecycleScope.launch {
             val bundles = withContext(Dispatchers.IO) { RouteRepo.bundles() }
             val activity = activity as? AppCompatActivity ?: return@launch
             if (bundles.isEmpty()) {
-                message(R.string.route_download_profiles, getString(R.string.route_download_empty))
+                refreshRepository()
                 return@launch
             }
-            val countries = Array<CharSequence>(bundles.size) { bundles[it].country }
+            val countries = Array<CharSequence>(bundles.size) { countryName(bundles[it].country) }
             MaterialAlertDialogBuilder(activity)
                 .setTitle(R.string.route_download_profiles)
                 .setItems(countries) { _, which -> RouteImports.promptRemote(activity, bundles[which].entries) }
+                .setNeutralButton(R.string.route_refresh_list) { _, _ -> refreshRepository() }
                 .setNegativeButton(android.R.string.cancel, null)
                 .show()
         }
+    }
+
+    private fun countryName(country: String): String = when (country.lowercase()) {
+        "china" -> getString(R.string.route_country_china)
+        "iran" -> getString(R.string.route_country_iran)
+        "russia" -> getString(R.string.route_country_russia)
+        else -> country
     }
 
     private fun updateAll() {
@@ -500,6 +515,7 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
         }
     }
 
+    /** Downloads the repository list (rule-sets and profile bundles), then shows the built-in profiles again. */
     private fun refreshRepository() {
         val binding = LayoutProgressListBinding.inflate(layoutInflater)
         binding.progress.setText(R.string.route_repo_running)
@@ -510,16 +526,13 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
             .show()
         progressDialog = dialog
         viewLifecycleOwner.lifecycleScope.launch {
-            val (error, ruleSets, bundles) = withContext(Dispatchers.IO) {
-                val error = RouteRepo.refresh()
-                Triple(error, RouteManager.catalog().size, RouteRepo.bundles().size)
-            }
+            val (error, bundles) = withContext(Dispatchers.IO) { RouteRepo.refresh() to RouteRepo.bundles().size }
             dialog.dismiss()
             progressDialog = null
-            if (error == null) {
-                snackbar(getString(R.string.route_repo_done, ruleSets, bundles)).show()
-            } else {
-                message(R.string.route_refresh_repo, getString(R.string.route_repo_failed, error))
+            when {
+                error != null -> message(R.string.route_refresh_repo, getString(R.string.route_repo_failed, error))
+                bundles == 0 -> message(R.string.route_download_profiles, getString(R.string.route_download_empty))
+                else -> downloadProfiles()
             }
         }
     }
