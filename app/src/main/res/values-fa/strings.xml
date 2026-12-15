@@ -17,7 +17,7 @@
     <!-- externel -->
     <string name="action_copy">کپی</string>
     <!-- group -->
-    <string name="group_update">به‌روزرسانی گروه</string>
+    <string name="group_update">به‌روزرسانی</string>
     <string name="update_all_subscription">به‌روزرسانی همه اشتراک‌ها</string>
     <!-- misc -->
     <string name="service_mode">حالت سرویس</string>

@@ -1225,7 +1225,7 @@
     <string name="setting_default_value">По умолчанию (%s)</string>
     <string name="settings_appearance">Внешний вид</string>
     <string name="settings_appearance_sum">Тема, язык, список профилей, уведомления</string>
-    <string name="settings_backup">Резервное копирование и восстановление</string>
+    <string name="settings_backup">Резервные копии</string>
     <string name="settings_backup_sum">Файлы .thrbackup, общие с Throne desktop, локальные и WebDAV</string>
     <string name="settings_core">Ядро</string>
     <string name="settings_core_sum">Журналирование, статистика, Clash API, безопасность, NTP</string>
