@@ -15,7 +15,7 @@ import java.util.concurrent.atomic.AtomicReference
 
 /**
  * URL latency tests (runUrlProbe, TestRunner.cpp:320-418): results stream as the core reports them, then a failed
- * OpenVPN/OpenConnect profile whose tunnel the core reports up is reported again as Connect OK. A failure the core
+ * OpenVPN/OpenConnect/IKEv2 profile whose tunnel the core reports up is reported again as Connect OK. A failure the core
  * marks inconclusive (the default interface was gone or replaced while it ran) is [ProxyEntity.LATENCY_INCONCLUSIVE].
  */
 internal class UrlTestRunner(session: TestSession) : LatencySweep(session) {

@@ -71,7 +71,7 @@ suspend fun urlTestCurrent(instance: Instance, core: CoreConfig, url: String, ti
 }
 
 /**
- * vpn_exit_endpoint (mainwindow_view.cpp:360-371): [profile] leaves through an OpenVPN or OpenConnect endpoint, a
+ * vpn_exit_endpoint (mainwindow_view.cpp:360-371): [profile] leaves through an OpenVPN, OpenConnect or IKEv2 endpoint, a
  * chain through its last hop, so a failed test of its running instance asks for the tunnel verdict of `proxy`.
  */
 internal fun exitsThroughVpn(profile: ProxyEntity?): Boolean {

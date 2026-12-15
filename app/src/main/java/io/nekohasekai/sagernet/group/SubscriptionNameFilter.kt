@@ -43,6 +43,7 @@ internal object SubscriptionNameFilter {
         Protocol("masterdns", R.string.action_masterdns, setOf("masterdns")),
         Protocol("openvpn", R.string.action_openvpn, setOf("openvpn")),
         Protocol("openconnect", R.string.action_openconnect, setOf("openconnect")),
+        Protocol("ikev2", R.string.action_ikev2, setOf("ikev2")),
         Protocol("custom", R.string.custom_config, setOf("custom")),
     )
 

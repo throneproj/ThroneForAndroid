@@ -18,9 +18,10 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 
 /**
- * The sign-in prompts of the running instance's OpenVPN/OpenConnect endpoints (the desktop's VpnAuthController without
- * the OTP auto-answer). The core pushes every status change of those endpoints; a new challenge or a refused sign-in
- * posts a notification that opens [VpnAuthActivity], and the UI follows [VpnAuthState] through cbVpnAuthUpdate.
+ * The sign-in prompts of the running instance's OpenVPN/OpenConnect/IKEv2 endpoints (the desktop's VpnAuthController
+ * without the OTP auto-answer); IKEv2 never asks, it only fails. The core pushes every status change of those endpoints;
+ * a new challenge or a refused sign-in posts a notification that opens [VpnAuthActivity], and the UI follows
+ * [VpnAuthState] through cbVpnAuthUpdate.
  */
 object VpnAuthRuntime {
 

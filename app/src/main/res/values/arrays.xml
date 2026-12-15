@@ -577,6 +577,48 @@
         <item>f5</item>
         <item>fortinet</item>
     </string-array>
+    <string-array name="ikev2_transport_entry" translatable="false">
+        <item>UDP</item>
+        <item>@string/ikev2_transport_udp_encapsulation</item>
+        <item>TCP</item>
+    </string-array>
+    <string-array name="ikev2_transport_value" translatable="false">
+        <item>udp</item>
+        <item>udp_encapsulation</item>
+        <item>tcp</item>
+    </string-array>
+    <string-array name="ikev2_auth_entry" translatable="false">
+        <item>@string/ikev2_auth_psk</item>
+        <item>@string/ikev2_auth_eap_mschapv2</item>
+        <item>@string/ikev2_auth_certificate</item>
+        <item>EAP-TLS</item>
+    </string-array>
+    <string-array name="ikev2_auth_value" translatable="false">
+        <item>psk</item>
+        <item>eap_mschapv2</item>
+        <item>certificate</item>
+        <item>eap_tls</item>
+    </string-array>
+    <string-array name="ikev2_post_quantum_entry" translatable="false">
+        <item>@string/off</item>
+        <item>@string/ikev2_post_quantum_preferred</item>
+        <item>@string/ikev2_post_quantum_required</item>
+    </string-array>
+    <string-array name="ikev2_post_quantum_value" translatable="false">
+        <item></item>
+        <item>preferred</item>
+        <item>required</item>
+    </string-array>
+    <string-array name="vpn_tunnel_dns_entry" translatable="false">
+        <item>@string/vpn_tunnel_dns_none</item>
+        <item>@string/vpn_tunnel_dns_prefer</item>
+        <item>@string/vpn_tunnel_dns_strict</item>
+    </string-array>
+    <string-array name="vpn_tunnel_dns_value" translatable="false">
+        <item>none</item>
+        <item>prefer</item>
+        <item>strict</item>
+    </string-array>
     <string-array name="custom_subtype_entry" translatable="false">
         <item>sing-box outbound</item>
         <item>sing-box full config</item>

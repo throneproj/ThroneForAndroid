@@ -60,18 +60,21 @@ object CoreConfigs {
      * The main config of [profile]; throws with the generator's message when it cannot be built. [deferRuleSets]
      * is GeneratorSettings.deferRuleSets, for a start the user let go without its rule-sets. A config that will run
      * leases its bridge ports to [ports] (ConfigGenerator.build). [route] is the routing profile of the profile's group
-     * (RouteIdFor, generate.cpp:2834), and the DNS is that very profile's.
+     * (RouteIdFor, generate.cpp:2834), and the DNS is that very profile's. [bundledRuleSets] names the unpacked
+     * bundled sets a config that will run may start from.
      */
     fun buildMain(
         profile: ProxyEntity,
         deferRuleSets: Boolean = false,
         ports: PortLease? = null,
         route: RouteProfile = RouteManager.routeFor(profile.groupId),
+        bundledRuleSets: Set<String> = emptySet(),
     ): GeneratedConfig {
         val (landing, front, groupName) = groupProxies(profile.groupId)
         val routing = SettingsMapper.routingInput(route)
         val dns = routing.profile?.activeDns()
-        val settings = SettingsMapper.generatorSettings(dns).copy(deferRuleSets = deferRuleSets)
+        val settings = SettingsMapper.generatorSettings(dns)
+            .copy(deferRuleSets = deferRuleSets, bundledRuleSets = bundledRuleSets)
         val generated = EndpointSources.scope {
             generator(routing, settings, dns).build(profile.id, landing, front, ports, groupName, profile.groupId)
         }

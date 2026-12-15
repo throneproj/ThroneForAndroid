@@ -114,7 +114,7 @@ class ChainStepProbe(@JvmField val hop: Int, @JvmField val alone: Boolean)
 
 /**
  * ChainStepTestBuild (generate.h) of [ConfigGenerator.buildChainStepTest]: [build] is the test box of the probes,
- * [tagToProbe] its ingress tags, [vpnEndpointTags] the probes exiting through an OpenVPN / OpenConnect hop (their
+ * [tagToProbe] its ingress tags, [vpnEndpointTags] the probes exiting through an OpenVPN / OpenConnect / IKEv2 hop (their
  * tunnel coming up is a Connect OK). [invalidHops] failed IsValid and were not probed; [error] is empty on success.
  */
 class ChainStepBuild(

@@ -89,6 +89,9 @@
                             android:id="@+id/action_new_openconnect"
                             android:title="@string/action_openconnect" />
                         <item
+                            android:id="@+id/action_new_ikev2"
+                            android:title="@string/action_ikev2" />
+                        <item
                             android:id="@+id/action_new_dnstt"
                             android:title="@string/action_dnstt" />
                         <item

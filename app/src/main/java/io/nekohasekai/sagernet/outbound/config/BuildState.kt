@@ -7,6 +7,7 @@ import io.nekohasekai.sagernet.outbound.json.JsonObject
 import io.nekohasekai.sagernet.outbound.link.Hosts
 import io.nekohasekai.sagernet.outbound.types.Custom
 import io.nekohasekai.sagernet.outbound.types.Dnstt
+import io.nekohasekai.sagernet.outbound.types.Ikev2
 import io.nekohasekai.sagernet.outbound.types.MasterDns
 import io.nekohasekai.sagernet.outbound.types.OpenConnect
 import io.nekohasekai.sagernet.outbound.types.OpenVpn
@@ -164,7 +165,10 @@ internal class BuildState(val forTest: Boolean, val ports: PortLease) {
     /** dns-ech server tag -> the resolver a hop's ECH fetches its config list through, key-sorted like the desktop's QMap. */
     val echResolvers = TreeMap<String, String>()
 
-    /** OpenVPN / OpenConnect hop tag -> "openvpn" | "openconnect" while its tunnel DNS is on, key-sorted like the desktop's QMap. */
+    /**
+     * VPN endpoint hop tag -> "openvpn" | "openconnect" | "ikev2", which is also its DNS server type, while its tunnel
+     * DNS is on; key-sorted like the desktop's QMap.
+     */
     val vpnEndpointTags = TreeMap<String, String>()
 
     /** The tunnel whose DNS takes every query that would go to dns-remote; the last strict main hop wins. */
@@ -209,6 +213,7 @@ internal class BuildState(val forTest: Boolean, val ports: PortLease) {
         val (tunnelDns, gated) = when (hop) {
             is OpenVpn -> hop.tunnel_dns to hop.only_advertised_routes
             is OpenConnect -> hop.tunnel_dns to hop.only_advertised_routes
+            is Ikev2 -> hop.tunnel_dns to hop.only_advertised_routes
             else -> return
         }
         if (tunnelDns != TUNNEL_DNS_NONE) vpnEndpointTags[tag] = hop.type

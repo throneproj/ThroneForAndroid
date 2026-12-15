@@ -138,7 +138,7 @@ internal object ChainStepRunner {
         }
     }
 
-    /** Collects the results and which OpenVPN / OpenConnect tunnels came up; [done] once the core is through. */
+    /** Collects the results and which OpenVPN / OpenConnect / IKEv2 tunnels came up; [done] once the core is through. */
     private class Handler(
         private val outcomes: MutableMap<String, Outcome>,
         private val tunnelsUp: MutableSet<String>,

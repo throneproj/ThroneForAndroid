@@ -15,6 +15,8 @@ import io.nekohasekai.sagernet.outbound.json.JsonObject
 import io.nekohasekai.sagernet.outbound.json.jsonObjectOf
 import io.nekohasekai.sagernet.outbound.link.Hosts
 import io.nekohasekai.sagernet.outbound.types.Hysteria
+import io.nekohasekai.sagernet.outbound.types.IKEV2_AUTH_PSK
+import io.nekohasekai.sagernet.outbound.types.Ikev2
 import io.nekohasekai.sagernet.outbound.types.Mieru
 import io.nekohasekai.sagernet.outbound.types.OpenConnect
 import io.nekohasekai.sagernet.outbound.types.OpenVpn
@@ -226,6 +228,8 @@ object EndpointSources {
                 }
             }
             if (clone is OpenConnect && clone.tls.server_name.isEmpty()) clone.tls.server_name = original
+            // Without a remote ID the core checks the server certificate against the address it dials; a PSK has no certificate.
+            if (clone is Ikev2 && clone.remote_id.isEmpty() && clone.auth != IKEV2_AUTH_PSK) clone.remote_id = original
         }
 
         if (port > 0) {

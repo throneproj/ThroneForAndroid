@@ -1,7 +1,8 @@
 name: Fetch routeprofiles snapshot
 description: >-
   Downloads srslist.h from the rule-set branch and the whole profile branch of throneproj/routeprofiles into
-  app/src/main/assets/routeprofiles/ (gitignored), the rule-set list and route profiles the app bundles.
+  app/src/main/assets/routeprofiles/ (gitignored), the rule-set list and route profiles the app bundles, and the
+  presets' built-in rule-sets into app/src/main/assets/rule-sets/ (gitignored).
 runs:
   using: composite
   steps:
@@ -21,3 +22,5 @@ runs:
         curl -fsSL --retry 3 https://codeload.github.com/throneproj/routeprofiles/tar.gz/refs/heads/profile \
           | tar -xz --strip-components=1 -C "$DEST/profile"
         ls -l "$DEST" "$DEST/profile"
+        bash buildScript/fetch_rulesets.sh app/src/main/assets/rule-sets "$DEST/srslist.h"
+        ls -l app/src/main/assets/rule-sets

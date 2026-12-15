@@ -17,7 +17,7 @@ enum class AutoSelectorSkip(@JvmField val reason: String) {
     FullConfig("full config profile"),
     Malformed("config does not parse"),
     Tailscale("Tailscale profile"),
-    ManagementEndpoint("OpenVPN or OpenConnect profile"),
+    ManagementEndpoint("OpenVPN, OpenConnect or IKEv2 profile"),
     NameFilter("filtered out by name"),
     CountryFilter("filtered out by country"),
     XrayFullChained("Xray full config cannot be combined with the group's proxies"),
@@ -383,7 +383,7 @@ class AutoSelectorPlanner @JvmOverloads constructor(
         val type = outbound.type
         if (type == "chain" || type == "autoselector") return AutoSelectorSkip.MetaType
         if (type == "tailscale") return AutoSelectorSkip.Tailscale
-        if (type == "openvpn" || type == "openconnect") return AutoSelectorSkip.ManagementEndpoint
+        if (OutboundFactory.isVpnEndpoint(type)) return AutoSelectorSkip.ManagementEndpoint
         if (type == "extracore" || outbound.isExtraCore()) return AutoSelectorSkip.ExtraCore
         // A known type that is still invalid is a row whose stored JSON does not parse.
         if (outbound.invalid) {

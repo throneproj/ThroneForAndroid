@@ -34,6 +34,7 @@ curl -fsSL --retry 3 -o "$ROUTES/srslist.h" https://raw.githubusercontent.com/th
 test -s "$ROUTES/srslist.h"
 curl -fsSL --retry 3 https://codeload.github.com/throneproj/routeprofiles/tar.gz/refs/heads/profile \
   | tar -xz --strip-components=1 -C "$ROUTES/profile"
+bash buildScript/fetch_rulesets.sh "$PWD/app/src/main/assets/rule-sets" "$ROUTES/srslist.h"
 
 # Bundle the sing-box dashboard (same as .github/actions/sing-box-dashboard).
 DASHBOARD="$PWD/app/src/main/assets/sb-dashboard"

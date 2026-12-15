@@ -31,6 +31,7 @@ fun settingsActivityFor(type: String): Class<out ProfileSettingsActivity<*>> =
         "masque" -> MasqueSettingsActivity::class.java
         "openvpn" -> OpenVpnSettingsActivity::class.java
         "openconnect" -> OpenConnectSettingsActivity::class.java
+        "ikev2" -> Ikev2SettingsActivity::class.java
         "chain" -> ChainSettingsActivity::class.java
         "autoselector" -> AutoSelectorSettingsActivity::class.java
         else -> CustomSettingsActivity::class.java

@@ -518,14 +518,17 @@ class MainActivity : ThemedActivity(),
         (supportFragmentManager.findFragmentById(R.id.fragment_holder) as? ConfigurationFragment)?.showGroup(id)
     }
 
-    /** The stats bar's long-press menu: the live graphs, and a speed test of the running connection. */
+    /** The stats bar's long-press menu: the running profile, the live graphs, and tests of the running connection. */
     private fun showStatsMenu() {
         val popup = PopupMenu(this, binding.stats)
         popup.menuInflater.inflate(R.menu.stats_bar_menu, popup.menu)
         popup.menu.findItem(R.id.action_test_speed_current).isEnabled = DataStore.serviceState.connected
         popup.menu.findItem(R.id.action_test_service_current).isEnabled = DataStore.serviceState.connected
+        popup.menu.findItem(R.id.action_go_to_running).isEnabled = DataStore.serviceState.started
         popup.setOnMenuItemClickListener { item ->
             when (item.itemId) {
+                R.id.action_go_to_running -> (supportFragmentManager.findFragmentById(R.id.fragment_holder)
+                    as? ConfigurationFragment)?.showRunningProfile()
                 R.id.action_live_graphs -> displayFragmentWithId(R.id.nav_live_graphs)
                 R.id.action_test_speed_current -> {
                     if (!TestSessionClient.startCurrent(TestSpec.KIND_SPEED)) {

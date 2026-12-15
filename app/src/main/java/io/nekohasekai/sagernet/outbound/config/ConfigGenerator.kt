@@ -5,6 +5,7 @@ import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.outbound.BuildContext
 import io.nekohasekai.sagernet.outbound.Outbound
 import io.nekohasekai.sagernet.outbound.OutboundChecks
+import io.nekohasekai.sagernet.outbound.OutboundFactory
 import io.nekohasekai.sagernet.outbound.QtStrings
 import io.nekohasekai.sagernet.outbound.json.JsonArray
 import io.nekohasekai.sagernet.outbound.json.JsonInput
@@ -482,7 +483,7 @@ class ConfigGenerator @JvmOverloads constructor(
             for ((tag, id) in build.tagToProfileId) {
                 probes[id]?.let { tagToProbe[tag] = it }
                 val exitType = exitTypes[id]
-                if (exitType == "openvpn" || exitType == "openconnect") vpnEndpointTags.add(tag)
+                if (exitType != null && OutboundFactory.isVpnEndpoint(exitType)) vpnEndpointTags.add(tag)
             }
             return ChainStepBuild("", build, tagToProbe, invalidHops, vpnEndpointTags, hasLanding)
         } finally {
@@ -1588,10 +1589,15 @@ class ConfigGenerator @JvmOverloads constructor(
     private fun remoteRuleSet(tag: String, url: String): JsonObject {
         val format = RuleSets.urlFormat(url).ifEmpty { RuleSets.FORMAT_BINARY }
         val ruleSet = jsonObjectOf("type" to "remote", "tag" to tag, "format" to format, "url" to url)
+        // bundledRuleSet (generate_route.cpp:280-302): the presets' sets ship with the app, so their first start needs
+        // no download; the core reads initial_path only while it has no cached copy (rule_set_remote.go:97-140).
+        val bundled = format == RuleSets.FORMAT_BINARY && tag in settings.bundledRuleSets
+        if (bundled) ruleSet["initial_path"] = "$BUNDLED_RULE_SET_DIR/$tag.srs"
         if (settings.deferRuleSets) {
-            // StartContext reads initial_path only without a cached copy, instead of failing the start on a fetch
-            // (rule_set_remote.go:97-140); the updater then fetches such a set right away (rule_set_updater.go:45-50).
-            ruleSet["initial_path"] = if (format == RuleSets.FORMAT_SOURCE) EMPTY_SOURCE_RULE_SET_PATH else EMPTY_RULE_SET_PATH
+            // the updater fetches a set started from initial_path right away (rule_set_updater.go:45-50)
+            if (!bundled) {
+                ruleSet["initial_path"] = if (format == RuleSets.FORMAT_SOURCE) EMPTY_SOURCE_RULE_SET_PATH else EMPTY_RULE_SET_PATH
+            }
             ruleSet["http_client"] = jsonObjectOf("detour" to Tags.PROXY)
         }
         return ruleSet
@@ -1748,6 +1754,9 @@ class ConfigGenerator @JvmOverloads constructor(
         /** The empty binary rule-set a deferred start begins uncached sets with, relative to the core's working dir. */
         const val EMPTY_RULE_SET_PATH = "empty-rule-set.srs"
         const val EMPTY_SOURCE_RULE_SET_PATH = "empty-rule-set.json"
+
+        /** The unpacked bundled rule-sets (`<tag>.srs`), relative to the core's working dir. */
+        const val BUNDLED_RULE_SET_DIR = "rule-sets"
 
         private val SELECTOR_PREFIXES = listOf("ruleset:", "domain:", "suffix:", "keyword:", "regex:", "ip:")
 

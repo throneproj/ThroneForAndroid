@@ -6,7 +6,7 @@ import io.nekohasekai.sagernet.outbound.json.JsonObject
 import io.nekohasekai.sagernet.outbound.json.jsonObjectOf
 
 /**
- * The sign-in side of the running instance's OpenVPN/OpenConnect endpoints that [VpnAuthRuntime] reports to the UI
+ * The sign-in side of the running instance's OpenVPN/OpenConnect/IKEv2 endpoints that [VpnAuthRuntime] reports to the UI
  * (ISagerNetService.vpnAuthState, cbVpnAuthUpdate): the challenges left to a person (the desktop's VpnAuthChallenge)
  * and the endpoints stopped on an error. Keys follow libcore.proto, plus the name of the profile behind each endpoint.
  */

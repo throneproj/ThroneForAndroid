@@ -14,8 +14,8 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * A rounded bar split into working / failed / testing segments over a grey pending track. With a [TestingProgress]
- * the testing segment fills its slot over time instead of showing whole.
+ * A rounded bar split into coloured count segments in a fixed order, then a testing segment, over a grey pending
+ * track. With a [TestingProgress] the testing segment fills its slot over time instead of showing whole.
  */
 class SegmentedProgressView @JvmOverloads constructor(
     context: Context,
@@ -29,32 +29,28 @@ class SegmentedProgressView @JvmOverloads constructor(
     private val minSegment = 2 * density
 
     @ColorInt
-    var okColor = 0xFF43A047.toInt()
-
-    @ColorInt
-    var failedColor = 0xFFE53935.toInt()
-
-    @ColorInt
     var testingColor = 0x66808080
 
     @ColorInt
     var trackColor = 0x1F808080
 
-    private var ok = 0
-    private var failed = 0
+    private var counts = IntArray(0)
+    private var colors = IntArray(0)
     private var testing = 0
     private var total = 0
     private var indeterminate = false
     private var progress: TestingProgress? = null
 
+    /** [counts] are drawn in order, each in the colour at its index in [colors]; the view keeps both arrays. */
     fun setCounts(
-        ok: Int, failed: Int, testing: Int, total: Int, indeterminate: Boolean, progress: TestingProgress? = null,
+        counts: IntArray, @ColorInt colors: IntArray, testing: Int, total: Int, indeterminate: Boolean,
+        progress: TestingProgress? = null,
     ) {
-        if (this.ok == ok && this.failed == failed && this.testing == testing && this.total == total &&
-            this.indeterminate == indeterminate && this.progress == progress
+        if (this.counts.contentEquals(counts) && this.colors.contentEquals(colors) && this.testing == testing &&
+            this.total == total && this.indeterminate == indeterminate && this.progress == progress
         ) return
-        this.ok = ok
-        this.failed = failed
+        this.counts = counts
+        this.colors = colors
         this.testing = testing
         this.total = total
         this.indeterminate = indeterminate
@@ -95,8 +91,10 @@ class SegmentedProgressView @JvmOverloads constructor(
             postInvalidateOnAnimation()
         } else if (total > 0) {
             var x = left
-            x = segment(canvas, x, right, top, bottom, ok, w * ok / total, okColor)
-            x = segment(canvas, x, right, top, bottom, failed, w * failed / total, failedColor)
+            for (i in counts.indices) {
+                val count = counts[i]
+                x = segment(canvas, x, right, top, bottom, count, w * count / total, colors.getOrElse(i) { trackColor })
+            }
             val slot = w * testing / total
             val p = progress
             val now = SystemClock.elapsedRealtime()

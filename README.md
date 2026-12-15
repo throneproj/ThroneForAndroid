@@ -53,6 +53,7 @@ Releases from v2.0.0 on are signed with a new key, so Android refuses to install
 - MasterDNS
 - Xray VLESS (XHTTP/XDrive)
 - OpenVPN/OpenConnect
+- IKEv2
 - Custom Outbound (Both Sing-box and Xray)
 - Custom Config (Both Sing-box and Xray)
 - Chaining outbounds

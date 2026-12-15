@@ -174,6 +174,8 @@ data class GeneratorSettings(
      * ([ConfigGenerator.EMPTY_RULE_SET_PATH]) and downloads through `proxy`; DNS rules leave rule-sets out.
      */
     val deferRuleSets: Boolean = false,
+    /** Tags of the rule-sets the app bundles and has unpacked ([ConfigGenerator.BUNDLED_RULE_SET_DIR]). */
+    val bundledRuleSets: Set<String> = emptySet(),
 ) {
     /** The mixed inbound's `listen`: inbound_address as stored. */
     val mixedListen: String get() = inboundAddress

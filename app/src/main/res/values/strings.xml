@@ -574,6 +574,33 @@
     <string name="openconnect_server_path">Server path</string>
     <string name="openconnect_flavor">Flavor</string>
     <string name="openconnect_auth_group">Auth group</string>
+    <string name="vpn_only_advertised_routes">Only route advertised network</string>
+    <string name="vpn_tunnel_dns">Tunnel DNS</string>
+    <string name="vpn_tunnel_dns_none">None</string>
+    <string name="vpn_tunnel_dns_prefer">Prefer</string>
+    <string name="vpn_tunnel_dns_strict">Strict</string>
+    <string name="ikev2_transport">Transport</string>
+    <string name="ikev2_transport_udp_encapsulation">UDP encapsulation</string>
+    <string name="ikev2_remote_id">Remote ID</string>
+    <string name="ikev2_local_id">Local ID</string>
+    <string name="ikev2_auth_method">Method</string>
+    <string name="ikev2_auth_psk">Pre-shared key</string>
+    <string name="ikev2_auth_eap_mschapv2">Username and password (EAP-MSCHAPv2)</string>
+    <string name="ikev2_auth_certificate">Certificate</string>
+    <string name="ikev2_eap_identity">EAP identity</string>
+    <string name="ikev2_eap_server_name">EAP server name</string>
+    <string name="ikev2_eap_ca_certificate">EAP CA certificate</string>
+    <string name="ikev2_nat_traversal_port">NAT traversal port</string>
+    <string name="ikev2_tcp_fallback">TCP fallback</string>
+    <string name="ikev2_tcp_fallback_port">TCP fallback port</string>
+    <string name="ikev2_dpd_interval">DPD interval</string>
+    <string name="ikev2_ike_proposals">IKE proposals</string>
+    <string name="ikev2_esp_proposals">ESP proposals</string>
+    <string name="ikev2_post_quantum">Post-quantum</string>
+    <string name="ikev2_post_quantum_preferred">Preferred</string>
+    <string name="ikev2_post_quantum_required">Required</string>
+    <string name="ikev2_ike_lifetime">IKE lifetime</string>
+    <string name="ikev2_child_lifetime">Child lifetime</string>
     <string name="custom_config_type">Config type</string>
     <string name="action_vless">VLESS</string>
     <string name="action_vless_xray">VLESS (Xray)</string>
@@ -621,6 +648,7 @@
     <string name="action_masque">MASQUE</string>
     <string name="action_openvpn">OpenVPN</string>
     <string name="action_openconnect">OpenConnect</string>
+    <string name="action_ikev2" translatable="false">IKEv2</string>
     <string name="edit_as_json">Edit as JSON</string>
     <string name="raw_json_invalid">The JSON is not a valid profile of this type</string>
     <string name="project_website">Project website</string>
@@ -1214,6 +1242,9 @@
     <string name="profiles_test_ip">IP &amp; country test</string>
     <string name="profiles_test_speed">Speed test</string>
     <string name="profiles_test_speed_current">Speed test current connection</string>
+    <string name="go_to_running_profile">Go to running profile</string>
+    <string name="group_list_all">All groups</string>
+    <string name="group_list_filter">Filter groups</string>
     <string name="profiles_test_stop">Stop testing</string>
     <string name="profiles_remove">Remove</string>
     <string name="profiles_remove_duplicates">Duplicates</string>
@@ -1468,7 +1499,7 @@
     <string name="autosel_skip_full_config">full config profile</string>
     <string name="autosel_skip_malformed">config does not parse</string>
     <string name="autosel_skip_tailscale">Tailscale profile</string>
-    <string name="autosel_skip_management">OpenVPN or OpenConnect profile</string>
+    <string name="autosel_skip_management">OpenVPN, OpenConnect or IKEv2 profile</string>
     <string name="autosel_skip_name">filtered out by name</string>
     <string name="autosel_skip_country">filtered out by country</string>
     <string name="autosel_skip_xray_chained">Xray full config cannot be combined with the group\'s proxies</string>
@@ -1806,8 +1837,8 @@
     <string name="route_raw_notice">This raw routing profile was made on Throne desktop. It is kept unchanged so that backups give it back to the desktop; Android cannot edit or use it.</string>
     <string name="route_raw_fallback_log">The raw routing profile \"%1$s\" from Throne desktop cannot be used on Android; routing with \"%2$s\" instead.</string>
     <plurals name="route_endpoints_notice">
-        <item quantity="one">%d desktop endpoint profile (OpenVPN / OpenConnect) is kept with this routing profile but not run on Android.</item>
-        <item quantity="other">%d desktop endpoint profiles (OpenVPN / OpenConnect) are kept with this routing profile but not run on Android.</item>
+        <item quantity="one">%d desktop endpoint profile (OpenVPN / OpenConnect / IKEv2) is kept with this routing profile but not run on Android.</item>
+        <item quantity="other">%d desktop endpoint profiles (OpenVPN / OpenConnect / IKEv2) are kept with this routing profile but not run on Android.</item>
     </plurals>
 
     <!-- updater and logs -->
@@ -2523,6 +2554,30 @@
     <string name="validation_oc_host_no_address">Skipped a host entry without an address.</string>
     <string name="validation_oc_host_ipsec">Skipped \"%1$s\": IKEv2/IPsec is not spoken by the OpenConnect endpoint.</string>
     <string name="validation_oc_host_unreadable">Skipped an unreadable host address: %1$s</string>
+    <string name="validation_ikev2_unknown_algorithm">Unknown algorithm \"%1$s\".</string>
+    <string name="validation_ikev2_encryption_missing">Add an encryption algorithm, such as aes256gcm16.</string>
+    <string name="validation_ikev2_aead_mixed">AEAD and non-AEAD encryption algorithms cannot be combined.</string>
+    <string name="validation_ikev2_integrity_missing">Non-AEAD encryption needs an integrity algorithm, such as sha256.</string>
+    <string name="validation_ikev2_prf_missing">Add a PRF, such as prfsha256.</string>
+    <string name="validation_ikev2_noesn_ike">noesn applies only to ESP proposals.</string>
+    <string name="validation_ikev2_key_exchange_missing">Add a key exchange method, such as curve25519.</string>
+    <string name="validation_ikev2_mlkem_additional">ML-KEM can only be an additional key exchange here, as in ke1_mlkem768.</string>
+    <string name="validation_ikev2_weak_algorithm">%1$s is a weak algorithm; use it only for a server that needs it.</string>
+    <string name="validation_ikev2_identity_dn">Write the distinguished name as attribute=value pairs, as in dn:CN=vpn.example.com, O=Example.</string>
+    <string name="validation_ikev2_identity_key_id">After @# write the key ID as an even number of hexadecimal digits.</string>
+    <string name="validation_ikev2_identity_empty">Write the identity after @@.</string>
+    <string name="validation_ikev2_identity_domain">Use a domain name of ASCII characters without spaces.</string>
+    <string name="validation_ikev2_post_quantum_proposals">Post-quantum key exchange brings its own IKE proposals; clear the IKE proposals or turn it off.</string>
+    <string name="validation_ikev2_file_paths">File paths are not imported; paste the certificate or key into the profile instead.</string>
+    <string name="validation_ikev2_auth_multiple">Set only one way to sign in: a pre-shared key, a username and password, a certificate or EAP-TLS.</string>
+    <string name="validation_ikev2_psk_missing">Enter the pre-shared key.</string>
+    <string name="validation_ikev2_username_missing">Enter the username.</string>
+    <string name="validation_ikev2_password_missing">Enter the password.</string>
+    <string name="validation_ikev2_client_certificate_missing">Add the client certificate.</string>
+    <string name="validation_ikev2_client_key_missing">Add the client key.</string>
+    <string name="validation_ikev2_nat_port_ignored">Only the UDP transport uses this port, so it is ignored.</string>
+    <string name="validation_ikev2_tcp_fallback_ignored">The TCP transport has nothing to fall back from, so this is ignored.</string>
+    <string name="validation_ikev2_tcp_fallback_port_ignored">Only TCP fallback uses this port, so it is ignored.</string>
     <string name="validation_ovpn_interval_min">Must be 0 or at least 1s.</string>
     <string name="validation_ovpn_cipher_colons">Separate the ciphers with commas, not colons.</string>
     <string name="validation_ovpn_cipher_name">Not an OpenVPN cipher name. Use a name such as AES-256-GCM, CHACHA20-POLY1305 or AES-256-CBC.</string>

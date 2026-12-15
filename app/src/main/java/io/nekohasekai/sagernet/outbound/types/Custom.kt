@@ -689,6 +689,7 @@ private val LOCAL_INBOUND_TYPES = listOf("mixed", "socks", "http", "direct", "re
 
 private val ENDPOINT_TYPES = setOf(
     "wireguard", "tailscale", "masque", "masque-client", "masque-server", "openvpn-client", "openvpn-server", "openconnect",
+    "ikev2-client", "ikev2-server",
 )
 
 /** QHostAddress(text).isLoopback(): 127.0.0.0/8, ::1 and the v4-mapped 127.0.0.0/8, a scope id allowed. */

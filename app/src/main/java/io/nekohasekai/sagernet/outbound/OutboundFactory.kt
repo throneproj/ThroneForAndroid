@@ -39,11 +39,19 @@ object OutboundFactory {
     val ALL_TYPES: List<String> = listOf(
         "socks", "http", "shadowsocks", "chain", "autoselector", "vmess", "trojan", "vless", "xrayvless", "hysteria",
         "tuic", "trusttunnel", "anytls", "mieru", "snell", "shadowtls", "wireguard", "masque", "openvpn",
-        "openconnect", "tailscale", "ssh", "custom", "extracore", "naive", "direct", "dnstt", "masterdns",
+        "openconnect", "ikev2", "tailscale", "ssh", "custom", "extracore", "naive", "direct", "dnstt", "masterdns",
     )
 
-    /** OutboundFactory.cpp:44 and the JSON alias of openvpn.cpp:157-158. */
-    private val TYPE_ALIASES = mapOf("hysteria2" to "hysteria", "openvpn-client" to "openvpn")
+    /** The aliases of the Protocols registry (Protocols.cpp): hysteria2, openvpn-client and ikev2-client. */
+    private val TYPE_ALIASES = mapOf("hysteria2" to "hysteria", "openvpn-client" to "openvpn", "ikev2-client" to "ikev2")
+
+    /** The VpnEndpoint flag of the Protocols registry: endpoints with a handshake, pushed routes and tunnel DNS. */
+    @JvmField
+    val VPN_ENDPOINT_TYPES: Set<String> = setOf("openvpn", "openconnect", "ikev2")
+
+    /** Protocols::Is(type, VpnEndpoint). */
+    @JvmStatic
+    fun isVpnEndpoint(type: String): Boolean = canonicalType(type) in VPN_ENDPOINT_TYPES
 
     /**
      * Not ported (tailscale), desktop-only (extracore) or retired (tor, psiphon, juicity); always an [InvalidOutbound].
@@ -59,7 +67,7 @@ object OutboundFactory {
         "hysteria" to "Hysteria", "tuic" to "Tuic", "trusttunnel" to "TrustTunnel",
         "anytls" to "AnyTls", "mieru" to "Mieru", "snell" to "Snell", "shadowtls" to "ShadowTls",
         "wireguard" to "WireGuard", "masque" to "Masque", "openvpn" to "OpenVpn", "openconnect" to "OpenConnect",
-        "ssh" to "Ssh", "custom" to "Custom", "naive" to "Naive", "direct" to "Direct", "chain" to "Chain",
+        "ikev2" to "Ikev2", "ssh" to "Ssh", "custom" to "Custom", "naive" to "Naive", "direct" to "Direct", "chain" to "Chain",
         "autoselector" to "AutoSelector", "dnstt" to "Dnstt", "masterdns" to "MasterDns",
     )
 
@@ -139,6 +147,7 @@ object OutboundFactory {
         Protocol("masque", listOf("masque://"), listOf("masque"), listOf("masque")),
         Protocol("openvpn", emptyList(), listOf("openvpn-client"), listOf("openvpn")),
         Protocol("openconnect", emptyList(), listOf("openconnect"), emptyList()),
+        Protocol("ikev2", emptyList(), listOf("ikev2-client"), emptyList()),
         Protocol("ssh", listOf("ssh://"), listOf("ssh"), listOf("ssh")),
         Protocol("naive", listOf("naive+https://", "naive+quic://"), listOf("naive"), emptyList()),
         // dnst:// links of the masterdns transport go to masterdns, see parseLink.

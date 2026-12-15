@@ -82,6 +82,9 @@ class TestPanelController(
     /** Selects a profile like a tap in the list; by default the panel selects it and reloads a running service. */
     var onSelectProfile: ((profileId: Long) -> Unit)? = null
 
+    /** Brings a profile the panel just selected into view in the list, like the desktop summary's fastest link. */
+    var onShowProfile: ((profileId: Long) -> Unit)? = null
+
     /** Called with the group and its fastest profile once a sort from the panel has been written. */
     var onSorted: ((groupId: Long, profileId: Long) -> Unit)? = null
 
@@ -178,6 +181,19 @@ class TestPanelController(
 
     @ColorInt
     private val trackColor = ColorUtils.setAlphaComponent(textPrimary, 0x1F)
+
+    /** The desktop data view's faint tone: text at about a third of its alpha. */
+    @ColorInt
+    private val skippedColor =
+        ColorUtils.setAlphaComponent(textPrimary, (Color.alpha(textPrimary) * 0.35f).roundToInt())
+
+    // DataViewGenerator::testBar: a URL test splits the passed share by the profile list's latency bands, then the VPN
+    // profiles that only connect; failed and skipped (aborted) follow in every kind.
+    private val urlBarColors = intArrayOf(
+        latencyGraphic.success, latencyGraphic.warning, latencyGraphic.danger, latencyGraphic.info,
+        latencyGraphic.muted, skippedColor,
+    )
+    private val verdictBarColors = intArrayOf(latencyGraphic.success, latencyGraphic.muted, skippedColor)
 
     private val rtl = context.resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
     private var rendered: TestUiState? = null
@@ -292,8 +308,6 @@ class TestPanelController(
         if (!side || !rtl) shape.setTopLeftCorner(CornerFamily.ROUNDED, radius)
         if (!side || rtl) shape.setTopRightCorner(CornerFamily.ROUNDED, radius)
         root.shapeAppearanceModel = shape.build()
-        progress.okColor = okColor
-        progress.failedColor = FAILED_COLOR
         progress.testingColor = ColorUtils.setAlphaComponent(accent, 0x73)
         progress.trackColor = trackColor
         histogram.colors = latencyGraphic
@@ -523,11 +537,25 @@ class TestPanelController(
     }
 
     private fun renderProgress(s: TestUiState) {
+        val bands = if (s.kind == TestSpec.KIND_URL) s.histogram.bandCounts() else null
         progress.setCounts(
-            s.ok, s.failed, if (s.running) s.testing else 0, s.total, s.running && s.total == 0, s.testingProgress,
+            if (bands == null) {
+                intArrayOf(s.ok, s.failed, s.aborted)
+            } else {
+                intArrayOf(bands[0], bands[1], bands[2], s.histogram.connectOnly, s.failed, s.aborted)
+            },
+            if (bands == null) verdictBarColors else urlBarColors,
+            if (s.running) s.testing else 0, s.total, s.running && s.total == 0, s.testingProgress,
         )
         progress.contentDescription =
             context.getString(R.string.test_panel_progress_description, s.done, s.total, s.ok, s.failed)
+        // the desktop bar's band tooltip
+        ViewCompat.setStateDescription(
+            progress,
+            if (bands == null || s.done == 0) null else context.getString(
+                R.string.test_panel_histogram_description, bands[0], bands[1], bands[2], s.failed
+            ),
+        )
     }
 
     private fun renderActions(s: TestUiState) {
@@ -851,6 +879,7 @@ class TestPanelController(
                 if (DataStore.serviceState.canStop) SagerNet.reloadService()
             }
         }
+        onShowProfile?.invoke(profileId)
         if (fragment.isAdded) fragment.snackbar(context.getString(R.string.test_panel_selected, name)).show()
     }
 
