@@ -11,7 +11,6 @@ import io.nekohasekai.sagernet.outbound.link.Base64Strict
 import io.nekohasekai.sagernet.outbound.link.LinkParser
 import io.nekohasekai.sagernet.outbound.link.LinkQuery
 import io.nekohasekai.sagernet.outbound.types.Http
-import io.nekohasekai.sagernet.outbound.types.MasqueClient
 import io.nekohasekai.sagernet.outbound.types.Shadowsocks
 import io.nekohasekai.sagernet.outbound.types.Socks
 import io.nekohasekai.sagernet.validation.vtr
@@ -39,9 +38,8 @@ object OutboundFactory {
     @JvmField
     val ALL_TYPES: List<String> = listOf(
         "socks", "http", "shadowsocks", "chain", "autoselector", "vmess", "trojan", "vless", "xrayvless", "hysteria",
-        "tuic", "trusttunnel", "anytls", "mieru", "snell", "shadowtls", "wireguard", "masque", "masque-client",
-        "openvpn", "openconnect", "ikev2", "tailscale", "ssh", "custom", "extracore", "naive", "direct", "dnstt",
-        "masterdns",
+        "tuic", "trusttunnel", "anytls", "mieru", "snell", "shadowtls", "wireguard", "masque", "openvpn",
+        "openconnect", "ikev2", "tailscale", "ssh", "custom", "extracore", "naive", "direct", "dnstt", "masterdns",
     )
 
     /** The aliases of the Protocols registry (Protocols.cpp): hysteria2, openvpn-client and ikev2-client. */
@@ -68,8 +66,7 @@ object OutboundFactory {
         "vmess" to "Vmess", "trojan" to "Trojan", "vless" to "Vless", "xrayvless" to "XrayVless",
         "hysteria" to "Hysteria", "tuic" to "Tuic", "trusttunnel" to "TrustTunnel",
         "anytls" to "AnyTls", "mieru" to "Mieru", "snell" to "Snell", "shadowtls" to "ShadowTls",
-        "wireguard" to "WireGuard", "masque" to "Masque", "masque-client" to "MasqueClient",
-        "openvpn" to "OpenVpn", "openconnect" to "OpenConnect",
+        "wireguard" to "WireGuard", "masque" to "Masque", "openvpn" to "OpenVpn", "openconnect" to "OpenConnect",
         "ikev2" to "Ikev2", "ssh" to "Ssh", "custom" to "Custom", "naive" to "Naive", "direct" to "Direct", "chain" to "Chain",
         "autoselector" to "AutoSelector", "dnstt" to "Dnstt", "masterdns" to "MasterDns",
     )
@@ -147,9 +144,7 @@ object OutboundFactory {
         Protocol("trusttunnel", listOf("tt://"), listOf("trusttunnel"), listOf("trusttunnel")),
         Protocol("shadowtls", listOf("shadowtls://"), listOf("shadowtls"), emptyList()),
         Protocol("wireguard", listOf("awg://", "amneziawg://", "wg://", "wireguard://", "warp://"), listOf("wireguard", "awg"), listOf("wireguard")),
-        // masque:// links with Basic sign-in go to masque-client, see parseLink.
         Protocol("masque", listOf("masque://"), listOf("masque"), listOf("masque")),
-        Protocol("masque-client", emptyList(), listOf("masque-client"), emptyList()),
         Protocol("openvpn", emptyList(), listOf("openvpn-client"), listOf("openvpn")),
         Protocol("openconnect", emptyList(), listOf("openconnect"), emptyList()),
         Protocol("ikev2", emptyList(), listOf("ikev2-client"), emptyList()),
@@ -294,7 +289,6 @@ object OutboundFactory {
         val profileType = typeForScheme(line) ?: return null
         val outbound = if (line.startsWith("vless://") && useXrayVless(line, preference)) newByType("xrayvless")
         else if (line.startsWith("dnst://") && DnsTunnels.linkTransport(line) == "masterdns") newByType("masterdns")
-        else if (profileType == "masque" && MasqueClient.isGenericLink(line)) newByType("masque-client")
         else newByType(profileType)
         // Go splits the user-info at the last '@', LinkParser at the first; the DNS tunnel links are parsed by hand.
         val parseText = if (profileType == "dnstt" || profileType == "masterdns") line else LinkParser.escapeUserInfoAts(line)

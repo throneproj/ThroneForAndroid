@@ -69,7 +69,7 @@ private fun masqueLinkKey(raw: String): String {
     return key
 }
 
-/** masqueSignIn: a sign-in header without a WARP key; Basic ones already went to [MasqueClient]. */
+/** masqueSignIn: the sign-in header of a generic MASQUE server, as 3x-ui writes it in place of a WARP key. */
 private fun masqueSignIn(query: LinkQuery): Boolean {
     for (text in query.valueDecodings("headers", true)) {
         if (JsonInput.parseObject(text).keys().any { it.equals("authorization", ignoreCase = true) }) return true
@@ -90,8 +90,8 @@ object MasqueChecks {
 }
 
 /**
- * masque (include/configs/outbounds/masque.h, src/configs/outbounds/masque.cpp): the fork's Cloudflare WARP endpoint. It
- * exports no share link; masque:// links of other apps' WARP dialects are read.
+ * masque (include/configs/outbounds/masque.h, src/configs/outbounds/masque.cpp): a sing-box endpoint. It exports no
+ * share link; masque:// links of other apps' WARP dialects are read.
  */
 class Masque : Outbound("masque") {
     @JvmField var private_key: String = ""
@@ -137,7 +137,7 @@ class Masque : Outbound("masque") {
         issues.addIssue(Severity.Error, "http_version", Validation.oneOf(version, masqueHttpVersions), version)
     }
 
-    /** masque::ParseFromLink (masque.cpp): the WARP dialects of v2rayNG, MahsaNG and Hiddify; Basic sign-in links are [MasqueClient]'s. */
+    /** masque::ParseFromLink (masque.cpp): the WARP dialects of v2rayNG, MahsaNG and Hiddify; a link for a generic MASQUE server is refused. */
     override fun parseFromLink(link: String): Boolean {
         // Split by hand: a '/' left raw in a base64 key would end QUrl's authority.
         val schemeEnd = link.indexOf("://")
