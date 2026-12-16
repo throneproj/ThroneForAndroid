@@ -33,6 +33,9 @@
     <string name="layout_double_column">Double column</string>
     <!-- misc -->
     <string name="service_mode">Service mode</string>
+    <string name="service_mode_root">System proxy (root)</string>
+    <string name="root_proxy_failed">Cannot start system proxy. Check root access in Magisk or KernelSU and TUN support.</string>
+    <string name="root_proxy_lost">System proxy stopped because the root connection closed.</string>
     <string name="service_mode_proxy">Proxy only</string>
     <string name="service_mode_vpn" translatable="false">VPN</string>
     <string name="port_proxy">Proxy port</string>
@@ -260,6 +263,7 @@
     <string name="ssh_auth_type_none">None</string>
     <string name="ssh_private_key">Private key</string>
     <string name="ssh_private_key_passphrase">Private key passphrase</string>
+    <string name="menu_tools">Tools</string>
     <string name="menu_log">Logs</string>
     <string name="clear_logcat">Clear logs</string>
     <string name="wireguard_local_address">Local address</string>
@@ -564,15 +568,6 @@
     <string name="dial_reuse_addr">Reuse address</string>
     <string name="masque_http_version">HTTP version</string>
     <string name="masque_disable_version_fallback">Disable version fallback</string>
-    <string name="masque_client_http2_connect_mode">HTTP/2 CONNECT mode</string>
-    <string name="masque_client_connect_extended">Extended</string>
-    <string name="masque_client_connect_plain">Plain</string>
-    <string name="masque_client_capsule_context_id">Include context ID in capsules</string>
-    <string name="masque_client_capsule_context_id_sum">Turn off for servers that send raw IP packets in capsules</string>
-    <string name="masque_client_protocol">Protocol token</string>
-    <string name="masque_client_address">Static addresses</string>
-    <string name="masque_client_address_auto">Assigned by the server</string>
-    <string name="masque_client_headers">Extra headers</string>
     <string name="raw_json_summary">Edit every field of this profile as JSON</string>
     <string name="raw_json">Raw JSON</string>
     <string name="openvpn_static_challenge">Static challenge</string>
@@ -654,7 +649,6 @@
     <string name="masterdns_mtu_auto_remove_low">Drop resolvers below the minimum MTU</string>
     <string name="action_direct">Direct</string>
     <string name="action_masque">MASQUE</string>
-    <string name="action_masque_client" translatable="false">MASQUE IP</string>
     <string name="action_openvpn">OpenVPN</string>
     <string name="action_openconnect">OpenConnect</string>
     <string name="action_ikev2" translatable="false">IKEv2</string>
@@ -677,7 +671,7 @@
     <string name="settings_tun">TUN / VPN</string>
     <string name="settings_tun_sum">Stack, MTU, IPv6, private ranges, per-app proxy</string>
     <string name="settings_routing">Routing</string>
-    <string name="settings_routing_sum">Domain strategies, rule-sets, AdBlock, IP lists, geo assets</string>
+    <string name="settings_routing_sum">Domain strategies, rule-set mirror, AdBlock, profile updates</string>
     <string name="settings_dns">DNS</string>
     <string name="settings_dns_sum">DNS servers, FakeIP, predefined answers, cache</string>
     <string name="settings_presets">Presets</string>
@@ -703,7 +697,6 @@
     <string name="cag_tun_address">Tun address</string>
     <string name="cag_common">Common</string>
     <string name="cag_remote_profiles">Remote route profiles</string>
-    <string name="cag_route_data">Lists and geo assets</string>
     <string name="cag_dns_servers">Servers</string>
     <string name="cag_cache">Cache</string>
     <string name="cag_mux_sing_box">Multiplex (sing-box)</string>
@@ -874,16 +867,13 @@
     <!-- routing: route profiles, rules and pickers -->
     <string name="picker_selected">%d selected</string>
     <string name="app_not_installed">%s (not installed)</string>
-    <string name="route_add">Add routing profile</string>
-    <string name="route_new_structured">New profile</string>
-    <string name="route_new_remote">Remote profile from URL</string>
-    <string name="route_download_profiles">Built-in profiles</string>
-    <string name="route_download_empty">No built-in profiles found.</string>
-    <string name="route_refresh_list">Refresh</string>
-    <string name="route_country_china">China</string>
-    <string name="route_country_iran">Iran</string>
-    <string name="route_country_russia">Russia</string>
-    <string name="route_update_all">Update remote profiles</string>
+    <string name="route_new">New</string>
+    <string name="route_new_structured">Structured profile</string>
+    <string name="route_new_remote">Remote profile</string>
+    <string name="route_import">Import</string>
+    <string name="route_download_profiles">Download profiles</string>
+    <string name="route_download_empty">No route profile bundles are available. Refresh the repository list and try again.</string>
+    <string name="route_update_all">Update all remote profiles</string>
     <string name="route_update_rule_sets">Update rule-sets</string>
     <string name="route_refresh_repo">Refresh repository list</string>
     <string name="route_settings">Routing settings</string>
@@ -958,9 +948,12 @@
         <item quantity="other">%d remote rule-sets refreshed</item>
     </plurals>
     <string name="route_repo_running">Downloading the rule-set list and the route profiles…</string>
+    <string name="route_repo_done">Repository list refreshed: %1$d rule-sets, %2$d profile bundles</string>
     <string name="route_repo_failed">Some files could not be downloaded:\n%s</string>
     <string name="route_profile_quick_switch">Routing profile</string>
     <string name="route_profile_current">Current routing profile</string>
+    <string name="route_profiles">Routing profiles</string>
+    <string name="route_profiles_sum">Create, edit, import and download routing profiles</string>
     <string name="cag_route_profiles">Routing profiles</string>
     <string name="route_profile_title">Route profile</string>
     <string name="route_profile_name">Name</string>
@@ -2873,7 +2866,7 @@
     <string name="subs_filter_unknown_type">Unknown protocol in Remove types, ignored: %1$s</string>
     <string name="subs_running_updated_later">%1$s was changed by the update while running; the change applies on its next start.</string>
     <string name="subs_running_updated_reconnect">%1$s was changed by the update; reconnecting with its new settings.</string>
-    <string name="route_tester">Route lookup</string>
+    <string name="route_tester">Route path lookup</string>
     <string name="route_tester_target">Test against</string>
     <string name="route_tester_target_running">Running configuration</string>
     <string name="route_tester_draft">%1$s (unsaved changes)</string>
@@ -3328,6 +3321,7 @@
     </plurals>
 
     <!-- IP lists manager and editor, endpoint and resolver sources -->
+    <string name="iplist_manage">Manage IP lists</string>
     <string name="iplist_title">IP lists</string>
     <string name="iplist_empty">No IP lists yet.</string>
     <string name="iplist_new">New</string>
@@ -3619,20 +3613,11 @@
     <string name="validation_hysteria_xray_gecko">Its packetSize turns the link\'s salamander obfuscation into gecko, as Xray runs it.</string>
     <string name="validation_hysteria_xray_reno">sing-box has no Reno congestion control, so BBR is used.</string>
     <string name="validation_hysteria_xray_remote_ips">sing-box hops between ports only, so these addresses were dropped.</string>
-    <string name="validation_masque_link_sign_in">This link signs in with a header other than Basic. Create a MASQUE IP profile and add that header under Extra headers.</string>
+    <string name="validation_masque_link_sign_in">This link is for a MASQUE server that signs in with a password, such as a 3x-ui panel. That needs a generic MASQUE client, which Throne does not have yet; Throne connects only to Cloudflare WARP.</string>
     <string name="validation_masque_link_no_key">The link has no WARP device key. Create a MASQUE profile and use Generate WARP identity instead.</string>
     <string name="validation_masque_link_generic">Ignored; Throne opens a WARP tunnel with Cloudflare\'s own request, without custom headers, host or path.</string>
     <string name="validation_masque_l4proxy">Throne has no TCP-only proxy mode, so this runs as a full MASQUE tunnel, UDP included.</string>
     <string name="validation_masque_uri">Throne always opens the tunnel at https://cloudflareaccess.com, so a server that needs this address refuses it.</string>
-    <string name="validation_masque_client_path_slash">Must start with /.</string>
-    <string name="validation_masque_client_path_chars">Use printable ASCII characters without spaces.</string>
-    <string name="validation_masque_client_path_expression">Close each {expression}, name a variable in it and use no + # . / or ; operator.</string>
-    <string name="validation_masque_client_auth_header">The user name and password replace this Authorization header.</string>
-    <string name="validation_masque_client_utls_quic">HTTP/3 cannot use a uTLS fingerprint, so it is ignored; choose HTTP/2 or HTTP/1.1 to use it.</string>
-    <string name="validation_masque_client_dropped">Not imported; Throne runs the tunnel on its own stack and advertises no routes.</string>
-    <string name="validation_http_version_tls">HTTP/3 needs TLS.</string>
-    <string name="validation_http2_version_tls">HTTP/2 without fallback needs TLS.</string>
-    <string name="validation_http_version_path">Only HTTP/1.1 sends a path or a Host header; choose Auto or HTTP/1.1.</string>
     <string name="validation_wg_warp_no_key">This link has no WARP key: the app it was made for registers a WARP device itself. Create a WireGuard profile and use Generate WARP config instead.</string>
     <string name="validation_wg_warp_endpoint">The link lets the app pick a WARP endpoint; Throne uses %1$s:%2$s. If it does not connect, use Find WARP endpoint in the editor.</string>
     <string name="validation_wg_obfs_unknown">Unknown obfuscation, ignored; the server may not accept the connection without it.</string>
@@ -3653,8 +3638,6 @@
     <string name="mieru_mtu_hint">UDP only, 1280 to 1500. Empty: mieru\'s default.</string>
     <string name="mieru_preset_fixed_nonce">Fixed Nonce (Mobile DPI)</string>
     <string name="mieru_preset_fixed_nonce_tip">For DPI that drops new sessions, as on Russian mobile networks.</string>
-    <string name="mieru_preset_fragment_first_packet">Fragment First Packet</string>
-    <string name="mieru_preset_fragment_first_packet_tip">Splits each connection\'s first packet, for DPI that inspects it.</string>
     <string name="validation_mieru_binding_protocol">Write /TCP or /UDP after the port.</string>
     <string name="validation_mieru_hashed_password">The configuration holds only a hashed password; Throne needs the password itself.</string>
     <string name="validation_mieru_dialer">The SOCKS5 dialer was not imported; chain a SOCKS5 profile in front instead.</string>

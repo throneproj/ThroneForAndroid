@@ -83,9 +83,6 @@
                             android:id="@+id/action_new_masque"
                             android:title="@string/action_masque" />
                         <item
-                            android:id="@+id/action_new_masque_client"
-                            android:title="@string/action_masque_client" />
-                        <item
                             android:id="@+id/action_new_openvpn"
                             android:title="@string/action_openvpn" />
                         <item

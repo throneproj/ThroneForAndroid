@@ -5,7 +5,7 @@
     <string name="github">کد منبع</string>
     <string name="app_version">نسخه برنامه</string>
     <string name="version_x">نسخه (%s)</string>
-    <string name="menu_configuration">پروفایل‌ها</string>
+    <string name="menu_configuration">پیکربندی</string>
     <string name="menu_group">گروه‌ها</string>
     <string name="menu_about">درباره برنامه</string>
     <string name="theme">ظاهر</string>
@@ -13,14 +13,17 @@
     <string name="quick_toggle">تغییر وضعیت</string>
     <string name="quick_enable">فعال‌سازی</string>
     <string name="quick_disable">غیرفعال‌سازی</string>
-    <string name="menu_dashboard">داشبورد sing-box</string>
+    <string name="menu_dashboard">sing-box تنظیمات</string>
     <!-- externel -->
     <string name="action_copy">کپی</string>
     <!-- group -->
-    <string name="group_update">به‌روزرسانی</string>
+    <string name="group_update">به‌روزرسانی گروه</string>
     <string name="update_all_subscription">به‌روزرسانی همه اشتراک‌ها</string>
     <!-- misc -->
     <string name="service_mode">حالت سرویس</string>
+    <string name="service_mode_root">پراکسی سیستم (روت)</string>
+    <string name="root_proxy_failed">پراکسی سیستم راه‌اندازی نشد. دسترسی روت در Magisk یا KernelSU و پشتیبانی از TUN را بررسی کنید.</string>
+    <string name="root_proxy_lost">ارتباط با پردازش روت قطع شد و پراکسی سیستم متوقف شد.</string>
     <string name="service_mode_proxy">فقط به حالت پراکسی</string>
     <string name="port_proxy">پورت پراکسی</string>
     <string name="disable_mixed_inbound">غیرفعال کردن ورودی ترکیبی</string>
@@ -209,7 +212,8 @@
     <string name="ssh_auth_type_none">هیچ کدام</string>
     <string name="ssh_private_key">کلید خصوصی</string>
     <string name="ssh_private_key_passphrase">عبارات عبور کلید خصوصی</string>
-    <string name="menu_log">گزارش‌ها</string>
+    <string name="menu_tools">ابزارها</string>
+    <string name="menu_log">آمار و اطلاعات</string>
     <string name="clear_logcat">پاک‌کردن اطلاعات Logcat</string>
     <string name="wireguard_local_address">نشانی محلی</string>
     <string name="wireguard_public_key">کلید عمومی همتا</string>
@@ -414,7 +418,6 @@
     <string name="anytls_idle_session_timeout">مهلت نشست بیکار</string>
     <string name="anytls_min_idle_session">حداقل نشست‌های بیکار</string>
     <string name="app_not_installed">%s (نصب نشده)</string>
-    <string name="route_add">افزودن پروفایل مسیریابی</string>
     <string name="auto_connect_superseded">جایگزین‌شده توسط VPN همیشه‌روشن</string>
     <string name="auto_update_interval">بازه به‌روزرسانی</string>
     <string name="auto_update_interval_sum">%d دقیقه</string>
@@ -649,7 +652,6 @@
     <string name="cag_private_range_bypass">دور زدن محدوده خصوصی</string>
     <string name="cag_profile_list">فهرست پروفایل‌ها</string>
     <string name="cag_remote_profiles">پروفایل‌های مسیریابی راه دور</string>
-    <string name="cag_route_data">فهرست‌ها و داده‌های جغرافیایی</string>
     <string name="cag_route_profiles">پروفایل‌های مسیریابی</string>
     <string name="cag_security">امنیت</string>
     <string name="cag_statistics">آمار</string>
@@ -895,15 +897,6 @@
     <string name="log_saved">گزارش‌ها ذخیره شد</string>
     <string name="log_share">اشتراک‌گذاری گزارش‌ها</string>
     <string name="masque_disable_version_fallback">غیرفعال‌سازی بازگشت نسخه</string>
-    <string name="masque_client_http2_connect_mode">حالت CONNECT در HTTP/2</string>
-    <string name="masque_client_connect_extended">توسعه‌یافته</string>
-    <string name="masque_client_connect_plain">ساده</string>
-    <string name="masque_client_capsule_context_id">درج شناسه زمینه در کپسول‌ها</string>
-    <string name="masque_client_capsule_context_id_sum">برای سرورهایی که بسته‌های IP خام را در کپسول می‌فرستند خاموش کنید</string>
-    <string name="masque_client_protocol">توکن پروتکل</string>
-    <string name="masque_client_address">نشانی‌های ثابت</string>
-    <string name="masque_client_address_auto">اختصاص از سوی سرور</string>
-    <string name="masque_client_headers">سرآیندهای اضافی</string>
     <string name="masque_http_version">نسخه HTTP</string>
     <string name="mieru_multiplexing">مالتی‌پلکسینگ</string>
     <string name="mieru_server_ports">پورت‌های سرور</string>
@@ -1083,14 +1076,11 @@
     <string name="route_clone">شبیه‌سازی</string>
     <string name="route_cloned">%s اضافه شد</string>
     <string name="route_delete_last">پروفایل‌های مسیریابی نمی‌توانند خالی باشند، پروفایل دیگری اضافه کنید یا این را ویرایش کنید</string>
-    <string name="route_download_empty">هیچ پروفایل داخلی پیدا نشد.</string>
-    <string name="route_refresh_list">تازه‌سازی</string>
-    <string name="route_country_china">چین</string>
-    <string name="route_country_iran">ایران</string>
-    <string name="route_country_russia">روسیه</string>
-    <string name="route_download_profiles">پروفایل‌های داخلی</string>
+    <string name="route_download_empty">بسته پروفایل مسیریابی موجود نیست. فهرست مخزن را تازه کنید و دوباره تلاش کنید.</string>
+    <string name="route_download_profiles">دانلود پروفایل‌ها</string>
     <string name="route_export_package_note">قوانینی که با برنامه‌ها مطابقت دارند فقط روی اندروید کار می‌کنند. دسکتاپ شرط برنامه را نادیده می‌گیرد، بنابراین چنین قانونی با هر اتصالی مطابقت می‌یابد.</string>
     <string name="route_export_warnings_title">با هشدار برون‌بری شد</string>
+    <string name="route_import">درون‌ریزی</string>
     <string name="route_import_clipboard_profile">پروفایل مسیریابی \"%s\" از حافظه درون‌ریزی شود؟</string>
     <string name="route_import_clipboard_rules">فهرست قوانین مسیریابی از حافظه درون‌ریزی شود؟</string>
     <string name="route_import_clipboard_title">درون‌ریزی از حافظه</string>
@@ -1114,8 +1104,9 @@
     <string name="route_item_remote_never">راه دور · هنوز به‌روزرسانی نشده</string>
     <string name="route_item_remote_updated">راه دور · به‌روزرسانی‌شده %s</string>
     <string name="route_link_copied">کپی شد!</string>
-    <string name="route_new_remote">پروفایل راه دور از URL</string>
-    <string name="route_new_structured">پروفایل جدید</string>
+    <string name="route_new">جدید</string>
+    <string name="route_new_remote">پروفایل راه دور</string>
+    <string name="route_new_structured">پروفایل ساخت‌یافته</string>
     <string name="route_options">گزینه‌های بیشتر</string>
     <string name="route_profile_add_rule">افزودن قانون</string>
     <string name="route_profile_auto_update">به‌روزرسانی خودکار</string>
@@ -1142,6 +1133,8 @@
     <string name="route_profile_title">پروفایل مسیریابی</string>
     <string name="route_profile_url">URL</string>
     <string name="route_profile_url_hint">https://… (پیوند throne://route، base64، یا JSON)</string>
+    <string name="route_profiles">پروفایل‌های مسیریابی</string>
+    <string name="route_profiles_sum">ایجاد، ویرایش، درون‌ریزی و دانلود پروفایل‌های مسیریابی</string>
     <string name="route_raw_not_usable">پروفایل‌های مسیریابی خام از دسکتاپ Throne را نمی‌توان روی اندروید استفاده کرد.</string>
     <string name="route_raw_notice">این پروفایل مسیریابی خام روی دسکتاپ Throne ساخته شده است. بدون تغییر نگه داشته می‌شود تا پشتیبان‌ها آن را به دسکتاپ بازگردانند؛ اندروید نمی‌تواند آن را ویرایش یا استفاده کند.</string>
     <string name="route_raw_fallback_log">پروفایل مسیریابی خام «%1$s» از دسکتاپ Throne را نمی‌توان روی اندروید استفاده کرد؛ به‌جای آن با «%2$s» مسیریابی می‌شود.</string>
@@ -1152,6 +1145,7 @@
     <string name="route_remote_add_title">افزودن پروفایل‌های مسیریابی راه دور</string>
     <string name="route_remote_auto_update">به‌روزرسانی خودکار</string>
     <string name="route_remote_invalid">پیوند حاوی هیچ پروفایل مسیریابی راه دور معتبری نبود.</string>
+    <string name="route_repo_done">فهرست مخزن تازه شد: %1$d مجموعه قانون، %2$d بسته پروفایل</string>
     <string name="route_repo_failed">برخی فایل‌ها دانلود نشدند:\n%s</string>
     <string name="route_repo_running">در حال دانلود فهرست مجموعه قوانین و پروفایل‌های مسیریابی…</string>
     <string name="route_rule_action">کنش</string>
@@ -1225,7 +1219,7 @@
     <string name="route_summary_private_source_ip">IP مبدأ خصوصی</string>
     <string name="route_switched">پروفایل مسیریابی: %s</string>
     <string name="route_group_keeps_own">گروه \"%1$s\" از پروفایل مسیریابی خودش استفاده می‌کند، بنابراین پروفایل در حال اجرا همان را نگه می‌دارد.</string>
-    <string name="route_update_all">به‌روزرسانی پروفایل‌های راه دور</string>
+    <string name="route_update_all">به‌روزرسانی همه پروفایل‌های راه دور</string>
     <string name="route_update_cancelled">لغو شد: %1$d از %2$d به‌روزرسانی شد، %3$d شکست خورد.</string>
     <string name="route_update_cancelled_title">به‌روزرسانی لغو شد</string>
     <string name="route_update_cancelling">در حال لغو…</string>
@@ -1267,7 +1261,7 @@
     <string name="settings_presets">از پیش‌تنظیم‌ها</string>
     <string name="settings_presets_sum">مالتی‌پلکس، قطعه‌بندی TLS، uTLS، پیش‌فرض‌های HTTP/2 و QUIC</string>
     <string name="settings_routing">مسیریابی</string>
-    <string name="settings_routing_sum">استراتژی‌های دامنه، مجموعه قوانین، AdBlock، فهرست‌های IP، داده‌های جغرافیایی</string>
+    <string name="settings_routing_sum">استراتژی‌های دامنه، آینه مجموعه قوانین، AdBlock، به‌روزرسانی پروفایل‌ها</string>
     <string name="settings_subscriptions_sum">به‌روزرسانی خودکار، شناسه سخت‌افزار، عامل کاربر، درخواست‌های خود برنامه</string>
     <string name="settings_testing">آزمایش</string>
     <string name="settings_testing_sum">آزمایش‌های تأخیر و سرعت</string>
@@ -3161,6 +3155,7 @@
         <item quantity="one">%d نقطه پایانی یافت شد</item>
         <item quantity="other">%d نقطه پایانی یافت شدند</item>
     </plurals>
+    <string name="iplist_manage">مدیریت فهرست‌های IP</string>
     <string name="iplist_title">فهرست‌های IP</string>
     <string name="iplist_empty">هنوز هیچ فهرست IP وجود ندارد.</string>
     <string name="iplist_new">جدید</string>
@@ -3450,20 +3445,11 @@
     <string name="validation_hysteria_xray_gecko">packetSize آن، مبهم‌سازی salamander پیوند را به gecko تبدیل می‌کند، همان‌طور که Xray اجرا می‌کند.</string>
     <string name="validation_hysteria_xray_reno">sing-box کنترل ازدحام Reno ندارد، بنابراین از BBR استفاده می‌شود.</string>
     <string name="validation_hysteria_xray_remote_ips">sing-box فقط بین پورت‌ها پرش می‌کند، بنابراین این نشانی‌ها کنار گذاشته شدند.</string>
-    <string name="validation_masque_link_sign_in">این پیوند با سرآیندی غیر از Basic وارد می‌شود. یک نمایهٔ MASQUE IP بسازید و آن سرآیند را در «سرآیندهای اضافی» بیفزایید.</string>
+    <string name="validation_masque_link_sign_in">این پیوند برای سروری از نوع MASQUE است که با کلمه عبور وارد می‌شود، مانند پنل 3x-ui. این کار به یک کلاینت عمومی MASQUE نیاز دارد که Throne هنوز ندارد؛ Throne فقط به Cloudflare WARP وصل می‌شود.</string>
     <string name="validation_masque_link_no_key">پیوند کلید دستگاه WARP ندارد. به‌جای آن، یک نمایهٔ MASQUE بسازید و از «Generate WARP identity» استفاده کنید.</string>
     <string name="validation_masque_link_generic">نادیده گرفته شد؛ Throne تونل WARP را با درخواست خود Cloudflare و بدون سرآیند، میزبان یا مسیر سفارشی باز می‌کند.</string>
     <string name="validation_masque_l4proxy">Throne حالت پروکسی فقط برای TCP ندارد، بنابراین این نمایه به‌صورت یک تونل کامل MASQUE، همراه با UDP، اجرا می‌شود.</string>
     <string name="validation_masque_uri">Throne همیشه تونل را در https://cloudflareaccess.com باز می‌کند، بنابراین سروری که به این نشانی نیاز دارد اتصال را رد می‌کند.</string>
-    <string name="validation_masque_client_path_slash">باید با / شروع شود.</string>
-    <string name="validation_masque_client_path_chars">فقط از نویسه‌های ASCII قابل چاپ و بدون فاصله استفاده کنید.</string>
-    <string name="validation_masque_client_path_expression">هر {عبارت} را ببندید، نام یک متغیر را در آن بیاورید و از عملگرهای + # . / یا ; استفاده نکنید.</string>
-    <string name="validation_masque_client_auth_header">نام کاربری و رمز عبور جایگزین این سرآیند Authorization می‌شوند.</string>
-    <string name="validation_masque_client_utls_quic">HTTP/3 نمی‌تواند از اثر انگشت uTLS استفاده کند، پس نادیده گرفته می‌شود؛ برای استفاده از آن HTTP/2 یا HTTP/1.1 را انتخاب کنید.</string>
-    <string name="validation_masque_client_dropped">وارد نشد؛ Throne تونل را روی پشته خودش اجرا می‌کند و هیچ مسیری اعلام نمی‌کند.</string>
-    <string name="validation_http_version_tls">HTTP/3 به TLS نیاز دارد.</string>
-    <string name="validation_http2_version_tls">HTTP/2 بدون بازگشت به TLS نیاز دارد.</string>
-    <string name="validation_http_version_path">فقط HTTP/1.1 مسیر یا سرآیند Host را می‌فرستد؛ «خودکار» یا HTTP/1.1 را انتخاب کنید.</string>
     <string name="validation_wg_warp_no_key">این پیوند کلید WARP ندارد: برنامه‌ای که پیوند برای آن ساخته شده، خودش یک دستگاه WARP ثبت می‌کند. به‌جای آن، یک نمایهٔ WireGuard بسازید و از «Generate WARP config» استفاده کنید.</string>
     <string name="validation_wg_warp_endpoint">پیوند انتخاب نقطهٔ پایانی WARP را به برنامه می‌سپارد؛ Throne از %1$s:%2$s استفاده می‌کند. اگر وصل نشد، در ویرایشگر از «یافتن نقطهٔ پایانی WARP» استفاده کنید.</string>
     <string name="validation_wg_obfs_unknown">مبهم‌سازی ناشناخته نادیده گرفته شد؛ ممکن است سرور بدون آن اتصال را نپذیرد.</string>
@@ -3484,8 +3470,6 @@
     <string name="mieru_mtu_hint">فقط UDP، از 1280 تا 1500. خالی: مقدار پیش‌فرض mieru.</string>
     <string name="mieru_preset_fixed_nonce">Nonce ثابت (DPI موبایل)</string>
     <string name="mieru_preset_fixed_nonce_tip">برای DPI که نشست‌های تازه را قطع می‌کند، مانند شبکه‌های موبایل روسیه.</string>
-    <string name="mieru_preset_fragment_first_packet">تکه‌تکه کردن بستهٔ نخست</string>
-    <string name="mieru_preset_fragment_first_packet_tip">نخستین بستهٔ هر اتصال را تکه‌تکه می‌کند، برای DPI که آن را بررسی می‌کند.</string>
     <string name="validation_mieru_binding_protocol">پس از پورت، /TCP یا /UDP بنویسید.</string>
     <string name="validation_mieru_hashed_password">پیکربندی فقط هش کلمه عبور را دارد؛ Throne به خود کلمه عبور نیاز دارد.</string>
     <string name="validation_mieru_dialer">dialer از نوع SOCKS5 وارد نشد؛ به‌جای آن، یک نمایهٔ SOCKS5 را در زنجیره جلوی این نمایه بگذارید.</string>

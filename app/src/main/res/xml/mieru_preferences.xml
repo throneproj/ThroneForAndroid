@@ -78,11 +78,6 @@
             app:key="traffic_pattern_preset"
             app:title="@string/mieru_preset_fixed_nonce"
             app:summary="@string/mieru_preset_fixed_nonce_tip" />
-        <Preference
-            app:icon="@drawable/ic_baseline_shuffle_24"
-            app:key="traffic_pattern_preset_fragment"
-            app:title="@string/mieru_preset_fragment_first_packet"
-            app:summary="@string/mieru_preset_fragment_first_packet_tip" />
     </PreferenceCategory>
 
 </PreferenceScreen>
