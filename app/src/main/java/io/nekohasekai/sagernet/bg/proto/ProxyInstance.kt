@@ -1,14 +1,18 @@
 package io.nekohasekai.sagernet.bg.proto
 
+import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.bg.BaseService
+import io.nekohasekai.sagernet.bg.ProxyService
 import io.nekohasekai.sagernet.bg.ServiceNotification
 import io.nekohasekai.sagernet.bg.VpnAuthRuntime
 import io.nekohasekai.sagernet.bg.XrayGeoAssets
 import io.nekohasekai.sagernet.bg.autoselector.AutoSelectorRuntime
+import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.outbound.config.AutoSelectorBuild
+import io.throneproj.mobile.Mobile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -61,8 +65,21 @@ class ProxyInstance(profile: ProxyEntity, var service: BaseService.Interface? = 
         service?.data?.notification?.postStartProgress(progress?.let(XrayGeoAssets::progressText), progress?.percent ?: -1)
     }
 
+    private var rootTunnel: RootTunnel? = null
+
+    override suspend fun loadConfig() {
+        val proxy = service as? ProxyService
+        if (proxy == null || DataStore.serviceMode != Key.MODE_ROOT) return super.loadConfig()
+        val tunnel = RootTunnel(proxy)
+        rootTunnel = tunnel
+        core = core.copy(coreConfig = rootTunConfig(core.coreConfig))
+        tunnel.prepare()
+        box = Mobile.newInstance(tunnel, core.toStartOptions(config.autoSelector))
+    }
+
     override fun launch() {
         super.launch() // start box
+        rootTunnel?.activate()
         AutoSelectorRuntime.onStarted(this)
         VpnAuthRuntime.onStarted(this)
         // Set before launch returns, on the thread close runs on: a close right after the start always finds it.
@@ -71,11 +88,11 @@ class ProxyInstance(profile: ProxyEntity, var service: BaseService.Interface? = 
     }
 
     override fun close() {
-        var closeError: Throwable? = null
+        var closeError = runCatching { rootTunnel?.close() }.exceptionOrNull()
         try {
             AutoSelectorRuntime.onClosed(this)
         } catch (error: Throwable) {
-            closeError = error
+            if (closeError == null) closeError = error else closeError.addSuppressed(error)
         }
         try {
             VpnAuthRuntime.onClosed(this)
