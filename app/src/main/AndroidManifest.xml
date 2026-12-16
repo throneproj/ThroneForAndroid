@@ -327,9 +327,6 @@
             android:name="io.nekohasekai.sagernet.ui.profile.MasqueSettingsActivity"
             android:configChanges="uiMode" />
         <activity
-            android:name="io.nekohasekai.sagernet.ui.profile.MasqueClientSettingsActivity"
-            android:configChanges="uiMode" />
-        <activity
             android:name="io.nekohasekai.sagernet.ui.profile.OpenVpnSettingsActivity"
             android:configChanges="uiMode" />
         <activity
@@ -374,10 +371,6 @@
         <activity
             android:name="io.nekohasekai.sagernet.ui.iplist.IpListsActivity"
             android:configChanges="uiMode" />
-        <activity
-            android:name="io.nekohasekai.sagernet.ui.settings.SettingsScreenActivity"
-            android:configChanges="uiMode"
-            android:windowSoftInputMode="adjustResize" />
         <activity
             android:name="io.nekohasekai.sagernet.ui.iplist.IpListEditActivity"
             android:configChanges="uiMode"
