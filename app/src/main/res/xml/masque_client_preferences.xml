@@ -1,0 +1,224 @@
+<PreferenceScreen xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <EditTextPreference
+        app:icon="@drawable/ic_social_emoji_symbols"
+        app:key="name"
+        app:title="@string/profile_name"
+        app:useSimpleSummaryProvider="true" />
+
+    <PreferenceCategory
+        app:title="@string/proxy_cat">
+        <EditTextPreference
+            app:icon="@drawable/ic_hardware_router"
+            app:key="server"
+            app:title="@string/server_address"
+            app:useSimpleSummaryProvider="true" />
+        <EditTextPreference
+            app:icon="@drawable/ic_maps_directions_boat"
+            app:key="serverPort"
+            app:title="@string/server_port"
+            app:useSimpleSummaryProvider="true" />
+        <EditTextPreference
+            app:icon="@drawable/ic_baseline_person_24"
+            app:key="username"
+            app:title="@string/username"
+            app:useSimpleSummaryProvider="true" />
+        <EditTextPreference
+            app:icon="@drawable/ic_settings_password"
+            app:key="password"
+            app:title="@string/password"
+            app:dialogLayout="@layout/layout_password_dialog" />
+        <EditTextPreference
+            app:icon="@drawable/ic_baseline_format_align_left_24"
+            app:key="path"
+            app:title="@string/http_path" />
+        <moe.matsuri.nb4a.ui.SimpleMenuPreference
+            app:icon="@drawable/ic_baseline_http_24"
+            app:key="version"
+            app:title="@string/masque_http_version"
+            app:entries="@array/masque_client_version_entry"
+            app:entryValues="@array/masque_client_version_value"
+            app:defaultValue="0"
+            app:useSimpleSummaryProvider="true" />
+    </PreferenceCategory>
+
+    <PreferenceCategory
+        app:title="@string/cag_advanced">
+        <SwitchPreference
+            app:icon="@drawable/ic_action_settings"
+            app:key="disable_version_fallback"
+            app:title="@string/masque_disable_version_fallback" />
+        <moe.matsuri.nb4a.ui.SimpleMenuPreference
+            app:icon="@drawable/ic_baseline_compare_arrows_24"
+            app:key="http2_connect_mode"
+            app:title="@string/masque_client_http2_connect_mode"
+            app:entries="@array/masque_client_connect_mode_entry"
+            app:entryValues="@array/masque_client_connect_mode_value"
+            app:defaultValue=""
+            app:useSimpleSummaryProvider="true" />
+        <SwitchPreference
+            app:icon="@drawable/ic_baseline_layers_24"
+            app:key="capsule_include_context_id"
+            app:title="@string/masque_client_capsule_context_id"
+            app:summary="@string/masque_client_capsule_context_id_sum" />
+        <EditTextPreference
+            app:icon="@drawable/ic_baseline_legend_toggle_24"
+            app:key="protocol"
+            app:title="@string/masque_client_protocol" />
+        <EditTextPreference
+            app:icon="@drawable/ic_baseline_domain_24"
+            app:key="address"
+            app:title="@string/masque_client_address"
+            app:dialogMessage="@string/one_per_line" />
+        <EditTextPreference
+            app:icon="@drawable/baseline_public_24"
+            app:key="mtu"
+            app:title="@string/mtu" />
+        <EditTextPreference
+            app:icon="@drawable/ic_baseline_texture_24"
+            app:key="headers"
+            app:title="@string/masque_client_headers"
+            app:dialogMessage="@string/headers_hint"
+            app:useSimpleSummaryProvider="true" />
+    </PreferenceCategory>
+
+    <PreferenceCategory
+        app:key="tlsCategory"
+        app:title="@string/security_settings">
+        <EditTextPreference
+            app:icon="@drawable/ic_action_copyright"
+            app:key="tls.server_name"
+            app:title="@string/sni"
+            app:useSimpleSummaryProvider="true" />
+        <EditTextPreference
+            app:icon="@drawable/ic_baseline_timelapse_24"
+            app:key="tls.handshake_timeout"
+            app:title="@string/tls_handshake_timeout"
+            app:useSimpleSummaryProvider="true" />
+        <SwitchPreference
+            app:icon="@drawable/ic_notification_enhanced_encryption"
+            app:key="tls.insecure"
+            app:title="@string/allow_insecure"
+            app:summary="@string/allow_insecure_sum" />
+        <EditTextPreference
+            app:icon="@drawable/ic_baseline_vpn_key_24"
+            app:key="tls.certificate"
+            app:title="@string/certificates"
+            app:dialogMessage="@string/certificate_pem_hint"
+            app:useSimpleSummaryProvider="true" />
+        <EditTextPreference
+            app:icon="@drawable/ic_baseline_push_pin_24"
+            app:key="tls.certificate_sha256"
+            app:title="@string/certificate_sha256"
+            app:dialogMessage="@string/certificate_sha256_hint"
+            app:useSimpleSummaryProvider="true" />
+        <EditTextPreference
+            app:icon="@drawable/ic_baseline_push_pin_24"
+            app:key="tls.certificate_public_key_sha256"
+            app:title="@string/certificate_public_key_sha256"
+            app:dialogMessage="@string/one_per_line"
+            app:useSimpleSummaryProvider="true" />
+        <moe.matsuri.nb4a.ui.SimpleMenuPreference
+            app:icon="@drawable/ic_baseline_shuffle_24"
+            app:key="tls.fragment"
+            app:title="@string/tls_fragment"
+            app:entries="@array/tri_state_entry"
+            app:entryValues="@array/int_array_3"
+            app:defaultValue="0"
+            app:useSimpleSummaryProvider="true" />
+        <EditTextPreference
+            app:icon="@drawable/ic_baseline_timelapse_24"
+            app:key="tls.fragment_fallback_delay"
+            app:title="@string/tls_fragment_fallback_delay"
+            app:useSimpleSummaryProvider="true" />
+        <SwitchPreference
+            app:icon="@drawable/ic_baseline_shuffle_24"
+            app:key="tls.record_fragment"
+            app:title="@string/tls_record_fragment" />
+        <moe.matsuri.nb4a.ui.SimpleMenuPreference
+            app:icon="@drawable/ic_baseline_tune_24"
+            app:key="tls.tls_tricks"
+            app:title="@string/tls_tricks"
+            app:entries="@array/tri_state_entry"
+            app:entryValues="@array/int_array_3"
+            app:defaultValue="0"
+            app:useSimpleSummaryProvider="true" />
+    </PreferenceCategory>
+
+    <PreferenceCategory
+        app:key="tlsCamouflageCategory"
+        app:title="@string/tls_camouflage_settings">
+        <moe.matsuri.nb4a.ui.SimpleMenuPreference
+            app:icon="@drawable/ic_baseline_fingerprint_24"
+            app:key="tls.utls.fingerPrint"
+            app:title="@string/utls_fingerprint"
+            app:entries="@array/utls_fingerprint_preset_entries"
+            app:entryValues="@array/utls_fingerprint_entry"
+            app:defaultValue=""
+            app:useSimpleSummaryProvider="true" />
+        <EditTextPreference
+            app:icon="@drawable/ic_baseline_lock_24"
+            app:key="tls.cipher_suites"
+            app:title="@string/cipher_suites"
+            app:dialogMessage="@string/cipher_suites_hint"
+            app:useSimpleSummaryProvider="true" />
+    </PreferenceCategory>
+
+    <PreferenceCategory
+        app:key="quicCategory"
+        app:summary="@string/preset_quic_note"
+        app:title="@string/quic_settings">
+        <EditTextPreference
+            app:icon="@drawable/ic_baseline_timelapse_24"
+            app:key="quic.idle_timeout"
+            app:title="@string/quic_idle_timeout"
+            app:useSimpleSummaryProvider="true" />
+        <EditTextPreference
+            app:icon="@drawable/ic_baseline_timelapse_24"
+            app:key="quic.keep_alive_period"
+            app:title="@string/quic_keep_alive_period"
+            app:useSimpleSummaryProvider="true" />
+        <EditTextPreference
+            app:icon="@drawable/ic_baseline_texture_24"
+            app:key="quic.stream_receive_window"
+            app:title="@string/hysteria_stream_receive_window"
+            app:useSimpleSummaryProvider="true" />
+        <EditTextPreference
+            app:icon="@drawable/ic_baseline_transform_24"
+            app:key="quic.connection_receive_window"
+            app:title="@string/hysteria_connection_receive_window"
+            app:useSimpleSummaryProvider="true" />
+        <EditTextPreference
+            app:icon="@drawable/ic_baseline_low_priority_24"
+            app:key="quic.max_concurrent_streams"
+            app:title="@string/quic_max_concurrent_streams"
+            app:defaultValue="0"
+            app:useSimpleSummaryProvider="true" />
+        <EditTextPreference
+            app:icon="@drawable/ic_baseline_tune_24"
+            app:key="quic.initial_packet_size"
+            app:title="@string/quic_initial_packet_size"
+            app:defaultValue="0"
+            app:useSimpleSummaryProvider="true" />
+        <moe.matsuri.nb4a.ui.SimpleMenuPreference
+            app:icon="@drawable/ic_baseline_multiple_stop_24"
+            app:key="quic.disable_path_mtu_discovery"
+            app:title="@string/hysteria_disable_mtu_discovery"
+            app:entries="@array/tri_state_entry"
+            app:entryValues="@array/int_array_3"
+            app:defaultValue="0"
+            app:useSimpleSummaryProvider="true" />
+        <SwitchPreference
+            app:icon="@drawable/baseline_send_24"
+            app:key="dial.quic_opener"
+            app:title="@string/dial_quic_opener"
+            app:summary="@string/dial_quic_opener_sum" />
+    </PreferenceCategory>
+
+    <moe.matsuri.nb4a.ui.EditConfigPreference
+        app:icon="@drawable/ic_baseline_layers_24"
+        app:key="serverRawJson"
+        app:summary="@string/raw_json_summary"
+        app:title="@string/raw_json" />
+
+</PreferenceScreen>

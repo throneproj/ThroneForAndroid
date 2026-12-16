@@ -22,6 +22,7 @@ import io.nekohasekai.sagernet.outbound.link.Base64Strict
 import io.nekohasekai.sagernet.outbound.link.LinkCodec
 import io.nekohasekai.sagernet.outbound.link.LinkParser
 import io.nekohasekai.sagernet.outbound.types.Custom
+import io.nekohasekai.sagernet.outbound.types.MasqueClient
 import io.nekohasekai.sagernet.outbound.types.OpenConnect
 import io.nekohasekai.sagernet.outbound.types.OpenVpn
 import io.nekohasekai.sagernet.outbound.types.Shadowsocks
@@ -1224,6 +1225,8 @@ object ProfileImport {
                 OutboundFactory.newByType("xrayvless")
             } else if (line.startsWith("dnst://") && DnsTunnels.linkTransport(line) == "masterdns") {
                 OutboundFactory.newByType("masterdns")
+            } else if (profileType == "masque" && MasqueClient.isGenericLink(line)) {
+                OutboundFactory.newByType("masque-client")
             } else {
                 OutboundFactory.newByType(profileType)
             }

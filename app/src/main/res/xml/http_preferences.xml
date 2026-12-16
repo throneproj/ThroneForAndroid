@@ -42,6 +42,22 @@
     </PreferenceCategory>
 
     <PreferenceCategory
+        app:title="@string/cag_advanced">
+        <moe.matsuri.nb4a.ui.SimpleMenuPreference
+            app:icon="@drawable/ic_baseline_http_24"
+            app:key="version"
+            app:title="@string/masque_http_version"
+            app:entries="@array/http_version_entry"
+            app:entryValues="@array/http_version_value"
+            app:defaultValue="0"
+            app:useSimpleSummaryProvider="true" />
+        <SwitchPreference
+            app:icon="@drawable/ic_action_settings"
+            app:key="disable_version_fallback"
+            app:title="@string/masque_disable_version_fallback" />
+    </PreferenceCategory>
+
+    <PreferenceCategory
         app:key="tlsCategory"
         app:title="@string/security_settings">
         <SwitchPreference

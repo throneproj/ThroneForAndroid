@@ -327,6 +327,9 @@
             android:name="io.nekohasekai.sagernet.ui.profile.MasqueSettingsActivity"
             android:configChanges="uiMode" />
         <activity
+            android:name="io.nekohasekai.sagernet.ui.profile.MasqueClientSettingsActivity"
+            android:configChanges="uiMode" />
+        <activity
             android:name="io.nekohasekai.sagernet.ui.profile.OpenVpnSettingsActivity"
             android:configChanges="uiMode" />
         <activity

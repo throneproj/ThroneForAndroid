@@ -22,6 +22,7 @@ import io.nekohasekai.sagernet.ui.profile.DnsttSettingsActivity
 import io.nekohasekai.sagernet.ui.profile.HttpSettingsActivity
 import io.nekohasekai.sagernet.ui.profile.HysteriaSettingsActivity
 import io.nekohasekai.sagernet.ui.profile.Ikev2SettingsActivity
+import io.nekohasekai.sagernet.ui.profile.MasqueClientSettingsActivity
 import io.nekohasekai.sagernet.ui.profile.MasqueSettingsActivity
 import io.nekohasekai.sagernet.ui.profile.MasterDnsSettingsActivity
 import io.nekohasekai.sagernet.ui.profile.MieruSettingsActivity
@@ -102,6 +103,7 @@ class ProfileImports(private val host: ConfigurationFragment) {
         R.id.action_new_masterdns -> MasterDnsSettingsActivity::class.java
         R.id.action_new_direct -> DirectSettingsActivity::class.java
         R.id.action_new_masque -> MasqueSettingsActivity::class.java
+        R.id.action_new_masque_client -> MasqueClientSettingsActivity::class.java
         R.id.action_new_openvpn -> OpenVpnSettingsActivity::class.java
         R.id.action_new_openconnect -> OpenConnectSettingsActivity::class.java
         R.id.action_new_ikev2 -> Ikev2SettingsActivity::class.java

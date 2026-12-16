@@ -564,6 +564,15 @@
     <string name="dial_reuse_addr">Reuse address</string>
     <string name="masque_http_version">HTTP version</string>
     <string name="masque_disable_version_fallback">Disable version fallback</string>
+    <string name="masque_client_http2_connect_mode">HTTP/2 CONNECT mode</string>
+    <string name="masque_client_connect_extended">Extended</string>
+    <string name="masque_client_connect_plain">Plain</string>
+    <string name="masque_client_capsule_context_id">Include context ID in capsules</string>
+    <string name="masque_client_capsule_context_id_sum">Turn off for servers that send raw IP packets in capsules</string>
+    <string name="masque_client_protocol">Protocol token</string>
+    <string name="masque_client_address">Static addresses</string>
+    <string name="masque_client_address_auto">Assigned by the server</string>
+    <string name="masque_client_headers">Extra headers</string>
     <string name="raw_json_summary">Edit every field of this profile as JSON</string>
     <string name="raw_json">Raw JSON</string>
     <string name="openvpn_static_challenge">Static challenge</string>
@@ -645,6 +654,7 @@
     <string name="masterdns_mtu_auto_remove_low">Drop resolvers below the minimum MTU</string>
     <string name="action_direct">Direct</string>
     <string name="action_masque">MASQUE</string>
+    <string name="action_masque_client" translatable="false">MASQUE IP</string>
     <string name="action_openvpn">OpenVPN</string>
     <string name="action_openconnect">OpenConnect</string>
     <string name="action_ikev2" translatable="false">IKEv2</string>
@@ -3609,11 +3619,20 @@
     <string name="validation_hysteria_xray_gecko">Its packetSize turns the link\'s salamander obfuscation into gecko, as Xray runs it.</string>
     <string name="validation_hysteria_xray_reno">sing-box has no Reno congestion control, so BBR is used.</string>
     <string name="validation_hysteria_xray_remote_ips">sing-box hops between ports only, so these addresses were dropped.</string>
-    <string name="validation_masque_link_sign_in">This link is for a MASQUE server that signs in with a password, such as a 3x-ui panel. That needs a generic MASQUE client, which Throne does not have yet; Throne connects only to Cloudflare WARP.</string>
+    <string name="validation_masque_link_sign_in">This link signs in with a header other than Basic. Create a MASQUE IP profile and add that header under Extra headers.</string>
     <string name="validation_masque_link_no_key">The link has no WARP device key. Create a MASQUE profile and use Generate WARP identity instead.</string>
     <string name="validation_masque_link_generic">Ignored; Throne opens a WARP tunnel with Cloudflare\'s own request, without custom headers, host or path.</string>
     <string name="validation_masque_l4proxy">Throne has no TCP-only proxy mode, so this runs as a full MASQUE tunnel, UDP included.</string>
     <string name="validation_masque_uri">Throne always opens the tunnel at https://cloudflareaccess.com, so a server that needs this address refuses it.</string>
+    <string name="validation_masque_client_path_slash">Must start with /.</string>
+    <string name="validation_masque_client_path_chars">Use printable ASCII characters without spaces.</string>
+    <string name="validation_masque_client_path_expression">Close each {expression}, name a variable in it and use no + # . / or ; operator.</string>
+    <string name="validation_masque_client_auth_header">The user name and password replace this Authorization header.</string>
+    <string name="validation_masque_client_utls_quic">HTTP/3 cannot use a uTLS fingerprint, so it is ignored; choose HTTP/2 or HTTP/1.1 to use it.</string>
+    <string name="validation_masque_client_dropped">Not imported; Throne runs the tunnel on its own stack and advertises no routes.</string>
+    <string name="validation_http_version_tls">HTTP/3 needs TLS.</string>
+    <string name="validation_http2_version_tls">HTTP/2 without fallback needs TLS.</string>
+    <string name="validation_http_version_path">Only HTTP/1.1 sends a path or a Host header; choose Auto or HTTP/1.1.</string>
     <string name="validation_wg_warp_no_key">This link has no WARP key: the app it was made for registers a WARP device itself. Create a WireGuard profile and use Generate WARP config instead.</string>
     <string name="validation_wg_warp_endpoint">The link lets the app pick a WARP endpoint; Throne uses %1$s:%2$s. If it does not connect, use Find WARP endpoint in the editor.</string>
     <string name="validation_wg_obfs_unknown">Unknown obfuscation, ignored; the server may not accept the connection without it.</string>
