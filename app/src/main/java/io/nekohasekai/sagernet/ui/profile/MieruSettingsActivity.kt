@@ -5,11 +5,9 @@ import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
-import io.nekohasekai.sagernet.outbound.types.MIERU_FIRST_PACKET_FRAGMENT_PATTERN
 import io.nekohasekai.sagernet.outbound.types.MIERU_HTTP_NONCE_PATTERN
 import io.nekohasekai.sagernet.outbound.types.Mieru
 import io.nekohasekai.sagernet.outbound.types.MieruChecks
-import io.nekohasekai.sagernet.outbound.types.mieruMergeTrafficPattern
 import io.nekohasekai.sagernet.outbound.types.mieruSplitBinding
 import io.nekohasekai.sagernet.ui.ValidationForm
 import io.nekohasekai.sagernet.validation.Validation
@@ -59,15 +57,9 @@ class MieruSettingsActivity : BindingSettingsActivity<Mieru>() {
         portInput("serverPort")
         numberInput("mtu")
         passwordSummary("password")
-        // Presets set only their own fields, so they combine with each other and with a pasted pattern.
-        for ((key, preset) in listOf(
-            "traffic_pattern_preset" to MIERU_HTTP_NONCE_PATTERN,
-            "traffic_pattern_preset_fragment" to MIERU_FIRST_PACKET_FRAGMENT_PATTERN,
-        )) {
-            findPreference<Preference>(key)?.setOnPreferenceClickListener {
-                findPreference<EditTextPreference>("traffic_pattern")?.let { it.text = mieruMergeTrafficPattern(it.text.orEmpty(), preset) }
-                true
-            }
+        findPreference<Preference>("traffic_pattern_preset")?.setOnPreferenceClickListener {
+            findPreference<EditTextPreference>("traffic_pattern")?.text = MIERU_HTTP_NONCE_PATTERN
+            true
         }
     }
 

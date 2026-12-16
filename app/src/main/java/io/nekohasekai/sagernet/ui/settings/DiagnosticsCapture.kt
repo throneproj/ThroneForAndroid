@@ -221,7 +221,7 @@ object DiagnosticsCapture {
                 "service_state" to state.name.lowercase(Locale.ROOT),
                 "proxy_running" to state.started,
                 "running_profile_type" to profileType.orEmpty(),
-                "tun" to (DataStore.serviceMode == Key.MODE_VPN),
+                "tun" to (DataStore.serviceMode != Key.MODE_PROXY),
                 "enable_stats" to SettingsRegistry.ENABLE_STATS.read(store),
                 "resolve_domain_strategy" to SettingsRegistry.DOMAIN_STRATEGY.read(store),
                 "fake_dns" to dns.fakeDns,
