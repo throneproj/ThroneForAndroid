@@ -1,3 +1,28 @@
+#### 2.1.2
+
+* Add IKEv2 profiles
+* Add Kill switch **1**
+* Add Compound test **2**
+* Rework navigation **3**
+* Add a filterable list of all groups when the tabs don't fit
+* Add Go to running profile to the stats bar menu
+* Bundle the built-in routing profiles' rule-sets
+* Import AmneziaWG, WARP, MASQUE, Hysteria2 realm and Mieru config links
+* Support multi-peer WireGuard, Snell 5 and Clash proxy providers
+* Add a first packet fragment preset to Mieru
+* Update sing-box, Xray, Mieru and Go
+* Fix the VPN freezing at screen off on Huawei devices
+* Fixes and Improvements
+
+**1**:
+In VPN mode, blocks all traffic outside Throne, even with no profile on, until turned off.
+
+**2**:
+Runs the URL test, service check and speed test in turn, each on the profiles that passed the one before.
+
+**3**:
+Backup & restore replaces Tools in the drawer, and the Routing screen has Add and Update menus.
+
 #### 2.1.1
 
 * Add Use network gateway to SOCKS profiles **1**
