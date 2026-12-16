@@ -51,7 +51,6 @@ import io.nekohasekai.sagernet.outbound.`import`.ProfileImport
 import io.nekohasekai.sagernet.ui.profiles.ProfileTests
 import io.nekohasekai.sagernet.ui.route.RouteImports
 import io.nekohasekai.sagernet.ui.settings.DnsSettingsFragment
-import io.nekohasekai.sagernet.ui.settings.SettingsScreenActivity
 import io.nekohasekai.sagernet.ui.settings.XrayGeoSettingsFragment
 import io.nekohasekai.sagernet.ui.test.TestSessionClient
 import io.nekohasekai.sagernet.ktx.readableMessage
@@ -81,16 +80,6 @@ class MainActivity : ThemedActivity(),
     companion object {
         /** Texts to import (the QR scanner): URLs and deep links one by one, the rest as one import. */
         const val EXTRA_IMPORT_TEXTS = "importTexts"
-
-        /** Settings › General's "hide from recent apps", for the app's task from any of its activities. */
-        fun applyHideFromRecentApps(context: Context, hide: Boolean) {
-            try {
-                val activityManager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-                activityManager.appTasks.firstOrNull()?.setExcludeFromRecents(hide)
-            } catch (e: Exception) {
-                Logs.w("Failed to set excludeFromRecents: ${e.message}")
-            }
-        }
     }
 
     lateinit var binding: LayoutMainBinding
@@ -216,8 +205,6 @@ class MainActivity : ThemedActivity(),
         if (DataStore.hideFromRecentApps) {
             applyHideFromRecentApps(DataStore.hideFromRecentApps)
         }
-        // Core settings may have been changed over this screen (SettingsScreenActivity).
-        refreshNavMenu(DataStore.apiDashboardEnabled)
     }
 
     override fun onPostResume() {
@@ -234,7 +221,18 @@ class MainActivity : ThemedActivity(),
         }
     }
 
-    fun applyHideFromRecentApps(hide: Boolean) = applyHideFromRecentApps(this, hide)
+    fun applyHideFromRecentApps(hide: Boolean) {
+        try {
+            val activityManager = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+            val tasks = activityManager.appTasks
+            if (tasks.isNotEmpty()) {
+                val task = tasks[0]
+                task.setExcludeFromRecents(hide)
+            }
+        } catch (e: Exception) {
+            Logs.w("Failed to set excludeFromRecents: ${e.message}")
+        }
+    }
 
     /** The dashboard item follows the sing-box API (core_box_api_port), which serves the dashboard. */
     fun refreshNavMenu(dashboard: Boolean) {
@@ -308,9 +306,10 @@ class MainActivity : ThemedActivity(),
         RouteImports.importLink(this, text) { displayFragmentWithId(R.id.nav_route) }
     }
 
-    /** Opens one settings sub-screen, e.g. Settings › Routing, over the current screen: back returns to it. */
+    /** Opens one settings sub-screen, e.g. Settings › Routing, with the settings root below it. */
     fun openSettingsScreen(fragmentClass: String, title: CharSequence) {
-        startActivity(SettingsScreenActivity.intent(this, fragmentClass, title))
+        displayFragment(SettingsFragment.forScreen(fragmentClass, title))
+        navigation.menu.findItem(R.id.nav_settings).isChecked = true
     }
 
     fun urlTest(): Int {
@@ -427,7 +426,7 @@ class MainActivity : ThemedActivity(),
             R.id.nav_route -> displayFragment(RouteFragment())
             R.id.nav_settings -> displayFragment(SettingsFragment())
             R.id.nav_traffic -> displayFragment(DashboardFragment())
-            R.id.nav_backup -> displayFragment(BackupHostFragment())
+            R.id.nav_tools -> displayFragment(ToolsFragment())
             R.id.nav_logcat -> displayFragment(LogcatFragment())
             R.id.nav_live_graphs -> displayFragment(LiveGraphsFragment())
             R.id.nav_faq -> {
