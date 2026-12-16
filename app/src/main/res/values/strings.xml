@@ -3634,6 +3634,8 @@
     <string name="mieru_mtu_hint">UDP only, 1280 to 1500. Empty: mieru\'s default.</string>
     <string name="mieru_preset_fixed_nonce">Fixed Nonce (Mobile DPI)</string>
     <string name="mieru_preset_fixed_nonce_tip">For DPI that drops new sessions, as on Russian mobile networks.</string>
+    <string name="mieru_preset_fragment_first_packet">Fragment First Packet</string>
+    <string name="mieru_preset_fragment_first_packet_tip">Splits each connection\'s first packet, for DPI that inspects it.</string>
     <string name="validation_mieru_binding_protocol">Write /TCP or /UDP after the port.</string>
     <string name="validation_mieru_hashed_password">The configuration holds only a hashed password; Throne needs the password itself.</string>
     <string name="validation_mieru_dialer">The SOCKS5 dialer was not imported; chain a SOCKS5 profile in front instead.</string>

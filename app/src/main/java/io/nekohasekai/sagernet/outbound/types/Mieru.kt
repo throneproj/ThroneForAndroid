@@ -42,6 +42,27 @@ private val mieruHandshakeLevels = mieruHandshakeModes + "HANDSHAKE_DEFAULT"
 const val MIERU_HTTP_NONCE_PATTERN =
     "IlAIAyoYNDc0NTU0MjAyZjIwNDg1NDU0NTAyZjMxKhg1MDRmNTM1NDIwMmYyMDQ4NTQ1NDUwMmYqGDQ4NDU0MTQ0MjAyZjIwNDg1NDU0NTAyZg=="
 
+/** mieru.h mieruFirstPacketFragmentPattern: mieru #337 (3.41) splits only each connection's first write, into an 8-16 byte fragment and the rest, 1-10 ms apart. */
+const val MIERU_FIRST_PACKET_FRAGMENT_PATTERN = "GgwIARAKGAEgCCgQMAI="
+
+/** MieruMergeTrafficPattern: the preset's top-level fields replace the pattern's; an empty or unreadable pattern becomes the preset. */
+fun mieruMergeTrafficPattern(pattern: String, preset: String): String {
+    val add = Base64Strict.decode(preset) ?: return pattern
+    val replaced = HashSet<Long>()
+    MieruProto.fields(add) { replaced.add(it.number); true }
+    // Copying the kept fields' encoded spans yields a valid message, and appending the preset sets its fields.
+    val merged = java.io.ByteArrayOutputStream()
+    Base64Strict.decode(QtStrings.trimmed(pattern))?.let { current ->
+        val ok = MieruProto.fields(current) { f ->
+            if (f.number !in replaced) merged.write(current, f.begin, f.end - f.begin)
+            true
+        }
+        if (!ok) merged.reset()
+    }
+    merged.write(add)
+    return Base64Strict.encode(merged.toByteArray())
+}
+
 /** MieruSplitBinding (mieru.cpp): "8964/udp" as its port part and upper-cased protocol; the protocol is empty without a slash. */
 fun mieruSplitBinding(item: String): Pair<String, String> {
     val slash = item.indexOf('/')
@@ -481,7 +502,8 @@ class Mieru : Outbound("mieru") {
 
 /** The protobuf wire format, enough to read mieru's exported ClientConfig. */
 private object MieruProto {
-    class Field(val number: Long, val wire: Int, val varint: Long, val bytes: ByteArray) {
+    /** [begin] until [end] is the field's encoded span, key included, within the message. */
+    class Field(val number: Long, val wire: Int, val varint: Long, val bytes: ByteArray, val begin: Int, val end: Int) {
         fun text(): String = String(bytes, Charsets.UTF_8)
     }
 
@@ -502,6 +524,7 @@ private object MieruProto {
     fun fields(data: ByteArray, visit: (Field) -> Boolean): Boolean {
         val at = intArrayOf(0)
         while (at[0] < data.size) {
+            val begin = at[0]
             val key = readVarint(data, at) ?: return false
             val wire = (key and 7L).toInt()
             var varint = 0L
@@ -521,7 +544,7 @@ private object MieruProto {
                 }
                 else -> return false
             }
-            if (!visit(Field(key ushr 3, wire, varint, bytes))) return false
+            if (!visit(Field(key ushr 3, wire, varint, bytes, begin, at[0]))) return false
         }
         return true
     }

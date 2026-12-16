@@ -5,14 +5,20 @@ import io.nekohasekai.sagernet.ui.test.ServiceResults
 
 /**
  * The test words of the profile search (ProfilesFilterProxyModel's test filter): a word is a country or a working
- * service; "!word" a refused service or another country; "service+XX" / "service+!XX" also asks for the region the
- * service reported. The phone has one search box, so a row matches when its text holds the whole query, or when every
- * word either is in its text or matches as a test word.
+ * service; "=word" a fully available service; "!word" a refused service or another country; "service+XX" /
+ * "service+!XX" also asks for the region the service reported. The phone has one search box, so a row matches when
+ * its text holds the whole query, or when every word either is in its text or matches as a test word.
  */
 internal class ProfileTestFilter(query: String) {
 
-    private class Term(val text: String, val region: String, val refused: Boolean, val regionNegated: Boolean) {
-        val plain: Boolean get() = !refused && region.isEmpty()
+    private class Term(
+        val text: String,
+        val region: String,
+        val refused: Boolean,
+        val strict: Boolean,
+        val regionNegated: Boolean,
+    ) {
+        val plain: Boolean get() = !refused && !strict && region.isEmpty()
     }
 
     /** One stored check; names, words and region are lowercase. */
@@ -23,7 +29,7 @@ internal class ProfileTestFilter(query: String) {
         val words: List<String>,
         /** The country code the service reported, empty when unknown. */
         val region: String,
-        /** 1 available or partial, -1 restricted or blocked, 0 inconclusive. */
+        /** 2 available, 1 partial, -1 restricted or blocked, 0 inconclusive. */
         val state: Int,
     )
 
@@ -33,6 +39,8 @@ internal class ProfileTestFilter(query: String) {
         var word = raw
         val refused = word.startsWith('!')
         if (refused) word = word.substring(1)
+        val strict = word.startsWith('=')
+        if (strict) word = word.substring(1)
         var region = ""
         var regionNegated = false
         val plus = word.indexOf('+')
@@ -42,7 +50,7 @@ internal class ProfileTestFilter(query: String) {
             regionNegated = region.startsWith('!')
             if (regionNegated) region = region.substring(1)
         }
-        word.takeIf { it.isNotEmpty() }?.let { Term(it, region, refused, regionNegated) }
+        word.takeIf { it.isNotEmpty() }?.let { Term(it, region, refused, strict, regionNegated) }
     }
 
     /**
@@ -65,7 +73,7 @@ internal class ProfileTestFilter(query: String) {
             if (service.id in disabled || !picks(service.names, service.words, term.text)) continue
             picked++
             if (!regionMatches(service, term)) continue
-            if (service.state > 0) working++ else if (service.state < 0) refusing++
+            if (service.state > (if (term.strict) 1 else 0)) working++ else if (service.state < 0) refusing++
         }
         val countryTerm = term.region.isEmpty()
         if (term.refused) {
@@ -109,7 +117,8 @@ internal class ProfileTestFilter(query: String) {
                         words = names.flatMap { name -> name.split(WORD_SEPARATORS).filter { it.isNotEmpty() } },
                         region = check.region.lowercase(),
                         state = when (check.status) {
-                            ServiceResults.STATUS_AVAILABLE, ServiceResults.STATUS_PARTIAL -> 1
+                            ServiceResults.STATUS_AVAILABLE -> 2
+                            ServiceResults.STATUS_PARTIAL -> 1
                             ServiceResults.STATUS_RESTRICTED, ServiceResults.STATUS_BLOCKED -> -1
                             else -> 0
                         },

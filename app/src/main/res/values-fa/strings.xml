@@ -3466,6 +3466,8 @@
     <string name="mieru_mtu_hint">فقط UDP، از 1280 تا 1500. خالی: مقدار پیش‌فرض mieru.</string>
     <string name="mieru_preset_fixed_nonce">Nonce ثابت (DPI موبایل)</string>
     <string name="mieru_preset_fixed_nonce_tip">برای DPI که نشست‌های تازه را قطع می‌کند، مانند شبکه‌های موبایل روسیه.</string>
+    <string name="mieru_preset_fragment_first_packet">تکه‌تکه کردن بستهٔ نخست</string>
+    <string name="mieru_preset_fragment_first_packet_tip">نخستین بستهٔ هر اتصال را تکه‌تکه می‌کند، برای DPI که آن را بررسی می‌کند.</string>
     <string name="validation_mieru_binding_protocol">پس از پورت، /TCP یا /UDP بنویسید.</string>
     <string name="validation_mieru_hashed_password">پیکربندی فقط هش کلمه عبور را دارد؛ Throne به خود کلمه عبور نیاز دارد.</string>
     <string name="validation_mieru_dialer">dialer از نوع SOCKS5 وارد نشد؛ به‌جای آن، یک نمایهٔ SOCKS5 را در زنجیره جلوی این نمایه بگذارید.</string>

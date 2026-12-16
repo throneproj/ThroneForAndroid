@@ -3600,6 +3600,8 @@
     <string name="mieru_mtu_hint">Только для UDP, от 1280 до 1500. Если пусто — значение mieru по умолчанию.</string>
     <string name="mieru_preset_fixed_nonce">Фиксированный nonce (мобильный DPI)</string>
     <string name="mieru_preset_fixed_nonce_tip">Для DPI, который обрывает новые сеансы, как в российских мобильных сетях.</string>
+    <string name="mieru_preset_fragment_first_packet">Фрагментировать первый пакет</string>
+    <string name="mieru_preset_fragment_first_packet_tip">Разбивает первый пакет каждого соединения, для DPI, который его анализирует.</string>
     <string name="validation_mieru_binding_protocol">Укажите /TCP или /UDP после порта.</string>
     <string name="validation_mieru_hashed_password">В конфигурации есть только хеш пароля; Throne нужен сам пароль.</string>
     <string name="validation_mieru_dialer">SOCKS5-dialer не импортирован; вместо этого поставьте перед этим профилем профиль SOCKS5 в цепочке.</string>

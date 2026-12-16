@@ -3384,6 +3384,8 @@
     <string name="mieru_mtu_hint">仅限 UDP，1280 到 1500。空：mieru 的默认值。</string>
     <string name="mieru_preset_fixed_nonce">固定 Nonce (移动网络 DPI)</string>
     <string name="mieru_preset_fixed_nonce_tip">用于会丢弃新会话的 DPI，例如俄罗斯的移动网络。</string>
+    <string name="mieru_preset_fragment_first_packet">分片首个数据包</string>
+    <string name="mieru_preset_fragment_first_packet_tip">拆分每个连接的首个数据包，用于检查该数据包的 DPI。</string>
     <string name="validation_mieru_binding_protocol">请在端口后写 /TCP 或 /UDP。</string>
     <string name="validation_mieru_hashed_password">该配置只包含哈希后的密码；Throne 需要原始密码。</string>
     <string name="validation_mieru_dialer">SOCKS5 拨号器 (dialer) 未被导入；请改为用代理链在它前面放一个 SOCKS5 配置档。</string>
