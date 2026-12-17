@@ -1865,10 +1865,10 @@
     <string name="xray_geo_save_failed">не удалось сохранить %s</string>
     <string name="xray_geo_aborted">прервано</string>
     <string name="xray_geo_not_downloadable">Конфигурации Xray нужен файл %s, который нельзя загрузить автоматически: источник есть только у geoip.dat и geosite.dat.</string>
-    <string name="xray_geo_start_download_failed">%s\nПроверьте источник в Настройки › Ядро › Геоданные Xray или подключитесь через другой профиль и нажмите там «Загрузить сейчас».</string>
+    <string name="xray_geo_start_download_failed">%s\nПроверьте источник в Настройки › Маршрутизация › Геоданные Xray или подключитесь через другой профиль и нажмите там «Загрузить сейчас».</string>
     <string name="xray_geo_some_category">некая категория</string>
-    <string name="xray_geo_missing_category">Конфигурации Xray «%1$s» требуется «%2$s», но в установленном файле %3$s этого нет. Повторная загрузка из того же источника не поможет: выберите в Настройки › Ядро › Геоданные Xray источник, в котором это есть.</string>
-    <string name="xray_geo_missing_file">Конфигурации Xray «%1$s» нужен файл %2$s, который не установлен. Загрузите его в Настройки › Ядро › Геоданные Xray.</string>
+    <string name="xray_geo_missing_category">Конфигурации Xray «%1$s» требуется «%2$s», но в установленном файле %3$s этого нет. Повторная загрузка из того же источника не поможет: выберите в Настройки › Маршрутизация › Геоданные Xray источник, в котором это есть.</string>
+    <string name="xray_geo_missing_file">Конфигурации Xray «%1$s» нужен файл %2$s, который не установлен. Загрузите его в Настройки › Маршрутизация › Геоданные Xray.</string>
     <string name="xray_geo_test_warning_title">Конфигурации Xray остались непроверенными</string>
     <string name="route_summary_metered">лимитная сеть</string>
     <string name="route_rule_unknown_apps">Неизвестные приложения</string>

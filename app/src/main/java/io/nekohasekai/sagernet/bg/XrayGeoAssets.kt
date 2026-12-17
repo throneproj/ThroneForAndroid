@@ -184,12 +184,13 @@ object XrayGeoAssets {
 
     /**
      * Downloads [name] from its source into place (a temp file of this process, then a rename), unless another caller
-     * of this process fetched it meanwhile and [force] is off. Through the mixed inbound when a core runs connected and
-     * app requests use the proxy, direct otherwise. Throws [DownloadException].
+     * of this process fetched it meanwhile and [force] is off. Through the running profile when [viaProxy] (by default
+     * when a core runs connected and app requests use the proxy), direct otherwise. Throws [DownloadException].
      */
     suspend fun download(
         name: String,
         force: Boolean = false,
+        viaProxy: Boolean = appRequestsViaProxy() && serviceConnected(),
         abort: () -> Boolean = { false },
         onProgress: (suspend (Progress) -> Unit)? = null,
     ): Unit = withContext(Dispatchers.IO) {
@@ -201,7 +202,7 @@ object XrayGeoAssets {
             val url = urlOf(name)
             Logs.i("Downloading Xray geo asset $name from $url")
             try {
-                fetch(name, url, abort, onProgress)
+                fetch(name, url, viaProxy, abort, onProgress)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -217,6 +218,7 @@ object XrayGeoAssets {
     private suspend fun fetch(
         name: String,
         url: String,
+        viaProxy: Boolean,
         abort: () -> Boolean,
         onProgress: (suspend (Progress) -> Unit)?,
     ): Unit = coroutineScope {
@@ -224,7 +226,7 @@ object XrayGeoAssets {
         // Per process: the settings screen and :bg may fetch the same file at once, each renames a complete copy.
         val temp = File(target.parentFile, "$name.${Process.myPid()}.tmp")
         sweepStaleTemps(name, temp)
-        val client = appHttpClient(viaProxy = appRequestsViaProxy() && serviceConnected(), timeoutSeconds = TIMEOUT_SECONDS)
+        val client = appHttpClient(viaProxy = viaProxy, timeoutSeconds = TIMEOUT_SECONDS)
         val call = client.newCall(Request.Builder().url(url).header("User-Agent", appUserAgent()).build())
         // A blocking read ignores coroutine cancellation; cancelling the call ends it.
         val watcher = launch(start = CoroutineStart.UNDISPATCHED) {

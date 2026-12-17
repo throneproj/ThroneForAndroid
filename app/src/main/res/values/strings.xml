@@ -847,10 +847,10 @@
     <string name="xray_geo_save_failed">could not save %s</string>
     <string name="xray_geo_aborted">aborted</string>
     <string name="xray_geo_not_downloadable">An Xray config needs %s, which cannot be downloaded automatically: only geoip.dat and geosite.dat have a source.</string>
-    <string name="xray_geo_start_download_failed">%s\nCheck the source in Settings › Core › Xray geo assets, or connect with another profile and use Download now there.</string>
+    <string name="xray_geo_start_download_failed">%s\nCheck the source in Settings › Routing › Xray geo assets, or connect with another profile and use Download now there.</string>
     <string name="xray_geo_some_category">a category</string>
-    <string name="xray_geo_missing_category">The Xray config \"%1$s\" needs \"%2$s\", but the installed %3$s does not contain it. Downloading it again from the same source will not help: choose a source that provides it in Settings › Core › Xray geo assets.</string>
-    <string name="xray_geo_missing_file">The Xray config \"%1$s\" needs %2$s, which is not installed. Download it in Settings › Core › Xray geo assets.</string>
+    <string name="xray_geo_missing_category">The Xray config \"%1$s\" needs \"%2$s\", but the installed %3$s does not contain it. Downloading it again from the same source will not help: choose a source that provides it in Settings › Routing › Xray geo assets.</string>
+    <string name="xray_geo_missing_file">The Xray config \"%1$s\" needs %2$s, which is not installed. Download it in Settings › Routing › Xray geo assets.</string>
     <string name="xray_geo_test_warning_title">Xray configs left untested</string>
     <string name="skip_cert_sum">Skip TLS certificate verification by default (allowInsecure)</string>
     <string name="use_mozilla_certs">Use Mozilla certificate store</string>

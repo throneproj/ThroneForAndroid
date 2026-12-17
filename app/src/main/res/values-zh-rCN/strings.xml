@@ -1808,10 +1808,10 @@
     <string name="xray_geo_save_failed">无法保存 %s</string>
     <string name="xray_geo_aborted">已中止</string>
     <string name="xray_geo_not_downloadable">某个 Xray 配置需要 %s，但无法自动下载：只有 geoip.dat 与 geosite.dat 有下载来源。</string>
-    <string name="xray_geo_start_download_failed">%s\n请检查「设置 › 核心 › Xray Geo 资源」中的来源，或使用其他配置连接后在那里点按「立即下载」。</string>
+    <string name="xray_geo_start_download_failed">%s\n请检查「设置 › 路由 › Xray Geo 资源」中的来源，或使用其他配置连接后在那里点按「立即下载」。</string>
     <string name="xray_geo_some_category">某个类别</string>
-    <string name="xray_geo_missing_category">Xray 配置「%1$s」需要「%2$s」，但已安装的 %3$s 中不包含它。从同一来源重新下载无济于事：请在「设置 › 核心 › Xray Geo 资源」中选择提供它的来源。</string>
-    <string name="xray_geo_missing_file">Xray 配置「%1$s」需要 %2$s，但尚未安装。请在「设置 › 核心 › Xray Geo 资源」中下载。</string>
+    <string name="xray_geo_missing_category">Xray 配置「%1$s」需要「%2$s」，但已安装的 %3$s 中不包含它。从同一来源重新下载无济于事：请在「设置 › 路由 › Xray Geo 资源」中选择提供它的来源。</string>
+    <string name="xray_geo_missing_file">Xray 配置「%1$s」需要 %2$s，但尚未安装。请在「设置 › 路由 › Xray Geo 资源」中下载。</string>
     <string name="xray_geo_test_warning_title">部分 Xray 配置未测试</string>
     <string name="route_summary_metered">按流量计费网络</string>
     <string name="route_rule_unknown_apps">未知应用</string>

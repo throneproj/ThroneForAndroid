@@ -13,6 +13,7 @@ import io.nekohasekai.sagernet.database.SettingsRegistry
 import io.nekohasekai.sagernet.databinding.DialogGeoDownloadBinding
 import io.nekohasekai.sagernet.ktx.needReload
 import io.nekohasekai.sagernet.ktx.readableMessage
+import io.nekohasekai.sagernet.ktx.serviceConnected
 import io.nekohasekai.sagernet.validation.Empty
 import io.nekohasekai.sagernet.validation.Validation
 import kotlinx.coroutines.Dispatchers
@@ -147,7 +148,8 @@ class XrayGeoSettingsFragment : SettingsScreenFragment(R.xml.settings_xray_geo) 
                 for (file in files) {
                     showProgress(binding, file, null)
                     try {
-                        XrayGeoAssets.download(file, force = true) { progress ->
+                        // Not Use proxy: with an allow list this app is outside its own VPN, and direct is what failed.
+                        XrayGeoAssets.download(file, force = true, viaProxy = serviceConnected()) { progress ->
                             withContext(Dispatchers.Main) { showProgress(binding, file, progress) }
                         }
                     } catch (e: XrayGeoAssets.DownloadException) {

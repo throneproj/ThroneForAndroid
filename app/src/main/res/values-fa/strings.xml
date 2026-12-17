@@ -1837,10 +1837,10 @@
     <string name="xray_geo_save_failed">ذخیره %s ممکن نشد</string>
     <string name="xray_geo_aborted">لغو شد</string>
     <string name="xray_geo_not_downloadable">یک پیکربندی Xray به %s نیاز دارد که به‌طور خودکار قابل دانلود نیست: فقط geoip.dat و geosite.dat منبع دارند.</string>
-    <string name="xray_geo_start_download_failed">%s\nمنبع را در تنظیمات › هسته › داده‌های جغرافیایی Xray بررسی کنید، یا با پروفایل دیگری متصل شوید و در آنجا از «اکنون دانلود کن» استفاده کنید.</string>
+    <string name="xray_geo_start_download_failed">%s\nمنبع را در تنظیمات › مسیریابی › داده‌های جغرافیایی Xray بررسی کنید، یا با پروفایل دیگری متصل شوید و در آنجا از «اکنون دانلود کن» استفاده کنید.</string>
     <string name="xray_geo_some_category">یک دسته</string>
-    <string name="xray_geo_missing_category">پیکربندی Xray «%1$s» به «%2$s» نیاز دارد، اما %3$s نصب‌شده آن را ندارد. دانلود دوباره از همان منبع کمکی نمی‌کند: در تنظیمات › هسته › داده‌های جغرافیایی Xray منبعی را انتخاب کنید که آن را ارائه می‌دهد.</string>
-    <string name="xray_geo_missing_file">پیکربندی Xray «%1$s» به %2$s نیاز دارد که نصب نشده است. آن را در تنظیمات › هسته › داده‌های جغرافیایی Xray دانلود کنید.</string>
+    <string name="xray_geo_missing_category">پیکربندی Xray «%1$s» به «%2$s» نیاز دارد، اما %3$s نصب‌شده آن را ندارد. دانلود دوباره از همان منبع کمکی نمی‌کند: در تنظیمات › مسیریابی › داده‌های جغرافیایی Xray منبعی را انتخاب کنید که آن را ارائه می‌دهد.</string>
+    <string name="xray_geo_missing_file">پیکربندی Xray «%1$s» به %2$s نیاز دارد که نصب نشده است. آن را در تنظیمات › مسیریابی › داده‌های جغرافیایی Xray دانلود کنید.</string>
     <string name="xray_geo_test_warning_title">پیکربندی‌های Xray آزمایش نشدند</string>
     <string name="route_summary_metered">شبکه اندازه‌گیری‌شده</string>
     <string name="route_rule_unknown_apps">برنامه‌های ناشناخته</string>
