@@ -17,7 +17,6 @@ import io.nekohasekai.sagernet.outbound.link.Hosts
 import io.nekohasekai.sagernet.outbound.types.Hysteria
 import io.nekohasekai.sagernet.outbound.types.IKEV2_AUTH_PSK
 import io.nekohasekai.sagernet.outbound.types.Ikev2
-import io.nekohasekai.sagernet.outbound.types.MasqueClient
 import io.nekohasekai.sagernet.outbound.types.Mieru
 import io.nekohasekai.sagernet.outbound.types.OpenConnect
 import io.nekohasekai.sagernet.outbound.types.OpenVpn
@@ -231,12 +230,6 @@ object EndpointSources {
             if (clone is OpenConnect && clone.tls.server_name.isEmpty()) clone.tls.server_name = original
             // Without a remote ID the core checks the server certificate against the address it dials; a PSK has no certificate.
             if (clone is Ikev2 && clone.remote_id.isEmpty() && clone.auth != IKEV2_AUTH_PSK) clone.remote_id = original
-            // The core sends the dialed address as :authority unless a Host header names another.
-            if (clone is MasqueClient && clone.headers.filterIndexed { i, _ -> i % 2 == 0 }.none { it.equals("host", ignoreCase = true) }) {
-                val originalPort = base.serverPort
-                clone.headers.add("Host")
-                clone.headers.add(if (originalPort > 0 && originalPort != 443) "$original:$originalPort" else original)
-            }
         }
 
         if (port > 0) {

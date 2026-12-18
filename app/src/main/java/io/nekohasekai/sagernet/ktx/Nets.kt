@@ -51,7 +51,7 @@ fun appUserAgent(): String = DataStore.userAgent2.ifBlank { USER_AGENT }
  * App requests use the mixed inbound with net_use_proxy, in proxy service mode or under the kill switch
  * (HTTPRequestHelper.cpp RequestUsesMixedInbound).
  */
-fun appRequestsViaProxy(): Boolean = DataStore.netUseProxy || DataStore.serviceMode == Key.MODE_PROXY || DataStore.killSwitch
+fun appRequestsViaProxy(): Boolean = DataStore.netUseProxy || DataStore.serviceMode != Key.MODE_VPN || DataStore.killSwitch
 
 /**
  * Whether an app request that would use the proxy fails while no profile runs: with net_use_proxy, the kill switch

@@ -17,8 +17,6 @@ class HttpSettingsActivity : BindingSettingsActivity<Http>() {
         pbm.text("password")
         pbm.text("path")
         pbm.text("headers")
-        pbm.int("version")
-        pbm.bool("disable_version_fallback")
         TlsBlock.bind(pbm)
     }
 

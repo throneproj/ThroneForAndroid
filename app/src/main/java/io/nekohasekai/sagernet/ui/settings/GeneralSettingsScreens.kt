@@ -46,7 +46,12 @@ class GeneralSettingsFragment : SettingsScreenFragment(R.xml.settings_general) {
     private lateinit var battery: Preference
 
     override fun bind() {
-        val serviceMode = pref<Preference>(Key.SERVICE_MODE)
+        val serviceMode = pref<SimpleMenuPreference>(Key.SERVICE_MODE)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            serviceMode.entryValues = serviceMode.entryValues.toList().plus(Key.MODE_ROOT).toTypedArray()
+            serviceMode.entries = serviceMode.entries.toList().plus(getString(R.string.service_mode_root)).toTypedArray()
+            serviceMode.value = DataStore.serviceMode
+        }
         serviceMode.setOnPreferenceChangeListener { _, newValue ->
             // Proxy mode ignores disable_mixed_inbound, so the mixed inbound comes back on at its kept port.
             if (refusedByPorts(serviceMode, Key.SERVICE_MODE to newValue.toString())) return@setOnPreferenceChangeListener false
@@ -63,7 +68,7 @@ class GeneralSettingsFragment : SettingsScreenFragment(R.xml.settings_general) {
             pref<Preference>(Key.METERED_NETWORK).remove()
         }
         pref<SwitchPreference>(Key.HIDE_FROM_RECENT_APPS).setOnPreferenceChangeListener { _, newValue ->
-            MainActivity.applyHideFromRecentApps(requireContext(), newValue as Boolean)
+            (activity as? MainActivity)?.applyHideFromRecentApps(newValue as Boolean)
             true
         }
         reloadOn(Key.METERED_NETWORK, Key.ALLOW_BYPASS)

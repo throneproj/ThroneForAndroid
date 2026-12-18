@@ -15,7 +15,29 @@ val generateRootLicenseAsset by tasks.registering(Copy::class) {
     into(generatedLicenseAssets)
 }
 
+// Only the small TUN helper runs through su. Keep the Go core in the normal app process.
+val rootTunNdk = androidComponents.sdkComponents.ndkDirectory
+val rootTunDir = layout.buildDirectory.dir("rootTun")
+val buildRootTun by tasks.registering(Exec::class) {
+    inputs.dir("src/main/jni")
+    outputs.dir(rootTunDir.map { it.dir("libs") })
+    val makefile = file("src/main/jni/Android.mk")
+    doFirst {
+        val script = if (System.getProperty("os.name").startsWith("Windows")) "ndk-build.cmd" else "ndk-build"
+        val out = rootTunDir.get().asFile
+        commandLine(rootTunNdk.get().file(script).asFile, "NDK_PROJECT_PATH=null",
+            "APP_BUILD_SCRIPT=$makefile", "NDK_OUT=$out/obj", "NDK_LIBS_OUT=$out/libs",
+            "APP_ABI=arm64-v8a armeabi-v7a x86_64", "APP_PLATFORM=android-24")
+    }
+}
+val packageRootTun by tasks.registering(Sync::class) {
+    from(buildRootTun)
+    rename("thronetun", "libthronetun.so")
+    into(rootTunDir.map { it.dir("jniLibs") })
+}
+
 android {
+    ndkVersion = "28.2.13676358"
     compileOptions {
         isCoreLibraryDesugaringEnabled = true
     }
@@ -45,11 +67,12 @@ android {
     }
     sourceSets.named("main") {
         assets.srcDir(generatedLicenseAssets)
+        jniLibs.srcDir(packageRootTun)
     }
 }
 
 tasks.matching { it.name == "preBuild" }.configureEach {
-    dependsOn(generateRootLicenseAsset)
+    dependsOn(generateRootLicenseAsset, packageRootTun)
 }
 
 dependencies {
