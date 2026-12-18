@@ -81,6 +81,9 @@ class LogcatFragment : ToolbarFragment(R.layout.layout_logcat),
         /** Highlighted hits per line, so a broad filter ('.') over a long line does not add tens of thousands of spans. */
         private const val MAX_LINE_HITS = 256
 
+        /** A wrapped log line's continuation rows start this far in. */
+        private const val WRAP_INDENT = "    "
+
         private const val POLL_MS = 500L
         private const val SEARCH_DEBOUNCE_MS = 150L
 
@@ -362,9 +365,8 @@ class LogcatFragment : ToolbarFragment(R.layout.layout_logcat),
         if (out.isNotEmpty()) out.append('\n')
         val start = out.length
         out.append(text)
-        val gutter = highlighter.paint(out, start, text)
-        // A wrapped line continues at its own gutter, so the time and level column stays clear.
-        if (gutter > 0) out.setSpan(HangingIndent(gutter, hangingIndent(text, 0, gutter)), start, out.length, SPAN_EXCLUSIVE_EXCLUSIVE)
+        highlighter.paint(out, start, text)
+        out.setSpan(HangingIndent(wrapIndent()), start, out.length, SPAN_EXCLUSIVE_EXCLUSIVE)
         val pattern = search ?: return
         // Last, so search hits paint over the syntax colours. One Matcher per line: findAll makes one per hit, and each
         // copies the whole line.
@@ -380,13 +382,7 @@ class LogcatFragment : ToolbarFragment(R.layout.layout_logcat),
         }
     }
 
-    /** The width of [text]'s [gutter] characters from [start] in the log font, at most half the text width. */
-    private fun hangingIndent(text: CharSequence, start: Int, gutter: Int): Int {
-        val view = binding.textview
-        val indent = view.paint.measureText(text, start, start + gutter)
-        val room = view.width - view.totalPaddingLeft - view.totalPaddingRight
-        return (if (room > 0) minOf(indent, room / 2f) else indent).roundToInt()
-    }
+    private fun wrapIndent(): Int = binding.textview.paint.measureText(WRAP_INDENT).roundToInt()
 
     private fun scrollRange(): Int {
         val scroll = binding.scroolview
@@ -479,11 +475,10 @@ class LogcatFragment : ToolbarFragment(R.layout.layout_logcat),
         } else {
             binding.textview.setTextSize(TypedValue.COMPLEX_UNIT_PX, defaultTextSize)
         }
-        // Gutters are measured in this font, so the lines already shown are re-measured; the size change relayouts them.
+        // Lines already shown take the new font's indent before the size change relayouts them.
         val document = binding.textview.editableText ?: return
-        for (span in document.getSpans(0, document.length, HangingIndent::class.java)) {
-            span.indent = hangingIndent(document, document.getSpanStart(span), span.gutter)
-        }
+        val indent = wrapIndent()
+        for (span in document.getSpans(0, document.length, HangingIndent::class.java)) span.indent = indent
     }
 
     /** The desktop's "Log Browser Font Size"; Android has a single monospace family, so there is no family picker. */
@@ -568,8 +563,8 @@ class LogcatFragment : ToolbarFragment(R.layout.layout_logcat),
 
 }
 
-/** InspectLogLine's hanging indent: no margin on a line's first row, [indent] (its first [gutter] characters) on the rest. */
-private class HangingIndent(val gutter: Int, var indent: Int) : LeadingMarginSpan {
+/** No margin on a log line's first row, [indent] on its wrapped rows. */
+private class HangingIndent(var indent: Int) : LeadingMarginSpan {
     override fun getLeadingMargin(first: Boolean): Int = if (first) 0 else indent
 
     override fun drawLeadingMargin(
