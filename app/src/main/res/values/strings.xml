@@ -1969,7 +1969,8 @@
 
     <!-- Kill switch -->
     <string name="kill_switch">Kill switch</string>
-    <string name="kill_switch_summary">In VPN and Root mode, block all traffic outside Throne, even with no profile on</string>
+    <string name="kill_switch_summary">In VPN mode, block all traffic outside Throne, even with no profile on</string>
+    <string name="kill_switch_summary_root">In VPN and Root mode, block all traffic outside Throne, even with no profile on</string>
     <string name="kill_switch_blocking">Kill switch is blocking traffic</string>
     <string name="kill_switch_disable">Disable kill switch</string>
     <string name="kill_switch_blocks_request">The kill switch blocks this request while no profile is running.</string>

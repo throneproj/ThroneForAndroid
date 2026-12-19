@@ -1486,7 +1486,8 @@
     <string name="vpn_ipv6_sum">Выдать tun IPv6-адрес и маршрутизировать IPv6 через него</string>
     <string name="vpn_settings_missing">На этом устройстве нет экрана настроек VPN</string>
     <string name="kill_switch">Kill switch</string>
-    <string name="kill_switch_summary">В режимах VPN и Root блокировать весь трафик в обход Throne, даже если ни один профиль не запущен</string>
+    <string name="kill_switch_summary">В режиме VPN блокировать весь трафик в обход Throne, даже если ни один профиль не запущен</string>
+    <string name="kill_switch_summary_root">В режимах VPN и Root блокировать весь трафик в обход Throne, даже если ни один профиль не запущен</string>
     <string name="kill_switch_blocking">Kill switch блокирует трафик</string>
     <string name="kill_switch_disable">Отключить kill switch</string>
     <string name="kill_switch_blocks_request">Kill switch блокирует этот запрос, пока не запущен ни один профиль.</string>

@@ -33,6 +33,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
@@ -61,6 +62,16 @@ object RootClient {
 
     /** Root is not known to be refused: a grant the root manager remembers gives :bg a shell without a prompt. */
     val notDenied: Boolean get() = Shell.isAppGrantedRoot() != false
+
+    /**
+     * Root this app could get, checked without asking the root manager: a grant already held, or a su it may run on
+     * PATH, where libsu runs it from. KernelSU shows its su only to apps allowed in its manager. Unlike
+     * Shell.isAppGrantedRoot, this is not cached, so allowing the app there shows root at the next check.
+     */
+    val available: Boolean
+        get() = granted || System.getenv("PATH").orEmpty().split(':').any {
+            it.isNotEmpty() && File(it, "su").canExecute()
+        }
 
     /** The root service died while a tun was open; main thread. */
     @Volatile

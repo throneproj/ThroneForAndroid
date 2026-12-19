@@ -56,9 +56,11 @@ class GeneralSettingsFragment : SettingsScreenFragment(R.xml.settings_general) {
     private lateinit var alwaysOn: Preference
     private lateinit var battery: Preference
     private lateinit var rootSettings: Preference
+    private lateinit var serviceMode: SimpleMenuPreference
+    private lateinit var killSwitch: SwitchPreference
 
     override fun bind() {
-        val serviceMode = pref<SimpleMenuPreference>(Key.SERVICE_MODE)
+        serviceMode = pref(Key.SERVICE_MODE)
         rootSettings = pref(KEY_ROOT_SETTINGS)
         serviceMode.setOnPreferenceChangeListener { _, newValue ->
             val mode = newValue.toString()
@@ -97,7 +99,8 @@ class GeneralSettingsFragment : SettingsScreenFragment(R.xml.settings_general) {
             true
         }
         reloadOn(Key.METERED_NETWORK, Key.ALLOW_BYPASS)
-        pref<SwitchPreference>(SettingsRegistry.KILL_SWITCH.key).setOnPreferenceChangeListener { _, newValue ->
+        killSwitch = pref(SettingsRegistry.KILL_SWITCH.key)
+        killSwitch.setOnPreferenceChangeListener { _, newValue ->
             if (newValue == false) {
                 SagerNet.killSwitchOff()
                 // Kept root rules outlive a killed service, which would have taken the broadcast.
@@ -167,9 +170,20 @@ class GeneralSettingsFragment : SettingsScreenFragment(R.xml.settings_general) {
         cleanUpRoot()
     }
 
-    /** VPN mode keeps the entry for VPN + root. */
+    /**
+     * Nothing about root shows without root this app could get, but a root setting still in use keeps what turns it
+     * off: Root mode its menu entry, "Use in VPN mode" the Root screen, which VPN mode keeps for VPN + root.
+     */
     private fun showRootSettings(mode: String = DataStore.serviceMode) {
-        rootSettings.isVisible = mode != Key.MODE_PROXY
+        val root = RootClient.available || DataStore.rootMode
+        rootSettings.isVisible = (root || DataStore.rootVpnRedirect) && mode != Key.MODE_PROXY
+        killSwitch.setSummary(if (root) R.string.kill_switch_summary_root else R.string.kill_switch_summary)
+        val values = resources.getStringArray(R.array.service_mode_values)
+        val keep = values.indices.filter { root || values[it] != Key.MODE_ROOT }
+        if (keep.size == serviceMode.entryValues?.size) return
+        val entries = resources.getStringArray(R.array.service_modes)
+        serviceMode.entryValues = Array<CharSequence>(keep.size) { values[keep[it]] }
+        serviceMode.entries = Array<CharSequence>(keep.size) { entries[keep[it]] }
     }
 
     /**
