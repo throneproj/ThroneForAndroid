@@ -61,6 +61,8 @@ object CoreRuntime {
             logMaxLines = LOG_QUEUE_LINES
             debug = BuildConfig.DEBUG
         })
+        runCatching { Mobile.setCrashOutput(CoreLog.crashFile.absolutePath) }
+            .onFailure { CoreLog.write("[Warning] core: crash output unavailable: ${it.message}") }
         CoreLog.write("[Info] core: sing-box ${Mobile.version()}, xray ${Mobile.xrayVersion()}, ${Mobile.goVersion()}")
         Mobile.setLogSink(CoreLogSink)
     }

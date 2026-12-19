@@ -27,6 +27,8 @@ object CoreLog {
 
     private const val FILE_NAME = "core.log"
     private const val PREVIOUS_FILE_NAME = "core.log.prev"
+    private const val CRASH_FILE_NAME = "core-crash.log"
+    private const val PREVIOUS_CRASH_FILE_NAME = "core-crash.log.prev"
     const val DEFAULT_SIZE_KB = 512
     const val MIN_SIZE_KB = 50
     const val MAX_SIZE_KB = 10 * 1024
@@ -39,6 +41,10 @@ object CoreLog {
 
     val file: File get() = File(app.filesDir, FILE_NAME)
     val previousFile: File get() = File(app.filesDir, PREVIOUS_FILE_NAME)
+
+    /** The Go runtime's fatal error output of the current :bg process; empty unless it crashed. */
+    val crashFile: File get() = File(app.filesDir, CRASH_FILE_NAME)
+    val previousCrashFile: File get() = File(app.filesDir, PREVIOUS_CRASH_FILE_NAME)
 
     @Volatile
     private var cachedLevel: String? = null
@@ -144,9 +150,13 @@ object CoreLog {
         }
     }
 
-    /** A new :bg process: the previous session moves to core.log.prev, so a crashed service's log survives. */
+    /**
+     * A new :bg process: the previous session moves to core.log.prev and a crash dump to core-crash.log.prev, so a
+     * crashed service's log survives the restart.
+     */
     fun newSession() {
         refreshSettings()
+        if (crashFile.length() > 0) crashFile.renameTo(previousCrashFile)
         synchronized(lock) {
             runCatching {
                 val channel = stream().channel
@@ -163,17 +173,29 @@ object CoreLog {
         }
     }
 
-    /** Clears both the current and the previous session. */
+    /** Clears both the current and the previous session, and the crash dumps. */
     fun clear() {
         synchronized(lock) {
             runCatching { stream().channel.truncate(0) }.onFailure { stream = null }
             runCatching { previousFile.delete() }
+            // The running :bg process keeps writing to its open crash file, so truncate it rather than unlink it.
+            runCatching { RandomAccessFile(crashFile, "rw").use { it.setLength(0) } }
+            runCatching { previousCrashFile.delete() }
         }
     }
 
     fun read(maxBytes: Long): ByteArray = read(file, maxBytes)
 
     fun readPrevious(): ByteArray = read(previousFile, 0)
+
+    /** The first [maxBytes] of [target]: a crash dump starts with the panic and the goroutine that raised it. */
+    fun readHead(target: File, maxBytes: Int): ByteArray = try {
+        RandomAccessFile(target, "r").use { input ->
+            ByteArray(minOf(input.length(), maxBytes.toLong()).toInt()).also { input.readFully(it) }
+        }
+    } catch (e: Exception) {
+        e.stackTraceToString().toByteArray()
+    }
 
     private fun read(target: File, maxBytes: Long): ByteArray {
         return try {
