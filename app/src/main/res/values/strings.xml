@@ -35,11 +35,12 @@
     <string name="service_mode">Service mode</string>
     <string name="service_mode_proxy">Proxy only</string>
     <string name="service_mode_vpn" translatable="false">VPN</string>
+    <string name="service_mode_root">Root</string>
     <string name="port_proxy">Proxy port</string>
     <string name="disable_mixed_inbound">Disable mixed inbound</string>
     <string name="disable_mixed_inbound_sum">Pure TUN inbound; do not listen on the local proxy port</string>
     <string name="mixed_inbound_disabled">Disabled</string>
-    <string name="disable_mixed_inbound_proxy_toast">Disabling only takes effect in TUN mode; currently listening on port: %1$d</string>
+    <string name="disable_mixed_inbound_proxy_toast">Disabling only takes effect in VPN mode; currently listening on port: %1$d</string>
     <string name="allow_access">Allow connections from the LAN</string>
     <string name="allow_access_sum">Listen on all interfaces (::) instead of loopback</string>
     <string name="cag_ws">WebSocket settings</string>
@@ -1968,7 +1969,7 @@
 
     <!-- Kill switch -->
     <string name="kill_switch">Kill switch</string>
-    <string name="kill_switch_summary">In VPN mode, block all traffic outside Throne, even with no profile on</string>
+    <string name="kill_switch_summary">In VPN and Root mode, block all traffic outside Throne, even with no profile on</string>
     <string name="kill_switch_blocking">Kill switch is blocking traffic</string>
     <string name="kill_switch_disable">Disable kill switch</string>
     <string name="kill_switch_blocks_request">The kill switch blocks this request while no profile is running.</string>
@@ -3716,4 +3717,28 @@
     <string name="validation_xray_clash_ech_config">Add the server\'s base64 ECH config here: Xray cannot look it up the way mihomo does.</string>
     <string name="validation_xray_xhttp_mux">Most Xray servers refuse TCP sent through Multiplex over XHTTP, which pools connections itself.</string>
     <string name="xray_allow_insecure_sum">Skip the certificate check; a pinned certificate or name still applies.</string>
+    <string name="root_settings">Root</string>
+    <string name="root_hide_interface">Hide interface</string>
+    <string name="root_interface_name">Interface name</string>
+    <string name="root_port_lock">Hide local ports</string>
+    <string name="root_dns_all_apps">DNS for all apps</string>
+    <string name="root_other_users">Apps in other users</string>
+    <string name="root_tether">Tethered devices</string>
+    <string name="root_hotspot_only">Hotspot only</string>
+    <string name="root_tether_offload">Disable tethering hardware acceleration</string>
+    <string name="root_tether_offload_summary">Applies after the hotspot restarts</string>
+    <string name="root_status_granted">Root access granted</string>
+    <string name="root_no_access">No root access</string>
+    <string name="root_service_died">Root service stopped</string>
+    <string name="root_vpn_active">Another VPN is active</string>
+    <string name="root_vpn_redirect">Use in VPN mode</string>
+    <string name="root_tproxy">No interface (TPROXY)</string>
+    <string name="root_hide_vpn_service">Hide VPN service</string>
+    <string name="root_battery_exemptions">Battery exemptions</string>
+    <string name="root_battery_exempt">Exempt</string>
+    <string name="root_battery_optimized">Battery optimized</string>
+    <string name="root_battery_restricted">Background restricted</string>
+    <string name="root_battery_standby">Standby bucket: %1$s</string>
+    <!-- Root: start errors -->
+    <string name="root_tproxy_unavailable">TPROXY unavailable on this kernel</string>
 </resources>

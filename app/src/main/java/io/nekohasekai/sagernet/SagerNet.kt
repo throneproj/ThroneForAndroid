@@ -23,6 +23,7 @@ import io.nekohasekai.sagernet.bg.CoreRuntime
 import io.nekohasekai.sagernet.bg.SagerConnection
 import io.nekohasekai.sagernet.bg.VpnAuthRuntime
 import io.nekohasekai.sagernet.bg.autoselector.AutoSelectorRuntime
+import io.nekohasekai.sagernet.bg.root.RootExtras
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.SettingsMapper
 import io.nekohasekai.sagernet.group.RemoteRouteUpdater
@@ -88,6 +89,8 @@ class SagerNet : Application(),
         }
 
         if (isMainProcess) {
+            // Before MainActivity binds the mode's service: a disabled VpnService outlives a restore or a data clear.
+            RootExtras.syncVpnServiceComponent(this)
             Theme.apply(this)
             Theme.applyNightTheme()
             // Theme resolves "follow battery saver" itself, so the saver's changes are followed here.
@@ -227,9 +230,10 @@ class SagerNet : Application(),
             }
         }
 
-        fun startService() = ContextCompat.startForegroundService(
-            application, Intent(application, SagerConnection.serviceClass)
-        )
+        fun startService() {
+            RootExtras.syncVpnServiceComponent(application)
+            ContextCompat.startForegroundService(application, Intent(application, SagerConnection.serviceClass))
+        }
 
         fun reloadService() =
             application.sendBroadcast(Intent(Action.RELOAD).setPackage(application.packageName))

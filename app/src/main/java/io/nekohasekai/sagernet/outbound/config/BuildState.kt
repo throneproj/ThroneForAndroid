@@ -32,6 +32,7 @@ internal object Tags {
     const val DNS_IN = "dns-in"
     const val MIXED_IN = "mixed-in"
     const val TUN_IN = "tun-in"
+    const val TPROXY_IN = "tproxy-in"
     const val XRAY_FULL_CONFIG_IN = Custom.XRAY_FULL_CONFIG_BRIDGE_TAG
 
     const val MAIN_CHAIN_PREFIX = "config"

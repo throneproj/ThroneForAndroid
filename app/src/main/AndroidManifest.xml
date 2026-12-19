@@ -488,6 +488,19 @@
         </service>
 
         <service
+            android:name="io.nekohasekai.sagernet.bg.RootTunService"
+            android:exported="false"
+            android:foregroundServiceType="systemExempted"
+            android:process=":bg"
+            tools:ignore="ForegroundServicePermission" />
+
+        <!-- The root helper's calls for the other processes: only :bg binds the libsu root service. -->
+        <service
+            android:name="io.nekohasekai.sagernet.bg.root.RootBridgeService"
+            android:exported="false"
+            android:process=":bg" />
+
+        <service
             android:name="io.nekohasekai.sagernet.bg.CoreService"
             android:exported="false"
             android:foregroundServiceType="specialUse"

@@ -109,7 +109,7 @@ class InboundSettingsFragment : SettingsScreenFragment(R.xml.settings_inbound) {
             if (!disabled && refusedByPorts(disableMixed, SettingsRegistry.DISABLE_MIXED_INBOUND.key to "false")) {
                 return@setOnPreferenceChangeListener false
             }
-            if (disabled && DataStore.serviceMode == Key.MODE_PROXY) {
+            if (disabled && DataStore.serviceMode != Key.MODE_VPN) {
                 Toast.makeText(
                     requireContext(),
                     getString(R.string.disable_mixed_inbound_proxy_toast, DataStore.inboundSocksPort),

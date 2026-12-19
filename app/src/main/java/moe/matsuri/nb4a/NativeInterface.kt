@@ -7,18 +7,25 @@ import android.content.Intent
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.Build
+import android.os.ParcelFileDescriptor
 import android.os.Process
 import android.system.OsConstants
 import androidx.core.app.NotificationCompat
 import androidx.core.net.toUri
+import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.SagerNet
+import io.nekohasekai.sagernet.bg.RootTunService
+import io.nekohasekai.sagernet.bg.root.RootAutoRedirect
+import io.nekohasekai.sagernet.bg.root.RootClient
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.utils.DefaultNetworkListener
 import io.nekohasekai.sagernet.utils.PackageCache
 import io.nekohasekai.sagernet.utils.WifiStateAccess
+import io.throneproj.mobile.AutoRedirectHandler
+import io.throneproj.mobile.AutoRedirectSession
 import io.throneproj.mobile.ConnectionOwner
 import io.throneproj.mobile.InterfaceUpdateListener
 import io.throneproj.mobile.LocalDNSTransport
@@ -59,8 +66,23 @@ class NativeInterface : PlatformInterface {
     }
 
     override fun openTun(options: TunOptions): Int {
+        (DataStore.baseService as? RootTunService)?.let { return it.openTun(options) }
         val service = DataStore.vpnService ?: error("android: no VpnService")
         return service.openTun(options)
+    }
+
+    // VPN + root: sing-tun's auto-redirect runs in the root helper, never here.
+    override fun usePlatformAutoRedirect(): Boolean = try {
+        DataStore.serviceMode == Key.MODE_VPN && DataStore.rootVpnRedirect
+    } catch (_: Throwable) {
+        false
+    }
+
+    override fun createAutoRedirect(options: ByteArray, handler: AutoRedirectHandler): AutoRedirectSession =
+        RootAutoRedirect.start(options, handler)
+
+    override fun controlTransparentSocket(fd: Int, bindAddress: String, bindPort: Int) {
+        ParcelFileDescriptor.fromFd(fd).use { RootClient.controlTransparentSocket(it, bindAddress, bindPort) }
     }
 
     override fun useProcFS(): Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q
@@ -72,14 +94,19 @@ class NativeInterface : PlatformInterface {
         destinationAddress: String,
         destinationPort: Int,
     ): ConnectionOwner {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-            error("android: connection owner lookup requires API 29")
+        val uid = if (DataStore.baseService is RootTunService) {
+            // Only the active VpnService may ask ConnectivityManager; the root helper reads procfs instead.
+            RootClient.findConnectionOwner(ipProtocol, sourceAddress, sourcePort, destinationAddress, destinationPort)
+        } else {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                error("android: connection owner lookup requires API 29")
+            }
+            SagerNet.connectivity.getConnectionOwnerUid(
+                ipProtocol,
+                InetSocketAddress(sourceAddress, sourcePort),
+                InetSocketAddress(destinationAddress, destinationPort),
+            )
         }
-        val uid = SagerNet.connectivity.getConnectionOwnerUid(
-            ipProtocol,
-            InetSocketAddress(sourceAddress, sourcePort),
-            InetSocketAddress(destinationAddress, destinationPort),
-        )
         if (uid == Process.INVALID_UID) error("android: connection owner not found")
         return ConnectionOwner().apply {
             userId = uid

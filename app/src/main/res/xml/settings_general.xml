@@ -9,6 +9,12 @@
             app:key="serviceMode"
             app:title="@string/service_mode"
             app:useSimpleSummaryProvider="true" />
+        <Preference
+            app:fragment="io.nekohasekai.sagernet.ui.settings.RootSettingsFragment"
+            app:icon="@drawable/baseline_developer_board_24"
+            app:isPreferenceVisible="false"
+            app:key="rootSettings"
+            app:title="@string/root_settings" />
         <SwitchPreference
             app:icon="@drawable/ic_communication_phonelink_ring"
             app:key="remember_enable"

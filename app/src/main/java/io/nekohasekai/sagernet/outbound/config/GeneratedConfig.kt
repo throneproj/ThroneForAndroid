@@ -40,6 +40,8 @@ class GeneratedConfig(
     @JvmField val routeRuleOrigins: List<RouteRuleOrigin> = emptyList(),
     /** Outbound tag -> the display name of the profile it stands for (`outboundNames`, generate.h); started configs only. */
     @JvmField val outboundNames: Map<String, String> = emptyMap(),
+    /** What the root helper captures for a started config of Root mode without an interface (TPROXY), else null. */
+    @JvmField val rootTproxy: RootTproxyCapture? = null,
 ) {
     val ok: Boolean get() = error == null
 

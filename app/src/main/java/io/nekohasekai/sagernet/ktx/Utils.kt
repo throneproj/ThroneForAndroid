@@ -28,6 +28,7 @@ import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.aidl.ISagerNetService
 import io.nekohasekai.sagernet.bg.BaseService
 import io.nekohasekai.sagernet.bg.SagerConnection
+import io.nekohasekai.sagernet.bg.root.RootExtras
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.ui.MainActivity
 import io.nekohasekai.sagernet.ui.MessageStore
@@ -184,6 +185,8 @@ fun triggerFullRestart(ctx: Context) {
         SagerNet.stopService()
         delay(500)
         SagerConnection.restartingApp = true
+        // A restore may have left Root mode while the VpnService was hidden: the bind below needs it.
+        RootExtras.syncVpnServiceComponent(ctx)
         val connection = SagerConnection(SagerConnection.CONNECTION_ID_RESTART_BG)
         connection.connect(ctx, RestartCallback {
             ProcessPhoenix.triggerRebirth(ctx, Intent(ctx, MainActivity::class.java))

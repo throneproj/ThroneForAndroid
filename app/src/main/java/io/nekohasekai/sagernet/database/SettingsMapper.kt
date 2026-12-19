@@ -28,7 +28,7 @@ import java.util.concurrent.Executors
  * routing input. The UI process (config export) and the :bg process (running instances, URL / speed tests) map them
  * identically, except that only :bg, where the core is loaded, lets the core check auto-selector members.
  * Every desktop key maps onto the field that names it; the Android-only inputs are the service mode, the per-app
- * lists and the system HTTP proxy switch and bypass list.
+ * lists, the system HTTP proxy switch and bypass list and the root options (hidden interface, TPROXY, VPN + root).
  */
 object SettingsMapper {
 
@@ -57,6 +57,7 @@ object SettingsMapper {
     /** The DNS fields come from [dns], the routing profile's own DNS (RouteDns::Current), when given. */
     fun generatorSettings(dns: RouteDns? = null): GeneratorSettings {
         val mixedEnabled = !DataStore.mixedInboundDisabled
+        val rootMode = DataStore.rootMode
         val clashApi = DataStore.coreBoxClashApi
         val routeDns = dns ?: RouteDnsSettings.global()
         return GeneratorSettings(
@@ -75,7 +76,11 @@ object SettingsMapper {
             mixedUsername = DataStore.inboundUser,
             mixedPassword = DataStore.inboundPass,
             customInboundJson = DataStore.customInbound,
-            vpnMode = DataStore.serviceMode == Key.MODE_VPN,
+            vpnMode = DataStore.serviceMode == Key.MODE_VPN || rootMode,
+            rootMode = rootMode,
+            rootHideInterface = DataStore.rootHideInterface,
+            rootTproxy = DataStore.rootTproxy,
+            rootVpnRedirect = DataStore.rootVpnRedirect,
             tunMtu = DataStore.vpnMtu,
             // strict_route is fixed on Android (decision D7).
             tunStrictRoute = true,

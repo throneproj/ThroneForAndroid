@@ -22,11 +22,12 @@
     <!-- misc -->
     <string name="service_mode">حالت سرویس</string>
     <string name="service_mode_proxy">فقط به حالت پراکسی</string>
+    <string name="service_mode_root">روت</string>
     <string name="port_proxy">پورت پراکسی</string>
     <string name="disable_mixed_inbound">غیرفعال کردن ورودی ترکیبی</string>
     <string name="disable_mixed_inbound_sum">ورودی خالص TUN؛ عدم گوش دادن روی پورت پراکسی محلی</string>
     <string name="mixed_inbound_disabled">غیرفعال</string>
-    <string name="disable_mixed_inbound_proxy_toast">غیرفعال‌سازی فقط در حالت TUN اعمال می‌شود؛ پورت گوش دادن فعلی: %1$d</string>
+    <string name="disable_mixed_inbound_proxy_toast">غیرفعال‌سازی فقط در حالت VPN اعمال می‌شود؛ پورت گوش دادن فعلی: %1$d</string>
     <string name="allow_access">اجازه اتصال از شبکه محلی</string>
     <string name="allow_access_sum">اجازه اتصال سرورهای ورودی به 0.0.0.0</string>
     <string name="cag_ws">تنظیمات WebSocket</string>
@@ -1505,7 +1506,7 @@
     <string name="vpn_ipv6_sum">به tun یک آدرس IPv6 بده و IPv6 را از آن مسیریابی کن</string>
     <string name="vpn_settings_missing">این دستگاه صفحه تنظیمات VPN ندارد</string>
     <string name="kill_switch">Kill switch</string>
-    <string name="kill_switch_summary">در حالت VPN، همه ترافیک خارج از Throne را مسدود می‌کند، حتی وقتی هیچ پروفایلی روشن نیست</string>
+    <string name="kill_switch_summary">در حالت VPN و روت، همه ترافیک خارج از Throne را مسدود می‌کند، حتی وقتی هیچ پروفایلی روشن نیست</string>
     <string name="kill_switch_blocking">Kill switch در حال مسدود کردن ترافیک است</string>
     <string name="kill_switch_disable">غیرفعال کردن Kill switch</string>
     <string name="kill_switch_blocks_request">تا زمانی که هیچ پروفایلی اجرا نشده، Kill switch این درخواست را مسدود می‌کند.</string>
@@ -3547,4 +3548,28 @@
     <string name="validation_xray_clash_ech_config">پیکربندی ECH سرور را به‌صورت base64 اینجا اضافه کنید: Xray نمی‌تواند مانند mihomo آن را پیدا کند.</string>
     <string name="validation_xray_xhttp_mux">بیشتر سرورهای Xray ترافیک TCP فرستاده‌شده از طریق چندگانه‌سازی روی XHTTP را رد می‌کنند؛ XHTTP خودش اتصال‌ها را تجمیع می‌کند.</string>
     <string name="xray_allow_insecure_sum">بررسی گواهی را رد می‌کند؛ گواهی یا نام پین‌شده همچنان اعمال می‌شود.</string>
+    <string name="root_settings">روت</string>
+    <string name="root_hide_interface">پنهان کردن واسط</string>
+    <string name="root_interface_name">نام واسط</string>
+    <string name="root_port_lock">پنهان کردن پورت‌های محلی</string>
+    <string name="root_dns_all_apps">DNS برای همه برنامه‌ها</string>
+    <string name="root_other_users">برنامه‌های کاربران دیگر</string>
+    <string name="root_tether">دستگاه‌های متصل به اشتراک‌گذاری اینترنت</string>
+    <string name="root_hotspot_only">فقط هات‌اسپات</string>
+    <string name="root_tether_offload">غیرفعال کردن شتاب سخت‌افزاری اشتراک‌گذاری اینترنت</string>
+    <string name="root_tether_offload_summary">پس از راه‌اندازی دوبارهٔ هات‌اسپات اعمال می‌شود</string>
+    <string name="root_status_granted">دسترسی روت داده شد</string>
+    <string name="root_no_access">دسترسی روت وجود ندارد</string>
+    <string name="root_service_died">سرویس روت متوقف شد</string>
+    <string name="root_vpn_active">VPN دیگری فعال است</string>
+    <string name="root_vpn_redirect">استفاده در حالت VPN</string>
+    <string name="root_tproxy">بدون واسط (TPROXY)</string>
+    <string name="root_hide_vpn_service">پنهان کردن سرویس VPN</string>
+    <string name="root_battery_exemptions">معافیت‌های باتری</string>
+    <string name="root_battery_exempt">معاف</string>
+    <string name="root_battery_optimized">تحت بهینه‌سازی باتری</string>
+    <string name="root_battery_restricted">پس‌زمینه محدودشده</string>
+    <string name="root_battery_standby">دستهٔ آماده‌به‌کار: %1$s</string>
+    <!-- Root: start errors -->
+    <string name="root_tproxy_unavailable">TPROXY در این کرنل در دسترس نیست</string>
 </resources>

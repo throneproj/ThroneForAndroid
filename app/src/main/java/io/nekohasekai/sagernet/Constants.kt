@@ -14,6 +14,18 @@ object Key {
     const val SERVICE_MODE = "serviceMode"
     const val MODE_VPN = "vpn"
     const val MODE_PROXY = "proxy"
+    const val MODE_ROOT = "root"
+
+    const val ROOT_HIDE_INTERFACE = "rootHideInterface"
+    const val ROOT_INTERFACE_NAME = "rootInterfaceName"
+    const val ROOT_PORT_LOCK = "rootPortLock"
+    const val ROOT_DNS_ALL_APPS = "rootDnsAllApps"
+    const val ROOT_OTHER_USERS = "rootOtherUsers"
+    const val ROOT_TETHER = "rootTether"
+    const val ROOT_HOTSPOT_ONLY = "rootHotspotOnly"
+    const val ROOT_VPN_REDIRECT = "rootVpnRedirect"
+    const val ROOT_TPROXY = "rootTproxy"
+    const val ROOT_HIDE_VPN_SERVICE = "rootHideVpnService"
 
     const val PROXY_APPS = "proxyApps"
     const val BYPASS_MODE = "bypassMode"

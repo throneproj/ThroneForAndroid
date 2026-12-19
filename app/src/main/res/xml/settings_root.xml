@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen xmlns:app="http://schemas.android.com/apk/res-auto">
+    <Preference
+        app:icon="@drawable/ic_baseline_warning_24"
+        app:key="rootStatus"
+        app:persistent="false"
+        app:title="@string/root_no_access" />
+    <SwitchPreference
+        app:icon="@drawable/ic_baseline_vpn_key_24"
+        app:key="rootVpnRedirect"
+        app:title="@string/root_vpn_redirect" />
+    <SwitchPreference
+        app:disableDependentsState="true"
+        app:icon="@drawable/ic_baseline_nat_24"
+        app:key="rootTproxy"
+        app:title="@string/root_tproxy" />
+    <SwitchPreference
+        app:defaultValue="true"
+        app:dependency="rootTproxy"
+        app:icon="@drawable/ic_baseline_visibility_off_24"
+        app:key="rootHideInterface"
+        app:title="@string/root_hide_interface" />
+    <EditTextPreference
+        app:defaultValue="ifb9"
+        app:dependency="rootTproxy"
+        app:key="rootInterfaceName"
+        app:title="@string/root_interface_name"
+        app:useSimpleSummaryProvider="true" />
+    <SwitchPreference
+        app:defaultValue="true"
+        app:icon="@drawable/ic_baseline_lock_24"
+        app:key="rootPortLock"
+        app:title="@string/root_port_lock" />
+    <SwitchPreference
+        app:defaultValue="true"
+        app:icon="@drawable/ic_action_dns"
+        app:key="rootDnsAllApps"
+        app:title="@string/root_dns_all_apps" />
+    <SwitchPreference
+        app:icon="@drawable/ic_baseline_person_24"
+        app:key="rootOtherUsers"
+        app:title="@string/root_other_users" />
+    <SwitchPreference
+        app:defaultValue="true"
+        app:icon="@drawable/ic_hardware_router"
+        app:key="rootTether"
+        app:title="@string/root_tether" />
+    <SwitchPreference
+        app:dependency="rootTether"
+        app:key="rootHotspotOnly"
+        app:title="@string/root_hotspot_only" />
+    <SwitchPreference
+        app:key="rootTetherOffload"
+        app:persistent="false"
+        app:summary="@string/root_tether_offload_summary"
+        app:title="@string/root_tether_offload" />
+    <SwitchPreference
+        app:icon="@drawable/ic_baseline_security_24"
+        app:key="rootHideVpnService"
+        app:title="@string/root_hide_vpn_service" />
+    <Preference
+        app:icon="@drawable/ic_baseline_running_with_errors_24"
+        app:key="rootBatteryExemptions"
+        app:persistent="false"
+        app:title="@string/root_battery_exemptions" />
+</PreferenceScreen>

@@ -149,7 +149,7 @@
 <string name="disable_mixed_inbound">Отключить смешанный вход (mixed)</string>
 <string name="disable_mixed_inbound_sum">Чистый вход TUN; не прослушивать локальный порт прокси</string>
 <string name="mixed_inbound_disabled">Отключено</string>
-<string name="disable_mixed_inbound_proxy_toast">Отключение действует только в режиме TUN; текущий порт прослушивания: %1$d</string>
+<string name="disable_mixed_inbound_proxy_toast">Отключение действует только в режиме VPN; текущий порт прослушивания: %1$d</string>
 <string name="preview_version_hint">Это приложение является предварительной версией и может содержать множество проблем. Если вы не хотите тестировать его, скачайте релизную версию с GitHub!</string>
 <string name="preview_hint_dont_show_again">Больше не показывать</string>
 <string name="profile_config">Конфигурация профиля</string>
@@ -187,6 +187,7 @@
 <string name="local_dns_failed_system">Не удалось подключиться: DNS системы не ответил. Настройте рабочий прямой DNS.</string>
 <string name="service_mode">Сервисный режим</string>
 <string name="service_mode_proxy">Только прокси</string>
+<string name="service_mode_root">Root</string>
 <string name="service_proxy">Прокси-сервис</string>
 <string name="service_subscription">Служба обновления подписки</string>
 <string name="service_vpn">VPN-сервис</string>
@@ -1485,7 +1486,7 @@
     <string name="vpn_ipv6_sum">Выдать tun IPv6-адрес и маршрутизировать IPv6 через него</string>
     <string name="vpn_settings_missing">На этом устройстве нет экрана настроек VPN</string>
     <string name="kill_switch">Kill switch</string>
-    <string name="kill_switch_summary">В режиме VPN блокировать весь трафик в обход Throne, даже если ни один профиль не запущен</string>
+    <string name="kill_switch_summary">В режимах VPN и Root блокировать весь трафик в обход Throne, даже если ни один профиль не запущен</string>
     <string name="kill_switch_blocking">Kill switch блокирует трафик</string>
     <string name="kill_switch_disable">Отключить kill switch</string>
     <string name="kill_switch_blocks_request">Kill switch блокирует этот запрос, пока не запущен ни один профиль.</string>
@@ -3685,4 +3686,28 @@
     <string name="validation_xray_clash_ech_config">Добавьте сюда конфигурацию ECH сервера в base64: Xray не умеет запрашивать ее так, как mihomo.</string>
     <string name="validation_xray_xhttp_mux">Большинство серверов Xray отклоняют TCP, отправленный через мультиплексирование поверх XHTTP, а XHTTP и так сам управляет пулом соединений.</string>
     <string name="xray_allow_insecure_sum">Пропускать проверку сертификата; закреплённый сертификат или имя по-прежнему действуют.</string>
+    <string name="root_settings">Root</string>
+    <string name="root_hide_interface">Скрыть интерфейс</string>
+    <string name="root_interface_name">Имя интерфейса</string>
+    <string name="root_port_lock">Скрыть локальные порты</string>
+    <string name="root_dns_all_apps">DNS для всех приложений</string>
+    <string name="root_other_users">Приложения других пользователей</string>
+    <string name="root_tether">Устройства в режиме модема</string>
+    <string name="root_hotspot_only">Только точка доступа</string>
+    <string name="root_tether_offload">Отключить аппаратное ускорение в режиме модема</string>
+    <string name="root_tether_offload_summary">Применяется после перезапуска точки доступа</string>
+    <string name="root_status_granted">Root-доступ предоставлен</string>
+    <string name="root_no_access">Нет root-доступа</string>
+    <string name="root_service_died">Root-служба остановлена</string>
+    <string name="root_vpn_active">Активен другой VPN</string>
+    <string name="root_vpn_redirect">Использовать в режиме VPN</string>
+    <string name="root_tproxy">Без интерфейса (TPROXY)</string>
+    <string name="root_hide_vpn_service">Скрыть VPN-сервис</string>
+    <string name="root_battery_exemptions">Исключения из оптимизации батареи</string>
+    <string name="root_battery_exempt">Без ограничений</string>
+    <string name="root_battery_optimized">Оптимизировано</string>
+    <string name="root_battery_restricted">Фоновая работа ограничена</string>
+    <string name="root_battery_standby">Группа ожидания: %1$s</string>
+    <!-- Root: start errors -->
+    <string name="root_tproxy_unavailable">TPROXY недоступен в этом ядре</string>
 </resources>

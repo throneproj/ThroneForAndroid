@@ -26,7 +26,7 @@ data class GeneratorSettings(
     // ---- inbounds
     /** core_dns_in_port (SettingsRepo.h:297). */
     val dnsInPort: Int = 5533,
-    /** !disable_mixed_inbound (SettingsRepo.h:203); the proxy-only service mode always keeps the mixed inbound. */
+    /** !disable_mixed_inbound (SettingsRepo.h:203); the proxy-only and Root service modes always keep the mixed inbound. */
     val mixedInboundEnabled: Boolean = true,
     /** inbound_address (SettingsRepo.h:204): the mixed inbound's listen address, "::" once LAN access is allowed. */
     val inboundAddress: String = "127.0.0.1",
@@ -39,10 +39,24 @@ data class GeneratorSettings(
     /** custom_inbound (SettingsRepo.h:207): a JSON object whose `inbounds` array is appended verbatim. */
     val customInboundJson: String = "",
 
-    // ---- tun (only in VPN mode)
-    /** spmode_vpn (SettingsRepo.h:48) <- DataStore.serviceMode == Key.MODE_VPN. */
+    // ---- tun (only in VPN and Root mode)
+    /**
+     * spmode_vpn (SettingsRepo.h:48) <- the VPN or Root service mode, which both run the tun inbound ([tproxyRoot]: a
+     * `root_tproxy` one instead).
+     */
     val vpnMode: Boolean = false,
-    /** vpn_mtu (SettingsRepo.h:236). */
+    /**
+     * DataStore.rootMode (Android-only): the root helper opens the tun, not a VpnService, so there is no
+     * `platform.http_proxy`, and FakeIP is off since the apps outside the tun share the system resolver's cache.
+     */
+    val rootMode: Boolean = false,
+    /** DataStore.rootHideInterface: Root mode's tun has no address, so it gets the network's MTU and the gVisor stack. */
+    val rootHideInterface: Boolean = false,
+    /** DataStore.rootTproxy (Android-only): Root mode without an interface, see [tproxyRoot]. */
+    val rootTproxy: Boolean = false,
+    /** DataStore.rootVpnRedirect (Android-only): VPN mode's tun gets `auto_redirect`, which root runs for the platform. */
+    val rootVpnRedirect: Boolean = false,
+    /** vpn_mtu (SettingsRepo.h:236); a [hiddenRootTun] takes 1500 instead. */
     val tunMtu: Int = 9000,
     /** vpn_strict_route (SettingsRepo.h:222-231); always true on Android (no setting). */
     val tunStrictRoute: Boolean = true,
@@ -64,7 +78,8 @@ data class GeneratorSettings(
     val perAppPackages: List<String> = emptyList(),
     /**
      * DataStore.appendHttpProxy (Android-only, off by default): `platform.http_proxy` points the VPN's system HTTP
-     * proxy (VpnService.openTun) at the mixed inbound, only while that inbound is on and has no [mixedAuth].
+     * proxy (VpnService.openTun) at the mixed inbound, only while that inbound is on and has no [mixedAuth], never in
+     * [rootMode].
      */
     val httpProxyEnabled: Boolean = false,
     /** platform.http_proxy.bypass_domain <- DataStore.httpProxyBypass split on newlines. */
@@ -97,7 +112,7 @@ data class GeneratorSettings(
     /** dns_predefined_enable / dns_predefined_rules (hosts-file lines). */
     val dnsPredefinedEnable: Boolean = true,
     val dnsPredefinedRules: List<String> = listOf("127.0.0.1 localhost"),
-    /** fakedns (SettingsRepo.h:219). */
+    /** fakedns (SettingsRepo.h:219); ignored in [rootMode]. */
     val fakeDns: Boolean = false,
     /** fakeip_disable_ipv6 (SettingsRepo.h:220). */
     val fakeIpDisableIpv6: Boolean = false,
@@ -179,6 +194,18 @@ data class GeneratorSettings(
 ) {
     /** The mixed inbound's `listen`: inbound_address as stored. */
     val mixedListen: String get() = inboundAddress
+
+    /** [fakeDns] as built. */
+    val fakeIp: Boolean get() = fakeDns && !rootMode
+
+    /** Root mode's tun without an address ([rootHideInterface]). */
+    val hiddenRootTun: Boolean get() = rootMode && rootHideInterface && !rootTproxy
+
+    /** Root mode without a tun: the root helper TPROXYs the captured traffic into a `root_tproxy` inbound. */
+    val tproxyRoot: Boolean get() = rootMode && rootTproxy
+
+    /** VPN + root: VPN mode with [rootVpnRedirect]. */
+    val vpnRedirect: Boolean get() = vpnMode && !rootMode && rootVpnRedirect
 
     companion object {
         /** defaultTunPrivateRanges (SettingsRepo.h:18-21). */

@@ -15,11 +15,12 @@
     <!-- misc -->
     <string name="service_mode">运行模式</string>
     <string name="service_mode_proxy">仅代理</string>
+    <string name="service_mode_root">Root</string>
     <string name="port_proxy">代理端口</string>
     <string name="disable_mixed_inbound">禁用混合入站</string>
     <string name="disable_mixed_inbound_sum">纯 TUN 入站，不在本地监听代理端口</string>
     <string name="mixed_inbound_disabled">已禁用</string>
-    <string name="disable_mixed_inbound_proxy_toast">禁用只在TUN模式有效，当前监听端口：%1$d</string>
+    <string name="disable_mixed_inbound_proxy_toast">禁用只在VPN模式有效，当前监听端口：%1$d</string>
     <string name="allow_access">允许来自局域网的连接</string>
     <string name="allow_access_sum">将入站绑定至 0.0.0.0</string>
     <string name="cag_ws">WebSocket 设置</string>
@@ -1500,7 +1501,7 @@
     <string name="vpn_ipv6_sum">为 tun 分配 IPv6 地址并将 IPv6 路由经其转发</string>
     <string name="vpn_settings_missing">此设备没有 VPN 设置界面</string>
     <string name="kill_switch">急停开关</string>
-    <string name="kill_switch_summary">在 VPN 模式下阻止 Throne 之外的所有流量，即使没有运行任何配置</string>
+    <string name="kill_switch_summary">在 VPN 和 Root 模式下阻止 Throne 之外的所有流量，即使没有运行任何配置</string>
     <string name="kill_switch_blocking">急停开关正在拦截流量</string>
     <string name="kill_switch_disable">禁用急停开关</string>
     <string name="kill_switch_blocks_request">没有配置运行时，急停开关会阻止这个请求。</string>
@@ -3463,4 +3464,28 @@
     <string name="validation_xray_clash_ech_config">请在此处添加服务器的 base64 ECH 配置：Xray 无法像 mihomo 那样查询它。</string>
     <string name="validation_xray_xhttp_mux">大多数 Xray 服务器会拒绝通过 XHTTP 上的多路复用发送的 TCP；XHTTP 自己管理连接池。</string>
     <string name="xray_allow_insecure_sum">跳过证书检查；固定的证书或名称仍然生效。</string>
+    <string name="root_settings">Root</string>
+    <string name="root_hide_interface">隐藏接口</string>
+    <string name="root_interface_name">接口名称</string>
+    <string name="root_port_lock">隐藏本地端口</string>
+    <string name="root_dns_all_apps">所有应用的 DNS</string>
+    <string name="root_other_users">其他用户的应用</string>
+    <string name="root_tether">网络共享设备</string>
+    <string name="root_hotspot_only">仅热点</string>
+    <string name="root_tether_offload">停用网络共享硬件加速</string>
+    <string name="root_tether_offload_summary">热点重启后生效</string>
+    <string name="root_status_granted">已授予 Root 权限</string>
+    <string name="root_no_access">没有 Root 权限</string>
+    <string name="root_service_died">Root 服务已停止</string>
+    <string name="root_vpn_active">另一个 VPN 正在运行</string>
+    <string name="root_vpn_redirect">在 VPN 模式下使用</string>
+    <string name="root_tproxy">无接口 (TPROXY)</string>
+    <string name="root_hide_vpn_service">隐藏 VPN 服务</string>
+    <string name="root_battery_exemptions">电池优化豁免</string>
+    <string name="root_battery_exempt">已豁免</string>
+    <string name="root_battery_optimized">已优化</string>
+    <string name="root_battery_restricted">后台受限</string>
+    <string name="root_battery_standby">待机分组：%1$s</string>
+    <!-- Root: start errors -->
+    <string name="root_tproxy_unavailable">此内核不支持 TPROXY</string>
 </resources>
