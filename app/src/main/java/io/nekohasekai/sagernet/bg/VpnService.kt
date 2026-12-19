@@ -48,9 +48,11 @@ class VpnService : BaseVpnService(),
 
     override var upstreamInterfaceName: String? = null
 
-    override suspend fun startProcesses() {
+    override suspend fun preInit() {
+        // Before init(): the core's Xray starts in newInstance and dials (balancer probes) before launch(),
+        // and a socket it opens while no service is registered is never protected (#209).
         DataStore.vpnService = this
-        super.startProcesses() // launch proxy instance
+        super.preInit()
     }
 
     override val trafficBlocked: Boolean get() = blockConn != null

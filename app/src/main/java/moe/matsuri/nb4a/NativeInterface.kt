@@ -50,9 +50,12 @@ class NativeInterface : PlatformInterface {
     override fun usePlatformAutoDetectInterfaceControl(): Boolean = true
 
     // Test boxes run in this process while no VPN service exists; their sockets then take the plain
-    // dial path, which is what those tests want, so a missing service is not an error.
+    // dial path, which is what those tests want, so a missing service is not an error. A failed protect
+    // is: the error fails the dial (sing-box and the Xray fork both abort on it) instead of the socket
+    // looping back into our own tun.
     override fun autoDetectInterfaceControl(fd: Int) {
-        DataStore.vpnService?.protect(fd)
+        val service = DataStore.vpnService ?: return
+        if (!service.protect(fd)) error("android: VpnService.protect failed")
     }
 
     override fun openTun(options: TunOptions): Int {
