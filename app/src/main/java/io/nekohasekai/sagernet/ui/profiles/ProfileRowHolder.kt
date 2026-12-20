@@ -313,18 +313,15 @@ internal class ProfileRowHolder(view: View, private val adapter: ProfileListAdap
         moreButton.setOnClickListener { button ->
             boundProfile?.let { adapter.host?.itemMenu?.showMenu(button, it, adapter) }
         }
-        val showError = View.OnClickListener {
+        // Only the result opens the error; the error line and exit IP select the profile like the rest of the card.
+        result.setOnClickListener {
             detail?.let { text -> it.context.alert(text).tryToShow() }
         }
-        result.setOnClickListener(showError)
-        exitIp.setOnClickListener(showError)
         services.setOnClickListener {
             val profile = boundProfile ?: return@setOnClickListener
             ServiceCheckDialog.show(it.context, profile.displayName(), profile.serviceChecks)
         }
-        error.setOnClickListener(showError)
         result.isFocusable = false
-        exitIp.isFocusable = false
         services.isFocusable = false
         view.findViewById<ImageView>(R.id.shareIcon).setColorFilter(Color.GRAY)
     }
@@ -368,11 +365,8 @@ internal class ProfileRowHolder(view: View, private val adapter: ProfileListAdap
         error.maxLines = if (adapter.isCompact) 1 else 2
         error.isVisible = content.error != null && !content.brief
         detail = content.detail
-        val failed = content.error != null
         result.isClickable = content.detail != null
-        exitIp.isClickable = failed
         services.isClickable = content.services.isNotEmpty()
-        error.isClickable = failed
         contentBound = true
         boundTx = profile.tx
         boundRx = profile.rx
