@@ -818,6 +818,8 @@
         <item>quic</item>
         <item>stun</item>
         <item>dns</item>
+        <item>wireguard</item>
+        <item>tailscale-disco</item>
         <item>bittorrent</item>
         <item>dtls</item>
         <item>ssh</item>
@@ -831,6 +833,8 @@
         <item>quic</item>
         <item>stun</item>
         <item>dns</item>
+        <item>wireguard</item>
+        <item>tailscale-disco</item>
         <item>bittorrent</item>
         <item>dtls</item>
         <item>ssh</item>

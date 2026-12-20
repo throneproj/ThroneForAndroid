@@ -73,6 +73,7 @@ data class RouteRuleEntity(
     @ColumnInfo(name = "tls_fragment_fallback_delay", defaultValue = "") var tlsFragmentFallbackDelay: String = "",
     @ColumnInfo(name = "tls_record_fragment", defaultValue = "0") var tlsRecordFragment: Boolean = false,
     @ColumnInfo(name = "disabled", defaultValue = "0") var disabled: Boolean = false,
+    @ColumnInfo(name = "resolve_route_only", defaultValue = "0") var resolveRouteOnly: Boolean = false,
 ) {
 
     fun toModel(): RouteRule = RouteRule().also {
@@ -109,6 +110,7 @@ data class RouteRuleEntity(
         it.sniffers = listFromJson(sniffersJson)
         it.sniff_override_dest = sniffOverrideDest
         it.strategy = strategy
+        it.resolve_route_only = resolveRouteOnly
         it.wifi_ssid = listFromJson(wifiSsidJson)
         it.wifi_bssid = listFromJson(wifiBssidJson)
         it.tls_spoof = tlsSpoof
@@ -162,6 +164,7 @@ data class RouteRuleEntity(
             sniffersJson = listToJson(r.sniffers),
             sniffOverrideDest = r.sniff_override_dest,
             strategy = r.strategy,
+            resolveRouteOnly = r.resolve_route_only,
             wifiSsidJson = listToJson(r.wifi_ssid),
             wifiBssidJson = listToJson(r.wifi_bssid),
             tlsSpoof = r.tls_spoof,

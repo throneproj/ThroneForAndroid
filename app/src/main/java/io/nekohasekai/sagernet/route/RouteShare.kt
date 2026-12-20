@@ -24,7 +24,7 @@ object RouteShare {
         "package_name", "package_name_regex", "network_type", "network_is_expensive", "wifi_ssid", "wifi_bssid",
         "rule_set", "invert", "method", "reject_method", "no_drop", "override_address", "override_port", "tls_fragment",
         "tls_fragment_fallback_delay", "tls_record_fragment", "tls_spoof", "tls_spoof_method", "override_destination",
-        "strategy", "sniffers", "disabled",
+        "strategy", "route_only", "sniffers", "disabled",
     )
 
     class Imported(val profile: RouteProfile?, val fatal: String, val warnings: List<String>, val legacyArray: Boolean)
@@ -322,6 +322,7 @@ object RouteShare {
     private fun memberOf(key: String): String = when (key) {
         "method", "reject_method" -> "reject_method"
         "override_destination" -> "sniff_override_dest"
+        "route_only" -> "resolve_route_only"
         else -> key
     }
 
@@ -329,6 +330,7 @@ object RouteShare {
     private fun shareKey(attr: String): String = when (attr) {
         "reject_method" -> "method"
         "sniff_override_dest" -> "override_destination"
+        "resolve_route_only" -> "route_only"
         "outbound_id" -> "outbound"
         else -> attr
     }
@@ -388,6 +390,7 @@ object RouteShare {
             "tls_spoof_method" -> rule.tls_spoof_method = scalar
             "override_destination" -> rule.sniff_override_dest = scalar == "true"
             "strategy" -> rule.strategy = scalar
+            "route_only" -> rule.resolve_route_only = scalar == "true"
         }
     }
 

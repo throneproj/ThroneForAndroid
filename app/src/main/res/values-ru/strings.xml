@@ -125,6 +125,11 @@
 <string name="mux_concurrency">Макс. потоков</string>
 <string name="mux_preference">Мультиплекс</string>
 <string name="mux_type">Протокол мультиплексирования</string>
+<string name="stream_receive_window">Окно приёма потока</string>
+<string name="connection_receive_window">Окно приёма соединения</string>
+<string name="receive_window_hint">Размер, например 8m или 512kb, или число байт</string>
+<string name="connection_rotation_interval">Интервал ротации соединения</string>
+<string name="connection_rotation_interval_hint">Новые запросы переходят на новое соединение, когда текущему исполняется столько, например 10m. Только HTTP/2 и HTTP/3.</string>
 <string name="naive_insecure_concurrency">Небезопасный параллелизм</string>
 <string name="naive_insecure_concurrency_summary">Использовать N параллельных соединений для повышения отказоустойчивости в условиях ненадёжной сети. Большее число соединений увеличивает риск обнаружения туннелей и снижает безопасность. Этот проект стремится к максимальной защите от анализа трафика, следовательно, использование его небезопасным образом противоречит данной цели. 
  
@@ -1185,6 +1190,8 @@
     <string name="route_rule_regex_hint">По одному регулярному выражению в строке (синтаксис Go RE2)</string>
     <string name="route_rule_reject_method">Способ отклонения</string>
     <string name="route_rule_reorder">Перетащите для изменения порядка</string>
+    <string name="route_rule_route_only">Только для маршрутизации</string>
+    <string name="route_rule_route_only_sum">Разрешать только для сопоставления правил; исходящие, принимающие домен, по-прежнему получают домен</string>
     <string name="route_rule_rule_sets">Наборы правил</string>
     <string name="route_rule_sets_not_running">Запустите службу для обновления наборов правил</string>
     <string name="route_rule_sets_running">Обновляем удалённые наборы правил…</string>
@@ -3600,6 +3607,7 @@
     <string name="validation_http_version_tls">Для HTTP/3 нужен TLS.</string>
     <string name="validation_http2_version_tls">HTTP/2 без отката требует TLS.</string>
     <string name="validation_http_version_path">Путь и заголовок Host отправляет только HTTP/1.1; выберите «Авто» или HTTP/1.1.</string>
+    <string name="validation_http_rotation_version">HTTP/1.1 не поддерживает ротацию соединений; очистите поле или выберите другую версию HTTP.</string>
     <string name="validation_wg_warp_no_key">В этой ссылке нет ключа WARP: приложение, для которого она сделана, само регистрирует устройство WARP. Вместо этого создайте профиль WireGuard и воспользуйтесь кнопкой «Сгенерировать конфиг WARP».</string>
     <string name="validation_wg_warp_endpoint">Ссылка оставляет выбор конечной точки WARP приложению; Throne использует %1$s:%2$s. Если подключиться не удается, воспользуйтесь кнопкой «Найти конечную точку WARP» в редакторе.</string>
     <string name="validation_wg_obfs_unknown">Неизвестная обфускация проигнорирована; без нее сервер может не принять подключение.</string>

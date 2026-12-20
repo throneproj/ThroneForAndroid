@@ -91,6 +91,7 @@ internal object RouteRuleChecks {
         "reject_method" to R.string.route_rule_reject_method,
         "no_drop" to R.string.route_rule_no_drop,
         "strategy" to R.string.route_rule_strategy,
+        "resolve_route_only" to R.string.route_rule_route_only,
         "sniff_override_dest" to R.string.route_rule_override_destination,
         "domain" to R.string.route_rule_domain,
         "domain_suffix" to R.string.route_rule_domain_suffix,

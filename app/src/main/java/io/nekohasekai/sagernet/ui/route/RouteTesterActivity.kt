@@ -52,8 +52,9 @@ class RouteTesterActivity : ThemedActivity() {
         private const val PROTOCOL_AUTO = "auto"
         private const val PROTOCOL_NONE = "none"
         private val SNIFFERS = listOf(
-            "tls" to "TLS", "http" to "HTTP", "quic" to "QUIC", "dns" to "DNS", "stun" to "STUN",
-            "bittorrent" to "BitTorrent", "dtls" to "DTLS", "ssh" to "SSH", "rdp" to "RDP", "ntp" to "NTP",
+            "tls" to "TLS", "http" to "HTTP", "quic" to "QUIC", "dns" to "DNS", "stun" to "STUN", "wireguard" to "WireGuard",
+            "tailscale-disco" to "Tailscale Disco", "bittorrent" to "BitTorrent", "dtls" to "DTLS", "ssh" to "SSH", "rdp" to "RDP",
+            "ntp" to "NTP",
         )
     }
 

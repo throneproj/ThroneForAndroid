@@ -36,6 +36,11 @@
             app:title="@string/route_rule_strategy"
             app:useSimpleSummaryProvider="true" />
         <SwitchPreference
+            app:icon="@drawable/ic_baseline_filter_list_24"
+            app:key="resolve_route_only"
+            app:summary="@string/route_rule_route_only_sum"
+            app:title="@string/route_rule_route_only" />
+        <SwitchPreference
             app:icon="@drawable/ic_baseline_manage_search_24"
             app:key="sniff_override_dest"
             app:summary="@string/route_rule_override_destination_sum"

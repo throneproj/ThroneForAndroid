@@ -55,6 +55,12 @@
             app:icon="@drawable/ic_action_settings"
             app:key="disable_version_fallback"
             app:title="@string/masque_disable_version_fallback" />
+        <EditTextPreference
+            app:icon="@drawable/ic_baseline_timelapse_24"
+            app:key="connection_rotation_interval"
+            app:title="@string/connection_rotation_interval"
+            app:dialogMessage="@string/connection_rotation_interval_hint"
+            app:useSimpleSummaryProvider="true" />
     </PreferenceCategory>
 
     <PreferenceCategory

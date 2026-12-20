@@ -84,7 +84,8 @@ class RouteRuleActivity : ThemedActivity(R.layout.layout_config_settings), OnPre
             "package_name_regex", "process_name", "process_path", "process_path_regex", "wifi_ssid", "wifi_bssid",
         )
         private val BOOL_KEYS = listOf(
-            "sniff_override_dest", "ip_is_private", "source_ip_is_private", "invert", "no_drop", "network_is_expensive",
+            "sniff_override_dest", "resolve_route_only", "ip_is_private", "source_ip_is_private", "invert", "no_drop",
+            "network_is_expensive",
         )
 
         /** The members inside the collapsed group. */
@@ -647,7 +648,7 @@ class RouteRuleActivity : ThemedActivity(R.layout.layout_config_settings), OnPre
             val routes = effective == "route" || effective == "bypass"
             setVisible(action == "route" || action == "bypass", "outbound_id")
             setVisible(effective == "reject", "reject_method", "no_drop")
-            setVisible(effective == "resolve", "strategy")
+            setVisible(effective == "resolve", "strategy", "resolve_route_only")
             setVisible(effective == "sniff", "sniff_override_dest")
             val routeOptions = routes || effective == "route-options"
             setVisible(routeOptions, "override_address", "override_port", KEY_FRAGMENT)

@@ -19,6 +19,7 @@ class HttpSettingsActivity : BindingSettingsActivity<Http>() {
         pbm.text("headers")
         pbm.int("version")
         pbm.bool("disable_version_fallback")
+        pbm.text("connection_rotation_interval")
         TlsBlock.bind(pbm)
     }
 

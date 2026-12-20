@@ -29,6 +29,7 @@ class MasqueClientSettingsActivity : BindingSettingsActivity<MasqueClient>() {
         pbm.text("path")
         pbm.int("version")
         pbm.bool("disable_version_fallback")
+        pbm.text("connection_rotation_interval")
         pbm.text("http2_connect_mode")
         pbm.bool("capsule_include_context_id")
         pbm.text("protocol")

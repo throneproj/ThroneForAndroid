@@ -22,9 +22,9 @@ import kotlin.reflect.KMutableProperty1
 
 /**
  * RuleIssue (RouteRule.h). [attr] and [related] (the other attribute of a cross-field problem) are member names, which
- * are also the rule editor's preference keys: the desktop's outbound, method and override_destination are
- * outbound_id, reject_method and sniff_override_dest. [value] is the offending list item, empty when the message is
- * about the attribute as a whole.
+ * are also the rule editor's preference keys: the desktop's outbound, method, override_destination and route_only are
+ * outbound_id, reject_method, sniff_override_dest and resolve_route_only. [value] is the offending list item, empty
+ * when the message is about the attribute as a whole.
  */
 data class RuleIssue(
     @JvmField val severity: Severity,
@@ -126,6 +126,7 @@ class RouteRule {
     @JvmField var sniffers: MutableList<String> = mutableListOf()
     @JvmField var sniff_override_dest: Boolean = false
     @JvmField var strategy: String = ""
+    @JvmField var resolve_route_only: Boolean = false
 
     fun copy(): RouteRule {
         val c = RouteRule()
@@ -239,6 +240,7 @@ class RouteRule {
         }
         if (act == "sniff" && sniff_override_dest) obj["override_destination"] = true
         if (act == "resolve" && strategy.isNotBlank()) obj["strategy"] = strategy.trim()
+        if (act == "resolve" && resolve_route_only) obj["route_only"] = true
         return obj
     }
 
@@ -372,6 +374,7 @@ class RouteRule {
         b("no_drop", no_drop)
         b("sniff_override_dest", sniff_override_dest)
         s("strategy", strategy)
+        b("resolve_route_only", resolve_route_only)
         return out
     }
 
@@ -537,7 +540,7 @@ class RouteRule {
         val BOOL_FIELDS: List<KMutableProperty1<RouteRule, Boolean>> = listOf(
             RouteRule::source_ip_is_private, RouteRule::ip_is_private, RouteRule::invert, RouteRule::no_drop,
             RouteRule::sniff_override_dest, RouteRule::network_is_expensive, RouteRule::tls_fragment,
-            RouteRule::tls_record_fragment,
+            RouteRule::tls_record_fragment, RouteRule::resolve_route_only,
         )
 
         /** The package_name entry for connections whose app is not identified (no owner, or a uid without a package). */
@@ -553,7 +556,7 @@ class RouteRule {
         private val ACTION_KEYS = setOf(
             "action", "outbound", "method", "no_drop", "override_address", "override_port", "tls_fragment",
             "tls_fragment_fallback_delay", "tls_record_fragment", "tls_spoof", "tls_spoof_method",
-            "override_destination", "strategy",
+            "override_destination", "strategy", "route_only",
         )
 
         private val ADDRESS_ATTRIBUTES = setOf("domain", "domain_suffix", "domain_keyword", "domain_regex", "rule_set", "ip_cidr")
@@ -570,7 +573,7 @@ class RouteRule {
             "package_name_regex", "network_type", "network_is_expensive", "wifi_ssid", "wifi_bssid", "rule_set",
             "invert", "action", "outbound_id", "override_address", "override_port", "tls_fragment",
             "tls_fragment_fallback_delay", "tls_record_fragment", "tls_spoof", "tls_spoof_method", "reject_method",
-            "no_drop", "sniff_override_dest", "strategy",
+            "no_drop", "sniff_override_dest", "strategy", "resolve_route_only",
         )
 
         private val MATCH_ATTRIBUTES = setOf(
@@ -604,6 +607,7 @@ class RouteRule {
             "no_drop" to listOf("reject"),
             "sniff_override_dest" to listOf("sniff"),
             "strategy" to listOf("resolve"),
+            "resolve_route_only" to listOf("resolve"),
         )
 
         private val PORT_RANGE_STYLE = Validation.PortRangeStyle(
@@ -747,7 +751,9 @@ class RouteRule {
         }
 
         /** SingboxOptions::SniffProtocols (Const.hpp), with ntp. */
-        val SNIFF_PROTOCOLS = listOf("tls", "http", "quic", "dns", "stun", "bittorrent", "dtls", "ssh", "rdp", "ntp")
+        val SNIFF_PROTOCOLS = listOf(
+            "tls", "http", "quic", "dns", "stun", "wireguard", "tailscale-disco", "bittorrent", "dtls", "ssh", "rdp", "ntp",
+        )
 
         private fun unroutable(o: Outbound): Boolean = o.isExtraCore() || o.isXrayFullConfig() || TypeAccess.isCustomFullConfig(o)
 

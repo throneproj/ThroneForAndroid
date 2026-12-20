@@ -273,6 +273,11 @@
         and less secure. This project strives for the strongest security against traffic analysis.
         Using it in an insecure way defeats its purpose. \n\nIf you must use this, try N=2 first to
         see if it solves your issues. Strongly recommend against using more than 4 connections here.</string>
+    <string name="stream_receive_window">Stream receive window</string>
+    <string name="connection_receive_window">Connection receive window</string>
+    <string name="receive_window_hint">A size such as 8m or 512kb, or a byte count</string>
+    <string name="connection_rotation_interval">Connection rotation interval</string>
+    <string name="connection_rotation_interval_hint">New requests move to a fresh connection once the current one is this old, for example 10m. HTTP/2 and HTTP/3 only.</string>
 
     <string name="mtu" translatable="false">MTU</string>
 
@@ -1007,6 +1012,8 @@
     <string name="route_outbound_no_exit_hint">Like Proxy, but skips WARP while it is on.</string>
     <string name="route_rule_reject_method">Reject method</string>
     <string name="route_rule_strategy">Resolve strategy</string>
+    <string name="route_rule_route_only">Route only</string>
+    <string name="route_rule_route_only_sum">Resolve only to match the rules; outbounds that take a domain still get the domain</string>
     <string name="route_rule_override_destination">Override destination</string>
     <string name="route_rule_override_destination_sum">Use the sniffed domain as the connection\'s destination</string>
     <string name="route_rule_domain_suffix">Domain suffix</string>
@@ -3635,6 +3642,7 @@
     <string name="validation_http_version_tls">HTTP/3 needs TLS.</string>
     <string name="validation_http2_version_tls">HTTP/2 without fallback needs TLS.</string>
     <string name="validation_http_version_path">Only HTTP/1.1 sends a path or a Host header; choose Auto or HTTP/1.1.</string>
+    <string name="validation_http_rotation_version">HTTP/1.1 cannot rotate connections; clear it or choose another HTTP version.</string>
     <string name="validation_wg_warp_no_key">This link has no WARP key: the app it was made for registers a WARP device itself. Create a WireGuard profile and use Generate WARP config instead.</string>
     <string name="validation_wg_warp_endpoint">The link lets the app pick a WARP endpoint; Throne uses %1$s:%2$s. If it does not connect, use Find WARP endpoint in the editor.</string>
     <string name="validation_wg_obfs_unknown">Unknown obfuscation, ignored; the server may not accept the connection without it.</string>

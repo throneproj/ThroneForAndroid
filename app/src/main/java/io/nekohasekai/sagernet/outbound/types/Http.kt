@@ -42,6 +42,14 @@ object HttpChecks {
         if ((version == 2 || version == 3) && (path.isNotEmpty() || host)) return vtr(R.string.validation_http_version_path)
         return ""
     }
+
+    /** A duration the core refuses, when not zero, for HTTP/1.1 (option/http.go unmarshalVersionOptions); MASQUE IP shares it. */
+    @JvmStatic
+    fun connectionRotationInterval(text: String, version: Int): String {
+        val message = Validation.duration(text)
+        if (message.isNotEmpty() || version != 1 || (Validation.parseDurationNs(text) ?: 0L) == 0L) return message
+        return vtr(R.string.validation_http_rotation_version)
+    }
 }
 
 /** http (include/configs/outbounds/http.h, src/configs/outbounds/http.cpp). */
@@ -53,6 +61,7 @@ class Http : Outbound("http") {
     /** 0 = HTTP/2 over TLS falling back to HTTP/1.1 (HTTP/1.1 with a path or Host header), 1, 2 or 3. */
     @JvmField var version: Int = 0
     @JvmField var disable_version_fallback: Boolean = false
+    @JvmField var connection_rotation_interval: String = ""
     @JvmField var tls: Tls = Tls()
 
     override fun hasTls(): Boolean = true
@@ -120,6 +129,11 @@ class Http : Outbound("http") {
             if (!ParseDiag.active() || acceptOptional("version", Validation.oneOf(text, HttpChecks.VERSIONS), text)) version = value
         }
         if (obj.contains("disable_version_fallback")) disable_version_fallback = obj.bool("disable_version_fallback")
+        if (obj.contains("connection_rotation_interval")) {
+            val value = obj.string("connection_rotation_interval").trim()
+            val problem = HttpChecks.connectionRotationInterval(value, version)
+            if (!ParseDiag.active() || acceptOptional("connection_rotation_interval", problem, value)) connection_rotation_interval = value
+        }
         if (obj.contains("tls")) tls.parseFromJson(obj.obj("tls"))
         return true
     }
@@ -154,6 +168,7 @@ class Http : Outbound("http") {
         if (headerObj.isNotEmpty()) obj["headers"] = headerObj
         if (version != 0) obj["version"] = version
         if (disable_version_fallback) obj["disable_version_fallback"] = true
+        if (connection_rotation_interval.isNotEmpty()) obj["connection_rotation_interval"] = connection_rotation_interval
         val tlsObj = tls.exportToJson()
         if (tlsObj.isNotEmpty()) obj["tls"] = tlsObj
         return obj
@@ -171,6 +186,8 @@ class Http : Outbound("http") {
         if (headerObj.isNotEmpty()) obj["headers"] = headerObj
         if (version != 0) obj["version"] = version
         if (disable_version_fallback) obj["disable_version_fallback"] = true
+        // An imported HTTP/1.1 profile may still carry one, which the core would refuse.
+        if (version != 1 && connection_rotation_interval.isNotBlank()) obj["connection_rotation_interval"] = connection_rotation_interval.trim()
         val tlsObj = tls.build(ctx)
         // HTTP/3 dials through qtls, which takes neither uTLS nor REALITY.
         if (version == 3) {
@@ -191,5 +208,9 @@ class Http : Outbound("http") {
         val versionText = version.toString()
         issues.addIssue(Severity.Error, "version", Validation.oneOf(versionText, HttpChecks.VERSIONS), versionText)
         issues.addIssue(Severity.Error, "version", HttpChecks.httpVersion(version, !disable_version_fallback, tls.enabled, path, headers))
+        issues.addIssue(
+            Severity.Error, "connection_rotation_interval",
+            HttpChecks.connectionRotationInterval(connection_rotation_interval, version), connection_rotation_interval,
+        )
     }
 }

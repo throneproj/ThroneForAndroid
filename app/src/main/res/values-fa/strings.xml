@@ -218,6 +218,11 @@
 
     <string name="warp_generate">ایجاد پیکربندی</string>
     <string name="generating">در حال ایجاد...</string>
+    <string name="stream_receive_window">پنجره دریافت جریان</string>
+    <string name="connection_receive_window">پنجره دریافت اتصال</string>
+    <string name="receive_window_hint">اندازه‌ای مانند 8m یا 512kb، یا تعداد بایت</string>
+    <string name="connection_rotation_interval">بازه چرخش اتصال</string>
+    <string name="connection_rotation_interval_hint">درخواست‌های جدید وقتی اتصال فعلی به این عمر برسد به یک اتصال تازه می‌روند، مثلاً 10m. فقط HTTP/2 و HTTP/3.</string>
     <string name="naive_insecure_concurrency">همزمانی ناامن</string>
     <string name="naive_insecure_concurrency_summary">از N اتصال تونل همزمان برای قوی‌تر بودن در شرایط بد شبکه استفاده کنید. اتصالات بیشتر، اتصال به تونل را آسان‌تر و ایمن‌تر می کند. این پروژه برای افزایش امنیت در برابر شنود ترافیک تلاش می‌کند. استفاده ناامن، هدف پروژه نیست. \n\nاگر می‌خواهید از این استفاده کنید، ابتدا N=2 را امتحان کنید تا ببینید آیا مشکلات شما حل می‌شود یا خیر. اکیداً توصیه می‌شود از بیش از 4 اتصال در اینجا استفاده نکنید.</string>
 
@@ -1205,6 +1210,8 @@
     <string name="route_rule_regex_hint">یک عبارت باقاعده در هر خط (نحو Go RE2)</string>
     <string name="route_rule_reject_method">روش reject</string>
     <string name="route_rule_reorder">برای تغییر ترتیب بکشید</string>
+    <string name="route_rule_route_only">فقط برای مسیریابی</string>
+    <string name="route_rule_route_only_sum">حل نام فقط برای تطبیق قوانین است؛ خروجی‌هایی که دامنه می‌پذیرند همچنان دامنه را دریافت می‌کنند</string>
     <string name="route_rule_rule_sets">مجموعه قوانین</string>
     <string name="route_rule_sets_not_running">برای به‌روزرسانی مجموعه قوانین سرویس را شروع کنید</string>
     <string name="route_rule_sets_running">در حال تازه‌سازی مجموعه قوانین راه دور…</string>
@@ -3466,6 +3473,7 @@
     <string name="validation_http_version_tls">HTTP/3 به TLS نیاز دارد.</string>
     <string name="validation_http2_version_tls">HTTP/2 بدون بازگشت به TLS نیاز دارد.</string>
     <string name="validation_http_version_path">فقط HTTP/1.1 مسیر یا سرآیند Host را می‌فرستد؛ «خودکار» یا HTTP/1.1 را انتخاب کنید.</string>
+    <string name="validation_http_rotation_version">HTTP/1.1 اتصال‌ها را نمی‌چرخاند؛ آن را خالی کنید یا نسخه HTTP دیگری انتخاب کنید.</string>
     <string name="validation_wg_warp_no_key">این پیوند کلید WARP ندارد: برنامه‌ای که پیوند برای آن ساخته شده، خودش یک دستگاه WARP ثبت می‌کند. به‌جای آن، یک نمایهٔ WireGuard بسازید و از «Generate WARP config» استفاده کنید.</string>
     <string name="validation_wg_warp_endpoint">پیوند انتخاب نقطهٔ پایانی WARP را به برنامه می‌سپارد؛ Throne از %1$s:%2$s استفاده می‌کند. اگر وصل نشد، در ویرایشگر از «یافتن نقطهٔ پایانی WARP» استفاده کنید.</string>
     <string name="validation_wg_obfs_unknown">مبهم‌سازی ناشناخته نادیده گرفته شد؛ ممکن است سرور بدون آن اتصال را نپذیرد.</string>

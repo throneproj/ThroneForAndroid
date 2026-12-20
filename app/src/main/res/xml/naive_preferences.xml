@@ -57,6 +57,28 @@
     </PreferenceCategory>
 
     <PreferenceCategory
+        app:title="@string/cag_advanced">
+        <EditTextPreference
+            app:icon="@drawable/ic_baseline_texture_24"
+            app:key="stream_receive_window"
+            app:title="@string/stream_receive_window"
+            app:dialogMessage="@string/receive_window_hint"
+            app:useSimpleSummaryProvider="true" />
+        <EditTextPreference
+            app:icon="@drawable/ic_baseline_transform_24"
+            app:key="connection_receive_window"
+            app:title="@string/connection_receive_window"
+            app:dialogMessage="@string/receive_window_hint"
+            app:useSimpleSummaryProvider="true" />
+        <EditTextPreference
+            app:icon="@drawable/ic_baseline_timelapse_24"
+            app:key="connection_rotation_interval"
+            app:title="@string/connection_rotation_interval"
+            app:dialogMessage="@string/connection_rotation_interval_hint"
+            app:useSimpleSummaryProvider="true" />
+    </PreferenceCategory>
+
+    <PreferenceCategory
         app:key="tlsCategory"
         app:title="@string/security_settings">
         <EditTextPreference

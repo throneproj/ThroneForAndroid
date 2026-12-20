@@ -167,6 +167,7 @@ object DesktopSchema {
             tls_fragment_fallback_delay TEXT,
             tls_record_fragment INTEGER NOT NULL DEFAULT 0,
             disabled INTEGER NOT NULL DEFAULT 0,
+            resolve_route_only INTEGER NOT NULL DEFAULT 0,
             network_type_json TEXT,
             network_is_expensive INTEGER NOT NULL DEFAULT 0,
             package_name_regex_json TEXT,

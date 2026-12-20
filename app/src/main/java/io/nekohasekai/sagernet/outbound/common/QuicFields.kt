@@ -18,13 +18,13 @@ import io.nekohasekai.sagernet.validation.vtr
 private val QUIC_RECEIVE_WINDOWS = listOf("stream_receive_window", "connection_receive_window")
 
 /** memoryBytesJson (QUICFields.cpp): sing-box MemoryBytes takes a JSON integer, or a string that must carry a unit ("1m"); a bare digit string fails. */
-private fun memoryBytesJson(text: String): Any {
+internal fun memoryBytesJson(text: String): Any {
     if (text.isEmpty() || !text.all { it in '0'..'9' }) return text
     return text.toLongOrNull() ?: text
 }
 
 /** memoryBytesText (QUICFields.cpp): a stored number as its digits; a negative or fractional one is reported and dropped. */
-private fun memoryBytesText(obj: JsonObject, key: String): String {
+internal fun memoryBytesText(obj: JsonObject, key: String): String {
     val value = obj[key]
     if (value !is Long && value !is Double) return obj.string(key)
     val bytes = when (value) {

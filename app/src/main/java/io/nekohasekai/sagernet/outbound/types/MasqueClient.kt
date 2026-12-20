@@ -143,6 +143,7 @@ class MasqueClient : Outbound("masque-client") {
     /** 0 = HTTP/3 falling back to HTTP/2, 1 = HTTP/1.1, 2 = HTTP/2, 3 = HTTP/3. */
     @JvmField var version: Int = 0
     @JvmField var disable_version_fallback: Boolean = false
+    @JvmField var connection_rotation_interval: String = ""
     /** Empty is extended. */
     @JvmField var http2_connect_mode: String = ""
     @JvmField var capsule_include_context_id: Boolean = true
@@ -174,6 +175,10 @@ class MasqueClient : Outbound("masque-client") {
         issues.addIssue(Severity.Error, "path", MasqueClientChecks.path(path), path)
         val versionText = version.toString()
         issues.addIssue(Severity.Error, "version", Validation.oneOf(versionText, MasqueClientChecks.VERSIONS), versionText)
+        issues.addIssue(
+            Severity.Error, "connection_rotation_interval",
+            HttpChecks.connectionRotationInterval(connection_rotation_interval, version), connection_rotation_interval,
+        )
         issues.addIssue(
             Severity.Error, "http2_connect_mode",
             Validation.oneOf(http2_connect_mode, MasqueClientChecks.CONNECT_MODES), http2_connect_mode,
@@ -258,6 +263,11 @@ class MasqueClient : Outbound("masque-client") {
             if (!ParseDiag.active() || acceptOptional("version", Validation.oneOf(text, MasqueClientChecks.VERSIONS), text)) version = value
         }
         if (obj.contains("disable_version_fallback")) disable_version_fallback = obj.bool("disable_version_fallback")
+        if (obj.contains("connection_rotation_interval")) {
+            val value = obj.string("connection_rotation_interval").trim()
+            val problem = HttpChecks.connectionRotationInterval(value, version)
+            if (!ParseDiag.active() || acceptOptional("connection_rotation_interval", problem, value)) connection_rotation_interval = value
+        }
         if (obj.contains("http2_connect_mode")) {
             val mode = QtStrings.trimmed(obj.string("http2_connect_mode"))
             if (!ParseDiag.active() || acceptOptional("http2_connect_mode", Validation.oneOf(mode, MasqueClientChecks.CONNECT_MODES), mode)) {
@@ -334,6 +344,7 @@ class MasqueClient : Outbound("masque-client") {
         obj["type"] = "masque-client"
         obj.merge(baseExportToJson())
         writeFields(obj)
+        if (connection_rotation_interval.isNotEmpty()) obj["connection_rotation_interval"] = connection_rotation_interval
         obj["tls"] = tls.exportToJson()
         obj.merge(quic.exportToJson())
         return obj
@@ -353,6 +364,8 @@ class MasqueClient : Outbound("masque-client") {
         if (name.isNotEmpty()) obj["tag"] = name
         obj.merge(baseBuild(ctx))
         writeFields(obj)
+        // An imported HTTP/1.1 profile may still carry one, which the core would refuse.
+        if (version != 1 && connection_rotation_interval.isNotBlank()) obj["connection_rotation_interval"] = connection_rotation_interval.trim()
         // REALITY, the only TLS build error, is dropped here.
         val tlsObject = tls.build(ctx)
         tlsObject.remove("reality")

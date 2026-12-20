@@ -7,6 +7,8 @@ import io.nekohasekai.sagernet.outbound.Outbound
 import io.nekohasekai.sagernet.outbound.QtStrings
 import io.nekohasekai.sagernet.outbound.SecurityInfo
 import io.nekohasekai.sagernet.outbound.common.Tls
+import io.nekohasekai.sagernet.outbound.common.memoryBytesJson
+import io.nekohasekai.sagernet.outbound.common.memoryBytesText
 import io.nekohasekai.sagernet.outbound.json.JsonArray
 import io.nekohasekai.sagernet.outbound.json.JsonNull
 import io.nekohasekai.sagernet.outbound.json.JsonObject
@@ -62,6 +64,10 @@ class Naive : Outbound("naive") {
     @JvmField var insecure_concurrency: Int = 0
     @JvmField var quic: Boolean = false
     @JvmField var uot: Boolean = false
+    /** Memory sizes as the QUIC fields take them; they apply to HTTP/2 and QUIC alike. */
+    @JvmField var stream_receive_window: String = ""
+    @JvmField var connection_receive_window: String = ""
+    @JvmField var connection_rotation_interval: String = ""
     @JvmField var tls: Tls = Tls()
 
     /** naive.h:19-22: TLS is always on and uTLS is never emitted. */
@@ -134,6 +140,17 @@ class Naive : Outbound("naive") {
             if (obj.isObject("udp_over_tcp")) uot = obj.obj("udp_over_tcp").bool("enabled")
         }
         if (obj.contains("quic")) quic = obj.bool("quic")
+        if (obj.contains("stream_receive_window")) stream_receive_window = memoryField(obj, "stream_receive_window", stream_receive_window)
+        if (obj.contains("connection_receive_window")) {
+            connection_receive_window = memoryField(obj, "connection_receive_window", connection_receive_window)
+        } else if (obj.contains("quic_session_receive_window") && obj.bool("quic")) {
+            // The deprecated QUIC-only key, as the core still reads it (protocol/naive/outbound.go).
+            connection_receive_window = memoryField(obj, "quic_session_receive_window", connection_receive_window)
+        }
+        if (obj.contains("connection_rotation_interval")) {
+            val value = obj.string("connection_rotation_interval").trim()
+            if (keep("connection_rotation_interval", value, Validation.Rules.duration())) connection_rotation_interval = value
+        }
         if (obj.contains("quic_congestion_control")) {
             val value = legacyComboValue(obj.string("quic_congestion_control"), naiveCongestionControls)
             if (keep("quic_congestion_control", value, Validation.Rules.oneOf(naiveCongestionControls))) congestion_control = value
@@ -149,6 +166,9 @@ class Naive : Outbound("naive") {
             issues.addIssue(Severity.Error, "quic_congestion_control", Validation.oneOf(congestion_control, naiveCongestionControls), congestion_control)
         }
         issues.addIssue(Severity.Warning, "extra_headers", NaiveChecks.naiveExtraHeaderNames(extra_headers))
+        issues.addIssue(Severity.Error, "stream_receive_window", Validation.memoryBytes(stream_receive_window, true), stream_receive_window)
+        issues.addIssue(Severity.Error, "connection_receive_window", Validation.memoryBytes(connection_receive_window, true), connection_receive_window)
+        issues.addIssue(Severity.Error, "connection_rotation_interval", Validation.duration(connection_rotation_interval), connection_rotation_interval)
     }
 
     /** naive.cpp:131-160. */
@@ -187,6 +207,9 @@ class Naive : Outbound("naive") {
             obj["quic"] = quic
             if (congestion_control.isNotEmpty()) obj["quic_congestion_control"] = congestion_control
         }
+        if (stream_receive_window.isNotEmpty()) obj["stream_receive_window"] = stream_receive_window
+        if (connection_receive_window.isNotEmpty()) obj["connection_receive_window"] = connection_receive_window
+        if (connection_rotation_interval.isNotEmpty()) obj["connection_rotation_interval"] = connection_rotation_interval
         obj["tls"] = naiveTls(tls.exportToJson(), keepFragment = true)
         return obj
     }
@@ -205,6 +228,10 @@ class Naive : Outbound("naive") {
             obj["quic"] = quic
             if (congestion_control.isNotEmpty()) obj["quic_congestion_control"] = congestion_control
         }
+        // A bare byte count goes out as a JSON number, which MemoryBytes requires.
+        if (stream_receive_window.isNotBlank()) obj["stream_receive_window"] = memoryBytesJson(stream_receive_window.trim())
+        if (connection_receive_window.isNotBlank()) obj["connection_receive_window"] = memoryBytesJson(connection_receive_window.trim())
+        if (connection_rotation_interval.isNotBlank()) obj["connection_rotation_interval"] = connection_rotation_interval.trim()
         val tlsObj = tls.exportToJson()
         // exportToJson keeps the Throne-only ech.resolver, which the core rejects
         if (tls.ech.enabled) tlsObj["ech"] = tls.ech.build(ctx)
@@ -222,6 +249,12 @@ class Naive : Outbound("naive") {
         /** naiveKeep: without a diagnostics scope (DB loads, clones) a parse keeps every value as it always did. */
         private fun keep(field: String, value: String, rule: Rule): Boolean =
             !ParseDiag.active() || acceptOptional(field, rule(value), value)
+
+        /** QUICFields' receive-window reading: a JSON number becomes its digits, a malformed size is dropped on import. */
+        private fun memoryField(obj: JsonObject, key: String, current: String): String {
+            val value = memoryBytesText(obj, key)
+            return if (keep(key, value, Validation.Rules.memoryBytes(true))) value else current
+        }
 
         /**
          * naiveTLS: the core's naive outbound reads only these keys and refuses to start on most other TLS

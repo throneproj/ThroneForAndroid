@@ -225,6 +225,11 @@
     <string name="wireguard_psk">节点预共享密钥</string>
     <string name="generating">正在生成…</string>
     <string name="warp_generate">生成配置</string>
+    <string name="stream_receive_window">流接收窗口</string>
+    <string name="connection_receive_window">连接接收窗口</string>
+    <string name="receive_window_hint">大小，例如 8m 或 512kb，或字节数</string>
+    <string name="connection_rotation_interval">连接轮换间隔</string>
+    <string name="connection_rotation_interval_hint">当前连接使用达到该时长后，新请求改用新连接，例如 10m。仅限 HTTP/2 和 HTTP/3。</string>
     <string name="naive_insecure_concurrency">不安全并发</string>
     <string name="naive_insecure_concurrency_summary">使用N个并发的隧道连接，在恶劣的网络条件下更加强大。更多的连接使隧道更容易被发现，安全性更低。这个项目力求对流量
 分析有最强的安全性。以不安全的方式使用它就违背了它的目的。
@@ -1202,6 +1207,8 @@
     <string name="route_rule_regex_hint">每行一个正则表达式（Go RE2 语法）</string>
     <string name="route_rule_reject_method">拒绝方式</string>
     <string name="route_rule_reorder">拖动以重新排序</string>
+    <string name="route_rule_route_only">仅用于路由</string>
+    <string name="route_rule_route_only_sum">仅为匹配规则而解析；接受域名的出站仍使用域名</string>
     <string name="route_rule_rule_sets">规则集</string>
     <string name="route_rule_sets_not_running">启动服务以更新规则集</string>
     <string name="route_rule_sets_running">正在刷新远程规则集…</string>
@@ -3384,6 +3391,7 @@
     <string name="validation_http_version_tls">HTTP/3 需要 TLS。</string>
     <string name="validation_http2_version_tls">不回退的 HTTP/2 需要 TLS。</string>
     <string name="validation_http_version_path">只有 HTTP/1.1 会发送路径或 Host 请求头；请选择“自动”或 HTTP/1.1。</string>
+    <string name="validation_http_rotation_version">HTTP/1.1 不支持连接轮换；请清空此项或选择其他 HTTP 版本。</string>
     <string name="validation_wg_warp_no_key">这个链接没有 WARP 密钥：它所面向的应用会自行注册 WARP 设备。请改为创建一个 WireGuard 配置档，并使用“生成 WARP 配置”。</string>
     <string name="validation_wg_warp_endpoint">该链接让应用自行选择 WARP 端点；Throne 使用 %1$s:%2$s。如果无法连接，请在编辑器中使用“查找 WARP 端点”。</string>
     <string name="validation_wg_obfs_unknown">未知的混淆，已忽略；没有它，服务器可能不接受连接。</string>

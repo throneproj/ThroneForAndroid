@@ -26,6 +26,9 @@ class NaiveSettingsActivity : BindingSettingsActivity<Naive>() {
         pbm.text("congestion_control")
         pbm.int("insecure_concurrency")
         pbm.bool("uot")
+        pbm.text("stream_receive_window")
+        pbm.text("connection_receive_window")
+        pbm.text("connection_rotation_interval")
         // naive reads only server name, certificates, ECH and the fragment flag of the TLS block
         pbm.text("tls.server_name")
         pbm.text("tls.certificate")
