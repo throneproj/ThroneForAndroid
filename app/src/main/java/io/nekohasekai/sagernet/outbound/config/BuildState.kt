@@ -20,6 +20,7 @@ internal object Tags {
     const val PROXY = "proxy"
     const val DIRECT = "direct"
     const val WARP_BYPASS = "warp-bypass"
+    const val HTTP_DEFAULT = "http-default"
 
     const val DNS_REMOTE = "dns-remote"
     const val DNS_DIRECT = "dns-direct"

@@ -777,8 +777,7 @@ class ConfigGenerator @JvmOverloads constructor(
      * The tun inbound of :1141-1180 with the Android field set of design §2.4: no interface_name (the platform opens
      * the device), auto_redirect only for VPN + root (root runs it for the platform), per-app package lists instead of
      * uid rules, the opt-in system HTTP proxy handed to the VpnService builder through `platform.http_proxy`, and an
-     * explicit 1.14 `dns_mode`. No `stack`: sing-tun's default, as on the desktop, except for Root mode's tun without
-     * an address.
+     * explicit 1.14 `dns_mode`. No `stack` (deprecated in 1.15): sing-tun's default userspace stack, as on the desktop.
      */
     private fun buildTunInbound(state: BuildState): JsonObject {
         val tun = JsonObject()
@@ -787,8 +786,6 @@ class ConfigGenerator @JvmOverloads constructor(
         tun["auto_route"] = true
         if (settings.vpnRedirect) tun["auto_redirect"] = true
         tun["mtu"] = if (settings.hiddenRootTun) ROOT_HIDDEN_TUN_MTU else settings.tunMtu
-        // The system stack answers TCP from the tun's own address, which the kernel only takes while it is assigned.
-        if (settings.hiddenRootTun) tun["stack"] = "gvisor"
         tun["strict_route"] = settings.tunStrictRoute
         state.tunIPv4Cidr = settings.tunIPv4Cidr
         val address = JsonArray.of(settings.tunIPv4Cidr)
@@ -1214,7 +1211,6 @@ class ConfigGenerator @JvmOverloads constructor(
             state.coreConfig["dns"] = dns
             return
         }
-        var independentCache = false
         val servers = JsonArray()
         val rules = JsonArray()
         // Merged in front of `rules` at the end.
@@ -1314,7 +1310,6 @@ class ConfigGenerator @JvmOverloads constructor(
             if (!settings.fakeIpDisableIpv6) fakeServer["inet6_range"] = "2001:db8::/32"
             servers.add(fakeServer)
             rules.add(jsonObjectOf("query_type" to JsonArray.of("A", "AAAA"), "action" to "route", "server" to Tags.DNS_FAKE))
-            independentCache = true
         }
 
         // Below the fakeip rule, which keeps answering A / AAAA for these sites as on the desktop (R6 §3.5).
@@ -1356,7 +1351,6 @@ class ConfigGenerator @JvmOverloads constructor(
         if (settings.dnsDisableCache) dns["disable_cache"] = true
         if (settings.dnsDisableExpire) dns["disable_expire"] = true
         if (settings.dnsReverseMapping) dns["reverse_mapping"] = true
-        if (independentCache) dns["independent_cache"] = true
         val queryTimeout = validDuration(settings.dnsQueryTimeout)
         if (queryTimeout.isNotEmpty()) dns["timeout"] = queryTimeout
         // The core refuses the config outright when optimistic meets either cache switch.
@@ -1546,8 +1540,17 @@ class ConfigGenerator @JvmOverloads constructor(
 
         val routeObj = JsonObject()
         routeObj["rules"] = rules
-        routeObj["rule_set"] = buildRuleSetArray(state)
+        val ruleSets = buildRuleSetArray(state)
+        routeObj["rule_set"] = ruleSets
         routeObj["final"] = finalTag
+        // The 1.14 implicit default client spelled out for remote sets without their own: they download through
+        // final. The core refuses a detour to the empty direct outbound, and no detour dials direct anyway.
+        if (ruleSets.any { it is JsonObject && it.string("type") == "remote" && !it.contains("http_client") }) {
+            val httpDefault = jsonObjectOf("tag" to Tags.HTTP_DEFAULT)
+            if (finalTag != Tags.DIRECT) httpDefault["detour"] = finalTag
+            state.coreConfig["http_clients"] = JsonArray.of(httpDefault)
+            routeObj["default_http_client"] = Tags.HTTP_DEFAULT
+        }
         if (settings.trafficStats) routeObj["find_process"] = true
         routeObj["default_domain_resolver"] = directDomainResolver(buildContext)
         if (settings.vpnMode) routeObj["auto_detect_interface"] = true
@@ -1619,8 +1622,9 @@ class ConfigGenerator @JvmOverloads constructor(
 
     /**
      * buildRuleSetArray (:1916-1955): the profile's sets, then adblock; always present. No update_interval or
-     * http_client, so the core refreshes each set every 24 h through route.final, as on the desktop. A deferred start
-     * ([GeneratorSettings.deferRuleSets], Android-only) adds an empty initial_path and a download through `proxy`.
+     * http_client, so the core refreshes each set every 24 h through route.default_http_client (`http-default`, which
+     * detours to route.final), as on the desktop. A deferred start ([GeneratorSettings.deferRuleSets], Android-only)
+     * adds an empty initial_path and a download through `proxy`.
      */
     private fun buildRuleSetArray(state: BuildState): JsonArray {
         val out = JsonArray()

@@ -50,7 +50,7 @@ data class GeneratorSettings(
      * `platform.http_proxy`, and FakeIP is off since the apps outside the tun share the system resolver's cache.
      */
     val rootMode: Boolean = false,
-    /** DataStore.rootHideInterface: Root mode's tun has no address, so it gets the network's MTU and the gVisor stack. */
+    /** DataStore.rootHideInterface: Root mode's tun has no address, so it gets the network's MTU. */
     val rootHideInterface: Boolean = false,
     /** DataStore.rootTproxy (Android-only): Root mode without an interface, see [tproxyRoot]. */
     val rootTproxy: Boolean = false,
