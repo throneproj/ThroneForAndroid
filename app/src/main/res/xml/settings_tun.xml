@@ -35,7 +35,7 @@
     </PreferenceCategory>
 
     <PreferenceCategory app:title="@string/apps">
-        <SwitchPreference
+        <io.nekohasekai.sagernet.ui.settings.SplitSwitchPreference
             app:icon="@drawable/ic_navigation_apps"
             app:key="proxyApps"
             app:summary="@string/proxied_apps_summary"

@@ -2,6 +2,7 @@ package io.nekohasekai.sagernet.ui.settings
 
 import android.content.Intent
 import android.os.Build
+import android.os.Bundle
 import android.widget.Toast
 import androidx.preference.EditTextPreference
 import androidx.preference.Preference
@@ -16,6 +17,7 @@ import io.nekohasekai.sagernet.database.SettingsRegistry
 import io.nekohasekai.sagernet.database.preference.EditTextPreferenceModifiers
 import io.nekohasekai.sagernet.group.RemoteRouteUpdater
 import io.nekohasekai.sagernet.ktx.needReload
+import io.nekohasekai.sagernet.outbound.config.GeneratorSettings
 import io.nekohasekai.sagernet.ui.AppManagerActivity
 import io.nekohasekai.sagernet.ui.GroupSettingsActivity
 import io.nekohasekai.sagernet.ui.iplist.IpListsActivity
@@ -158,6 +160,21 @@ class TunSettingsFragment : SettingsScreenFragment(R.xml.settings_tun) {
 
     private lateinit var proxyApps: SwitchPreference
 
+    /** [appsState] when the app list was opened, null while it is not. */
+    private var appsBefore: Int? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (savedInstanceState?.containsKey(STATE_APPS_BEFORE) == true) {
+            appsBefore = savedInstanceState.getInt(STATE_APPS_BEFORE)
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        appsBefore?.let { outState.putInt(STATE_APPS_BEFORE, it) }
+    }
+
     override fun bind() {
         reloadOn(
             SettingsRegistry.VPN_MTU.key, SettingsRegistry.VPN_IPV6.key,
@@ -206,22 +223,42 @@ class TunSettingsFragment : SettingsScreenFragment(R.xml.settings_tun) {
         }
 
         proxyApps = pref(Key.PROXY_APPS)
-        // Only switching it on opens the app list: that screen turns per-app proxy on, so it could never go off here.
+        proxyApps.setOnPreferenceClickListener {
+            openAppList()
+            true
+        }
+        // Without a list the mode changes nothing, so switching it on opens the list.
         proxyApps.setOnPreferenceChangeListener { _, newValue ->
-            if (newValue as Boolean) {
-                DataStore.dirty = true
-                startActivity(Intent(activity, AppManagerActivity::class.java))
+            when {
+                GeneratorSettings.splitLines(DataStore.individual).isNotEmpty() -> needReload()
+                newValue as Boolean -> openAppList()
             }
             true
         }
     }
 
+    private fun openAppList() {
+        appsBefore = appsState()
+        startActivity(Intent(requireContext(), AppManagerActivity::class.java))
+    }
+
+    /** What per-app mode does to the tunnel; 0 while it is off or its list is empty. */
+    private fun appsState(): Int {
+        if (!DataStore.proxyApps) return 0
+        val packages = GeneratorSettings.splitLines(DataStore.individual).toSet()
+        return if (packages.isEmpty()) 0 else (DataStore.bypass to packages).hashCode()
+    }
+
     override fun onResume() {
         super.onResume()
         if (::proxyApps.isInitialized) proxyApps.isChecked = DataStore.proxyApps
+        val before = appsBefore ?: return
+        appsBefore = null
+        if (before != appsState()) needReload()
     }
 
     private companion object {
+        const val STATE_APPS_BEFORE = "apps_before"
         const val MIN_MTU = 1000
         const val MAX_MTU = 10000
         const val MIN_IPV6_MTU = 1280

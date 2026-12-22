@@ -75,7 +75,8 @@ fun View.crossFadeFrom(other: View) {
     if (isVisible && other.isGone) return
     alpha = 0F
     visibility = View.VISIBLE
-    animate().alpha(1F).duration = shortAnimTime
+    // The animator keeps the listener of an earlier fade-out, which would hide this view again.
+    animate().setListener(null).alpha(1F).duration = shortAnimTime
     other.animate().alpha(0F).setListener(object : AnimatorListenerAdapter() {
         override fun onAnimationEnd(animation: Animator) {
             other.visibility = View.GONE

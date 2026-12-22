@@ -2,9 +2,12 @@ package io.nekohasekai.sagernet.ui.settings
 
 import android.content.Context
 import android.util.AttributeSet
+import android.view.View
 import androidx.core.content.res.TypedArrayUtils
 import androidx.preference.EditTextPreference
 import androidx.preference.Preference
+import androidx.preference.PreferenceViewHolder
+import androidx.preference.SwitchPreference
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.SettingValidators
 import io.nekohasekai.sagernet.database.preference.SettingsStore
@@ -50,6 +53,30 @@ class StringListPreference @JvmOverloads constructor(
         isPersistent = false
         text = value
         isPersistent = persistent
+    }
+}
+
+/** A switch whose row opens something: only the switch and the area around it toggle, the row is a plain click. */
+class SplitSwitchPreference @JvmOverloads constructor(
+    context: Context,
+    attrs: AttributeSet? = null,
+    defStyleAttr: Int = TypedArrayUtils.getAttr(
+        context, androidx.preference.R.attr.switchPreferenceStyle, android.R.attr.switchPreferenceStyle
+    ),
+    defStyleRes: Int = 0,
+) : SwitchPreference(context, attrs, defStyleAttr, defStyleRes) {
+
+    init {
+        widgetLayoutResource = R.layout.preference_widget_split_switch
+    }
+
+    override fun onClick() = Unit
+
+    override fun onBindViewHolder(holder: PreferenceViewHolder) {
+        super.onBindViewHolder(holder)
+        val switch = holder.findViewById(android.R.id.switch_widget) as? View ?: return
+        switch.contentDescription = title
+        (holder.findViewById(R.id.switch_area) as? View)?.setOnClickListener { switch.performClick() }
     }
 }
 

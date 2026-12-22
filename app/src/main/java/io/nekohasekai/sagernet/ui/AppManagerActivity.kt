@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.graphics.Rect
 import android.graphics.drawable.Drawable
 import android.os.Bundle
 import android.text.TextUtils
@@ -212,6 +213,11 @@ class AppManagerActivity : ThemedActivity() {
     private fun sorted(list: List<ProxiedApp>) =
         list.sortedWith(compareBy({ !isProxiedApp(it) }, { it.name.toString() }))
 
+    private fun setMode(bypass: Boolean) {
+        DataStore.bypass = bypass
+        DataStore.proxyApps = true
+    }
+
     private fun refilter() = appsAdapter.filter.filter(binding.search.text?.toString() ?: "")
 
     @UiThread
@@ -256,21 +262,23 @@ class AppManagerActivity : ThemedActivity() {
             setHomeAsUpIndicator(R.drawable.ic_navigation_close)
         }
 
-        if (!DataStore.proxyApps) {
-            DataStore.proxyApps = true
-        }
-
-        binding.bypassGroup.check(if (DataStore.bypass) R.id.appProxyModeBypass else R.id.appProxyModeOn)
+        binding.bypassGroup.check(
+            when {
+                !DataStore.proxyApps -> R.id.appProxyModeDisable
+                DataStore.bypass -> R.id.appProxyModeBypass
+                else -> R.id.appProxyModeOn
+            }
+        )
         binding.bypassGroup.setOnCheckedChangeListener { _, checkedId ->
             when (checkedId) {
-                R.id.appProxyModeDisable -> {
-                    DataStore.proxyApps = false
-                    finish()
-                }
-
-                R.id.appProxyModeOn -> DataStore.bypass = false
-                R.id.appProxyModeBypass -> DataStore.bypass = true
+                R.id.appProxyModeDisable -> DataStore.proxyApps = false
+                R.id.appProxyModeOn -> setMode(bypass = false)
+                R.id.appProxyModeBypass -> setMode(bypass = true)
             }
+        }
+        binding.bypassGroup.post {
+            val chip = findViewById<View>(binding.bypassGroup.checkedChipId) ?: return@post
+            chip.requestRectangleOnScreen(Rect(0, 0, chip.width, chip.height), true)
         }
         binding.autoSelectProxyApps.setOnClickListener { selectProxyApp() }
 
