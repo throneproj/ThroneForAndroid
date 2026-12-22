@@ -20,7 +20,10 @@ import android.widget.TextView
 import androidx.appcompat.widget.TooltipCompat
 import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.core.view.isVisible
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.whenStarted
 import com.google.android.material.bottomappbar.BottomAppBar
 import com.google.android.material.color.MaterialColors
@@ -34,11 +37,13 @@ import io.nekohasekai.sagernet.ktx.*
 import io.nekohasekai.sagernet.ui.MainActivity
 import io.nekohasekai.sagernet.ui.test.TestFormat
 import io.nekohasekai.sagernet.SagerNet
+import io.nekohasekai.sagernet.utils.LanAddresses
 import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class StatsBar @JvmOverloads constructor(
     context: Context, attrs: AttributeSet? = null,
@@ -47,6 +52,7 @@ class StatsBar @JvmOverloads constructor(
     companion object {
         private const val INITIAL_HIDE_DELAY_MS = 100L
         private const val SCROLL_TOGGLE_THRESHOLD_DP = 8f
+        private const val LAN_REFRESH_MS = 3000L
     }
 
     private enum class Transition {
@@ -60,6 +66,8 @@ class StatsBar @JvmOverloads constructor(
     private lateinit var txText: TextView
     private lateinit var rxText: TextView
     private var exitText: TextView? = null
+    private var lanText: TextView? = null
+    private var lanJob: Job? = null
     private var statusLine: CharSequence = ""
     private var stateReported = false
     private val exitListener = { showExit() }
@@ -162,6 +170,7 @@ class StatsBar @JvmOverloads constructor(
         txText = findViewById(R.id.tx)
         rxText = findViewById(R.id.rx)
         exitText = findViewById(R.id.exit_country)
+        lanText = findViewById(R.id.lan_address)
         super.setOnClickListener(l)
     }
 
@@ -169,12 +178,24 @@ class StatsBar @JvmOverloads constructor(
         super.onAttachedToWindow()
         ExitIp.listener = exitListener
         showExit()
+        val owner = context as? LifecycleOwner ?: return
+        // Polled: no public callback tells when the phone's own hotspot starts or stops.
+        lanJob = owner.lifecycleScope.launch {
+            owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (true) {
+                    showLan()
+                    delay(LAN_REFRESH_MS)
+                }
+            }
+        }
     }
 
     // A rotation keeps the lookup; a destroyed activity drops it, since the service may restart unseen meanwhile.
     override fun onDetachedFromWindow() {
         if (ExitIp.listener === exitListener) ExitIp.listener = null
         if ((context as? Activity)?.isChangingConfigurations != true) ExitIp.clear()
+        lanJob?.cancel()
+        lanJob = null
         super.onDetachedFromWindow()
     }
 
@@ -216,6 +237,26 @@ class StatsBar @JvmOverloads constructor(
             view.isVisible = true
         }
         updateTooltip()
+    }
+
+    /**
+     * label_inbound (mainwindow_view.cpp:343-352), only while other devices can connect: where they reach the mixed
+     * inbound, on every local network the phone is on.
+     */
+    private suspend fun showLan() {
+        val view = lanText ?: return
+        val connected = currentState == BaseService.State.Connected
+        val text = if (connected) withContext(Dispatchers.IO) { lanAddresses() } else ""
+        if (view.text.toString() != text) view.text = text
+        view.isVisible = text.isNotEmpty() && currentState == BaseService.State.Connected
+    }
+
+    private fun lanAddresses(): String {
+        if (DataStore.mixedInboundDisabled || !DataStore.allowLanAccess) return ""
+        val port = DataStore.inboundSocksPort
+        val entries = LanAddresses.list(DataStore.inboundAddress)
+        entries.singleOrNull()?.let { return context.getString(R.string.stats_mixed, "${it.ip}:$port") }
+        return entries.joinToString("\n") { "${context.getString(it.network)}: ${it.ip}:$port" }
     }
 
     // On TV the bar stays put: it holds the URL test and must stay reachable by D-pad.
@@ -380,7 +421,9 @@ class StatsBar @JvmOverloads constructor(
         showExit()
         if (state == BaseService.State.Connected) {
             setStatus(app.getText(R.string.vpn_connected))
+            (context as? LifecycleOwner)?.lifecycleScope?.launch { showLan() }
         } else {
+            lanText?.isVisible = false
             updateSpeed(0, 0)
             setStatus(
                 context.getText(

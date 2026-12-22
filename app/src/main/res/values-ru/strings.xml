@@ -3719,4 +3719,9 @@
     <string name="root_battery_standby">Группа ожидания: %1$s</string>
     <!-- Root: start errors -->
     <string name="root_tproxy_unavailable">TPROXY недоступен в этом ядре</string>
+    <!-- LAN address of the mixed inbound -->
+    <string name="stats_mixed">Mixed: %s</string>
+    <string name="lan_network_hotspot">Точка доступа</string>
+    <string name="lan_network_usb">USB</string>
+    <string name="lan_network_bluetooth">Bluetooth</string>
 </resources>

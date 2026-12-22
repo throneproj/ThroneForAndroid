@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- One line: the speeds left of the FAB, the status and the exit right of it; equal halves keep the gap under the
-     centred FAB. -->
+<!-- One line, two with a LAN address: the speeds left of the FAB, the status and the exit right of it; equal halves keep
+     the gap under the centred FAB. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
@@ -16,27 +16,43 @@
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_weight="1"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:orientation="vertical">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/tx"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="marquee"
+                android:singleLine="true"
+                android:textColor="?whiteOrTextPrimary"
+                android:textSize="14sp" />
+
+            <TextView
+                android:id="@+id/rx"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="16dp"
+                android:ellipsize="marquee"
+                android:singleLine="true"
+                android:textColor="?whiteOrTextPrimary"
+                android:textSize="14sp" />
+
+        </LinearLayout>
 
         <TextView
-            android:id="@+id/tx"
+            android:id="@+id/lan_address"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:ellipsize="marquee"
-            android:singleLine="true"
             android:textColor="?whiteOrTextPrimary"
-            android:textSize="14sp" />
-
-        <TextView
-            android:id="@+id/rx"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="16dp"
-            android:ellipsize="marquee"
-            android:singleLine="true"
-            android:textColor="?whiteOrTextPrimary"
-            android:textSize="14sp" />
+            android:textSize="14sp"
+            android:visibility="gone"
+            tools:text="Mixed: 192.168.1.23:2080"
+            tools:visibility="visible" />
 
     </LinearLayout>
 

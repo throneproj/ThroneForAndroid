@@ -6,37 +6,21 @@
     android:orientation="vertical"
     android:padding="16dp">
 
-    <!-- The speeds left of the FAB, the exit right of it; equal halves keep the gap under the centred FAB. -->
+    <!-- The upload left of the FAB, the exit right of it; equal halves keep the gap under the centred FAB. -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal">
 
-        <LinearLayout
+        <TextView
+            android:id="@+id/tx"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:orientation="vertical">
-
-            <TextView
-                android:id="@+id/tx"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:ellipsize="marquee"
-                android:singleLine="true"
-                android:textColor="?whiteOrTextPrimary"
-                android:textSize="14sp" />
-
-            <TextView
-                android:id="@+id/rx"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:ellipsize="marquee"
-                android:singleLine="true"
-                android:textColor="?whiteOrTextPrimary"
-                android:textSize="14sp" />
-
-        </LinearLayout>
+            android:ellipsize="marquee"
+            android:singleLine="true"
+            android:textColor="?whiteOrTextPrimary"
+            android:textSize="14sp" />
 
         <Space
             android:layout_width="72dp"
@@ -54,6 +38,36 @@
             android:textSize="14sp"
             android:visibility="gone"
             tools:text="Germany"
+            tools:visibility="visible" />
+
+    </LinearLayout>
+
+    <!-- Below the FAB, so the address may take all the width the download leaves. -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/rx"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:ellipsize="marquee"
+            android:singleLine="true"
+            android:textColor="?whiteOrTextPrimary"
+            android:textSize="14sp" />
+
+        <TextView
+            android:id="@+id/lan_address"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="16dp"
+            android:layout_weight="1"
+            android:gravity="end"
+            android:textColor="?whiteOrTextPrimary"
+            android:textSize="14sp"
+            android:visibility="gone"
+            tools:text="Mixed: 192.168.1.23:2080"
             tools:visibility="visible" />
 
     </LinearLayout>
