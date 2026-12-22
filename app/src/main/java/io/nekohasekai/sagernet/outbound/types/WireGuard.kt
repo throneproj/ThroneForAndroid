@@ -606,11 +606,12 @@ class WireGuard : Outbound("wireguard") {
         strKey("h2") { h2 = QtStrings.trimmed(it) }
         strKey("h3") { h3 = QtStrings.trimmed(it) }
         strKey("h4") { h4 = QtStrings.trimmed(it) }
-        strKey("i1") { i1 = it }
-        strKey("i2") { i2 = it }
-        strKey("i3") { i3 = it }
-        strKey("i4") { i4 = it }
-        strKey("i5") { i5 = it }
+        // Form encoders write the space inside <b 0x...> as '+', which no tag uses itself.
+        strKey("i1") { i1 = it.replace('+', ' ') }
+        strKey("i2") { i2 = it.replace('+', ' ') }
+        strKey("i3") { i3 = it.replace('+', ' ') }
+        strKey("i4") { i4 = it.replace('+', ' ') }
+        strKey("i5") { i5 = it.replace('+', ' ') }
         // Panels' amneziawg:// links spell these without underscores, as the INI keys are.
         fun aliasKey(key: String, set: (String) -> Unit) {
             strKey(if (q.has(key)) key else key.replace("_", ""), set)
