@@ -7,6 +7,7 @@ import io.nekohasekai.sagernet.outbound.Outbound
 import io.nekohasekai.sagernet.outbound.OutboundChecks
 import io.nekohasekai.sagernet.outbound.OutboundFactory
 import io.nekohasekai.sagernet.outbound.QtStrings
+import io.nekohasekai.sagernet.outbound.common.TLS_FRAGMENT_METHODS
 import io.nekohasekai.sagernet.outbound.json.JsonArray
 import io.nekohasekai.sagernet.outbound.json.JsonInput
 import io.nekohasekai.sagernet.outbound.json.JsonObject
@@ -15,6 +16,7 @@ import io.nekohasekai.sagernet.outbound.json.jsonObjectOf
 import io.nekohasekai.sagernet.outbound.types.AutoSelector
 import io.nekohasekai.sagernet.outbound.types.Chain
 import io.nekohasekai.sagernet.route.OutboundIds
+import io.nekohasekai.sagernet.route.RouteDns
 import io.nekohasekai.sagernet.route.RouteProfile
 import io.nekohasekai.sagernet.route.RouteRule
 import io.nekohasekai.sagernet.route.RuleSets
@@ -266,19 +268,15 @@ class ConfigGenerator @JvmOverloads constructor(
         if (state.failed) return
 
         if (settings.enableDnsRouting) {
-            val directSites = route.directSites()
-            parseDomainSelectors(directSites, pre.directDns)
-            pre.needDirectDnsRules = directSites.isNotEmpty()
-            // With a direct final DNS these need an explicit remote-DNS carve-out.
-            val proxySites = route.proxySites()
-            parseDomainSelectors(proxySites, pre.proxyDns)
-            pre.needProxyDnsRules = proxySites.isNotEmpty()
-            for (entry in route.conditionalSites()) {
-                val selectors = DomainSelectors()
-                parseDomainSelectors(entry.sites, selectors)
-                val server = if (entry.outbound == OutboundIds.DIRECT) Tags.DNS_DIRECT else Tags.DNS_REMOTE
-                pre.conditionalDns.add(Triple(server, entry.conditions, selectors))
+            for (entry in route.routedSites()) {
+                val last = pre.dnsSites.lastOrNull()
+                val target = if (last != null && last.direct == entry.direct && last.conditions == entry.conditions) last
+                else DnsSites(entry.direct, entry.conditions).also { pre.dnsSites.add(it) }
+                parseDomainSelectors(entry.sites, target.selectors)
             }
+            // A deferred start leaves rule-sets out of the DNS rules, so the direct server would get their proxied names.
+            pre.dnsAutoDirect = route.proxiesOnlyListedSites() &&
+                !(settings.deferRuleSets && pre.dnsSites.any { !it.direct && it.selectors.ruleSets.isNotEmpty() })
         }
 
         for (id in groupProxyIds(landingProxyId, frontProxyId, plan)) {
@@ -1314,21 +1312,17 @@ class ConfigGenerator @JvmOverloads constructor(
 
         // Below the fakeip rule, which keeps answering A / AAAA for these sites as on the desktop (R6 §3.5).
         val pre = state.prerequisites
-        // Ahead of the site lists, so on its network a rule's DNS server wins the way its route does.
-        for ((server, conditions, selectors) in pre.conditionalDns) {
-            if (state.forTest && server == Tags.DNS_REMOTE) continue
-            val direct = server == Tags.DNS_DIRECT
-            appendDnsRoutingRules(
-                rules, selectors, if (direct) Tags.DNS_DIRECT else remoteDnsTag,
-                if (direct) buildContext.directDnsDisableIpv6 else settings.remoteDnsDisableIpv6, race, conditions,
-            )
-        }
-        if (pre.needDirectDnsRules) appendDnsRoutingRules(rules, pre.directDns, Tags.DNS_DIRECT, buildContext.directDnsDisableIpv6, race)
-
         // A test box builds no dns-remote server at all, so its fall-through goes out direct.
-        val useDirectFinalDns = state.forTest || settings.dnsFinalOut == Tags.DIRECT
-        if (!state.forTest && pre.needProxyDnsRules && useDirectFinalDns) {
-            appendDnsRoutingRules(rules, pre.proxyDns, remoteDnsTag, settings.remoteDnsDisableIpv6, race)
+        // Strict tunnel DNS is meant to take every query, so "auto" never moves the rest away from it.
+        val useDirectFinalDns = state.forTest || settings.dnsFinalOut == Tags.DIRECT ||
+            (settings.dnsFinalOut == RouteDns.FINAL_AUTO && pre.dnsAutoDirect && state.vpnStrictTag.isEmpty())
+        // Rule order, so the first route rule to name a site picks its DNS too. The final server answers the last ones anyway.
+        for (entry in pre.dnsSites.dropLastWhile { it.direct == useDirectFinalDns }) {
+            if (state.forTest && !entry.direct) continue
+            appendDnsRoutingRules(
+                rules, entry.selectors, if (entry.direct) Tags.DNS_DIRECT else remoteDnsTag,
+                if (entry.direct) buildContext.directDnsDisableIpv6 else settings.remoteDnsDisableIpv6, race, entry.conditions,
+            )
         }
         appendDnsRoute(
             rules, JsonObject(),
@@ -1543,11 +1537,12 @@ class ConfigGenerator @JvmOverloads constructor(
         val ruleSets = buildRuleSetArray(state)
         routeObj["rule_set"] = ruleSets
         routeObj["final"] = finalTag
-        // The 1.14 implicit default client spelled out for remote sets without their own: they download through
-        // final. The core refuses a detour to the empty direct outbound, and no detour dials direct anyway.
+        // Remote sets without a client of their own download through final, or the proxy when that is direct: the lists'
+        // hosts are often blocked themselves. No detour dials direct.
         if (ruleSets.any { it is JsonObject && it.string("type") == "remote" && !it.contains("http_client") }) {
             val httpDefault = jsonObjectOf("tag" to Tags.HTTP_DEFAULT)
             if (finalTag != Tags.DIRECT) httpDefault["detour"] = finalTag
+            else if (proxyReachesInternet(state)) httpDefault["detour"] = Tags.PROXY
             state.coreConfig["http_clients"] = JsonArray.of(httpDefault)
             routeObj["default_http_client"] = Tags.HTTP_DEFAULT
         }
@@ -1557,14 +1552,21 @@ class ConfigGenerator @JvmOverloads constructor(
         state.coreConfig["route"] = routeObj
     }
 
+    /** False for a tunnel to its own networks only, and for a direct outbound, to which the core refuses a detour. */
+    private fun proxyReachesInternet(state: BuildState): Boolean {
+        if (state.vpnGateTags.contains(Tags.PROXY)) return false
+        val proxy = (state.outbounds.asSequence() + state.endpoints.asSequence())
+            .firstOrNull { it is JsonObject && it.string("tag") == Tags.PROXY } as JsonObject? ?: return false
+        return proxy.string("type") != "direct"
+    }
+
     /**
      * get_route_rules(false, outboundMap) (RouteProfile.cpp:593-628) with get_rule_json (RouteRule.cpp:82-190): empty
      * rules ([RouteRule.isEmpty]) are skipped, custom ones with a log line, since one imported or restored without
      * conditions would catch all traffic; the adblock reject goes in front of the first rule stored as `route`, else last.
      * Endpoint rules are skipped (no auxiliary endpoints on Android), rule-level TLS spoof is dropped (D8), so is a
-     * TLS fragment fallback delay the core would refuse (an imported value; the editor checks its own), so is
-     * tls_record_fragment next to tls_fragment on route-options, and a rule
-     * whose apps include unidentified ones, or that has both apps and package regexes, becomes a logical rule
+     * TLS fragment method or fallback delay the core would refuse (a restored value; the editor checks its own), and a
+     * rule whose apps include unidentified ones, or that has both apps and package regexes, becomes a logical rule
      * ([RouteRule.toConfigJson]).
      */
     private fun getRouteRules(state: BuildState, route: RouteProfile, sourceIndexes: MutableList<Int>? = null): JsonArray {
@@ -1593,10 +1595,9 @@ class ConfigGenerator @JvmOverloads constructor(
                 json.remove("tls_fragment_fallback_delay")
                 stripped = true
             }
-            // Mutually exclusive for route-options only (rule_action.go; a route action embeds the raw options unchecked);
-            // an imported rule can carry both, the editor cannot.
-            if (json.string("action") == "route-options" && json.contains("tls_fragment") && json.contains("tls_record_fragment")) {
-                json.remove("tls_record_fragment")
+            if (json.contains("tls_fragment") && json.string("tls_fragment") !in TLS_FRAGMENT_METHODS) {
+                json.remove("tls_fragment")
+                stripped = true
             }
             // The core refuses a route-options rule left without options ("empty route option action").
             if (stripped && json.string("action") == "route-options" && ROUTE_OPTION_KEYS.none { json.contains(it) }) continue
@@ -1622,8 +1623,8 @@ class ConfigGenerator @JvmOverloads constructor(
 
     /**
      * buildRuleSetArray (:1916-1955): the profile's sets, then adblock; always present. No update_interval or
-     * http_client, so the core refreshes each set every 24 h through route.default_http_client (`http-default`, which
-     * detours to route.final), as on the desktop. A deferred start ([GeneratorSettings.deferRuleSets], Android-only)
+     * http_client, so the core refreshes each set every 24 h through route.default_http_client (`http-default`), as on
+     * the desktop. A deferred start ([GeneratorSettings.deferRuleSets], Android-only)
      * adds an empty initial_path and a download through `proxy`.
      */
     private fun buildRuleSetArray(state: BuildState): JsonArray {
@@ -1822,8 +1823,7 @@ class ConfigGenerator @JvmOverloads constructor(
          */
         private val ROUTE_OPTION_KEYS = listOf(
             "override_address", "override_port", "network_strategy", "fallback_delay", "udp_disable_domain_unmapping",
-            "udp_connect", "udp_timeout", "tls_fragment", "tls_fragment_fallback_delay", "tls_record_fragment", "tls_spoof",
-            "tls_spoof_method",
+            "udp_connect", "udp_timeout", "tls_fragment", "tls_fragment_fallback_delay", "tls_spoof", "tls_spoof_method",
         )
 
         /** IsValidDuration (generate.cpp): the sing-box duration grammar ([Validation.duration]), not negative, e.g. `1m30s`. */

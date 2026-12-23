@@ -9,6 +9,7 @@ import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.ktx.appRequestsNeedProxy
 import io.nekohasekai.sagernet.ktx.appRequestsViaProxy
 import io.nekohasekai.sagernet.ktx.noProfileRequestError
+import io.nekohasekai.sagernet.outbound.common.TLS_FRAGMENT_SEGMENT
 import io.nekohasekai.sagernet.outbound.json.JsonInput
 import io.nekohasekai.sagernet.outbound.link.LinkCodec
 import kotlinx.coroutines.CancellationException
@@ -118,12 +119,11 @@ object WarpClient {
     suspend fun register(tunnelType: String): Identity = withContext(Dispatchers.IO) {
         val proxy = proxy()
         val hosts = DataStore.warpApiHosts.toTypedArray()
-        val fragment = DataStore.warpApiTlsFragment
-        val recordFragment = DataStore.warpApiTlsRecordFragment
-        // The screen validates the delay only while fragmenting is on.
-        val fallbackDelay = if (fragment) DataStore.warpApiTlsFragmentFallbackDelay.trim() else ""
+        val method = DataStore.warpApiTlsFragmentMethod
+        // The screen validates the delay only for segment.
+        val fallbackDelay = if (method == TLS_FRAGMENT_SEGMENT) DataStore.warpApiTlsFragmentFallbackDelay.trim() else ""
         val raw = try {
-            CoreServiceClient.call { it.warpRegister(tunnelType, proxy, hosts, fragment, recordFragment, fallbackDelay) }
+            CoreServiceClient.call { it.warpRegister(tunnelType, proxy, hosts, method, fallbackDelay) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

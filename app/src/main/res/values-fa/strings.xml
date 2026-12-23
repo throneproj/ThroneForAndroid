@@ -545,7 +545,7 @@
     <string name="autosel_skip_extra_core">پروفایل خارج از هسته</string>
     <string name="autosel_skip_full_config">پروفایل پیکربندی کامل</string>
     <string name="autosel_skip_malformed">پیکربندی تجزیه نمی‌شود</string>
-    <string name="autosel_skip_management">پروفایل OpenVPN، OpenConnect یا IKEv2</string>
+    <string name="autosel_skip_management">پروفایل OpenVPN، OpenConnect، IKEv2 یا SSTP</string>
     <string name="autosel_skip_meta">زنجیره یا انتخابگر خودکار</string>
     <string name="autosel_skip_missing">پروفایل مفقود</string>
     <string name="autosel_skip_name">بر اساس نام رد شده</string>
@@ -713,6 +713,8 @@
     <string name="dns_disable_expire">غیرفعال‌سازی انقضا</string>
     <string name="dns_disable_ipv6_sum">به پرس‌وجوهای AAAA ارسال‌شده به این سرور با نتیجه خالی پاسخ بده</string>
     <string name="dns_final_out">سرور DNS پیش‌فرض</string>
+    <string name="dns_final_auto">خودکار</string>
+    <string name="dns_final_auto_sum">خودکار: برای پروفایلی که فقط سایت‌های فهرست‌شده را از پروکسی می‌فرستد مستقیم، وگرنه ریموت.</string>
     <string name="dns_object">شیء DNS</string>
     <string name="dns_optimistic">حافظه نهان خوش‌بینانه</string>
     <string name="dns_optimistic_sum">ارائه پاسخ منقضی‌شده را در حالی که در پس‌زمینه تازه می‌شود ادامه بده</string>
@@ -964,6 +966,10 @@
     <string name="ikev2_post_quantum_required">الزامی</string>
     <string name="ikev2_ike_lifetime">طول عمر IKE SA</string>
     <string name="ikev2_child_lifetime">طول عمر Child SA</string>
+    <string name="sstp_mppe">رمزنگاری MPPE</string>
+    <string name="sstp_auth_methods">روش‌های ورود</string>
+    <string name="sstp_auth_methods_any">هر روشی که اطلاعات ورود اجازه دهد</string>
+    <string name="sstp_inner_tls">TLS داخلی</string>
     <string name="openconnect_flavor">نوع</string>
     <string name="openconnect_server_path">مسیر سرور</string>
     <string name="openvpn_ca_certificate">گواهی CA</string>
@@ -978,10 +984,8 @@
     <string name="preset_custom_implementation_only">فقط پیاده‌سازی سفارشی</string>
     <string name="preset_default">پیش‌فرض (از پیش‌تنظیم: %s)</string>
     <string name="preset_default_on">به‌طور پیش‌فرض روشن</string>
-    <string name="preset_fallback_delay_unused">توسط پیاده‌سازی سفارشی استفاده نمی‌شود (تنظیمات › از پیش‌تنظیم‌ها)</string>
     <string name="preset_fragment_custom_only">به پیاده‌سازی قطعه‌بندی سفارشی نیاز دارد (تنظیمات › از پیش‌تنظیم‌ها)</string>
-    <string name="preset_fragment_default_on_sum">قطعه‌بندی پروفایل‌هایی که تنظیم قطعه‌بندی‌شان روی «حفظ پیش‌فرض» مانده</string>
-    <string name="preset_fragment_implementation_sum">%s\nکدام قطعه‌بندی ClientHello را پروفایل‌ها استفاده کنند: داخلی (sing-box tls.fragment) یا سفارشی (قطعه‌بندی در سطح dialer)</string>
+    <string name="preset_fragment_implementation_sum">%s\nنحوهٔ تقسیم «قطعه»: built-in (sing-box) یا custom (Hiddify)</string>
     <string name="preset_fragment_size_message">فقط پیاده‌سازی سفارشی: بایت برای هر قطعه ClientHello، به‌صورت محدوده حداقل-حداکثر (مثلاً 10-100).</string>
     <string name="preset_fragment_sleep_message">فقط پیاده‌سازی سفارشی: میلی‌ثانیه خواب بین فوران‌های قطعه، به‌صورت محدوده حداقل-حداکثر (مثلاً 2-5).</string>
     <string name="preset_h2_quic_note">توسط پروفایل‌های Hysteria، Hysteria2، TUIC و MASQUE که فیلدی را خالی می‌گذارند استفاده می‌شود. خالی مقدار پیش‌فرض هسته را حفظ می‌کند.</string>
@@ -992,6 +996,7 @@
     <string name="preset_quic_note">فیلدهای خالی به مقادیر سراسری در تنظیمات › از پیش‌تنظیم‌ها بازمی‌گردند</string>
     <string name="preset_tls_tricks_default_on_sum">SNI با حروف ترکیبی برای پروفایل‌هایی که تنظیم ترفندهای TLS‌شان روی «حفظ پیش‌فرض» مانده</string>
     <string name="preset_xray_mux_default_on_sum">مالتی‌پلکس پروفایل‌های Xray که تنظیم Muxشان روی «حفظ پیش‌فرض» مانده</string>
+    <string name="preset_fragment_default_method_sum">%s\nروش برای پروفایل‌هایی که روی «حفظ پیش‌فرض» مانده‌اند. «خارج از ترتیب» به اتصال مستقیم نیاز دارد.</string>
     <string name="preset_zero_default">0 = از پیش‌تنظیم (%s)</string>
     <string name="private_ranges">محدوده‌های خصوصی</string>
     <string name="private_ranges_dialog_message">یک آدرس یا CIDR در هر خط</string>
@@ -1225,6 +1230,7 @@
     <string name="route_rule_unknown_rule_sets">مجموعه قوانین ناشناخته: %s\n\nنام‌ها را از فهرست مجموعه قوانین انتخاب کنید، یا از URL یک فایل .srs یا .json استفاده کنید.</string>
     <string name="route_rule_unset">تنظیم نشده</string>
     <string name="route_rule_wifi_bssid">Wi-Fi BSSID</string>
+    <string name="route_rule_gateway_mac">MAC دروازه</string>
     <string name="route_rule_wifi_ssid">Wi-Fi SSID</string>
     <string name="route_settings">تنظیمات مسیریابی</string>
     <string name="route_summary_inverted">وارونه</string>
@@ -1419,8 +1425,10 @@
     <string name="test_panel_unnamed">پروفایل %d</string>
     <string name="test_panel_working">کار می‌کند</string>
     <string name="tls_fragment">قطعه‌بندی ClientHello TLS</string>
+    <string name="tls_fragment_method_segment">قطعه</string>
+    <string name="tls_fragment_method_disorder">خارج از ترتیب</string>
+    <string name="tls_fragment_method_record">رکورد</string>
     <string name="tls_fragment_fallback_delay">تأخیر بازگشت قطعه‌بندی</string>
-    <string name="tls_record_fragment">قطعه‌بندی رکورد TLS</string>
     <string name="tls_tricks">ترفندهای TLS</string>
     <string name="transport_headers">سرآیندها</string>
     <string name="transport_host">میزبان</string>
@@ -1763,8 +1771,8 @@
         <item quantity="other">%d انتخاب‌شده</item>
     </plurals>
     <plurals name="route_endpoints_notice">
-        <item quantity="one">%d پروفایل نقطه پایانی دسکتاپ (OpenVPN / OpenConnect / IKEv2) همراه این پروفایل مسیریابی نگه داشته می‌شود اما روی اندروید اجرا نمی‌شود.</item>
-        <item quantity="other">%d پروفایل نقطه پایانی دسکتاپ (OpenVPN / OpenConnect / IKEv2) همراه این پروفایل مسیریابی نگه داشته می‌شوند اما روی اندروید اجرا نمی‌شوند.</item>
+        <item quantity="one">%d پروفایل نقطه پایانی دسکتاپ (OpenVPN / OpenConnect / IKEv2 / SSTP) همراه این پروفایل مسیریابی نگه داشته می‌شود اما روی اندروید اجرا نمی‌شود.</item>
+        <item quantity="other">%d پروفایل نقطه پایانی دسکتاپ (OpenVPN / OpenConnect / IKEv2 / SSTP) همراه این پروفایل مسیریابی نگه داشته می‌شوند اما روی اندروید اجرا نمی‌شوند.</item>
     </plurals>
     <plurals name="route_export_dropped">
         <item quantity="one">%d قانون کنار گذاشته شد چون پروفایل سرور آن دیگر وجود ندارد.</item>
@@ -1918,10 +1926,8 @@
     <string name="show_config_security">نمایش امنیت پیکربندی</string>
     <string name="show_config_security_sum">امنیت هر پیکربندی را کنار نوع آن در فهرست پراکسی‌ها نشان بده، مثلاً \"Trojan (WebSocket+TLS)\". پیکربندی‌های ناامن با علامت هشدار مشخص می‌شوند.</string>
     <string name="route_rule_tls_fragment">قطعه‌بندی TLS</string>
-    <string name="route_rule_tls_fragment_sum">handshake TLS را به چند بخش TCP تقسیم می‌کند تا از فیلترهای ساده SNI عبور کند</string>
     <string name="route_rule_tls_fragment_fallback_delay">تأخیر بازگشت قطعه‌بندی TLS</string>
     <string name="route_rule_tls_fragment_fallback_delay_hint">مدت انتظار بین بخش‌ها وقتی زمان انتظار قابل اندازه‌گیری نیست، به‌صورت یک مدت‌زمان مانند 500ms (پیش‌فرض)</string>
-    <string name="route_rule_tls_record_fragment_sum">handshake TLS را به چند رکورد TLS تقسیم می‌کند</string>
     <string name="picker_copy_to_proxied_apps">کپی به حالت VPN برنامه‌ها</string>
     <string name="picker_copy_none">برنامه‌ای برای کپی نیست: برنامه‌های ناشناخته را نمی‌توان در حالت VPN برنامه‌ها فهرست کرد</string>
     <string name="picker_copy_done">حالت VPN برنامه‌ها به‌روزرسانی شد. برای اعمال آن، سرویس را دوباره راه‌اندازی کنید.</string>
@@ -2223,8 +2229,8 @@
     <string name="validation_tls_client_pair">گواهی کلاینت و کلید کلاینت را با هم تنظیم کنید.</string>
     <string name="validation_tls_spoof_needs_sni">TLS spoof به SNI نیاز دارد. «غیرفعال کردن SNI» را خاموش کنید، یا TLS Spoof را روی خاموش بگذارید.</string>
     <string name="validation_tls_spoof_needs_domain">TLS spoof به یک نام دامنه به‌عنوان SNI نیاز دارد. یکی در SNI وارد کنید، یا TLS Spoof را روی خاموش بگذارید.</string>
+    <string name="validation_tls_fragment_both">قطعه‌بندی TLS و قطعه‌بندی رکورد نمی‌توانند هم‌زمان روشن باشند، بنابراین قطعه‌بندی رکورد نادیده گرفته شد.</string>
     <string name="validation_tls_spoof_same_sni">SNI جعلی باید با SNI واقعی متفاوت باشد.</string>
-    <string name="validation_tls_spoof_ignored">وقتی قطعه‌بندی TLS یا قطعه‌بندی رکورد همراه با اثر انگشت uTLS روشن است، TLS spoof رد می‌شود.</string>
     <string name="validation_tls_reality_pqv">sing-box نمی‌تواند کلید REALITY ML-DSA-65 را تأیید کند و نادیده گرفتن آن بررسی سرور را ضعیف می‌کند. فقط پروفایل‌های VLESS که روی Xray اجرا می‌شوند از آن پشتیبانی می‌کنند.</string>
     <string name="validation_tls_reality_short_id_build">شناسه کوتاه REALITY نامعتبر است: باید حداکثر 16 کاراکتر هگزادسیمال و تعدادشان زوج باشد.</string>
     <string name="validation_transport_headers_pairs">سرآیندها باید به‌صورت متناوب نام و مقدار باشند که با | از هم جدا می‌شوند، مثلاً User-Agent|curl، بنابراین نادیده گرفته شدند.</string>
@@ -2436,6 +2442,11 @@
     <string name="validation_ikev2_nat_port_ignored">فقط انتقال UDP از این پورت استفاده می‌کند، بنابراین نادیده گرفته می‌شود.</string>
     <string name="validation_ikev2_tcp_fallback_ignored">انتقال TCP چیزی برای بازگشت از آن ندارد، بنابراین این گزینه نادیده گرفته می‌شود.</string>
     <string name="validation_ikev2_tcp_fallback_port_ignored">فقط بازگشت به TCP از این پورت استفاده می‌کند، بنابراین نادیده گرفته می‌شود.</string>
+    <string name="validation_sstp_tls_forced">SSTP همیشه روی TLS اجرا می‌شود، بنابراین TLS روشن شد.</string>
+    <string name="validation_sstp_eap_tls_certificate">EAP-TLS به گواهی کلاینت نیاز دارد.</string>
+    <string name="validation_sstp_peap_credentials">PEAP به نام کاربری و رمز عبور یا گواهی کلاینت نیاز دارد.</string>
+    <string name="validation_sstp_method_password">روش‌های غیر از EAP-TLS و PEAP به نام کاربری و رمز عبور نیاز دارند.</string>
+    <string name="validation_sstp_inner_tls">با گواهی کلاینت، TLS داخلی دیگر از گواهی، pin یا حالت ناامن TLS استفاده نمی‌کند؛ تنظیمات خودش را در بخش TLS داخلی وارد کنید.</string>
     <string name="validation_ovpn_interval_min">باید 0 یا حداقل 1s باشد.</string>
     <string name="validation_ovpn_cipher_colons">رمزها را با ویرگول از هم جدا کنید، نه دونقطه.</string>
     <string name="validation_ovpn_cipher_name">نام رمز OpenVPN نیست. از نامی مانند AES-256-GCM، CHACHA20-POLY1305 یا AES-256-CBC استفاده کنید.</string>
@@ -2444,7 +2455,7 @@
     <string name="validation_ovpn_eku">از یک نام مانند TLS Web Server Authentication یا یک OID مانند 1.3.6.1.5.5.7.3.1 استفاده کنید.</string>
     <string name="validation_ovpn_empty_entry">ورودی خالی بین دو دونقطه را حذف کنید.</string>
     <string name="validation_ovpn_tls_cipher">\"%1$s\" یک cipher suite از TLS 1.2 نیست که هسته پشتیبانی کند، مثلاً ECDHE-RSA-AES256-GCM-SHA384.</string>
-    <string name="validation_ovpn_tls_group">\"%1$s\" یک گروه TLS نیست که هسته پشتیبانی کند. از X25519، P-256، P-384 یا P-521 استفاده کنید، با دونقطه از هم جدا شده.</string>
+    <string name="validation_ovpn_tls_group">\"%1$s\" یک گروه TLS نیست که هسته پشتیبانی کند. از X25519، X25519MLKEM768، P-256، P-384 یا P-521 استفاده کنید، با دونقطه از هم جدا شده.</string>
     <string name="validation_ovpn_fragment">باید 0 (خاموش) یا حداقل 68 باشد.</string>
     <string name="validation_ovpn_remote_brackets">آدرس IPv6 را بدون براکت بنویسید.</string>
     <string name="validation_ovpn_static_unused">حالت static key از این تنظیم استفاده نمی‌کند؛ آن را پاک کنید یا حالت را به TLS تغییر دهید.</string>
@@ -2618,9 +2629,10 @@
     <string name="validation_route_process_name_path">فقط نام فایل برنامه را بنویسید، مانند chrome.exe؛ نامی که مسیر دارد هرگز مطابقت نمی‌یابد. برای تطبیق مسیر کامل از شرط مسیر فرآیند استفاده کنید.</string>
     <string name="validation_route_process_path_absolute">مسیر کامل را بنویسید، مانند C:\\Program Files\\App\\app.exe یا /usr/bin/app.</string>
     <string name="validation_route_rule_set_unknown">مجموعه قوانین ناشناخته است. از یک نام داخلی مانند geosite-google یا نشانی http(s) یک فایل مجموعه قوانین .srs یا .json استفاده کنید.</string>
-    <string name="validation_route_fragment_exclusive">قانون route-options نمی‌تواند هم tls_fragment و هم tls_record_fragment را روشن کند؛ یکی را نگه دارید، یا از قانون route استفاده کنید که هر دو را می‌پذیرد.</string>
-    <string name="validation_route_options_empty">قانون route-options باید حداقل یک گزینه را تنظیم کند: override_address، override_port، tls_fragment، tls_record_fragment یا tls_spoof.</string>
-    <string name="validation_route_fallback_delay_unused">تا وقتی tls_fragment روشن نباشد اثری ندارد.</string>
+    <string name="validation_route_options_empty">قانون route-options باید حداقل یک گزینه را تنظیم کند: override_address، override_port، tls_fragment یا tls_spoof.</string>
+    <string name="validation_route_rule_record_ignored">قانون \"%1$s\": tls_fragment و tls_record_fragment نمی‌توانند هم‌زمان روشن باشند، پس tls_record_fragment نادیده گرفته شد.</string>
+    <string name="validation_route_disorder_proxied">«خارج از ترتیب» به خروجی مستقیم نیاز دارد؛ از طریق پروکسی همهٔ اتصال‌ها ناموفق می‌شوند.</string>
+    <string name="validation_route_fallback_delay_unused">تا وقتی tls_fragment برابر segment نباشد اثری ندارد.</string>
     <string name="validation_route_no_drop_unused">با روش drop اثری ندارد.</string>
     <string name="validation_route_ignored_by_action">قانون %1$s آن را نادیده می‌گیرد؛ فقط برای این کنش‌ها اعمال می‌شود: %2$s.</string>
     <string name="validation_route_matches_all">این قانون شرط تطبیق ندارد، بنابراین با همه ترافیک مطابقت می‌یابد.</string>
@@ -2660,6 +2672,7 @@
     <string name="validation_chain_xray_full_config_mixed">پیکربندی سفارشی Xray نمی‌تواند با پروفایل‌های دیگر Xray در یک زنجیره باشد.</string>
     <string name="validation_chain_xray_full_config_last">پیکربندی سفارشی Xray فقط می‌تواند آخرین گام باشد؛ آن را به بالای فهرست ببرید.</string>
     <string name="validation_chain_transitions">زنجیره بیش از حد بین sing-box و Xray جابه‌جا می‌شود؛ گام‌های Xray را کنار هم و بین گام‌های sing-box نگه دارید.</string>
+    <string name="validation_chain_disorder_hop">گام %1$d از قطعه‌بندی TLS «خارج از ترتیب» استفاده می‌کند که فقط در بالاترین گام کار می‌کند.</string>
     <plurals name="validation_chain_dropped">
         <item quantity="one">%1$d گام دیگر وجود ندارد، بنابراین کنار گذاشته شد؛ ذخیره آن را حذف می‌کند.</item>
         <item quantity="other">%1$d گام دیگر وجود ندارند، بنابراین کنار گذاشته شدند؛ ذخیره آن‌ها را حذف می‌کند.</item>
@@ -2693,7 +2706,7 @@
     <string name="dns_route_override_note">پروفایل مسیریابی فعلی \"%1$s\" از سرورهای DNS خودش استفاده می‌کند، بنابراین سرورها و رفتار زیر فقط برای پروفایل‌های مسیریابی دیگر اعمال می‌شوند.</string>
     <string name="validation_route_dns_remote">DNS ریموت \"%1$s\": %2$s</string>
     <string name="validation_route_dns_direct">DNS مستقیم \"%1$s\": %2$s</string>
-    <string name="validation_route_dns_final">سرور DNS پیش‌فرض باید ریموت یا مستقیم باشد، نه \"%1$s\".</string>
+    <string name="validation_route_dns_final">سرور DNS پیش‌فرض باید auto، remote یا direct باشد، نه \"%1$s\".</string>
     <string name="validation_route_dns_dropped">تنظیمات DNS اختصاصی پروفایل کنار گذاشته شد، بنابراین از تنظیمات سراسری استفاده می‌کند: %1$s</string>
     <string name="route_dns_global_servers">ریموت %1$s، مستقیم %2$s</string>
     <string name="warp_api_tls_fragment_title">قطعه‌بندی TLS برای ثبت‌نام WARP</string>
@@ -2967,9 +2980,6 @@
     <string name="compound_test_fastest">آزمایش ترکیبی: فقط %1$d پروفایل سریع‌تر از میان %2$d پروفایل به بررسی سرویس‌ها می‌روند.</string>
     <string name="compound_test_services_passed">آزمایش ترکیبی: %1$d از %2$d پروفایل به سرویس‌های انتخاب‌شده دسترسی دارند.</string>
     <string name="compound_test_finished">آزمایش ترکیبی به پایان رسید!</string>
-    <string name="route_rule_tls_fragment_handshake">Handshake</string>
-    <string name="route_rule_tls_fragment_records">رکوردها</string>
-    <string name="route_rule_tls_fragment_both">Handshake + رکوردها</string>
     <string name="backup_part_ip_lists">فهرست‌های IP و اسکن‌ها</string>
     <string name="profiles_sort_original">ترتیب اصلی</string>
     <string name="profiles_show_in_rows">نمایش در ردیف‌ها</string>

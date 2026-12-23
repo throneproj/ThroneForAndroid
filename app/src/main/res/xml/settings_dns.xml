@@ -36,8 +36,7 @@
             app:entries="@array/dns_final_out_entries"
             app:entryValues="@array/dns_final_out_values"
             app:key="dns_final_out"
-            app:title="@string/dns_final_out"
-            app:useSimpleSummaryProvider="true" />
+            app:title="@string/dns_final_out" />
     </PreferenceCategory>
 
     <PreferenceCategory

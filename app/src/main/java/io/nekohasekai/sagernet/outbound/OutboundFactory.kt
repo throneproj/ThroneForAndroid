@@ -40,16 +40,18 @@ object OutboundFactory {
     val ALL_TYPES: List<String> = listOf(
         "socks", "http", "shadowsocks", "chain", "autoselector", "vmess", "trojan", "vless", "xrayvless", "hysteria",
         "tuic", "trusttunnel", "anytls", "mieru", "snell", "shadowtls", "wireguard", "masque", "masque-client",
-        "openvpn", "openconnect", "ikev2", "tailscale", "ssh", "custom", "extracore", "naive", "direct", "dnstt",
+        "openvpn", "openconnect", "ikev2", "sstp", "tailscale", "ssh", "custom", "extracore", "naive", "direct", "dnstt",
         "masterdns",
     )
 
-    /** The aliases of the Protocols registry (Protocols.cpp): hysteria2, openvpn-client and ikev2-client. */
-    private val TYPE_ALIASES = mapOf("hysteria2" to "hysteria", "openvpn-client" to "openvpn", "ikev2-client" to "ikev2")
+    /** The aliases of the Protocols registry (Protocols.cpp): hysteria2, openvpn-client, ikev2-client and sstp-client. */
+    private val TYPE_ALIASES = mapOf(
+        "hysteria2" to "hysteria", "openvpn-client" to "openvpn", "ikev2-client" to "ikev2", "sstp-client" to "sstp",
+    )
 
     /** The VpnEndpoint flag of the Protocols registry: endpoints with a handshake, pushed routes and tunnel DNS. */
     @JvmField
-    val VPN_ENDPOINT_TYPES: Set<String> = setOf("openvpn", "openconnect", "ikev2")
+    val VPN_ENDPOINT_TYPES: Set<String> = setOf("openvpn", "openconnect", "ikev2", "sstp")
 
     /** Protocols::Is(type, VpnEndpoint). */
     @JvmStatic
@@ -70,8 +72,8 @@ object OutboundFactory {
         "anytls" to "AnyTls", "mieru" to "Mieru", "snell" to "Snell", "shadowtls" to "ShadowTls",
         "wireguard" to "WireGuard", "masque" to "Masque", "masque-client" to "MasqueClient",
         "openvpn" to "OpenVpn", "openconnect" to "OpenConnect",
-        "ikev2" to "Ikev2", "ssh" to "Ssh", "custom" to "Custom", "naive" to "Naive", "direct" to "Direct", "chain" to "Chain",
-        "autoselector" to "AutoSelector", "dnstt" to "Dnstt", "masterdns" to "MasterDns",
+        "ikev2" to "Ikev2", "sstp" to "Sstp", "ssh" to "Ssh", "custom" to "Custom", "naive" to "Naive", "direct" to "Direct",
+        "chain" to "Chain", "autoselector" to "AutoSelector", "dnstt" to "Dnstt", "masterdns" to "MasterDns",
     )
 
     private const val TYPES_PACKAGE = "io.nekohasekai.sagernet.outbound.types."
@@ -153,6 +155,7 @@ object OutboundFactory {
         Protocol("openvpn", emptyList(), listOf("openvpn-client"), listOf("openvpn")),
         Protocol("openconnect", emptyList(), listOf("openconnect"), emptyList()),
         Protocol("ikev2", emptyList(), listOf("ikev2-client"), emptyList()),
+        Protocol("sstp", emptyList(), listOf("sstp-client"), emptyList()),
         Protocol("ssh", listOf("ssh://"), listOf("ssh"), listOf("ssh")),
         Protocol("naive", listOf("naive+https://", "naive+quic://"), listOf("naive"), emptyList()),
         // dnst:// links of the masterdns transport go to masterdns, see parseLink.

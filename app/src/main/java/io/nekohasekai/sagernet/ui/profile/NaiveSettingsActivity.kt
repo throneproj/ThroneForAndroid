@@ -4,6 +4,7 @@ import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
+import io.nekohasekai.sagernet.outbound.common.TLS_FRAGMENT_SEGMENT
 import io.nekohasekai.sagernet.outbound.types.Naive
 import io.nekohasekai.sagernet.outbound.types.NaiveChecks
 import io.nekohasekai.sagernet.ui.ValidationForm
@@ -32,7 +33,7 @@ class NaiveSettingsActivity : BindingSettingsActivity<Naive>() {
         // naive reads only server name, certificates, ECH and the fragment flag of the TLS block
         pbm.text("tls.server_name")
         pbm.text("tls.certificate")
-        pbm.tri("tls.fragment", "tls.fragment_unspecified")
+        pbm.defaultableText("tls.fragment_method", "tls.fragment_unspecified", "tls.fragment")
         pbm.bool("tls.ech.enabled")
         pbm.text("tls.ech.config")
         pbm.text("tls.ech.serverName")
@@ -97,9 +98,9 @@ class NaiveSettingsActivity : BindingSettingsActivity<Naive>() {
         multilineInput("extra_headers", "tls.certificate", "tls.ech.config")
         echInputs("tls.ech")
         onSwitch("tls.ech.enabled") { setVisible(it, "tls.ech.config", "tls.ech.queryTarget") }
-        // limited TLS: only the custom (dialer-level) fragment reaches naive (dialog_edit_profile.cpp:765)
+        // limited TLS: only the custom (dialer-level) fragment reaches naive, which stands in for segment alone
         if (DataStore.fragmentImplementation == "custom") {
-            presetTriSummary("tls.fragment", DataStore.fragmentDefaultOn)
+            presetFragmentSummary("tls.fragment", DataStore.fragmentDefaultMethod.takeIf { it == TLS_FRAGMENT_SEGMENT }.orEmpty())
         } else {
             findPreference<Preference>("tls.fragment")?.isEnabled = false
             fixedSummary("tls.fragment", R.string.preset_fragment_custom_only)

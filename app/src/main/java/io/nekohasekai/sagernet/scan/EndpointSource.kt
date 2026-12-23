@@ -22,6 +22,7 @@ import io.nekohasekai.sagernet.outbound.types.Mieru
 import io.nekohasekai.sagernet.outbound.types.OpenConnect
 import io.nekohasekai.sagernet.outbound.types.OpenVpn
 import io.nekohasekai.sagernet.outbound.types.Socks
+import io.nekohasekai.sagernet.outbound.types.Sstp
 import io.nekohasekai.sagernet.outbound.types.jsonIntOr
 
 /**
@@ -231,11 +232,14 @@ object EndpointSources {
             if (clone is OpenConnect && clone.tls.server_name.isEmpty()) clone.tls.server_name = original
             // Without a remote ID the core checks the server certificate against the address it dials; a PSK has no certificate.
             if (clone is Ikev2 && clone.remote_id.isEmpty() && clone.auth != IKEV2_AUTH_PSK) clone.remote_id = original
+            val originalPort = base.serverPort
+            val authority = if (originalPort > 0 && originalPort != 443) "$original:$originalPort" else original
+            // sing-sstp's default Host header is the dialed address, with the port unless it is 443.
+            if (clone is Sstp && clone.host.isEmpty()) clone.host = authority
             // The core sends the dialed address as :authority unless a Host header names another.
             if (clone is MasqueClient && clone.headers.filterIndexed { i, _ -> i % 2 == 0 }.none { it.equals("host", ignoreCase = true) }) {
-                val originalPort = base.serverPort
                 clone.headers.add("Host")
-                clone.headers.add(if (originalPort > 0 && originalPort != 443) "$original:$originalPort" else original)
+                clone.headers.add(authority)
             }
         }
 

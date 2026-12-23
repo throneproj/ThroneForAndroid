@@ -7,7 +7,6 @@ import androidx.preference.EditTextPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceCategory
 import androidx.preference.PreferenceDataStore
-import androidx.preference.SwitchPreference
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.database.DataStore
@@ -17,6 +16,7 @@ import io.nekohasekai.sagernet.database.preference.OnPreferenceDataStoreChangeLi
 import io.nekohasekai.sagernet.ktx.needReload
 import io.nekohasekai.sagernet.ktx.readableMessage
 import io.nekohasekai.sagernet.ktx.runOnMainDispatcher
+import io.nekohasekai.sagernet.outbound.common.TLS_FRAGMENT_SEGMENT
 import io.nekohasekai.sagernet.outbound.config.ExitThrough
 import io.nekohasekai.sagernet.ui.profile.ProfileSettingsActivity
 import io.nekohasekai.sagernet.ui.warp.WarpClient
@@ -131,12 +131,12 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
             false
         }
 
-        // editWarpAdvanced (dialog_manage_routes.cpp): the fallback delay only matters while the ClientHello is split.
-        val fragment = pref<SwitchPreference>(SettingsRegistry.WARP_API_TLS_FRAGMENT.key)
+        // editWarpAdvanced (dialog_manage_routes.cpp): only segment waits the fallback delay.
+        val fragment = pref<SimpleMenuPreference>(SettingsRegistry.WARP_API_TLS_FRAGMENT_METHOD.key)
         val fallbackDelay = pref<EditTextPreference>(SettingsRegistry.WARP_API_TLS_FRAGMENT_FALLBACK_DELAY.key)
-        fallbackDelay.isEnabled = fragment.isChecked
+        fallbackDelay.isEnabled = fragment.value == TLS_FRAGMENT_SEGMENT
         fragment.setOnPreferenceChangeListener { _, newValue ->
-            fallbackDelay.isEnabled = newValue as Boolean
+            fallbackDelay.isEnabled = newValue == TLS_FRAGMENT_SEGMENT
             validation.refresh()
             true
         }

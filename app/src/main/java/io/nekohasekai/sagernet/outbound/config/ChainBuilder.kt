@@ -74,7 +74,8 @@ private val SIDE_INSTANCE_ISOLATED_KEYS = setOf("inbounds", "api", "metrics", "r
 /** The endpoint types whose switch (the key) opens a TUN device of their own, as the pinned core's options name it. */
 private val SYSTEM_STACK_ENDPOINTS = mapOf(
     "wireguard" to "system", "openvpn-client" to "system", "openvpn-server" to "system", "openconnect" to "system",
-    "ikev2-client" to "system", "ikev2-server" to "system", "masque" to "system", "masque-client" to "system", "masque-server" to "system", "tailscale" to "system_interface",
+    "ikev2-client" to "system", "ikev2-server" to "system", "sstp-client" to "system", "sstp-server" to "system",
+    "masque" to "system", "masque-client" to "system", "masque-server" to "system", "tailscale" to "system_interface",
 )
 
 /** chainScan (generate.cpp:1204-1213). */

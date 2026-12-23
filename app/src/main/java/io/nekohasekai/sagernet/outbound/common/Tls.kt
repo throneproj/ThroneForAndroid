@@ -38,6 +38,12 @@ fun splitCipherSuites(value: String): MutableList<String> =
 /** tlsSpoofMethods (TLS.h). */
 private val TLS_SPOOF_METHODS = listOf("", "wrong-sequence", "wrong-checksum", "wrong-ack", "wrong-md5", "wrong-timestamp")
 
+/** The sing-box tls.fragment methods (TLS.h); an empty one is off. */
+const val TLS_FRAGMENT_SEGMENT = "segment"
+const val TLS_FRAGMENT_DISORDER = "disorder"
+const val TLS_FRAGMENT_RECORD = "record"
+val TLS_FRAGMENT_METHODS = listOf(TLS_FRAGMENT_SEGMENT, TLS_FRAGMENT_DISORDER, TLS_FRAGMENT_RECORD)
+
 /** tlsSecureCipherSuites (TLS.h): Go crypto/tls CipherSuites(), the only names sing-box accepts. */
 val TLS_SECURE_CIPHER_SUITES = listOf(
     "TLS_AES_128_GCM_SHA256", "TLS_AES_256_GCM_SHA384", "TLS_CHACHA20_POLY1305_SHA256",
@@ -358,6 +364,9 @@ object TlsChecks {
     }
 
     @JvmStatic
+    fun fragmentMethod(method: String): String = Validation.oneOf(method, TLS_FRAGMENT_METHODS)
+
+    @JvmStatic
     fun spoofMethod(method: String): String = Validation.oneOf(method, TLS_SPOOF_METHODS)
 
     /** Only the profile's own spoof SNI: the global preset is not the profile's to check. */
@@ -392,13 +401,6 @@ object TlsChecks {
         if (name.isEmpty() || Validation.ip(name).isEmpty()) return vtr(R.string.validation_tls_spoof_needs_domain)
         if (fake.equals(name, ignoreCase = true)) return vtr(R.string.validation_tls_spoof_same_sni)
         return ""
-    }
-
-    /** A uTLS client applies TLS fragment / record fragment and returns before it applies the spoof. */
-    @JvmStatic
-    fun spoofIgnored(spoof: Boolean, utls: Boolean, fragment: Boolean, recordFragment: Boolean): String {
-        if (!spoof || !utls || (!fragment && !recordFragment)) return ""
-        return vtr(R.string.validation_tls_spoof_ignored)
     }
 }
 
@@ -719,10 +721,10 @@ class Tls {
     @JvmField var client_key: MutableList<String> = ArrayList()
     @JvmField var client_key_path: String = ""
     @JvmField var handshake_timeout: String = ""
-    @JvmField var fragment: Boolean = false
+    /** One of [TLS_FRAGMENT_METHODS], "" is Off. */
+    @JvmField var fragment_method: String = ""
     @JvmField var fragment_unspecified: Boolean = true
     @JvmField var fragment_fallback_delay: String = ""
-    @JvmField var record_fragment: Boolean = false
     @JvmField var spoof: String = ""
     @JvmField var spoof_method: String = ""
     @JvmField var spoof_enabled: Boolean = false
@@ -735,7 +737,7 @@ class Tls {
 
     /** TLS.h saveFragmentState (0 = Keep Default, 1 = On, 2 = Off). */
     fun saveFragmentState(state: Int) {
-        fragment = state == 1
+        fragment_method = if (state == 1) TLS_FRAGMENT_SEGMENT else ""
         fragment_unspecified = state == 0
     }
 
@@ -746,11 +748,32 @@ class Tls {
         else -> TRI_STATE_OFF
     }
 
-    /** TLS::FragmentEffectivelyOn (TLS.cpp). */
-    fun fragmentEffectivelyOn(ctx: BuildContext): Boolean {
-        if (fragment) return true
-        if (fragment_unspecified) return ctx.fragmentDefaultOn
-        return false
+    /** TLS::EffectiveFragment (TLS.cpp). */
+    fun effectiveFragment(ctx: BuildContext): String = when {
+        !fragment_unspecified -> fragment_method
+        ctx.fragmentDefaultMethod in TLS_FRAGMENT_METHODS -> ctx.fragmentDefaultMethod
+        else -> ""
+    }
+
+    /** tlsFragmentFromText (TLS.cpp): before sing-box 1.15 the fragment was a flag, true is segment; null for a value it ignores. */
+    private fun fragmentFromText(value: String, field: String): String? {
+        val text = QtStrings.trimmed(value)
+        return when {
+            text == "true" -> TLS_FRAGMENT_SEGMENT
+            text == "false" -> ""
+            acceptOptional(field, TlsChecks.fragmentMethod(text), text) -> text
+            else -> null
+        }
+    }
+
+    /** tlsMergeRecordFragment (TLS.cpp): the legacy record flag only counts where no other method is set. */
+    private fun mergeRecordFragment(field: String) {
+        if (fragment_method.isEmpty()) {
+            fragment_method = TLS_FRAGMENT_RECORD
+            fragment_unspecified = false
+        } else {
+            ParseDiag.warn(field, vtr(R.string.validation_tls_fragment_both))
+        }
     }
 
     /** TLS::TlsTricksEffectivelyOn (TLS.cpp). */
@@ -807,7 +830,8 @@ class Tls {
             ),
         )
 
-        if (fragmentEffectivelyOn(ctx) && ctx.fragmentImplementation != "custom") {
+        if (!fragment_unspecified) issues.addIssue(Severity.Error, "tls.fragment", TlsChecks.fragmentMethod(fragment_method), fragment_method)
+        if (effectiveFragment(ctx) == TLS_FRAGMENT_SEGMENT && ctx.fragmentImplementation != "custom") {
             issues.addIssue(Severity.Error, "tls.fragment_fallback_delay", Validation.duration(fragment_fallback_delay), fragment_fallback_delay)
         }
 
@@ -865,14 +889,16 @@ class Tls {
         if (q.has("tls_client_certificate_path")) client_certificate_path = q.valueFully("tls_client_certificate_path")
         if (q.has("tls_client_key")) client_key = QtStrings.split(q.valueFully("tls_client_key"), ",")
         if (q.has("tls_client_key_path")) client_key_path = q.valueFully("tls_client_key_path")
+        fragment_method = ""
+        fragment_unspecified = true
         if (q.has("tls_fragment")) {
-            fragment = q.valueFully("tls_fragment") == "true"
-            fragment_unspecified = false
-        } else {
-            fragment_unspecified = true
+            fragmentFromText(q.valueFully("tls_fragment"), "tls_fragment")?.let {
+                fragment_method = it
+                fragment_unspecified = false
+            }
         }
         fragment_fallback_delay = checked("tls_fragment_fallback_delay", fragment_fallback_delay) { Validation.duration(it) }
-        if (q.has("tls_record_fragment")) record_fragment = q.valueFully("tls_record_fragment") == "true"
+        if (q.valueFully("tls_record_fragment") == "true") mergeRecordFragment("tls_record_fragment")
         if (q.has("tls_spoof")) spoof = QtStrings.trimmed(q.valueFully("tls_spoof"))
         spoof_method = checked("tls_spoof_method", spoof_method) { TlsChecks.spoofMethod(it) }
         if (q.has("tls_spoof_enabled")) {
@@ -938,14 +964,23 @@ class Tls {
         if (obj.contains("client_key")) client_key = tlsPemLines(obj["client_key"], "tls.client_key")
         if (obj.contains("client_key_path")) client_key_path = obj.string("client_key_path")
         handshake_timeout = checked("handshake_timeout", handshake_timeout) { Validation.duration(it) }
-        if (obj.contains("fragment")) {
-            fragment = obj.bool("fragment")
-            fragment_unspecified = false
-        } else {
-            fragment_unspecified = true
+        fragment_method = ""
+        fragment_unspecified = true
+        when (val value = obj["fragment"]) {
+            is Boolean -> {
+                fragment_method = if (value) TLS_FRAGMENT_SEGMENT else ""
+                fragment_unspecified = false
+            }
+            is String -> {
+                val method = QtStrings.trimmed(value)
+                if (!importing || acceptOptional("tls.fragment", TlsChecks.fragmentMethod(method), method)) {
+                    fragment_method = method
+                    fragment_unspecified = false
+                }
+            }
         }
         fragment_fallback_delay = checked("fragment_fallback_delay", fragment_fallback_delay) { Validation.duration(it) }
-        if (obj.contains("record_fragment")) record_fragment = obj.bool("record_fragment")
+        if (obj.bool("record_fragment")) mergeRecordFragment("tls.record_fragment")
         if (obj.contains("spoof")) spoof = obj.string("spoof")
         spoof_method = checked("spoof_method", spoof_method) { TlsChecks.spoofMethod(it) }
         if (obj.contains("spoof_enabled")) {
@@ -1017,9 +1052,18 @@ class Tls {
         if (client_certificate_path.isNotEmpty()) q.add("tls_client_certificate_path" to client_certificate_path)
         if (client_key.isNotEmpty()) q.add("tls_client_key" to client_key.joinToString(","))
         if (client_key_path.isNotEmpty()) q.add("tls_client_key_path" to client_key_path)
-        if (!fragment_unspecified) q.add("tls_fragment" to if (fragment) "true" else "false")
+        if (!fragment_unspecified) {
+            // segment and record keep the flags older readers know
+            q.add(
+                "tls_fragment" to when (fragment_method) {
+                    TLS_FRAGMENT_SEGMENT -> "true"
+                    TLS_FRAGMENT_DISORDER -> TLS_FRAGMENT_DISORDER
+                    else -> "false"
+                }
+            )
+            if (fragment_method == TLS_FRAGMENT_RECORD) q.add("tls_record_fragment" to "true")
+        }
         if (fragment_fallback_delay.isNotEmpty()) q.add("tls_fragment_fallback_delay" to fragment_fallback_delay)
-        if (record_fragment) q.add("tls_record_fragment" to "true")
         if (!spoof_unspecified) q.add("tls_spoof_enabled" to if (spoof_enabled) "true" else "false")
         if (spoof.isNotEmpty()) {
             q.add("tls_spoof" to spoof)
@@ -1054,9 +1098,8 @@ class Tls {
         if (client_key.isNotEmpty()) obj["client_key"] = JsonValues.stringArray(client_key)
         if (client_key_path.isNotEmpty()) obj["client_key_path"] = client_key_path
         if (handshake_timeout.isNotEmpty()) obj["handshake_timeout"] = handshake_timeout
-        if (!fragment_unspecified) obj["fragment"] = fragment
+        if (!fragment_unspecified) obj["fragment"] = fragment_method
         if (fragment_fallback_delay.isNotEmpty()) obj["fragment_fallback_delay"] = fragment_fallback_delay
-        if (record_fragment) obj["record_fragment"] = record_fragment
         if (!spoof_unspecified) obj["spoof_enabled"] = spoof_enabled
         if (spoof.isNotEmpty()) {
             obj["spoof"] = spoof
@@ -1108,12 +1151,12 @@ class Tls {
         if (client_key.isNotEmpty()) obj["client_key"] = JsonValues.stringArray(client_key)
         if (client_key_path.isNotEmpty()) obj["client_key_path"] = client_key_path
         if (handshake_timeout.isNotEmpty()) obj["handshake_timeout"] = handshake_timeout
-        // the "custom" implementation is emitted at the dialer level by Outbound.baseBuild instead
-        if (fragmentEffectivelyOn(ctx) && ctx.fragmentImplementation != "custom") {
-            obj["fragment"] = true
-            if (fragment_fallback_delay.isNotEmpty()) obj["fragment_fallback_delay"] = fragment_fallback_delay
+        // the "custom" implementation stands in for segment at the dialer level, in Outbound.baseBuild
+        val method = effectiveFragment(ctx)
+        if (method.isNotEmpty() && (method != TLS_FRAGMENT_SEGMENT || ctx.fragmentImplementation != "custom")) {
+            obj["fragment"] = method
+            if (method == TLS_FRAGMENT_SEGMENT && fragment_fallback_delay.isNotEmpty()) obj["fragment_fallback_delay"] = fragment_fallback_delay
         }
-        if (record_fragment) obj["record_fragment"] = record_fragment
         if (tlsTricksEffectivelyOn(ctx)) obj["tls_tricks"] = jsonObjectOf("mixedcase_sni" to true)
         ech.build(ctx).let { if (it.isNotEmpty()) obj["ech"] = it }
         val utlsObj = utls.build(ctx)

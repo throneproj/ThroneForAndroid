@@ -22,7 +22,7 @@ private val UNMODELLED_DIAL_KEYS = listOf("detour", "tls_fragment")
 /** dialFieldsRule (DialFields.cpp). */
 private fun dialFieldsRule(key: String, value: String): String = when {
     key.endsWith("connect_timeout") -> Validation.duration(value)
-    key.endsWith("inet4_bind_address") -> Validation.ip(value, Family.V4, Empty.Allowed)
+    key.endsWith("inet4_bind_address") -> DialChecks.bindAddress4(value)
     else -> DialChecks.bindAddress6(value)
 }
 
@@ -37,13 +37,19 @@ private fun dialFieldsReportUnmodelled(obj: JsonObject) {
 
 /** The Checks of DialFields.h. */
 object DialChecks {
-    /** An IPv6 literal; a zone (fe80::1%eth0) is allowed, as netip.ParseAddr takes it. */
+    /** An address, or a prefix each connection takes a random address from. */
+    @JvmStatic
+    fun bindAddress4(text: String): String = Validation.cidr(text, Family.V4, true, Empty.Allowed)
+
+    /** Like [bindAddress4]; a bare address may have a zone (fe80::1%eth0), as netip.ParseAddr takes it. */
     @JvmStatic
     fun bindAddress6(text: String): String {
         val t = QtStrings.trimmed(text)
         val zone = t.indexOf('%')
-        if (zone > 0 && zone < t.length - 1 && !t.substring(zone + 1).contains(':')) return Validation.ip(t.substring(0, zone), Family.V6)
-        return Validation.ip(t, Family.V6, Empty.Allowed)
+        if (zone > 0 && zone < t.length - 1 && !t.substring(zone + 1).contains(':') && !t.contains('/')) {
+            return Validation.ip(t.substring(0, zone), Family.V6)
+        }
+        return Validation.cidr(t, Family.V6, true, Empty.Allowed)
     }
 }
 

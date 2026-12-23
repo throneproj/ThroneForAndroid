@@ -392,8 +392,10 @@
     <string name="certificate_sha256_hint">SHA-256 of the server\'s whole certificate in base64, one per line (pcs in share links). A match replaces CA verification, so a self-signed certificate works. Cannot be combined with custom certificates.</string>
     <string name="certificate_public_key_sha256">Certificate public key SHA256</string>
     <string name="tls_fragment">TLS Client Hello fragment</string>
+    <string name="tls_fragment_method_segment">Segment</string>
+    <string name="tls_fragment_method_disorder">Disorder</string>
+    <string name="tls_fragment_method_record">Record</string>
     <string name="tls_fragment_fallback_delay">Fragment fallback delay</string>
-    <string name="tls_record_fragment">TLS record fragment</string>
     <string name="tls_tricks">TLS tricks</string>
     <string name="enable_reality">Enable REALITY</string>
     <string name="reality_public_key">REALITY public key</string>
@@ -615,6 +617,10 @@
     <string name="ikev2_post_quantum_required">Required</string>
     <string name="ikev2_ike_lifetime">IKE lifetime</string>
     <string name="ikev2_child_lifetime">Child lifetime</string>
+    <string name="sstp_mppe">MPPE encryption</string>
+    <string name="sstp_auth_methods">Sign-in methods</string>
+    <string name="sstp_auth_methods_any">Every method the credentials allow</string>
+    <string name="sstp_inner_tls">Inner TLS</string>
     <string name="custom_config_type">Config type</string>
     <string name="action_vless">VLESS</string>
     <string name="action_vless_xray">VLESS (Xray)</string>
@@ -664,6 +670,7 @@
     <string name="action_openvpn">OpenVPN</string>
     <string name="action_openconnect">OpenConnect</string>
     <string name="action_ikev2" translatable="false">IKEv2</string>
+    <string name="action_sstp" translatable="false">SSTP</string>
     <string name="edit_as_json">Edit as JSON</string>
     <string name="raw_json_invalid">The JSON is not a valid profile of this type</string>
     <string name="project_website">Project website</string>
@@ -758,6 +765,8 @@
     <string name="underlying_dns">Local override</string>
     <string name="underlying_dns_sum">An IP address used as the local DNS where the system resolver cannot be used</string>
     <string name="dns_final_out">Default DNS server</string>
+    <string name="dns_final_auto">Auto</string>
+    <string name="dns_final_auto_sum">Auto: direct for a profile that proxies only listed sites, otherwise remote.</string>
     <string name="fakeip_disable_ipv6">FakeIP: disable IPv6</string>
     <string name="fakeip_disable_ipv6_sum">Hand out no fake IPv6 addresses; AAAA queries are answered empty</string>
     <string name="dns_use_hosts">Respect hosts file</string>
@@ -1069,6 +1078,7 @@
     <string name="route_rule_process_path_regex">Process path regex (desktop only)</string>
     <string name="route_rule_wifi_ssid">Wi-Fi SSID</string>
     <string name="route_rule_wifi_bssid">Wi-Fi BSSID</string>
+    <string name="route_rule_gateway_mac">Gateway MAC</string>
     <string name="route_rule_unset">Not set</string>
     <string name="route_rule_any">Any</string>
     <string name="route_rule_invalid_title">Invalid rule</string>
@@ -1517,7 +1527,7 @@
     <string name="autosel_skip_full_config">full config profile</string>
     <string name="autosel_skip_malformed">config does not parse</string>
     <string name="autosel_skip_tailscale">Tailscale profile</string>
-    <string name="autosel_skip_management">OpenVPN, OpenConnect or IKEv2 profile</string>
+    <string name="autosel_skip_management">OpenVPN, OpenConnect, IKEv2 or SSTP profile</string>
     <string name="autosel_skip_name">filtered out by name</string>
     <string name="autosel_skip_country">filtered out by country</string>
     <string name="autosel_skip_xray_chained">Xray full config cannot be combined with the group\'s proxies</string>
@@ -1715,17 +1725,16 @@
     <string name="preset_zero_default">0 = preset (%s)</string>
     <string name="preset_insecure_forced">Forced on by \"Always allow insecure\" in Settings › Core</string>
     <string name="preset_fragment_custom_only">Needs the custom fragment implementation (Settings › Presets)</string>
-    <string name="preset_fallback_delay_unused">Not used by the custom fragment implementation (Settings › Presets)</string>
     <string name="preset_quic_note">Empty fields fall back to the global values in Settings › Presets</string>
 
     <!-- Settings › Presets -->
     <string name="preset_mux_default_on_sum">Multiplex profiles whose Multiplex setting is left on \"Keep default\"</string>
     <string name="preset_xray_mux_default_on_sum">Multiplex Xray profiles whose Mux setting is left on \"Keep default\"</string>
-    <string name="preset_fragment_implementation_sum">%s\nWhich ClientHello fragmentation profiles use: built-in (sing-box tls.fragment) or custom (dialer-level fragmentation)</string>
+    <string name="preset_fragment_default_method_sum">%s\nMethod for profiles left on \"Keep default\". Disorder needs a direct connection.</string>
+    <string name="preset_fragment_implementation_sum">%s\nHow Segment splits: built-in (sing-box) or custom (Hiddify)</string>
     <string name="preset_fragment_size_message">Custom implementation only: bytes per ClientHello fragment, as a range min-max (e.g. 10-100).</string>
     <string name="preset_fragment_sleep_message">Custom implementation only: milliseconds to sleep between fragment bursts, as a range min-max (e.g. 2-5).</string>
     <string name="preset_custom_implementation_only">Custom implementation only</string>
-    <string name="preset_fragment_default_on_sum">Fragment profiles whose Fragment setting is left on \"Keep default\"</string>
     <string name="preset_tls_tricks_default_on_sum">Mixed-case SNI for profiles whose TLS tricks setting is left on \"Keep default\"</string>
     <string name="preset_h2_quic_note">Used by Hysteria, Hysteria2, TUIC and MASQUE profiles that leave a field empty. Empty keeps the core\'s default.</string>
     <string name="preset_pmtud_default_on_sum">For profiles whose setting is left on \"Keep default\"</string>
@@ -1855,8 +1864,8 @@
     <string name="route_raw_notice">This raw routing profile was made on Throne desktop. It is kept unchanged so that backups give it back to the desktop; Android cannot edit or use it.</string>
     <string name="route_raw_fallback_log">The raw routing profile \"%1$s\" from Throne desktop cannot be used on Android; routing with \"%2$s\" instead.</string>
     <plurals name="route_endpoints_notice">
-        <item quantity="one">%d desktop endpoint profile (OpenVPN / OpenConnect / IKEv2) is kept with this routing profile but not run on Android.</item>
-        <item quantity="other">%d desktop endpoint profiles (OpenVPN / OpenConnect / IKEv2) are kept with this routing profile but not run on Android.</item>
+        <item quantity="one">%d desktop endpoint profile (OpenVPN / OpenConnect / IKEv2 / SSTP) is kept with this routing profile but not run on Android.</item>
+        <item quantity="other">%d desktop endpoint profiles (OpenVPN / OpenConnect / IKEv2 / SSTP) are kept with this routing profile but not run on Android.</item>
     </plurals>
 
     <!-- updater and logs -->
@@ -2074,10 +2083,8 @@
 
     <!-- A4 routing/DNS -->
     <string name="route_rule_tls_fragment">TLS fragment</string>
-    <string name="route_rule_tls_fragment_sum">Split the TLS handshake into several TCP segments to get past simple SNI filters</string>
     <string name="route_rule_tls_fragment_fallback_delay">TLS fragment fallback delay</string>
     <string name="route_rule_tls_fragment_fallback_delay_hint">How long to wait between segments when the wait cannot be measured, as a duration such as 500ms (the default)</string>
-    <string name="route_rule_tls_record_fragment_sum">Split the TLS handshake into several TLS records</string>
     <string name="picker_copy_to_proxied_apps">Copy to Apps VPN mode</string>
     <string name="picker_copy_none">No apps to copy: Unknown apps cannot be listed in Apps VPN mode</string>
     <string name="picker_copy_done">Apps VPN mode updated. Reload the service to apply it.</string>
@@ -2384,8 +2391,8 @@
     <string name="validation_tls_client_pair">Set the client certificate and the client key together.</string>
     <string name="validation_tls_spoof_needs_sni">TLS spoof needs an SNI. Turn off Disable SNI, or set TLS Spoof to Off.</string>
     <string name="validation_tls_spoof_needs_domain">TLS spoof needs a domain name as the SNI. Enter one in SNI, or set TLS Spoof to Off.</string>
+    <string name="validation_tls_fragment_both">TLS fragment and record fragment cannot both be on, so record fragment was ignored.</string>
     <string name="validation_tls_spoof_same_sni">The spoof SNI must differ from the real SNI.</string>
-    <string name="validation_tls_spoof_ignored">TLS spoof is skipped while TLS fragment or record fragment is on with a uTLS fingerprint.</string>
     <string name="validation_tls_reality_pqv">sing-box cannot verify the REALITY ML-DSA-65 key, and ignoring it would weaken the server check. Only VLESS profiles running on Xray support it.</string>
     <string name="validation_tls_reality_short_id_build">The REALITY short ID is invalid: it must be at most 16 hexadecimal characters, an even number of them.</string>
     <string name="validation_transport_headers_pairs">The headers must alternate names and values separated by |, for example User-Agent|curl, so they were ignored.</string>
@@ -2597,6 +2604,11 @@
     <string name="validation_ikev2_nat_port_ignored">Only the UDP transport uses this port, so it is ignored.</string>
     <string name="validation_ikev2_tcp_fallback_ignored">The TCP transport has nothing to fall back from, so this is ignored.</string>
     <string name="validation_ikev2_tcp_fallback_port_ignored">Only TCP fallback uses this port, so it is ignored.</string>
+    <string name="validation_sstp_tls_forced">SSTP always runs over TLS, so TLS was turned on.</string>
+    <string name="validation_sstp_eap_tls_certificate">EAP-TLS needs a client certificate.</string>
+    <string name="validation_sstp_peap_credentials">PEAP needs a username and password or a client certificate.</string>
+    <string name="validation_sstp_method_password">Methods other than EAP-TLS and PEAP need a username and password.</string>
+    <string name="validation_sstp_inner_tls">With a client certificate the inner TLS no longer uses the TLS certificate, pin or insecure settings; set its own under Inner TLS.</string>
     <string name="validation_ovpn_interval_min">Must be 0 or at least 1s.</string>
     <string name="validation_ovpn_cipher_colons">Separate the ciphers with commas, not colons.</string>
     <string name="validation_ovpn_cipher_name">Not an OpenVPN cipher name. Use a name such as AES-256-GCM, CHACHA20-POLY1305 or AES-256-CBC.</string>
@@ -2605,7 +2617,7 @@
     <string name="validation_ovpn_eku">Use a name such as TLS Web Server Authentication or an OID such as 1.3.6.1.5.5.7.3.1.</string>
     <string name="validation_ovpn_empty_entry">Remove the empty entry between two colons.</string>
     <string name="validation_ovpn_tls_cipher">\"%1$s\" is not a TLS 1.2 cipher suite the core supports, for example ECDHE-RSA-AES256-GCM-SHA384.</string>
-    <string name="validation_ovpn_tls_group">\"%1$s\" is not a TLS group the core supports. Use X25519, P-256, P-384 or P-521, separated by colons.</string>
+    <string name="validation_ovpn_tls_group">\"%1$s\" is not a TLS group the core supports. Use X25519, X25519MLKEM768, P-256, P-384 or P-521, separated by colons.</string>
     <string name="validation_ovpn_fragment">Must be 0 (off) or at least 68.</string>
     <string name="validation_ovpn_remote_brackets">Write the IPv6 address without brackets.</string>
     <string name="validation_ovpn_static_unused">Static key mode does not use this setting; clear it or switch the mode to TLS.</string>
@@ -2779,9 +2791,10 @@
     <string name="validation_route_process_name_path">Write only the program\'s file name, such as chrome.exe; a name with a path never matches. Match a full path with a process path condition instead.</string>
     <string name="validation_route_process_path_absolute">Write the full path, such as C:\\Program Files\\App\\app.exe or /usr/bin/app.</string>
     <string name="validation_route_rule_set_unknown">Unknown rule-set. Use a built-in name such as geosite-google, or an http(s) URL of a .srs or .json rule-set file.</string>
-    <string name="validation_route_fragment_exclusive">A route-options rule cannot turn on both tls_fragment and tls_record_fragment; keep one, or use a route rule, which accepts both.</string>
-    <string name="validation_route_options_empty">A route-options rule must set at least one option: override_address, override_port, tls_fragment, tls_record_fragment or tls_spoof.</string>
-    <string name="validation_route_fallback_delay_unused">Has no effect unless tls_fragment is on.</string>
+    <string name="validation_route_options_empty">A route-options rule must set at least one option: override_address, override_port, tls_fragment or tls_spoof.</string>
+    <string name="validation_route_rule_record_ignored">Rule \"%1$s\": tls_fragment and tls_record_fragment cannot both be on, so tls_record_fragment was ignored.</string>
+    <string name="validation_route_disorder_proxied">Disorder needs a direct outbound; through a proxy every connection fails.</string>
+    <string name="validation_route_fallback_delay_unused">Has no effect unless tls_fragment is segment.</string>
     <string name="validation_route_no_drop_unused">Has no effect with the drop method.</string>
     <string name="validation_route_ignored_by_action">A %1$s rule ignores it; it applies only to these actions: %2$s.</string>
     <string name="validation_route_matches_all">This rule has no match conditions, so it matches all traffic.</string>
@@ -2822,6 +2835,7 @@
     <string name="validation_chain_xray_full_config_mixed">A custom Xray config cannot share a chain with other Xray profiles.</string>
     <string name="validation_chain_xray_full_config_last">A custom Xray config can only be the final hop; move it to the top of the list.</string>
     <string name="validation_chain_transitions">The chain switches between sing-box and Xray too often; keep the Xray hops together, between sing-box hops.</string>
+    <string name="validation_chain_disorder_hop">Hop %1$d uses TLS fragment Disorder, which works only on the top hop.</string>
     <plurals name="validation_chain_dropped">
         <item quantity="one">%1$d hop no longer exists, so it was left out; saving removes it.</item>
         <item quantity="other">%1$d hops no longer exist, so they were left out; saving removes them.</item>
@@ -2854,7 +2868,7 @@
     <string name="dns_route_override_note">The current routing profile \"%1$s\" uses its own DNS servers, so the servers and behaviour below apply only to other routing profiles.</string>
     <string name="validation_route_dns_remote">Remote DNS \"%1$s\": %2$s</string>
     <string name="validation_route_dns_direct">Direct DNS \"%1$s\": %2$s</string>
-    <string name="validation_route_dns_final">The default DNS server must be remote or direct, not \"%1$s\".</string>
+    <string name="validation_route_dns_final">The default DNS server must be auto, remote or direct, not \"%1$s\".</string>
     <string name="validation_route_dns_dropped">The profile\'s own DNS settings were dropped, so it uses the global ones: %1$s</string>
     <string name="route_dns_global_servers">Remote %1$s, direct %2$s</string>
     <string name="validation_dns_server_item">Server %1$s (\"%2$s\"): %3$s</string>
@@ -3129,9 +3143,6 @@
     <string name="compound_test_fastest">Compound test: only the %1$d fastest of %2$d profiles go on to the service check.</string>
     <string name="compound_test_services_passed">Compound test: %1$d of %2$d profiles reach the chosen services.</string>
     <string name="compound_test_finished">Compound test finished!</string>
-    <string name="route_rule_tls_fragment_handshake">Handshake</string>
-    <string name="route_rule_tls_fragment_records">Records</string>
-    <string name="route_rule_tls_fragment_both">Handshake + records</string>
     <string name="backup_part_ip_lists">IP lists and scans</string>
     <!-- profile rows and the group menu: restorable order, results per kind -->
     <string name="profiles_sort_original">Original order</string>

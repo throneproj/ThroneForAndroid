@@ -120,10 +120,10 @@ internal object RouteRuleChecks {
         "process_path_regex" to R.string.route_rule_process_path_regex,
         "wifi_ssid" to R.string.route_rule_wifi_ssid,
         "wifi_bssid" to R.string.route_rule_wifi_bssid,
+        "gateway_mac_address" to R.string.route_rule_gateway_mac,
         "override_address" to R.string.route_rule_override_address,
         "override_port" to R.string.route_rule_override_port,
         "tls_fragment" to R.string.route_rule_tls_fragment,
         "tls_fragment_fallback_delay" to R.string.route_rule_tls_fragment_fallback_delay,
-        "tls_record_fragment" to R.string.route_rule_tls_fragment,
     )
 }

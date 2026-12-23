@@ -756,9 +756,10 @@ class RouteProfileActivity : ThemedActivity(R.layout.layout_route_profile) {
         init {
             val entries = resources.getStringArray(R.array.dns_final_out_entries)
             val values = resources.getStringArray(R.array.dns_final_out_values)
-            binding.finalRemote.text = entries[0]
-            binding.finalDirect.text = entries[1]
-            finalChips = mapOf(R.id.final_remote to values[0], R.id.final_direct to values[1])
+            binding.finalAuto.text = entries[0]
+            binding.finalRemote.text = entries[1]
+            binding.finalDirect.text = entries[2]
+            finalChips = mapOf(R.id.final_auto to values[0], R.id.final_remote to values[1], R.id.final_direct to values[2])
 
             binding.mode.setOnCheckedChangeListener { _, id ->
                 if (!updating) setCustomDns(id == R.id.mode_custom)
@@ -778,6 +779,7 @@ class RouteProfileActivity : ThemedActivity(R.layout.layout_route_profile) {
             // The desktop's tooltips.
             TooltipCompat.setTooltipText(binding.remoteDnsDisableIpv6, getString(R.string.dns_disable_ipv6_sum))
             TooltipCompat.setTooltipText(binding.directDnsDisableIpv6, getString(R.string.dns_disable_ipv6_sum))
+            TooltipCompat.setTooltipText(binding.finalAuto, getString(R.string.dns_final_auto_sum))
             TooltipCompat.setTooltipText(binding.enableDnsRouting, getString(R.string.dns_routing_message))
             TooltipCompat.setTooltipText(binding.enableFakedns, getString(R.string.fakedns_message))
             TooltipCompat.setTooltipText(binding.fakeipDisableIpv6, getString(R.string.fakeip_disable_ipv6_sum))
@@ -820,7 +822,7 @@ class RouteProfileActivity : ThemedActivity(R.layout.layout_route_profile) {
             binding.remoteDnsDisableIpv6.isChecked = draft.remoteDnsDisableIpv6
             if (binding.directDns.text.toString() != draft.directDns) binding.directDns.setText(draft.directDns)
             binding.directDnsDisableIpv6.isChecked = draft.directDnsDisableIpv6
-            binding.finalOut.check(finalChips.entries.firstOrNull { it.value == draft.dnsFinalOut }?.key ?: R.id.final_remote)
+            binding.finalOut.check(finalChips.entries.firstOrNull { it.value == draft.dnsFinalOut }?.key ?: R.id.final_auto)
             binding.enableDnsRouting.isChecked = draft.enableDnsRouting
             binding.enableFakedns.isChecked = draft.fakeDns
             binding.fakeipDisableIpv6.isChecked = draft.fakeIpDisableIpv6

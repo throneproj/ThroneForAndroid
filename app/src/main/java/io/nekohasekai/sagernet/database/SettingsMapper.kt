@@ -164,7 +164,7 @@ object SettingsMapper {
         muxBrutalUpMbps = DataStore.muxBrutalUpMbps,
         muxBrutalDownMbps = DataStore.muxBrutalDownMbps,
         fragmentImplementation = DataStore.fragmentImplementation,
-        fragmentDefaultOn = DataStore.fragmentDefaultOn,
+        fragmentDefaultMethod = DataStore.fragmentDefaultMethod,
         fragmentSize = DataStore.fragmentSize.ifBlank { SettingsRegistry.FRAGMENT_SIZE.default },
         fragmentSleep = DataStore.fragmentSleep.ifBlank { SettingsRegistry.FRAGMENT_SLEEP.default },
         tlsTricksDefaultOn = DataStore.tlsTricksDefaultOn,

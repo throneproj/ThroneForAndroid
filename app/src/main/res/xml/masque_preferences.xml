@@ -94,19 +94,15 @@
             app:icon="@drawable/ic_baseline_shuffle_24"
             app:key="tls.fragment"
             app:title="@string/tls_fragment"
-            app:entries="@array/tri_state_entry"
-            app:entryValues="@array/int_array_3"
-            app:defaultValue="0"
+            app:entries="@array/tls_fragment_state_entries"
+            app:entryValues="@array/tls_fragment_state_values"
+            app:defaultValue="default"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
             app:icon="@drawable/ic_baseline_timelapse_24"
             app:key="tls.fragment_fallback_delay"
             app:title="@string/tls_fragment_fallback_delay"
             app:useSimpleSummaryProvider="true" />
-        <SwitchPreference
-            app:icon="@drawable/ic_baseline_shuffle_24"
-            app:key="tls.record_fragment"
-            app:title="@string/tls_record_fragment" />
         <moe.matsuri.nb4a.ui.SimpleMenuPreference
             app:icon="@drawable/ic_baseline_tune_24"
             app:key="tls.tls_tricks"

@@ -104,6 +104,7 @@ internal object RouteTexts {
         if (rule.network_is_expensive) parts.add(context.getString(R.string.route_summary_metered))
         list("ssid", rule.wifi_ssid)
         list("bssid", rule.wifi_bssid)
+        list("gateway mac", rule.gateway_mac_address)
         if (parts.isEmpty()) {
             parts.add(context.getString(R.string.route_summary_no_conditions))
         }

@@ -15,22 +15,21 @@ data class RouteDns(
     val remoteDnsDisableIpv6: Boolean = false,
     val directDns: String = "localhost",
     val directDnsDisableIpv6: Boolean = false,
-    val dnsFinalOut: String = "remote",
+    val dnsFinalOut: String = FINAL_AUTO,
     val enableDnsRouting: Boolean = true,
     val fakeDns: Boolean = false,
     val fakeIpDisableIpv6: Boolean = false,
 ) {
-    /** RouteDns::ToJson (RouteProfile.cpp). */
+    /** RouteDns::ToJson (RouteProfile.cpp). Older versions refuse "auto" but read a missing key as remote. */
     fun toJson(): JsonObject = jsonObjectOf(
         "remote_dns" to remoteDns,
         "remote_dns_disable_ipv6" to remoteDnsDisableIpv6,
         "direct_dns" to directDns,
         "direct_dns_disable_ipv6" to directDnsDisableIpv6,
-        "dns_final_out" to dnsFinalOut,
         "enable_dns_routing" to enableDnsRouting,
         "fake_dns" to fakeDns,
         "fakeip_disable_ipv6" to fakeIpDisableIpv6,
-    )
+    ).also { if (dnsFinalOut != FINAL_AUTO) it["dns_final_out"] = dnsFinalOut }
 
     /** RouteDns::Problem: why the core could not use it; "" when it can. */
     fun problem(): String {
@@ -38,11 +37,17 @@ data class RouteDns(
         if (remote.isNotEmpty()) return vtr(R.string.validation_route_dns_remote, remoteDns, remote)
         val direct = DnsServers.dnsAddressListProblem(directDns)
         if (direct.isNotEmpty()) return vtr(R.string.validation_route_dns_direct, directDns, direct)
-        if (dnsFinalOut != "remote" && dnsFinalOut != "direct") return vtr(R.string.validation_route_dns_final, dnsFinalOut)
+        if (dnsFinalOut !in FINAL_OUTS) return vtr(R.string.validation_route_dns_final, dnsFinalOut)
         return ""
     }
 
     companion object {
+        /** Direct for a profile that proxies only listed sites ([RouteProfile.proxiesOnlyListedSites]), else remote. */
+        const val FINAL_AUTO = "auto"
+
+        @JvmField
+        val FINAL_OUTS = listOf(FINAL_AUTO, "remote", "direct")
+
         /** RouteDns::FromJson: an absent key, or one of another JSON type, keeps its default; the servers are trimmed. */
         @JvmStatic
         fun fromJson(obj: JsonObject): RouteDns {

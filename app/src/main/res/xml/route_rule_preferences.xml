@@ -156,11 +156,11 @@
             app:title="@string/route_rule_override_port"
             app:useSimpleSummaryProvider="true" />
         <moe.matsuri.nb4a.ui.SimpleMenuPreference
-            app:defaultValue="0"
-            app:entries="@array/route_rule_tls_fragment_entries"
-            app:entryValues="@array/int_array_4"
+            app:entries="@array/tls_fragment_method_entries"
+            app:entryValues="@array/tls_fragment_method_values"
             app:key="tls_fragment"
-            app:title="@string/route_rule_tls_fragment" />
+            app:title="@string/route_rule_tls_fragment"
+            app:useSimpleSummaryProvider="true" />
         <EditTextPreference
             app:dialogMessage="@string/route_rule_tls_fragment_fallback_delay_hint"
             app:key="tls_fragment_fallback_delay"
@@ -198,6 +198,10 @@
             app:dialogMessage="@string/route_rule_lines_hint"
             app:key="wifi_bssid"
             app:title="@string/route_rule_wifi_bssid" />
+        <EditTextPreference
+            app:dialogMessage="@string/route_rule_lines_hint"
+            app:key="gateway_mac_address"
+            app:title="@string/route_rule_gateway_mac" />
     </PreferenceCategory>
 
 </PreferenceScreen>

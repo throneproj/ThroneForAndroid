@@ -19,6 +19,7 @@ object ProfileJson {
         "socks" to rootKeys("uot"),
         "openconnect" to rootKeys("only_advertised_routes", "otp_profile_id", "server_path", "tunnel_dns"),
         "ikev2" to rootKeys("auth", "only_advertised_routes", "tunnel_dns"),
+        "sstp" to rootKeys("only_advertised_routes", "tunnel_dns"),
         "openvpn" to rootKeys("only_advertised_routes", "otp_profile_id", "tunnel_dns"),
     )
 
@@ -41,7 +42,7 @@ object ProfileJson {
 
     fun relaxations(outbound: Outbound) = JsonRelaxations(
         extraKeys = TLS_KEYS + (THRONE_KEYS[outbound.type] ?: emptyList()),
-        typeAliases = mapOf("openvpn" to "openvpn-client", "ikev2" to "ikev2-client"),
+        typeAliases = mapOf("openvpn" to "openvpn-client", "ikev2" to "ikev2-client", "sstp" to "sstp-client"),
         unknownKeysAsWarnings = true,
     )
 }

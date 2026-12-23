@@ -1,5 +1,7 @@
 package io.nekohasekai.sagernet.outbound.config
 
+import io.nekohasekai.sagernet.route.RouteDns
+
 /**
  * Every setting the config skeleton reads (include/database/SettingsRepo.h), with the desktop default. Each field
  * names the desktop key; database.SettingsMapper fills it from the DataStore property of that key (lowerCamelCase).
@@ -103,8 +105,8 @@ data class GeneratorSettings(
     val dnsReverseMapping: Boolean = false,
     /** dns_object: the raw dns section used when BuildContext.useDnsObject is set without routeOwnsDns (not in tests). */
     val dnsObject: String = "",
-    /** dns_final_out: "remote" or "direct". */
-    val dnsFinalOut: String = "remote",
+    /** dns_final_out: "auto", "remote" or "direct" ([RouteDns.FINAL_OUTS]). */
+    val dnsFinalOut: String = RouteDns.FINAL_AUTO,
     val dnsOptimistic: Boolean = false,
     val dnsOptimisticTimeout: String = "",
     val dnsQueryTimeout: String = "",

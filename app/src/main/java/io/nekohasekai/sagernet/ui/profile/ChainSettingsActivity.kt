@@ -33,10 +33,12 @@ import io.nekohasekai.sagernet.bg.test.ChainStepResult
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.ProfileManager
 import io.nekohasekai.sagernet.database.ProxyEntity
+import io.nekohasekai.sagernet.database.SettingsMapper
 import io.nekohasekai.sagernet.databinding.LayoutAddEntityBinding
 import io.nekohasekai.sagernet.databinding.LayoutProfileBinding
 import io.nekohasekai.sagernet.ktx.*
 import io.nekohasekai.sagernet.outbound.Outbound
+import io.nekohasekai.sagernet.outbound.OutboundChecks
 import io.nekohasekai.sagernet.outbound.types.Chain
 import io.nekohasekai.sagernet.outbound.types.Custom
 import io.nekohasekai.sagernet.ui.FormIssue
@@ -102,6 +104,7 @@ class ChainSettingsActivity : ProfileSettingsActivity<Chain>(R.layout.layout_cha
             if (droppedHops > 0) {
                 issues.add(FormIssue(Severity.Warning, label, vplural(R.plurals.validation_chain_dropped, droppedHops), KEY_HOPS))
             }
+            disorderHopWarning().takeIf { it.isNotEmpty() }?.let { issues.add(FormIssue(Severity.Warning, label, it, KEY_HOPS)) }
             issues
         }
     }
@@ -136,6 +139,16 @@ class ChainSettingsActivity : ProfileSettingsActivity<Chain>(R.layout.layout_cha
             if (hop.type == "chain") return getString(R.string.validation_chain_hop_chain, i + 1)
         }
         return scanError(proxyList.map { it.outbound })
+    }
+
+    /** Only the top hop dials out itself. */
+    private fun disorderHopWarning(): String {
+        val ctx = SettingsMapper.buildContext()
+        for (i in 1 until proxyList.size) {
+            val hop = proxyList[i].outbound
+            if (!hop.isXray() && OutboundChecks.tlsDisorderApplies(hop, ctx)) return getString(R.string.validation_chain_disorder_hop, i + 1)
+        }
+        return ""
     }
 
     /** edit_chain.cpp editChainScanError: the hops above an auto selector and the ones below it are built as two separate chains. */

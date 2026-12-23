@@ -34,6 +34,7 @@ import io.nekohasekai.sagernet.ui.profile.ShadowTLSSettingsActivity
 import io.nekohasekai.sagernet.ui.profile.ShadowsocksSettingsActivity
 import io.nekohasekai.sagernet.ui.profile.SnellSettingsActivity
 import io.nekohasekai.sagernet.ui.profile.SocksSettingsActivity
+import io.nekohasekai.sagernet.ui.profile.SstpSettingsActivity
 import io.nekohasekai.sagernet.ui.profile.TrojanSettingsActivity
 import io.nekohasekai.sagernet.ui.profile.TrustTunnelSettingsActivity
 import io.nekohasekai.sagernet.ui.profile.TuicSettingsActivity
@@ -107,6 +108,7 @@ class ProfileImports(private val host: ConfigurationFragment) {
         R.id.action_new_openvpn -> OpenVpnSettingsActivity::class.java
         R.id.action_new_openconnect -> OpenConnectSettingsActivity::class.java
         R.id.action_new_ikev2 -> Ikev2SettingsActivity::class.java
+        R.id.action_new_sstp -> SstpSettingsActivity::class.java
         R.id.action_new_config -> CustomSettingsActivity::class.java
         R.id.action_new_chain -> ChainSettingsActivity::class.java
         else -> null

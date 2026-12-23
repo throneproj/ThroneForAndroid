@@ -88,6 +88,12 @@
 
     <PreferenceCategory app:title="@string/tls_fragment">
         <moe.matsuri.nb4a.ui.SimpleMenuPreference
+            app:entries="@array/tls_fragment_method_entries"
+            app:entryValues="@array/tls_fragment_method_values"
+            app:icon="@drawable/ic_baseline_shuffle_24"
+            app:key="fragment_default_method"
+            app:title="@string/setting_default" />
+        <moe.matsuri.nb4a.ui.SimpleMenuPreference
             app:entries="@array/fragment_implementation_entries"
             app:entryValues="@array/fragment_implementation_values"
             app:icon="@drawable/ic_baseline_layers_24"
@@ -103,11 +109,6 @@
             app:icon="@drawable/ic_baseline_timelapse_24"
             app:key="fragment_sleep"
             app:title="@string/fragment_sleep" />
-        <SwitchPreference
-            app:icon="@drawable/ic_baseline_shuffle_24"
-            app:key="fragment_default_on"
-            app:summary="@string/preset_fragment_default_on_sum"
-            app:title="@string/preset_default_on" />
     </PreferenceCategory>
 
     <PreferenceCategory app:title="@string/tls_tricks">

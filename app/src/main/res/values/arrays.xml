@@ -229,6 +229,43 @@
         <item>@string/tri_state_off</item>
         <item>@string/mux_state_custom</item>
     </string-array>
+    <string-array name="tls_fragment_method_entries">
+        <item>@string/off</item>
+        <item>@string/tls_fragment_method_segment</item>
+        <item>@string/tls_fragment_method_disorder</item>
+        <item>@string/tls_fragment_method_record</item>
+    </string-array>
+    <string-array name="tls_fragment_method_values" translatable="false">
+        <item></item>
+        <item>segment</item>
+        <item>disorder</item>
+        <item>record</item>
+    </string-array>
+    <string-array name="tls_fragment_state_entries">
+        <item>@string/tri_state_default</item>
+        <item>@string/off</item>
+        <item>@string/tls_fragment_method_segment</item>
+        <item>@string/tls_fragment_method_disorder</item>
+        <item>@string/tls_fragment_method_record</item>
+    </string-array>
+    <string-array name="tls_fragment_state_values" translatable="false">
+        <item>default</item>
+        <item></item>
+        <item>segment</item>
+        <item>disorder</item>
+        <item>record</item>
+    </string-array>
+    <!-- naive takes segment only -->
+    <string-array name="tls_fragment_naive_entries">
+        <item>@string/tri_state_default</item>
+        <item>@string/off</item>
+        <item>@string/tls_fragment_method_segment</item>
+    </string-array>
+    <string-array name="tls_fragment_naive_values" translatable="false">
+        <item>default</item>
+        <item></item>
+        <item>segment</item>
+    </string-array>
     <string-array name="socks_version_entry" translatable="false">
         <item>SOCKS4</item>
         <item>SOCKS4a</item>
@@ -643,6 +680,26 @@
         <item>preferred</item>
         <item>required</item>
     </string-array>
+    <string-array name="sstp_auth_method_entry" translatable="false">
+        <item>EAP-TLS</item>
+        <item>MS-CHAPv2</item>
+        <item>EAP-MSCHAPv2</item>
+        <item>PEAP</item>
+        <item>EAP-MD5</item>
+        <item>MS-CHAP</item>
+        <item>CHAP</item>
+        <item>PAP</item>
+    </string-array>
+    <string-array name="sstp_auth_method_value" translatable="false">
+        <item>eap-tls</item>
+        <item>mschapv2</item>
+        <item>eap-mschapv2</item>
+        <item>peap</item>
+        <item>eap-md5</item>
+        <item>mschap</item>
+        <item>chap</item>
+        <item>pap</item>
+    </string-array>
     <string-array name="vpn_tunnel_dns_entry" translatable="false">
         <item>@string/vpn_tunnel_dns_none</item>
         <item>@string/vpn_tunnel_dns_prefer</item>
@@ -709,10 +766,12 @@
         <item>jsDelivr (CDN)</item>
     </string-array>
     <string-array name="dns_final_out_entries">
+        <item>@string/dns_final_auto</item>
         <item>@string/remote_dns</item>
         <item>@string/direct_dns</item>
     </string-array>
     <string-array name="dns_final_out_values" translatable="false">
+        <item>auto</item>
         <item>remote</item>
         <item>direct</item>
     </string-array>
@@ -850,13 +909,6 @@
         <item></item>
         <item>4</item>
         <item>6</item>
-    </string-array>
-    <!-- values: bit 1 tls_fragment, bit 2 tls_record_fragment (int_array_4) -->
-    <string-array name="route_rule_tls_fragment_entries">
-        <item>@string/off</item>
-        <item>@string/route_rule_tls_fragment_handshake</item>
-        <item>@string/route_rule_tls_fragment_records</item>
-        <item>@string/route_rule_tls_fragment_both</item>
     </string-array>
 
     <!-- notification actions -->

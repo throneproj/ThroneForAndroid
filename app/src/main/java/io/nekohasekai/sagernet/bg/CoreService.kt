@@ -57,12 +57,11 @@ class CoreService : Service() {
             tunnelType: String,
             proxy: String?,
             apiHosts: Array<String>?,
-            tlsFragment: Boolean,
-            tlsRecordFragment: Boolean,
+            tlsFragmentMethod: String?,
             tlsFragmentFallbackDelay: String?,
         ): String = WarpRegistration.register(
             tunnelType, proxy.orEmpty(), apiHosts ?: emptyArray(),
-            tlsFragment, tlsRecordFragment, tlsFragmentFallbackDelay.orEmpty(),
+            tlsFragmentMethod.orEmpty(), tlsFragmentFallbackDelay.orEmpty(),
         )
 
         override fun genQuicSignature(domain: String?): String = QuicSignature.generate(domain.orEmpty())

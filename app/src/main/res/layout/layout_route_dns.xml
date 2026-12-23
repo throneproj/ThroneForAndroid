@@ -149,6 +149,12 @@
                 app:singleSelection="true">
 
                 <com.google.android.material.chip.Chip
+                    android:id="@+id/final_auto"
+                    style="?attr/selectionChipStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" />
+
+                <com.google.android.material.chip.Chip
                     android:id="@+id/final_remote"
                     style="?attr/selectionChipStyle"
                     android:layout_width="wrap_content"

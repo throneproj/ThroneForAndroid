@@ -3,6 +3,8 @@ package io.nekohasekai.sagernet.database
 import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
+import io.nekohasekai.sagernet.outbound.common.TLS_FRAGMENT_RECORD
+import io.nekohasekai.sagernet.outbound.common.TLS_FRAGMENT_SEGMENT
 import io.nekohasekai.sagernet.outbound.json.JsonArray
 import io.nekohasekai.sagernet.outbound.json.JsonInput
 import io.nekohasekai.sagernet.outbound.json.JsonValues
@@ -12,7 +14,8 @@ import io.nekohasekai.sagernet.route.RuleType
 /**
  * The desktop's `route_rules` row (RoutesRepo.cpp:51-94) plus the Android-only `network_type_json`,
  * `network_is_expensive` and `package_name_regex_json`. List members are compact JSON string arrays in the
- * `<member>_json` columns, like the desktop stores them.
+ * `<member>_json` columns, like the desktop stores them. `tls_fragment` and `tls_record_fragment` are the flags of
+ * versions before sing-box 1.15: only read, as older backups fill them, and only while `tls_fragment_method` is empty.
  */
 @Entity(
     tableName = RouteRuleEntity.TABLE,
@@ -74,6 +77,8 @@ data class RouteRuleEntity(
     @ColumnInfo(name = "tls_record_fragment", defaultValue = "0") var tlsRecordFragment: Boolean = false,
     @ColumnInfo(name = "disabled", defaultValue = "0") var disabled: Boolean = false,
     @ColumnInfo(name = "resolve_route_only", defaultValue = "0") var resolveRouteOnly: Boolean = false,
+    @ColumnInfo(name = "tls_fragment_method", defaultValue = "") var tlsFragmentMethod: String = "",
+    @ColumnInfo(name = "gateway_mac_address_json", defaultValue = "[]") var gatewayMacAddressJson: String = "[]",
 ) {
 
     fun toModel(): RouteRule = RouteRule().also {
@@ -118,9 +123,14 @@ data class RouteRuleEntity(
         it.network_type = listFromJson(networkTypeJson)
         it.network_is_expensive = networkIsExpensive
         it.package_name_regex = listFromJson(packageNameRegexJson)
-        it.tls_fragment = tlsFragment
+        it.gateway_mac_address = listFromJson(gatewayMacAddressJson)
+        it.tls_fragment = when {
+            tlsFragmentMethod.isNotBlank() -> tlsFragmentMethod
+            tlsFragment -> TLS_FRAGMENT_SEGMENT
+            tlsRecordFragment -> TLS_FRAGMENT_RECORD
+            else -> ""
+        }
         it.tls_fragment_fallback_delay = tlsFragmentFallbackDelay
-        it.tls_record_fragment = tlsRecordFragment
         // RoutesRepo::routeRuleFromJson: the editor used to switch endpoint rules off by accident; they cannot be disabled.
         it.disabled = disabled && type != RuleType.ENDPOINT_PREFERRED_BY.id
     }
@@ -172,9 +182,9 @@ data class RouteRuleEntity(
             networkTypeJson = listToJson(r.network_type),
             networkIsExpensive = r.network_is_expensive,
             packageNameRegexJson = listToJson(r.package_name_regex),
-            tlsFragment = r.tls_fragment,
+            tlsFragmentMethod = r.tls_fragment,
+            gatewayMacAddressJson = listToJson(r.gateway_mac_address),
             tlsFragmentFallbackDelay = r.tls_fragment_fallback_delay,
-            tlsRecordFragment = r.tls_record_fragment,
             disabled = r.disabled,
         )
 

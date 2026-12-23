@@ -37,6 +37,7 @@
     </string-array>
 
     <string-array name="dns_final_out_entries">
+        <item>@string/dns_final_auto</item>
         <item>@string/remote_dns</item>
         <item>@string/direct_dns</item>
     </string-array>

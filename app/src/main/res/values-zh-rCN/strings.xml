@@ -540,7 +540,7 @@
     <string name="autosel_skip_extra_core">额外核心配置</string>
     <string name="autosel_skip_full_config">完整配置型配置</string>
     <string name="autosel_skip_malformed">配置无法解析</string>
-    <string name="autosel_skip_management">OpenVPN、OpenConnect 或 IKEv2 配置</string>
+    <string name="autosel_skip_management">OpenVPN、OpenConnect、IKEv2 或 SSTP 配置</string>
     <string name="autosel_skip_meta">链式或自动选择</string>
     <string name="autosel_skip_missing">配置缺失</string>
     <string name="autosel_skip_name">被名称过滤排除</string>
@@ -709,6 +709,8 @@
     <string name="dns_disable_expire">禁用过期</string>
     <string name="dns_disable_ipv6_sum">对该服务器的 AAAA 查询返回空结果</string>
     <string name="dns_final_out">默认 DNS 服务器</string>
+    <string name="dns_final_auto">自动</string>
+    <string name="dns_final_auto_sum">自动：仅代理列表内网站的配置使用直连，否则使用远程。</string>
     <string name="dns_object">DNS 对象</string>
     <string name="dns_optimistic">乐观缓存</string>
     <string name="dns_optimistic_sum">在后台刷新期间继续返回已过期的答案</string>
@@ -960,6 +962,10 @@
     <string name="ikev2_post_quantum_required">必需</string>
     <string name="ikev2_ike_lifetime">IKE 生存期</string>
     <string name="ikev2_child_lifetime">子 SA 生存期</string>
+    <string name="sstp_mppe">MPPE 加密</string>
+    <string name="sstp_auth_methods">登录方式</string>
+    <string name="sstp_auth_methods_any">凭据允许的所有方法</string>
+    <string name="sstp_inner_tls">内层 TLS</string>
     <string name="openconnect_flavor">Flavor</string>
     <string name="openconnect_server_path">服务器路径</string>
     <string name="openvpn_ca_certificate">CA 证书</string>
@@ -975,10 +981,8 @@
     <string name="preset_custom_implementation_only">仅自定义实现</string>
     <string name="preset_default">默认（预设：%s）</string>
     <string name="preset_default_on">默认开启</string>
-    <string name="preset_fallback_delay_unused">自定义分片实现不使用（设置 › 预设）</string>
     <string name="preset_fragment_custom_only">需要自定义分片实现（设置 › 预设）</string>
-    <string name="preset_fragment_default_on_sum">分片设置保持「保持默认」的分片配置</string>
-    <string name="preset_fragment_implementation_sum">%s\n分片配置使用的 ClientHello 分片方式：内置（sing-box tls.fragment）或自定义（拨号层分片）</string>
+    <string name="preset_fragment_implementation_sum">%s\n分段的拆分方式：内置（sing-box）或自定义（Hiddify）</string>
     <string name="preset_fragment_size_message">仅自定义实现：每个 ClientHello 分片的字节数，范围最小-最大（如 10-100）。</string>
     <string name="preset_fragment_sleep_message">仅自定义实现：分片批次之间的休眠毫秒数，范围最小-最大（如 2-5）。</string>
     <string name="preset_h2_quic_note">由字段留空的 Hysteria、Hysteria2、TUIC 与 MASQUE 配置使用。留空保持核心默认值。</string>
@@ -989,6 +993,7 @@
     <string name="preset_quic_note">留空字段回退到「设置 › 预设」中的全局值</string>
     <string name="preset_tls_tricks_default_on_sum">TLS tricks 设置保持「保持默认」的配置使用大小写混合 SNI</string>
     <string name="preset_xray_mux_default_on_sum">Mux 设置保持「保持默认」的 Xray 多路复用配置</string>
+    <string name="preset_fragment_default_method_sum">%s\n用于保留为“保持默认”的配置档的方法。乱序需要直接连接。</string>
     <string name="preset_zero_default">0 = 预设（%s）</string>
     <string name="private_ranges">私有网段</string>
     <string name="private_ranges_dialog_message">每行一个地址或 CIDR</string>
@@ -1222,6 +1227,7 @@
     <string name="route_rule_unknown_rule_sets">未知规则集：%s\n\n请从规则集列表选择名称，或使用 .srs 或 .json 文件的 URL。</string>
     <string name="route_rule_unset">未设置</string>
     <string name="route_rule_wifi_bssid">Wi-Fi BSSID</string>
+    <string name="route_rule_gateway_mac">网关 MAC</string>
     <string name="route_rule_wifi_ssid">Wi-Fi SSID</string>
     <string name="route_settings">路由设置</string>
     <string name="route_summary_inverted">已取反</string>
@@ -1416,8 +1422,10 @@
     <string name="test_panel_unnamed">配置 %d</string>
     <string name="test_panel_working">可用</string>
     <string name="tls_fragment">TLS Client Hello 分片</string>
+    <string name="tls_fragment_method_segment">分段</string>
+    <string name="tls_fragment_method_disorder">乱序</string>
+    <string name="tls_fragment_method_record">记录</string>
     <string name="tls_fragment_fallback_delay">分片回退延迟</string>
-    <string name="tls_record_fragment">TLS 记录分片</string>
     <string name="tls_tricks">TLS tricks</string>
     <string name="transport_headers">请求头</string>
     <string name="transport_host">Host</string>
@@ -1747,7 +1755,7 @@
         <item quantity="other">已选择 %d 项</item>
     </plurals>
     <plurals name="route_endpoints_notice">
-        <item quantity="other">有 %d 个桌面端点配置（OpenVPN / OpenConnect / IKEv2）随此路由配置保留，但不会在 Android 上运行。</item>
+        <item quantity="other">有 %d 个桌面端点配置（OpenVPN / OpenConnect / IKEv2 / SSTP）随此路由配置保留，但不会在 Android 上运行。</item>
     </plurals>
     <plurals name="route_export_dropped">
         <item quantity="other">有 %d 条规则因其服务器配置已不存在而被省略。</item>
@@ -1889,10 +1897,8 @@
     <string name="show_config_security">显示配置安全性</string>
     <string name="show_config_security_sum">在配置列表中于类型旁显示每个配置的安全性，例如 \"Trojan (WebSocket+TLS)\"。不安全的配置会带有警告标记。</string>
     <string name="route_rule_tls_fragment">TLS 分片</string>
-    <string name="route_rule_tls_fragment_sum">将 TLS 握手拆分为多个 TCP 报文段，以绕过简单的 SNI 过滤</string>
     <string name="route_rule_tls_fragment_fallback_delay">TLS 分片回退延迟</string>
     <string name="route_rule_tls_fragment_fallback_delay_hint">无法测量等待时间时，各报文段之间等待多久，格式为时长，如 500ms（默认值）</string>
-    <string name="route_rule_tls_record_fragment_sum">将 TLS 握手拆分为多个 TLS 记录</string>
     <string name="picker_copy_to_proxied_apps">复制到分应用代理</string>
     <string name="picker_copy_none">没有可复制的应用：「未知应用」无法列入分应用代理</string>
     <string name="picker_copy_done">分应用代理已更新。重载服务后生效。</string>
@@ -2186,8 +2192,8 @@
     <string name="validation_tls_client_pair">请同时设置客户端证书和客户端密钥。</string>
     <string name="validation_tls_spoof_needs_sni">TLS 伪装需要 SNI。请关闭「禁用 SNI」，或将 TLS 伪装设为关闭。</string>
     <string name="validation_tls_spoof_needs_domain">TLS 伪装需要域名作为 SNI。请在 SNI 中填写域名，或将 TLS 伪装设为关闭。</string>
+    <string name="validation_tls_fragment_both">TLS 分片和记录分片不能同时开启，因此忽略了记录分片。</string>
     <string name="validation_tls_spoof_same_sni">伪装 SNI 必须与真实 SNI 不同。</string>
-    <string name="validation_tls_spoof_ignored">在使用 uTLS 指纹且开启 TLS 分片或记录分片时，会跳过 TLS 伪装。</string>
     <string name="validation_tls_reality_pqv">sing-box 无法验证 REALITY 的 ML-DSA-65 密钥，而忽略它会削弱对服务器的校验。只有运行在 Xray 上的 VLESS 配置支持它。</string>
     <string name="validation_tls_reality_short_id_build">REALITY 短 ID 无效：最多 16 个十六进制字符，且字符数为偶数。</string>
     <string name="validation_transport_headers_pairs">请求头必须按名称和值交替排列，并以 | 分隔，例如 User-Agent|curl，因此已被忽略。</string>
@@ -2398,6 +2404,11 @@
     <string name="validation_ikev2_nat_port_ignored">只有 UDP 传输使用此端口，因此它被忽略。</string>
     <string name="validation_ikev2_tcp_fallback_ignored">TCP 传输无需回退，因此此项被忽略。</string>
     <string name="validation_ikev2_tcp_fallback_port_ignored">只有 TCP 回退使用此端口，因此它被忽略。</string>
+    <string name="validation_sstp_tls_forced">SSTP 始终基于 TLS 运行，因此已开启 TLS。</string>
+    <string name="validation_sstp_eap_tls_certificate">EAP-TLS 需要客户端证书。</string>
+    <string name="validation_sstp_peap_credentials">PEAP 需要用户名和密码或客户端证书。</string>
+    <string name="validation_sstp_method_password">除 EAP-TLS 和 PEAP 外的方法需要用户名和密码。</string>
+    <string name="validation_sstp_inner_tls">设置客户端证书后，内层 TLS 不再使用 TLS 的证书、固定或不安全设置；请在“内层 TLS”中单独设置。</string>
     <string name="validation_ovpn_interval_min">必须为 0 或至少 1s。</string>
     <string name="validation_ovpn_cipher_colons">请用逗号而不是冒号分隔密码。</string>
     <string name="validation_ovpn_cipher_name">不是 OpenVPN 密码名称。请使用 AES-256-GCM、CHACHA20-POLY1305 或 AES-256-CBC 这样的名称。</string>
@@ -2406,7 +2417,7 @@
     <string name="validation_ovpn_eku">请使用 TLS Web Server Authentication 这样的名称，或 1.3.6.1.5.5.7.3.1 这样的 OID。</string>
     <string name="validation_ovpn_empty_entry">请移除两个冒号之间的空条目。</string>
     <string name="validation_ovpn_tls_cipher">\"%1$s\" 不是核心支持的 TLS 1.2 密码套件，例如 ECDHE-RSA-AES256-GCM-SHA384。</string>
-    <string name="validation_ovpn_tls_group">\"%1$s\" 不是核心支持的 TLS 组。请使用 X25519、P-256、P-384 或 P-521，以冒号分隔。</string>
+    <string name="validation_ovpn_tls_group">\"%1$s\" 不是核心支持的 TLS 组。请使用 X25519、X25519MLKEM768、P-256、P-384 或 P-521，以冒号分隔。</string>
     <string name="validation_ovpn_fragment">必须为 0（关闭）或至少 68。</string>
     <string name="validation_ovpn_remote_brackets">IPv6 地址请不要加方括号。</string>
     <string name="validation_ovpn_static_unused">静态密钥模式不使用此设置；请清除它，或将模式切换为 TLS。</string>
@@ -2580,9 +2591,10 @@
     <string name="validation_route_process_name_path">只写程序的文件名，如 chrome.exe；带路径的名称永远不会匹配。要匹配完整路径，请改用进程路径条件。</string>
     <string name="validation_route_process_path_absolute">请写完整路径，如 C:\\Program Files\\App\\app.exe 或 /usr/bin/app。</string>
     <string name="validation_route_rule_set_unknown">未知规则集。使用内置名称，如 geosite-google，或 .srs 或 .json 规则集文件的 http(s) URL。</string>
-    <string name="validation_route_fragment_exclusive">路由选项规则不能同时开启 tls_fragment 和 tls_record_fragment；请保留其中一个，或使用同时接受两者的路由规则。</string>
-    <string name="validation_route_options_empty">路由选项规则必须至少设置一个选项：override_address、override_port、tls_fragment、tls_record_fragment 或 tls_spoof。</string>
-    <string name="validation_route_fallback_delay_unused">除非开启 tls_fragment，否则不起作用。</string>
+    <string name="validation_route_options_empty">路由选项规则必须至少设置一个选项：override_address、override_port、tls_fragment 或 tls_spoof。</string>
+    <string name="validation_route_rule_record_ignored">规则 \"%1$s\"：tls_fragment 和 tls_record_fragment 不能同时开启，因此忽略了 tls_record_fragment。</string>
+    <string name="validation_route_disorder_proxied">乱序需要直连出站；通过代理时每个连接都会失败。</string>
+    <string name="validation_route_fallback_delay_unused">除非 tls_fragment 为 segment，否则不起作用。</string>
     <string name="validation_route_no_drop_unused">对 drop 方式不起作用。</string>
     <string name="validation_route_ignored_by_action">%1$s 规则会忽略它；它只适用于这些动作：%2$s。</string>
     <string name="validation_route_matches_all">此规则没有任何匹配条件，因此会匹配所有流量。</string>
@@ -2621,6 +2633,7 @@
     <string name="validation_chain_xray_full_config_mixed">自定义 Xray 配置不能与其他 Xray 配置处于同一条链。</string>
     <string name="validation_chain_xray_full_config_last">自定义 Xray 配置只能作为最后一跳；请把它移到列表顶部。</string>
     <string name="validation_chain_transitions">该链在 sing-box 与 Xray 之间切换得太频繁；请把 Xray 的跳放在一起，位于 sing-box 的跳之间。</string>
+    <string name="validation_chain_disorder_hop">第 %1$d 跳使用 TLS 分片 Disorder (乱序)，它只在最上面的一跳有效。</string>
     <plurals name="validation_chain_dropped">
         <item quantity="other">有 %1$d 个跳已不存在，因此被省略；保存时会将其移除。</item>
     </plurals>
@@ -2653,7 +2666,7 @@
     <string name="dns_route_override_note">当前路由配置 \"%1$s\" 使用自己的 DNS 服务器，因此下方的服务器和行为仅适用于其他路由配置。</string>
     <string name="validation_route_dns_remote">远程 DNS \"%1$s\"：%2$s</string>
     <string name="validation_route_dns_direct">直连 DNS \"%1$s\"：%2$s</string>
-    <string name="validation_route_dns_final">默认 DNS 服务器必须是远程或直连，不能是 \"%1$s\"。</string>
+    <string name="validation_route_dns_final">默认 DNS 服务器必须是 auto、remote 或 direct，不能是 \"%1$s\"。</string>
     <string name="validation_route_dns_dropped">该路由配置自己的 DNS 设置已被丢弃，因此改用全局设置：%1$s</string>
     <string name="route_dns_global_servers">远程 %1$s，直连 %2$s</string>
     <string name="warp_api_tls_fragment_title">WARP 注册时的 TLS 分片</string>
@@ -2924,9 +2937,6 @@
     <string name="compound_test_fastest">组合测试：%2$d 个配置中仅最快的 %1$d 个进入服务检查。</string>
     <string name="compound_test_services_passed">组合测试：%2$d 个配置中有 %1$d 个可访问所选服务。</string>
     <string name="compound_test_finished">组合测试完成！</string>
-    <string name="route_rule_tls_fragment_handshake">握手</string>
-    <string name="route_rule_tls_fragment_records">记录</string>
-    <string name="route_rule_tls_fragment_both">握手 + 记录</string>
     <string name="backup_part_ip_lists">IP 列表与扫描</string>
     <string name="profiles_sort_original">原始顺序</string>
     <string name="profiles_show_in_rows">在列表中显示</string>

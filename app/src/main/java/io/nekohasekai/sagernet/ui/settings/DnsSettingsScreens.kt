@@ -2,6 +2,7 @@ package io.nekohasekai.sagernet.ui.settings
 
 import androidx.lifecycle.lifecycleScope
 import androidx.preference.EditTextPreference
+import androidx.preference.ListPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceCategory
 import androidx.preference.SwitchPreference
@@ -14,6 +15,7 @@ import io.nekohasekai.sagernet.database.SettingValidators
 import io.nekohasekai.sagernet.database.SettingsRegistry
 import io.nekohasekai.sagernet.ktx.needReload
 import io.nekohasekai.sagernet.outbound.config.DnsServers
+import io.nekohasekai.sagernet.route.RouteDns
 import io.nekohasekai.sagernet.validation.Empty
 import io.nekohasekai.sagernet.validation.Rule
 import io.nekohasekai.sagernet.validation.Validation
@@ -50,6 +52,9 @@ class DnsSettingsFragment : SettingsScreenFragment(R.xml.settings_dns) {
         )
         pref<EditTextPreference>(SettingsRegistry.CORE_BOX_UNDERLYING_DNS.key).summaryProvider =
             DefaultSummaryProvider("local")
+        pref<ListPreference>(SettingsRegistry.DNS_FINAL_OUT.key).summaryProvider = Preference.SummaryProvider<ListPreference> {
+            if (it.value == RouteDns.FINAL_AUTO) getString(R.string.dns_final_auto_sum) else it.entry
+        }
 
         // FakeIP Disable IPv6 only means something with FakeIP on (dialog_manage_routes.cpp:328-329).
         val fakeIpv6 = pref<SwitchPreference>(SettingsRegistry.FAKEIP_DISABLE_IPV6.key)

@@ -6,6 +6,7 @@ import io.nekohasekai.sagernet.outbound.BuildResult
 import io.nekohasekai.sagernet.outbound.Outbound
 import io.nekohasekai.sagernet.outbound.QtStrings
 import io.nekohasekai.sagernet.outbound.SecurityInfo
+import io.nekohasekai.sagernet.outbound.common.TLS_FRAGMENT_SEGMENT
 import io.nekohasekai.sagernet.outbound.common.Tls
 import io.nekohasekai.sagernet.outbound.common.memoryBytesJson
 import io.nekohasekai.sagernet.outbound.common.memoryBytesText
@@ -111,7 +112,8 @@ class Naive : Outbound("naive") {
         if (q.has("tls_certificate")) tls.certificate = QtStrings.splitSkipEmpty(q.valueFully("tls_certificate"), ",")
         if (q.has("tls_certificate_path")) tls.certificate_path = q.valueFully("tls_certificate_path")
         if (q.has("tls_fragment")) {
-            tls.fragment = q.valueFully("tls_fragment") == "true"
+            val value = q.valueFully("tls_fragment")
+            tls.fragment_method = if (value == "true" || value == TLS_FRAGMENT_SEGMENT) TLS_FRAGMENT_SEGMENT else ""
             tls.fragment_unspecified = false
         }
         tls.ech.parseFromLink(url)
@@ -187,7 +189,7 @@ class Naive : Outbound("naive") {
         if (quic && congestion_control.isNotEmpty()) url.addQueryItem("congestion_control", congestion_control)
         if (tls.certificate.isNotEmpty()) url.addQueryItem("tls_certificate", tls.certificate.joinToString(","))
         if (tls.certificate_path.isNotEmpty()) url.addQueryItem("tls_certificate_path", tls.certificate_path)
-        if (!tls.fragment_unspecified) url.addQueryItem("tls_fragment", if (tls.fragment) "true" else "false")
+        if (!tls.fragment_unspecified) url.addQueryItem("tls_fragment", if (tls.fragment_method == TLS_FRAGMENT_SEGMENT) "true" else "false")
         url.addQueryItems(tls.ech.exportToLink())
         url.addQueryItems(baseLinkQuery())
         return url.build()

@@ -17,7 +17,7 @@ enum class AutoSelectorSkip(@JvmField val reason: String) {
     FullConfig("full config profile"),
     Malformed("config does not parse"),
     Tailscale("Tailscale profile"),
-    ManagementEndpoint("OpenVPN, OpenConnect or IKEv2 profile"),
+    ManagementEndpoint("OpenVPN, OpenConnect, IKEv2 or SSTP profile"),
     NameFilter("filtered out by name"),
     CountryFilter("filtered out by country"),
     XrayFullChained("Xray full config cannot be combined with the group's proxies"),

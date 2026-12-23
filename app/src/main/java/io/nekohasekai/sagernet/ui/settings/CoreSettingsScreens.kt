@@ -49,12 +49,16 @@ class PresetSettingsFragment : SettingsScreenFragment(R.xml.settings_presets) {
         reloadOn(
             SettingsRegistry.MUX_DEFAULT_ON.key, SettingsRegistry.MUX_PROTOCOL.key, SettingsRegistry.MUX_PADDING.key,
             SettingsRegistry.XRAY_MUX_DEFAULT_ON.key, SettingsRegistry.XRAY_MUX_XUDP_PROXY_UDP443.key,
-            SettingsRegistry.FRAGMENT_DEFAULT_ON.key, SettingsRegistry.TLS_TRICKS_DEFAULT_ON.key,
+            SettingsRegistry.FRAGMENT_DEFAULT_METHOD.key, SettingsRegistry.TLS_TRICKS_DEFAULT_ON.key,
             SettingsRegistry.UTLS_FINGERPRINT.key, SettingsRegistry.QUIC_DISABLE_PATH_MTU_DISCOVERY.key,
         )
         bindSingBoxMux()
         bindXrayMux()
 
+        pref<SimpleMenuPreference>(SettingsRegistry.FRAGMENT_DEFAULT_METHOD.key).summaryProvider =
+            Preference.SummaryProvider<SimpleMenuPreference> {
+                getString(R.string.preset_fragment_default_method_sum, it.entry ?: it.value.orEmpty())
+            }
         // Size and sleep only feed the custom (dialer-level) fragment (dialog_preset_settings.cpp:40-47).
         val implementation = pref<SimpleMenuPreference>(SettingsRegistry.FRAGMENT_IMPLEMENTATION.key)
         implementation.summaryProvider = Preference.SummaryProvider<SimpleMenuPreference> {

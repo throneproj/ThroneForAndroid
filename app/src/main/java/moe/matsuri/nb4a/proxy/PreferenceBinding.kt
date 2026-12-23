@@ -29,6 +29,14 @@ object Type {
      * whatever the state, so switching to Custom starts from them, and are read back only under Custom.
      */
     const val MuxState = 5
+
+    /**
+     * A menu of texts with a "keep default" item in front, backed by a String field plus the Boolean companion named by
+     * [PreferenceBinding.unspecifiedField]; stored as [KEEP_DEFAULT] while the companion is true, else as the text.
+     */
+    const val DefaultableText = 6
+
+    const val KEEP_DEFAULT = "default"
 }
 
 /** The rows a Custom [Type.MuxState] edits: one complete [S] in the profile cache. */
@@ -107,6 +115,9 @@ class PreferenceBinding(
     @Suppress("UNCHECKED_CAST")
     private fun muxModel(target: Target): MuxStateModel<Any?>? = target.field.get(target.owner) as? MuxStateModel<Any?>
 
+    private fun isUnspecified(): Boolean =
+        unspecifiedField?.let { resolve(it) }?.let { it.field.get(it.owner) == true } ?: false
+
     private fun valueToText(value: Any?): String = when (value) {
         null -> ""
         is String -> value
@@ -133,6 +144,13 @@ class PreferenceBinding(
                 unspecifiedField?.let { resolve(it) }?.let { it.field.set(it.owner, state == 0) }
             }
 
+            Type.DefaultableText -> {
+                val text = readStringFromCache()
+                val unspecified = text == Type.KEEP_DEFAULT
+                f.set(target.owner, if (unspecified) "" else text)
+                unspecifiedField?.let { resolve(it) }?.let { it.field.set(it.owner, unspecified) }
+            }
+
             Type.MuxState -> muxModel(target)?.let { model ->
                 val state = readStringToIntFromCache()
                 model.saveMuxState(state)
@@ -155,10 +173,13 @@ class PreferenceBinding(
             Type.Bool -> if (value is Boolean) DataStore.profileCacheStore.putBoolean(cacheName, value)
             Type.TriState -> {
                 val enabled = value == true
-                val unspecified = unspecifiedField?.let { resolve(it) }?.let { it.field.get(it.owner) == true } ?: false
+                val unspecified = isUnspecified()
                 val state = if (enabled) 1 else if (unspecified) 0 else 2
                 DataStore.profileCacheStore.putString(cacheName, state.toString())
             }
+
+            Type.DefaultableText ->
+                DataStore.profileCacheStore.putString(cacheName, if (isUnspecified()) Type.KEEP_DEFAULT else valueToText(value))
 
             Type.MuxState -> muxModel(target)?.let { model ->
                 DataStore.profileCacheStore.putString(cacheName, model.getMuxState().toString())

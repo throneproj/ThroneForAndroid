@@ -95,14 +95,13 @@
     <PreferenceCategory
         app:summary="@string/warp_api_tls_fragment_note"
         app:title="@string/warp_api_tls_fragment_title">
-        <SwitchPreference
+        <moe.matsuri.nb4a.ui.SimpleMenuPreference
+            app:entries="@array/tls_fragment_method_entries"
+            app:entryValues="@array/tls_fragment_method_values"
             app:icon="@drawable/ic_baseline_shuffle_24"
-            app:key="warp_api_tls_fragment"
-            app:title="@string/tls_fragment" />
-        <SwitchPreference
-            app:icon="@drawable/ic_baseline_shuffle_24"
-            app:key="warp_api_tls_record_fragment"
-            app:title="@string/tls_record_fragment" />
+            app:key="warp_api_tls_fragment_method"
+            app:title="@string/tls_fragment"
+            app:useSimpleSummaryProvider="true" />
         <EditTextPreference
             app:icon="@drawable/ic_baseline_timelapse_24"
             app:key="warp_api_tls_fragment_fallback_delay"

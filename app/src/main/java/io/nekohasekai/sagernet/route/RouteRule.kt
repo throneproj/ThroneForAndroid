@@ -7,6 +7,9 @@ import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.database.RouteManager
 import io.nekohasekai.sagernet.outbound.Outbound
 import io.nekohasekai.sagernet.outbound.QtStrings
+import io.nekohasekai.sagernet.outbound.common.TLS_FRAGMENT_DISORDER
+import io.nekohasekai.sagernet.outbound.common.TLS_FRAGMENT_METHODS
+import io.nekohasekai.sagernet.outbound.common.TLS_FRAGMENT_SEGMENT
 import io.nekohasekai.sagernet.outbound.config.ProfileGroup
 import io.nekohasekai.sagernet.outbound.config.ProfileProvider
 import io.nekohasekai.sagernet.outbound.config.TypeAccess
@@ -110,6 +113,8 @@ class RouteRule {
     @JvmField var network_is_expensive: Boolean = false
     @JvmField var wifi_ssid: MutableList<String> = mutableListOf()
     @JvmField var wifi_bssid: MutableList<String> = mutableListOf()
+    /** Carried for the desktop: Android gives apps no access to the neighbour table, so here it never matches. */
+    @JvmField var gateway_mac_address: MutableList<String> = mutableListOf()
     @JvmField var rule_set: MutableList<String> = mutableListOf()
     @JvmField var invert: Boolean = false
     @JvmField var outbound_id: Long = OutboundIds.DIRECT
@@ -118,9 +123,9 @@ class RouteRule {
     @JvmField var no_drop: Boolean = false
     @JvmField var override_address: String = ""
     @JvmField var override_port: String = ""
-    @JvmField var tls_fragment: Boolean = false
+    /** One of [TLS_FRAGMENT_METHODS], "" for none. */
+    @JvmField var tls_fragment: String = ""
     @JvmField var tls_fragment_fallback_delay: String = ""
-    @JvmField var tls_record_fragment: Boolean = false
     @JvmField var tls_spoof: String = ""
     @JvmField var tls_spoof_method: String = ""
     @JvmField var sniffers: MutableList<String> = mutableListOf()
@@ -194,6 +199,7 @@ class RouteRule {
         if (network_is_expensive) obj["network_is_expensive"] = true
         putStrings(obj, "wifi_ssid", wifi_ssid)
         putStrings(obj, "wifi_bssid", wifi_bssid)
+        putStrings(obj, "gateway_mac_address", gateway_mac_address)
         val ruleSets = JsonArray()
         for (entry in rule_set) {
             val e = QtStrings.trimmed(entry)
@@ -214,12 +220,11 @@ class RouteRule {
             if (override_address.isNotBlank()) obj["override_address"] = override_address.trim()
             val port = QtStrings.toInt(override_port)
             if (port > 0) obj["override_port"] = port
-            if (tls_fragment) {
-                obj["tls_fragment"] = true
-                // the core reads the delay only alongside tls_fragment
-                if (tls_fragment_fallback_delay.isNotBlank()) obj["tls_fragment_fallback_delay"] = tls_fragment_fallback_delay.trim()
+            val fragment = tls_fragment.trim()
+            if (fragment.isNotEmpty()) obj["tls_fragment"] = fragment
+            if (fragment == TLS_FRAGMENT_SEGMENT && tls_fragment_fallback_delay.isNotBlank()) {
+                obj["tls_fragment_fallback_delay"] = tls_fragment_fallback_delay.trim()
             }
-            if (tls_record_fragment) obj["tls_record_fragment"] = true
             if (tls_spoof.isNotBlank()) {
                 obj["tls_spoof"] = tls_spoof.trim()
                 if (tls_spoof_method.isNotBlank()) obj["tls_spoof_method"] = tls_spoof_method.trim()
@@ -281,13 +286,14 @@ class RouteRule {
     fun matchesByApp(): Boolean = !blank(process_name) || !blank(process_path) || !blank(process_path_regex) ||
         !blank(package_name) || !blank(package_name_regex)
 
-    /** The conditions on the current network (type, metering, Wi-Fi) as rule keys; DNS rules take the same keys. */
+    /** The conditions on the current network (type, metering, Wi-Fi, gateway) as rule keys; DNS rules take the same keys. */
     fun networkConditions(): JsonObject {
         val obj = JsonObject()
         putStrings(obj, "network_type", network_type)
         if (network_is_expensive) obj["network_is_expensive"] = true
         putStrings(obj, "wifi_ssid", wifi_ssid)
         putStrings(obj, "wifi_bssid", wifi_bssid)
+        putStrings(obj, "gateway_mac_address", gateway_mac_address)
         return obj
     }
 
@@ -316,7 +322,7 @@ class RouteRule {
 
     /** Whether a route-options rule sets anything the core takes; it refuses one without ("empty route option action"). */
     private fun hasRouteOptions(): Boolean = override_address.isNotBlank() || QtStrings.toInt(override_port) > 0 ||
-        tls_fragment || tls_record_fragment || tls_spoof.isNotBlank()
+        tls_fragment.isNotBlank() || tls_spoof.isNotBlank()
 
     /**
      * The member names of the attributes that are not at their default (the desktop's is_attribute_at_default), in
@@ -360,14 +366,14 @@ class RouteRule {
         b("network_is_expensive", network_is_expensive)
         l("wifi_ssid", wifi_ssid)
         l("wifi_bssid", wifi_bssid)
+        l("gateway_mac_address", gateway_mac_address)
         l("rule_set", rule_set)
         b("invert", invert)
         s("override_address", override_address)
         // 0 is the core's "unset"; any other text counts, or a bad value would be hidden with it.
         if (override_port.isNotBlank() && override_port.trim() != "0") out.add("override_port")
-        b("tls_fragment", tls_fragment)
+        s("tls_fragment", tls_fragment)
         s("tls_fragment_fallback_delay", tls_fragment_fallback_delay)
-        b("tls_record_fragment", tls_record_fragment)
         s("tls_spoof", tls_spoof)
         s("tls_spoof_method", tls_spoof_method)
         s("reject_method", reject_method)
@@ -444,24 +450,23 @@ class RouteRule {
 
         for (attr in ATTRIBUTES) {
             if (attr == "outbound_id" || attr in BOOLS_BY_NAME || attr in SPOOF_ATTRIBUTES || !applies(attr)) continue
-            // The editor hides the delay without tls_fragment and nothing emits it then.
-            if (attr == "tls_fragment_fallback_delay" && !tls_fragment) continue
+            // The editor hides the delay without segment and nothing emits it then.
+            if (attr == "tls_fragment_fallback_delay" && tls_fragment.trim() != TLS_FRAGMENT_SEGMENT) continue
             for (item in currentValues(attr)) checkValue(attr, item, env.catalog)?.let { out.add(it) }
         }
 
         if (act == "route" || act == "bypass") {
             val message = outboundProblem(outbound_id, env.profiles)
             if (message.isNotEmpty()) add(Severity.Error, "outbound_id", message)
-        }
-        // The core's RouteOptionsActionOptions.UnmarshalJSON checks; route and bypass rules accept both fragment kinds.
-        if (act == "route-options") {
-            if (tls_fragment && tls_record_fragment) {
-                add(Severity.Error, "tls_record_fragment", vtr(R.string.validation_route_fragment_exclusive), "tls_fragment")
+            if (tls_fragment.trim() == TLS_FRAGMENT_DISORDER && !directOutbound(outbound_id, env.profiles)) {
+                add(Severity.Warning, "tls_fragment", vtr(R.string.validation_route_disorder_proxied), "outbound_id")
             }
-            // Without conditions either, the rule is empty and dropped at save.
-            if (!hasRouteOptions() && hasMatchConditions()) add(Severity.Error, "action", vtr(R.string.validation_route_options_empty))
         }
-        if (applies("tls_fragment") && tls_fragment_fallback_delay.isNotBlank() && !tls_fragment) {
+        // The core's RouteOptionsActionOptions.UnmarshalJSON check; without conditions either, the rule is dropped at save.
+        if (act == "route-options" && !hasRouteOptions() && hasMatchConditions()) {
+            add(Severity.Error, "action", vtr(R.string.validation_route_options_empty))
+        }
+        if (applies("tls_fragment") && tls_fragment_fallback_delay.isNotBlank() && tls_fragment.trim() != TLS_FRAGMENT_SEGMENT) {
             add(Severity.Warning, "tls_fragment_fallback_delay", vtr(R.string.validation_route_fallback_delay_unused), "tls_fragment")
         }
         if (act == "reject" && no_drop && reject_method.trim().lowercase() == "drop") {
@@ -523,8 +528,8 @@ class RouteRule {
         /** Scalar string members besides name and action. */
         val STRING_FIELDS: List<KMutableProperty1<RouteRule, String>> = listOf(
             RouteRule::ip_version, RouteRule::network, RouteRule::protocol, RouteRule::reject_method,
-            RouteRule::override_address, RouteRule::override_port, RouteRule::tls_fragment_fallback_delay,
-            RouteRule::tls_spoof, RouteRule::tls_spoof_method, RouteRule::strategy,
+            RouteRule::override_address, RouteRule::override_port, RouteRule::tls_fragment,
+            RouteRule::tls_fragment_fallback_delay, RouteRule::tls_spoof, RouteRule::tls_spoof_method, RouteRule::strategy,
         )
 
         /** List members; each is the desktop column `<name>_json`. */
@@ -534,13 +539,12 @@ class RouteRule {
             RouteRule::source_port_range, RouteRule::port, RouteRule::port_range, RouteRule::process_name,
             RouteRule::process_path, RouteRule::process_path_regex, RouteRule::package_name,
             RouteRule::package_name_regex, RouteRule::network_type, RouteRule::wifi_ssid, RouteRule::wifi_bssid,
-            RouteRule::rule_set, RouteRule::sniffers,
+            RouteRule::gateway_mac_address, RouteRule::rule_set, RouteRule::sniffers,
         )
 
         val BOOL_FIELDS: List<KMutableProperty1<RouteRule, Boolean>> = listOf(
             RouteRule::source_ip_is_private, RouteRule::ip_is_private, RouteRule::invert, RouteRule::no_drop,
-            RouteRule::sniff_override_dest, RouteRule::network_is_expensive, RouteRule::tls_fragment,
-            RouteRule::tls_record_fragment, RouteRule::resolve_route_only,
+            RouteRule::sniff_override_dest, RouteRule::network_is_expensive, RouteRule::resolve_route_only,
         )
 
         /** The package_name entry for connections whose app is not identified (no owner, or a uid without a package). */
@@ -555,8 +559,7 @@ class RouteRule {
         /** Rule JSON keys that configure the action rather than narrow the match. */
         private val ACTION_KEYS = setOf(
             "action", "outbound", "method", "no_drop", "override_address", "override_port", "tls_fragment",
-            "tls_fragment_fallback_delay", "tls_record_fragment", "tls_spoof", "tls_spoof_method",
-            "override_destination", "strategy", "route_only",
+            "tls_fragment_fallback_delay", "tls_spoof", "tls_spoof_method", "override_destination", "strategy", "route_only",
         )
 
         private val ADDRESS_ATTRIBUTES = setOf("domain", "domain_suffix", "domain_keyword", "domain_regex", "rule_set", "ip_cidr")
@@ -570,18 +573,17 @@ class RouteRule {
             "ip_version", "network", "protocol", "inbound", "domain", "domain_suffix", "domain_keyword", "domain_regex",
             "source_ip_cidr", "source_ip_is_private", "ip_cidr", "ip_is_private", "source_port", "source_port_range",
             "port", "port_range", "process_name", "process_path", "process_path_regex", "package_name",
-            "package_name_regex", "network_type", "network_is_expensive", "wifi_ssid", "wifi_bssid", "rule_set",
-            "invert", "action", "outbound_id", "override_address", "override_port", "tls_fragment",
-            "tls_fragment_fallback_delay", "tls_record_fragment", "tls_spoof", "tls_spoof_method", "reject_method",
-            "no_drop", "sniff_override_dest", "strategy", "resolve_route_only",
+            "package_name_regex", "network_type", "network_is_expensive", "wifi_ssid", "wifi_bssid",
+            "gateway_mac_address", "rule_set", "invert", "action", "outbound_id", "override_address", "override_port",
+            "tls_fragment", "tls_fragment_fallback_delay", "tls_spoof", "tls_spoof_method", "reject_method", "no_drop", "sniff_override_dest", "strategy", "resolve_route_only",
         )
 
         private val MATCH_ATTRIBUTES = setOf(
             "ip_version", "network", "protocol", "inbound", "domain", "domain_suffix", "domain_keyword", "domain_regex",
             "source_ip_cidr", "source_ip_is_private", "ip_cidr", "ip_is_private", "source_port", "source_port_range",
             "port", "port_range", "process_name", "process_path", "process_path_regex", "package_name",
-            "package_name_regex", "network_type", "network_is_expensive", "wifi_ssid", "wifi_bssid", "rule_set",
-            "invert",
+            "package_name_regex", "network_type", "network_is_expensive", "wifi_ssid", "wifi_bssid",
+            "gateway_mac_address", "rule_set", "invert",
         )
 
         private val STRINGS_BY_NAME = STRING_FIELDS.associateBy { it.name }
@@ -600,7 +602,6 @@ class RouteRule {
             "override_port" to ROUTE_LIKE,
             "tls_fragment" to ROUTE_LIKE,
             "tls_fragment_fallback_delay" to ROUTE_LIKE,
-            "tls_record_fragment" to ROUTE_LIKE,
             "tls_spoof" to ROUTE_LIKE,
             "tls_spoof_method" to ROUTE_LIKE,
             "reject_method" to listOf("reject"),
@@ -671,6 +672,7 @@ class RouteRule {
                 "rule_set" -> ruleSetProblem(value, catalog)
                 "override_address" -> overrideAddressProblem(value)
                 "override_port" -> if (value != "0") Validation.port(value) else ""
+                "tls_fragment" -> Validation.oneOf(value, TLS_FRAGMENT_METHODS)
                 "tls_fragment_fallback_delay" -> Validation.duration(value)
                 "tls_spoof" -> {
                     val bare = if (value.startsWith('[') && value.endsWith(']')) value.substring(1, value.length - 1) else value
@@ -709,7 +711,7 @@ class RouteRule {
         @JvmStatic
         fun crossChecks(): List<RuleIssue> {
             val out = mutableListOf(
-                RuleIssue(Severity.Error, "tls_record_fragment", "", "", "tls_fragment"),
+                RuleIssue(Severity.Warning, "tls_fragment", "", "", "outbound_id"),
                 RuleIssue(Severity.Warning, "tls_fragment_fallback_delay", "", "", "tls_fragment"),
                 RuleIssue(Severity.Warning, "no_drop", "", "", "reject_method"),
             )
@@ -749,6 +751,10 @@ class RouteRule {
             }
             return ""
         }
+
+        /** routeRuleDirectOutbound: without [profiles] a server counts as a proxy, like a missing one. */
+        private fun directOutbound(id: Long, profiles: ProfileProvider?): Boolean =
+            id == OutboundIds.DIRECT || id > 0 && profiles?.get(id)?.type == "direct"
 
         /** SingboxOptions::SniffProtocols (Const.hpp), with ntp. */
         val SNIFF_PROTOCOLS = listOf(

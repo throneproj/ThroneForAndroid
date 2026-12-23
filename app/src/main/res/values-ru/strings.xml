@@ -524,7 +524,7 @@
     <string name="autosel_skip_extra_core">профиль с дополнительным ядром</string>
     <string name="autosel_skip_full_config">профиль полной конфигурации</string>
     <string name="autosel_skip_malformed">конфигурация не разбирается</string>
-    <string name="autosel_skip_management">профиль OpenVPN, OpenConnect или IKEv2</string>
+    <string name="autosel_skip_management">профиль OpenVPN, OpenConnect, IKEv2 или SSTP</string>
     <string name="autosel_skip_meta">цепочка или автовыбор</string>
     <string name="autosel_skip_missing">профиль отсутствует</string>
     <string name="autosel_skip_name">отфильтровано по имени</string>
@@ -693,6 +693,8 @@
     <string name="dns_disable_expire">Отключить истечение</string>
     <string name="dns_disable_ipv6_sum">Отвечать на AAAA-запросы к этому серверу пустым результатом</string>
     <string name="dns_final_out">DNS-сервер по умолчанию</string>
+    <string name="dns_final_auto">Авто</string>
+    <string name="dns_final_auto_sum">Авто: прямой для профиля, который направляет через прокси только сайты из списков, иначе удаленный.</string>
     <string name="dns_object">Объект DNS</string>
     <string name="dns_optimistic">Оптимистичный кэш</string>
     <string name="dns_optimistic_sum">Продавать устаревший ответ, пока он обновляется в фоне</string>
@@ -944,6 +946,10 @@
     <string name="ikev2_post_quantum_required">Обязательно</string>
     <string name="ikev2_ike_lifetime">Время жизни IKE SA</string>
     <string name="ikev2_child_lifetime">Время жизни Child SA</string>
+    <string name="sstp_mppe">Шифрование MPPE</string>
+    <string name="sstp_auth_methods">Методы входа</string>
+    <string name="sstp_auth_methods_any">Все методы, которые допускают учётные данные</string>
+    <string name="sstp_inner_tls">Внутренний TLS</string>
     <string name="openconnect_flavor">Вариант</string>
     <string name="openconnect_server_path">Путь сервера</string>
     <string name="openvpn_ca_certificate">Сертификат CA</string>
@@ -958,10 +964,8 @@
     <string name="preset_custom_implementation_only">Только пользовательская реализация</string>
     <string name="preset_default">По умолчанию (пресет: %s)</string>
     <string name="preset_default_on">Включено по умолчанию</string>
-    <string name="preset_fallback_delay_unused">Не используется пользовательской реализацией фрагментации (Настройки › Пресеты)</string>
     <string name="preset_fragment_custom_only">Требуется пользовательская реализация фрагментации (Настройки › Пресеты)</string>
-    <string name="preset_fragment_default_on_sum">Профили фрагментации, у которых параметр Fragment оставлен «По умолчанию»</string>
-    <string name="preset_fragment_implementation_sum">%s\nКакую реализацию фрагментации ClientHello используют профили: встроенную (sing-box tls.fragment) или пользовательскую (фрагментация на уровне диалера)</string>
+    <string name="preset_fragment_implementation_sum">%s\nКак разбивает «Сегмент»: built-in (sing-box) или custom (Hiddify)</string>
     <string name="preset_fragment_size_message">Только пользовательская реализация: байт на фрагмент ClientHello, диапазон мин-макс (напр., 10-100).</string>
     <string name="preset_fragment_sleep_message">Только пользовательская реализация: миллисекунды паузы между пачками фрагментов, диапазон мин-макс (напр., 2-5).</string>
     <string name="preset_h2_quic_note">Используется профилями Hysteria, Hysteria2, TUIC и MASQUE с пустым полем. Пусто — значение ядра по умолчанию.</string>
@@ -972,6 +976,7 @@
     <string name="preset_quic_note">Пустые поля берут глобальные значения из Настройки › Пресеты</string>
     <string name="preset_tls_tricks_default_on_sum">SNI в смешанном регистре для профилей, у которых TLS tricks оставлен «По умолчанию»</string>
     <string name="preset_xray_mux_default_on_sum">Профили мультиплексирования Xray, у которых Mux оставлен «По умолчанию»</string>
+    <string name="preset_fragment_default_method_sum">%s\nМетод для профилей, оставленных на «По умолчанию». «Перестановке» нужно прямое подключение.</string>
     <string name="preset_zero_default">0 = пресет (%s)</string>
     <string name="private_ranges">Частные диапазоны</string>
     <string name="private_ranges_dialog_message">По одному адресу или CIDR в строке</string>
@@ -1205,6 +1210,7 @@
     <string name="route_rule_unknown_rule_sets">Неизвестные наборы правил: %s\n\nВыберите имена из списка наборов правил или укажите URL файла .srs или .json.</string>
     <string name="route_rule_unset">Не задано</string>
     <string name="route_rule_wifi_bssid">Wi-Fi BSSID</string>
+    <string name="route_rule_gateway_mac">MAC шлюза</string>
     <string name="route_rule_wifi_ssid">Wi-Fi SSID</string>
     <string name="route_settings">Настройки маршрутизации</string>
     <string name="route_summary_inverted">инвертировано</string>
@@ -1399,8 +1405,10 @@
     <string name="test_panel_unnamed">Профиль %d</string>
     <string name="test_panel_working">Работает</string>
     <string name="tls_fragment">Фрагментация TLS Client Hello</string>
+    <string name="tls_fragment_method_segment">Сегмент</string>
+    <string name="tls_fragment_method_disorder">Перестановка</string>
+    <string name="tls_fragment_method_record">Запись</string>
     <string name="tls_fragment_fallback_delay">Задержка отката фрагментации</string>
-    <string name="tls_record_fragment">Фрагментация записей TLS</string>
     <string name="tls_tricks">TLS tricks</string>
     <string name="transport_headers">Заголовки</string>
     <string name="transport_host">Host</string>
@@ -1783,10 +1791,10 @@
         <item quantity="other">Удалено %d элементов</item>
     </plurals>
     <plurals name="route_endpoints_notice">
-        <item quantity="one">Десктопный профиль конечной точки (OpenVPN / OpenConnect / IKEv2) %d сохранён с этим маршрутизирующим профилем, но на Android не запускается.</item>
-        <item quantity="few">Десктопных профилей конечной точки (OpenVPN / OpenConnect / IKEv2) %d сохранено с этим маршрутизирующим профилем, но на Android не запускаются.</item>
-        <item quantity="many">Десктопных профилей конечной точки (OpenVPN / OpenConnect / IKEv2) %d сохранено с этим маршрутизирующим профилем, но на Android не запускаются.</item>
-        <item quantity="other">%d десктопных профилей конечной точки (OpenVPN / OpenConnect / IKEv2) сохранено с этим маршрутизирующим профилем, но на Android не запускаются.</item>
+        <item quantity="one">Десктопный профиль конечной точки (OpenVPN / OpenConnect / IKEv2 / SSTP) %d сохранён с этим маршрутизирующим профилем, но на Android не запускается.</item>
+        <item quantity="few">Десктопных профилей конечной точки (OpenVPN / OpenConnect / IKEv2 / SSTP) %d сохранено с этим маршрутизирующим профилем, но на Android не запускаются.</item>
+        <item quantity="many">Десктопных профилей конечной точки (OpenVPN / OpenConnect / IKEv2 / SSTP) %d сохранено с этим маршрутизирующим профилем, но на Android не запускаются.</item>
+        <item quantity="other">%d десктопных профилей конечной точки (OpenVPN / OpenConnect / IKEv2 / SSTP) сохранено с этим маршрутизирующим профилем, но на Android не запускаются.</item>
     </plurals>
     <plurals name="route_export_dropped">
         <item quantity="one">%d правило пропущено, поскольку его серверный профиль больше не существует.</item>
@@ -1946,10 +1954,8 @@
     <string name="show_config_security">Показывать безопасность конфигураций</string>
     <string name="show_config_security_sum">Показывать безопасность каждой конфигурации рядом с её типом в списке прокси, например «Trojan (WebSocket+TLS)». Небезопасные конфигурации отмечаются предупреждающим знаком.</string>
     <string name="route_rule_tls_fragment">Фрагментация TLS</string>
-    <string name="route_rule_tls_fragment_sum">Разбивать TLS-хэндшейк на несколько TCP-сегментов, чтобы обходить простые SNI-фильтры</string>
     <string name="route_rule_tls_fragment_fallback_delay">Резервная задержка фрагментации TLS</string>
     <string name="route_rule_tls_fragment_fallback_delay_hint">Сколько ждать между сегментами, когда ожидание нельзя измерить; длительность вида 500ms (по умолчанию)</string>
-    <string name="route_rule_tls_record_fragment_sum">Разбивать TLS-хэндшейк на несколько записей TLS</string>
     <string name="picker_copy_to_proxied_apps">Скопировать в режим VPN для приложений</string>
     <string name="picker_copy_none">Нечего копировать: неизвестные приложения нельзя перечислить в режиме VPN для приложений</string>
     <string name="picker_copy_done">Режим VPN для приложений обновлён. Перезагрузите службу, чтобы применить изменения.</string>
@@ -2267,8 +2273,8 @@
     <string name="validation_tls_client_pair">Задайте сертификат клиента и ключ клиента вместе.</string>
     <string name="validation_tls_spoof_needs_sni">Подмене TLS нужен SNI. Выключите «Отключить SNI» или установите «Подмена TLS» в «Выкл.».</string>
     <string name="validation_tls_spoof_needs_domain">Подмене TLS нужно доменное имя в качестве SNI. Укажите его в поле SNI или установите «Подмена TLS» в «Выкл.».</string>
+    <string name="validation_tls_fragment_both">Фрагментацию TLS и фрагментацию записей нельзя включить одновременно, поэтому фрагментация записей проигнорирована.</string>
     <string name="validation_tls_spoof_same_sni">SNI для подмены должен отличаться от настоящего SNI.</string>
-    <string name="validation_tls_spoof_ignored">Подмена TLS пропускается, пока включена фрагментация TLS или записей TLS с отпечатком uTLS.</string>
     <string name="validation_tls_reality_pqv">sing-box не может проверить ключ REALITY ML-DSA-65, а его игнорирование ослабило бы проверку сервера. Поддерживают его только профили VLESS на Xray.</string>
     <string name="validation_tls_reality_short_id_build">Недопустимый короткий ID REALITY: не более 16 шестнадцатеричных символов, причём чётное число.</string>
     <string name="validation_transport_headers_pairs">Заголовки должны чередовать имена и значения, разделённые знаком |, например User-Agent|curl, поэтому они проигнорированы.</string>
@@ -2482,6 +2488,11 @@
     <string name="validation_ikev2_nat_port_ignored">Этот порт использует только транспорт UDP, поэтому он игнорируется.</string>
     <string name="validation_ikev2_tcp_fallback_ignored">У транспорта TCP нет резервного варианта, поэтому это игнорируется.</string>
     <string name="validation_ikev2_tcp_fallback_port_ignored">Этот порт использует только резервный TCP, поэтому он игнорируется.</string>
+    <string name="validation_sstp_tls_forced">SSTP всегда работает поверх TLS, поэтому TLS включён.</string>
+    <string name="validation_sstp_eap_tls_certificate">Для EAP-TLS нужен сертификат клиента.</string>
+    <string name="validation_sstp_peap_credentials">Для PEAP нужны имя пользователя и пароль или сертификат клиента.</string>
+    <string name="validation_sstp_method_password">Для методов, кроме EAP-TLS и PEAP, нужны имя пользователя и пароль.</string>
+    <string name="validation_sstp_inner_tls">С сертификатом клиента внутренний TLS больше не использует сертификат, пины или небезопасный режим TLS; задайте его собственные настройки в разделе «Внутренний TLS».</string>
     <string name="validation_ovpn_interval_min">Должно быть 0 или не менее 1s.</string>
     <string name="validation_ovpn_cipher_colons">Разделяйте шифры запятыми, а не двоеточиями.</string>
     <string name="validation_ovpn_cipher_name">Это не имя шифра OpenVPN. Используйте имя вроде AES-256-GCM, CHACHA20-POLY1305 или AES-256-CBC.</string>
@@ -2490,7 +2501,7 @@
     <string name="validation_ovpn_eku">Используйте имя вроде TLS Web Server Authentication или OID вроде 1.3.6.1.5.5.7.3.1.</string>
     <string name="validation_ovpn_empty_entry">Удалите пустую запись между двумя двоеточиями.</string>
     <string name="validation_ovpn_tls_cipher">«%1$s» — не набор шифров TLS 1.2, поддерживаемый ядром, например ECDHE-RSA-AES256-GCM-SHA384.</string>
-    <string name="validation_ovpn_tls_group">«%1$s» — не группа TLS, поддерживаемая ядром. Используйте X25519, P-256, P-384 или P-521, разделяя двоеточиями.</string>
+    <string name="validation_ovpn_tls_group">«%1$s» — не группа TLS, поддерживаемая ядром. Используйте X25519, X25519MLKEM768, P-256, P-384 или P-521, разделяя двоеточиями.</string>
     <string name="validation_ovpn_fragment">Должно быть 0 (выкл.) или не менее 68.</string>
     <string name="validation_ovpn_remote_brackets">Записывайте адрес IPv6 без скобок.</string>
     <string name="validation_ovpn_static_unused">Режим статического ключа не использует эту настройку; очистите её или переключите режим на TLS.</string>
@@ -2664,9 +2675,10 @@
     <string name="validation_route_process_name_path">Пишите только имя файла программы, например chrome.exe; имя с путём никогда не совпадёт. Для полного пути используйте условие «Путь процесса».</string>
     <string name="validation_route_process_path_absolute">Пишите полный путь, например C:\\Program Files\\App\\app.exe или /usr/bin/app.</string>
     <string name="validation_route_rule_set_unknown">Неизвестный набор правил. Используйте встроенное имя, например geosite-google, или http(s) URL файла набора правил .srs или .json.</string>
-    <string name="validation_route_fragment_exclusive">Правило route-options не может одновременно включать tls_fragment и tls_record_fragment; оставьте один из них или используйте правило route, которое допускает оба.</string>
-    <string name="validation_route_options_empty">Правило route-options должно задавать хотя бы один параметр: override_address, override_port, tls_fragment, tls_record_fragment или tls_spoof.</string>
-    <string name="validation_route_fallback_delay_unused">Не действует, пока tls_fragment выключен.</string>
+    <string name="validation_route_options_empty">Правило route-options должно задавать хотя бы один параметр: override_address, override_port, tls_fragment или tls_spoof.</string>
+    <string name="validation_route_rule_record_ignored">Правило «%1$s»: tls_fragment и tls_record_fragment нельзя включить одновременно, поэтому tls_record_fragment проигнорирован.</string>
+    <string name="validation_route_disorder_proxied">«Перестановка» требует прямого исходящего; через прокси каждое подключение завершится ошибкой.</string>
+    <string name="validation_route_fallback_delay_unused">Не действует, если tls_fragment не segment.</string>
     <string name="validation_route_no_drop_unused">Не действует со способом drop.</string>
     <string name="validation_route_ignored_by_action">Правило %1$s его игнорирует; оно применяется только к этим действиям: %2$s.</string>
     <string name="validation_route_matches_all">У этого правила нет условий, поэтому оно совпадает со всем трафиком.</string>
@@ -2708,6 +2720,7 @@
     <string name="validation_chain_xray_full_config_mixed">Пользовательская конфигурация Xray не может находиться в одной цепочке с другими профилями Xray.</string>
     <string name="validation_chain_xray_full_config_last">Пользовательская конфигурация Xray может быть только последним звеном; переместите её наверх списка.</string>
     <string name="validation_chain_transitions">Цепочка слишком часто переключается между sing-box и Xray; держите звенья Xray вместе, между звеньями sing-box.</string>
+    <string name="validation_chain_disorder_hop">Звено %1$d использует фрагментацию TLS «Перестановка», которая работает только на верхнем звене.</string>
     <plurals name="validation_chain_dropped">
         <item quantity="one">%1$d звено больше не существует и пропущено; при сохранении оно будет удалено.</item>
         <item quantity="few">%1$d звена больше не существуют и пропущены; при сохранении они будут удалены.</item>
@@ -2743,7 +2756,7 @@
     <string name="dns_route_override_note">Текущий маршрутизирующий профиль «%1$s» использует собственные DNS-серверы, поэтому серверы и поведение ниже применяются только к другим маршрутизирующим профилям.</string>
     <string name="validation_route_dns_remote">Удаленный DNS «%1$s»: %2$s</string>
     <string name="validation_route_dns_direct">Прямой DNS «%1$s»: %2$s</string>
-    <string name="validation_route_dns_final">DNS-сервер по умолчанию должен быть удаленным или прямым, а не «%1$s».</string>
+    <string name="validation_route_dns_final">DNS-сервером по умолчанию должен быть «auto», «remote» или «direct», а не «%1$s».</string>
     <string name="validation_route_dns_dropped">Собственные настройки DNS профиля отброшены, поэтому он использует глобальные: %1$s</string>
     <string name="route_dns_global_servers">Удаленный %1$s, прямой %2$s</string>
     <string name="warp_api_tls_fragment_title">Фрагментация TLS при регистрации WARP</string>
@@ -3023,9 +3036,6 @@
     <string name="compound_test_fastest">Комплексный тест: к проверке сервисов переходят только %1$d самых быстрых из %2$d профилей.</string>
     <string name="compound_test_services_passed">Комплексный тест: выбранные сервисы доступны для %1$d из %2$d профилей.</string>
     <string name="compound_test_finished">Комплексный тест завершён!</string>
-    <string name="route_rule_tls_fragment_handshake">Хэндшейк</string>
-    <string name="route_rule_tls_fragment_records">Записи</string>
-    <string name="route_rule_tls_fragment_both">Хэндшейк + записи</string>
     <string name="backup_part_ip_lists">Списки IP и сканирования</string>
     <string name="profiles_sort_original">Исходный порядок</string>
     <string name="profiles_show_in_rows">Показывать в строках</string>

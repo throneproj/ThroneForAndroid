@@ -96,9 +96,9 @@
             app:icon="@drawable/ic_baseline_shuffle_24"
             app:key="tls.fragment"
             app:title="@string/tls_fragment"
-            app:entries="@array/tri_state_entry"
-            app:entryValues="@array/int_array_3"
-            app:defaultValue="0"
+            app:entries="@array/tls_fragment_naive_entries"
+            app:entryValues="@array/tls_fragment_naive_values"
+            app:defaultValue="default"
             app:useSimpleSummaryProvider="true" />
     </PreferenceCategory>
 

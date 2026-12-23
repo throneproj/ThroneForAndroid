@@ -1,6 +1,8 @@
 package io.nekohasekai.sagernet.route
 
 import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.outbound.common.TLS_FRAGMENT_RECORD
+import io.nekohasekai.sagernet.outbound.common.TLS_FRAGMENT_SEGMENT
 import io.nekohasekai.sagernet.outbound.json.JsonArray
 import io.nekohasekai.sagernet.outbound.json.JsonInput
 import io.nekohasekai.sagernet.outbound.json.JsonObject
@@ -22,9 +24,9 @@ object RouteShare {
         "domain_keyword", "domain_regex", "source_ip_cidr", "source_ip_is_private", "ip_cidr", "ip_is_private",
         "source_port", "source_port_range", "port", "port_range", "process_name", "process_path", "process_path_regex",
         "package_name", "package_name_regex", "network_type", "network_is_expensive", "wifi_ssid", "wifi_bssid",
-        "rule_set", "invert", "method", "reject_method", "no_drop", "override_address", "override_port", "tls_fragment",
-        "tls_fragment_fallback_delay", "tls_record_fragment", "tls_spoof", "tls_spoof_method", "override_destination",
-        "strategy", "route_only", "sniffers", "disabled",
+        "gateway_mac_address", "rule_set", "invert", "method", "reject_method", "no_drop", "override_address",
+        "override_port", "tls_fragment", "tls_fragment_fallback_delay", "tls_record_fragment", "tls_spoof",
+        "tls_spoof_method", "override_destination", "strategy", "route_only", "sniffers", "disabled",
     )
 
     class Imported(val profile: RouteProfile?, val fatal: String, val warnings: List<String>, val legacyArray: Boolean)
@@ -263,6 +265,9 @@ object RouteShare {
             }
             setField(rule, key, items)
         }
+        if (obj["tls_fragment"] == true && obj["tls_record_fragment"] == true) {
+            warnings.add(vtr(R.string.validation_route_rule_record_ignored, label))
+        }
         if (!checkImportedRule(rule, label, warnings, env)) return null
         return rule
     }
@@ -374,6 +379,7 @@ object RouteShare {
             "network_is_expensive" -> rule.network_is_expensive = scalar == "true"
             "wifi_ssid" -> rule.wifi_ssid = list
             "wifi_bssid" -> rule.wifi_bssid = list
+            "gateway_mac_address" -> rule.gateway_mac_address = list
             "sniffers" -> rule.sniffers = list
             "rule_set" -> rule.rule_set = list
             "invert" -> rule.invert = scalar == "true"
@@ -383,9 +389,15 @@ object RouteShare {
             "no_drop" -> rule.no_drop = scalar == "true"
             "override_address" -> rule.override_address = scalar
             "override_port" -> rule.override_port = scalar
-            "tls_fragment" -> rule.tls_fragment = scalar == "true"
+            // Before sing-box 1.15 tls_fragment was a flag and tls_record_fragment its record twin; keys come sorted, so
+            // both on keep segment.
+            "tls_fragment" -> rule.tls_fragment = when (scalar) {
+                "true" -> TLS_FRAGMENT_SEGMENT
+                "false" -> ""
+                else -> scalar
+            }
             "tls_fragment_fallback_delay" -> rule.tls_fragment_fallback_delay = scalar
-            "tls_record_fragment" -> rule.tls_record_fragment = scalar == "true"
+            "tls_record_fragment" -> if (scalar == "true" && rule.tls_fragment.isEmpty()) rule.tls_fragment = TLS_FRAGMENT_RECORD
             "tls_spoof" -> rule.tls_spoof = scalar
             "tls_spoof_method" -> rule.tls_spoof_method = scalar
             "override_destination" -> rule.sniff_override_dest = scalar == "true"

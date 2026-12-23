@@ -17,15 +17,13 @@ object WarpRegistration {
         tunnelType: String,
         proxy: String,
         apiHosts: Array<String>,
-        tlsFragment: Boolean,
-        tlsRecordFragment: Boolean,
+        tlsFragmentMethod: String,
         tlsFragmentFallbackDelay: String,
     ): String = try {
         val request = WarpRegisterRequest()
         request.tunnelType = tunnelType
         request.proxy = proxy
-        request.setTLSFragment(tlsFragment)
-        request.setTLSRecordFragment(tlsRecordFragment)
+        request.setTLSFragmentMethod(tlsFragmentMethod)
         request.setTLSFragmentFallbackDelay(tlsFragmentFallbackDelay)
         for (host in apiHosts) request.addAPIHost(host)
         val identity = Mobile.warpRegister(request)

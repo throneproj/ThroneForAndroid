@@ -206,7 +206,7 @@ private fun ikev2ReadCheckedInt(obj: JsonObject, key: String, current: Int, rule
 }
 
 /** sing-box listables accept a bare string as well as an array; the editors keep PEM as lines. */
-private fun ikev2Pem(value: Any?, field: String): MutableList<String> {
+internal fun ikev2Pem(value: Any?, field: String): MutableList<String> {
     val lines = ArrayList<String>()
     for (item in jsonStringList(value, field)) {
         for (line in item.split('\n')) {

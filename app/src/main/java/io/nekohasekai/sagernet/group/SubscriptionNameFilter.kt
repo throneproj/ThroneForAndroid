@@ -45,6 +45,7 @@ internal object SubscriptionNameFilter {
         Protocol("openvpn", R.string.action_openvpn, setOf("openvpn")),
         Protocol("openconnect", R.string.action_openconnect, setOf("openconnect")),
         Protocol("ikev2", R.string.action_ikev2, setOf("ikev2")),
+        Protocol("sstp", R.string.action_sstp, setOf("sstp")),
         Protocol("custom", R.string.custom_config, setOf("custom")),
     )
 

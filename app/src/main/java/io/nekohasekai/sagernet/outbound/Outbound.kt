@@ -4,6 +4,8 @@ import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.outbound.common.DialFields
 import io.nekohasekai.sagernet.outbound.common.Multiplex
 import io.nekohasekai.sagernet.outbound.common.QuicFields
+import io.nekohasekai.sagernet.outbound.common.TLS_FRAGMENT_DISORDER
+import io.nekohasekai.sagernet.outbound.common.TLS_FRAGMENT_SEGMENT
 import io.nekohasekai.sagernet.outbound.common.TLS_UNSAFE_FINGERPRINT
 import io.nekohasekai.sagernet.outbound.common.Tls
 import io.nekohasekai.sagernet.outbound.common.Transport
@@ -126,7 +128,18 @@ object OutboundChecks {
     fun customFragmentApplies(out: Outbound, ctx: BuildContext): Boolean {
         if (!out.hasTls() || ctx.fragmentImplementation != "custom") return false
         val tls = out.getTls()
-        return tls.enabled && tls.fragmentEffectivelyOn(ctx) && dialsTcp(out)
+        return tls.enabled && tls.effectiveFragment(ctx) == TLS_FRAGMENT_SEGMENT && dialsTcp(out)
+    }
+
+    /**
+     * TlsDisorderApplies (Outbound.cpp): whether the core dials [out] with TLS disorder, which needs a direct TCP
+     * connection: the base build drops tcp_fast_open for it, and it fails behind another proxy.
+     */
+    @JvmStatic
+    fun tlsDisorderApplies(out: Outbound, ctx: BuildContext): Boolean {
+        if (!out.hasTls() || out.limitedTls()) return false
+        val tls = out.getTls()
+        return tls.enabled && tls.effectiveFragment(ctx) == TLS_FRAGMENT_DISORDER && dialsTcp(out)
     }
 }
 
@@ -438,6 +451,7 @@ abstract class Outbound(@JvmField var type: String) {
                 "sleep" to OutboundChecks.fragmentSleep(ctx),
             )
         }
+        if (OutboundChecks.tlsDisorderApplies(this, ctx)) obj.remove("tcp_fast_open")
         return obj
     }
 }

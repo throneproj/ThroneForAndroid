@@ -117,25 +117,40 @@ class RouteProfile {
         return ArrayList(out)
     }
 
-    fun directSites(): List<String> = sites(OutboundIds.DIRECT)
+    /** RoutedSites: one route rule's sites and [RouteRule.networkConditions]; any server counts as not [direct]. */
+    class RoutedSites(val direct: Boolean, val conditions: JsonObject, val sites: List<String>)
 
-    fun proxySites(): List<String> = sites(OutboundIds.PROXY)
-
-    /** A direct or proxy route rule that applies only on some networks: its [RouteRule.networkConditions] and sites. */
-    class ConditionalSites(val outbound: Long, val conditions: JsonObject, val sites: List<String>)
-
-    /** The direct and proxy route rules that apply only on some networks, in rule order, for DNS rules that follow them. */
-    fun conditionalSites(): List<ConditionalSites> {
-        val out = ArrayList<ConditionalSites>()
+    /**
+     * get_routed_sites: in rule order, so that the first rule to name a site picks its DNS server too. Inverted and app
+     * rules are left out, a DNS rule cannot follow them.
+     */
+    fun routedSites(): List<RoutedSites> {
+        val out = ArrayList<RoutedSites>()
         for (rule in rules) {
-            if (rule.outbound_id != OutboundIds.DIRECT && rule.outbound_id != OutboundIds.PROXY) continue
-            if (rule.action != "route" || rule.invert || rule.matchesByApp()) continue
-            val conditions = rule.networkConditions()
-            if (conditions.isEmpty()) continue
+            if (rule.disabled || rule.type == RuleType.ENDPOINT_PREFERRED_BY.id || rule.effectiveAction() != "route") continue
+            if (rule.invert || rule.matchesByApp()) continue
             val sites = ruleSites(rule)
-            if (sites.isNotEmpty()) out.add(ConditionalSites(rule.outbound_id, conditions, sites))
+            if (sites.isNotEmpty()) out.add(RoutedSites(rule.outbound_id == OutboundIds.DIRECT, rule.networkConditions(), sites))
         }
         return out
+    }
+
+    /**
+     * ProxiesOnlyListedSites: everything but listed sites and addresses goes direct, and [routedSites] names every one
+     * of those sites, so the direct DNS server may answer the rest.
+     */
+    fun proxiesOnlyListedSites(): Boolean {
+        if (is_raw || default_outbound_id != OutboundIds.DIRECT) return false
+        return rules.all { rule ->
+            if (rule.disabled || rule.type == RuleType.ENDPOINT_PREFERRED_BY.id) return@all true
+            val action = rule.effectiveAction()
+            if ((action != "route" && action != "bypass") || rule.outbound_id == OutboundIds.DIRECT) return@all true
+            if (action != "route" || rule.invert || rule.matchesByApp()) return@all false
+            val sets = rule.rule_set.map { it.trim() }.filter { it.isNotEmpty() }
+            // A downloaded list may hold names the DNS rules never see.
+            if (sets.any { !it.startsWith("geosite-") && !it.startsWith("geoip-") }) return@all false
+            ruleSites(rule).isNotEmpty() || sets.isNotEmpty() || rule.ip_cidr.any { it.isNotBlank() } || rule.ip_is_private
+        }
     }
 
     /** get_direct_ips (RouteProfile.cpp:745-759) over the [unconditional] rules only. */
@@ -164,16 +179,6 @@ class RouteProfile {
         return out
     }
 
-    /** get_direct_sites / get_proxy_sites (RouteProfile.cpp:697-743) over the [unconditional] rules only. */
-    private fun sites(outbound: Long): List<String> {
-        val out = ArrayList<String>()
-        for (rule in rules) {
-            if (rule.outbound_id != outbound || rule.action != "route" || !unconditional(rule)) continue
-            out.addAll(ruleSites(rule))
-        }
-        return out
-    }
-
     private fun ruleSites(rule: RouteRule): List<String> {
         val out = ArrayList<String>()
         for (entry in rule.rule_set) {
@@ -188,9 +193,9 @@ class RouteProfile {
     }
 
     /**
-     * Whether the rule's sites and addresses may become DNS rules and tun routes that hold on every network for
-     * every app (routeRuleUnconditional, RouteProfile.cpp): inverted rules (their values are what they do NOT match),
-     * app rules and network-dependent rules are left out; the route rule alone decides for them.
+     * Whether the rule's addresses may become tun routes that hold on every network for every app
+     * (routeRuleUnconditional, RouteProfile.cpp): inverted rules (their values are what they do NOT match), app rules and
+     * network-dependent rules are left out; the route rule alone decides for them.
      */
     private fun unconditional(rule: RouteRule): Boolean =
         !rule.invert && !rule.matchesByApp() && rule.networkConditions().isEmpty()

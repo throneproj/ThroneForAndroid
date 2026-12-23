@@ -30,9 +30,9 @@ interface ICoreService {
   void unregisterSubscriptionCallback(ISubscriptionCallback cb);
 
   // WARP: blocks up to 10 s + 10 s per API host; returns JSON (see WarpRegistration). The core ignores the TLS
-  // fragment options with a proxy; tlsFragmentFallbackDelay is a Go duration, "" = 500ms.
-  String warpRegister(String tunnelType, String proxy, in String[] apiHosts, boolean tlsFragment,
-      boolean tlsRecordFragment, String tlsFragmentFallbackDelay);
+  // fragment options with a proxy; tlsFragmentMethod "" = off, tlsFragmentFallbackDelay is a Go duration, "" = 500ms.
+  String warpRegister(String tunnelType, String proxy, in String[] apiHosts, String tlsFragmentMethod,
+      String tlsFragmentFallbackDelay);
 
   // AmneziaWG I1..I5 from a QUIC handshake to domain, built offline; returns JSON (see QuicSignature).
   String genQuicSignature(String domain);
