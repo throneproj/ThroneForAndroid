@@ -4,6 +4,8 @@ import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.outbound.QtStrings
 import io.nekohasekai.sagernet.outbound.json.JsonArray
 import io.nekohasekai.sagernet.outbound.json.JsonNull
+import io.nekohasekai.sagernet.outbound.json.JsonObject
+import io.nekohasekai.sagernet.outbound.json.JsonValues
 import io.nekohasekai.sagernet.outbound.link.LinkQuery
 
 /**
@@ -111,6 +113,10 @@ fun readQueryInt(query: LinkQuery, key: String, current: Int, min: Int = 0, max:
     if (!acceptOptional(key, Validation.int(text, min.toLong(), max.toLong()), text)) return current
     return Validation.toInt(text)?.toInt() ?: current
 }
+
+/** OutboundReferenceTag (utils.cpp): the tag of a sing-box outbound reference, a string or an object with a tag and parameters. */
+fun outboundReferenceTag(value: Any?): String =
+    if (value is JsonObject) value.string("tag") else JsonValues.toStringValue(value)
 
 /** JsonStringList (utils.cpp): sing-box Listable values, one string or an array of strings; other JSON types are reported and skipped. */
 fun jsonStringList(value: Any?, field: String): MutableList<String> {

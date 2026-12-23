@@ -274,7 +274,9 @@ class MasqueClient : Outbound("masque-client") {
                 http2_connect_mode = mode
             }
         }
+        // The key sing-box replaced in 1.15.0-beta.5; saved profiles may still carry it.
         if (obj.contains("capsule_include_context_id")) capsule_include_context_id = obj.bool("capsule_include_context_id")
+        if (obj.contains("disable_capsule_context_id")) capsule_include_context_id = !obj.bool("disable_capsule_context_id")
         // Listable: the core accepts a bare string as well as an array.
         if (obj.contains("address")) address = Masque.hostPrefixed(jsonStringList(obj["address"], "address"))
         if (ParseDiag.active()) address = address.filterTo(ArrayList()) { acceptOptional("address", Validation.cidr(it), it) }
@@ -393,7 +395,7 @@ class MasqueClient : Outbound("masque-client") {
         if (version != 0) obj["version"] = version
         if (disable_version_fallback) obj["disable_version_fallback"] = true
         if (http2_connect_mode.isNotEmpty()) obj["http2_connect_mode"] = http2_connect_mode
-        if (!capsule_include_context_id) obj["capsule_include_context_id"] = false
+        if (!capsule_include_context_id) obj["disable_capsule_context_id"] = true
         if (address.isNotEmpty()) obj["address"] = JsonValues.stringArray(address)
         if (mtu > 0) obj["mtu"] = mtu
     }

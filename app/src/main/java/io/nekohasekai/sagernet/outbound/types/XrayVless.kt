@@ -135,7 +135,7 @@ object XrayVlessChecks {
     /** A warning for TCP muxed over XHTTP; [multiplex] as XrayMuxSettings.build(). */
     @JvmStatic
     fun xrayXHTTPMux(multiplex: JsonObject, network: String): String {
-        if (normalizeXrayNetwork(network.trim()) != "xhttp" || multiplex.int("concurrency") <= 0) return ""
+        if (normalizeXrayNetwork(network.trim()) != "xhttp" || multiplex.int("maxInnerConns") <= 0) return ""
         return vtr(R.string.validation_xray_xhttp_mux)
     }
 }

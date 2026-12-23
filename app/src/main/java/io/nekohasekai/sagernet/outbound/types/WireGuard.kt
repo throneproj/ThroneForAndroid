@@ -228,7 +228,7 @@ private fun wireguardNoiseRange(text: String, defaultLow: Long, defaultHigh: Lon
 /** The Checks of wireguard.h, shared by the WireGuard editors (field text) and [WireGuard.validate] (profile fields). */
 object WireGuardChecks {
 
-    /** S1-S4 caps of wireguard-go (device/uapi.go): each padded handshake message stays within 1700 bytes. */
+    /** S1-S4 caps of sing-wireguard (amnezia/amnezia.go): each padded message stays within 1692 bytes. */
     @JvmField
     val AMNEZIA_PADDING_MAX: List<Long> = listOf(1544L, 1600L, 1628L, 1660L)
 
@@ -260,11 +260,11 @@ object WireGuardChecks {
     @JvmStatic
     fun wireguardKeepalive(text: String): String = Validation.intOrRange(text, 0, WIREGUARD_INT_MAX)
 
-    /** wireguard-go UintRange: n or lo-hi, both uint32. */
+    /** n or lo-hi, both uint32. */
     @JvmStatic
     fun amneziaRange(text: String): String = Validation.intOrRange(text, 0, WIREGUARD_UINT32_MAX)
 
-    /** H1-H4 in order; unset ones are 1, 2, 3 and 4 in wireguard-go. Silent while one of them is not a range. */
+    /** H1-H4 in order; unset ones are 1, 2, 3 and 4. Silent while one of them is not a range. */
     @JvmStatic
     fun amneziaHeaders(headers: List<String>): String {
         val ranges = ArrayList<Pair<Long, Long>>()
@@ -302,10 +302,10 @@ object WireGuardChecks {
     @JvmStatic
     fun amneziaJunkSizes(jmin: Long, jmax: Long): String = if (jmin <= jmax) "" else vtr(R.string.validation_wg_junk_sizes)
 
-    /** wireguard-go newObfChain: <b 0xHEX>, <r N>, <rc N>, <rd N>, <dz N>, <t>, <d>, <ds>; text outside tags is ignored. */
+    /** sing-wireguard parseSignature: <b 0xHEX>, <r N>, <rc N>, <rd N>, <dz N>, <t>, <d>, <ds>; text outside tags is ignored. */
     @JvmStatic
     fun amneziaSignature(spec: String): String {
-        // The core hands each value over as one UAPI line, so a line break splits it.
+        // A .conf file holds each value on one line, so a line break splits it.
         if (spec.contains('\n') || spec.contains('\r')) return vtr(R.string.validation_wg_signature_line_break)
         var start = spec.indexOf('<')
         while (start >= 0) {
@@ -447,12 +447,8 @@ class WireGuardPeer {
         return obj
     }
 
-    /** Peer::Build: ExportToJson plus the catch-all allowed_ips. */
-    fun build(ctx: BuildContext): JsonObject {
-        val obj = exportToJson()
-        obj["allowed_ips"] = JsonValues.stringArray(listOf("0.0.0.0/0", "::/0"))
-        return obj
-    }
+    /** Peer::Build: without allowed_ips, which sing-box deprecated, the core routes everything to the first peer. */
+    fun build(ctx: BuildContext): JsonObject = exportToJson()
 
     private fun reservedArray(): JsonArray {
         val arr = JsonArray()
@@ -658,7 +654,7 @@ class WireGuard : Outbound("wireguard") {
         i5 = list[4]
     }
 
-    /** wireguardCounterTags: AmneziaWG 1.5's <c> packet counter is unknown to wireguard-go; I-packets are decoys the server never reads. */
+    /** wireguardCounterTags: AmneziaWG 1.5's <c> packet counter is unknown to the core; I-packets are decoys the server never reads. */
     private fun counterTags(prefix: String) {
         if (!ParseDiag.active()) return
         val list = signatures()

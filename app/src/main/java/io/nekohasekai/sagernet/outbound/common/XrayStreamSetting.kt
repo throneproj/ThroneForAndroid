@@ -344,7 +344,7 @@ private fun xrayStreamRange(text: String): Pair<Long, Long>? {
 // Xray transport/internet/tls/tls.go: PresetFingerprints, ModernFingerprints and OtherFingerprints, matched lower-cased.
 private val XRAY_STREAM_FINGERPRINTS = setOf(
     "chrome", "firefox", "safari", "ios", "android", "edge", "360", "qq", "random", "randomized", "randomizednoalpn", "unsafe",
-    "hellofirefox_120", "hellofirefox_148", "hellochrome_120", "hellochrome_131", "hellochrome_133", "helloios_13",
+    "hellofirefox_120", "hellofirefox_148", "hellochrome_120", "hellochrome_131", "hellochrome_133", "hellochrome_155", "helloios_13",
     "helloios_14", "helloedge_106", "hellosafari_26_3", "hello360_11_0", "helloqq_11_1",
     "hellogolang", "hellorandomized", "hellorandomizedalpn", "hellorandomizednoalpn", "hellofirefox_auto",
     "hellofirefox_55", "hellofirefox_56", "hellofirefox_63", "hellofirefox_65", "hellofirefox_99", "hellofirefox_102",
@@ -2140,7 +2140,7 @@ class XrayXDrive {
     @JvmField var s3Region: String = ""
     @JvmField var s3Bucket: String = ""
     @JvmField var s3PathStyle: Boolean = true
-    /** The stream's own address and port: a front the storage API is dialed through. */
+    /** The stream's own address and port: a front the storage API is dialed through. Without one [XrayStreamSetting.build] names the storage itself. */
     @JvmField var frontAddress: String = ""
     @JvmField var frontPort: Int = 0
     // 0 keeps Xray's default.
@@ -2168,6 +2168,14 @@ class XrayXDrive {
             "eagerWindowMs" to XrayXDrive::eagerWindowMs,
             "holeTimeoutMs" to XrayXDrive::holeTimeoutMs,
         )
+    }
+
+    /** xrayXDrive::StorageHost: the host Xray calls for the storage API; empty when the service names none (template, local). */
+    fun storageHost(): String {
+        if (service == "google-drive") return "www.googleapis.com"
+        if (service != "s3") return ""
+        val host = LinkParser.parse(s3Endpoint.trim()).host
+        return if (s3PathStyle || host.isEmpty()) host else "$s3Bucket.$host"
     }
 
     /** xrayXDrive::ParseFromJson. */
@@ -2508,6 +2516,12 @@ class XrayStreamSetting {
                 xrayXdnsReplaceResolvers(mask, built.resolvers)
                 obj["finalmask"] = mask
             }
+        }
+        // Without a front Xray dials the storage at the VLESS address, which is nominal here.
+        if (network == "xdrive" && xdrive.frontAddress.isEmpty()) {
+            obj.remove("port")
+            val host = xdrive.storageHost()
+            if (host.isNotEmpty()) obj["address"] = host
         }
         if (security == "tls") obj["tlsSettings"] = tls.build(ctx)
         else if (security == "reality") obj["realitySettings"] = reality.build(ctx)

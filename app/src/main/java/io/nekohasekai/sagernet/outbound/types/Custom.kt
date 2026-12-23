@@ -31,6 +31,7 @@ import io.nekohasekai.sagernet.validation.Issue
 import io.nekohasekai.sagernet.validation.Severity
 import io.nekohasekai.sagernet.validation.Validation
 import io.nekohasekai.sagernet.validation.addIssue
+import io.nekohasekai.sagernet.validation.outboundReferenceTag
 import io.nekohasekai.sagernet.validation.vtr
 
 /**
@@ -430,7 +431,7 @@ class Custom : Outbound("custom") {
         }
 
         private fun singBoxFullConfigEgress(cfg: JsonObject): JsonObject =
-            resolveSingBoxEgress(cfg.array("outbounds"), cfg.obj("route").string("final"), 5)
+            resolveSingBoxEgress(cfg.array("outbounds"), outboundReferenceTag(cfg.obj("route")["final"]), 5)
 
         // custom.cpp:44-69: the named tag, or the first outbound (sing-box's default egress), through selector/urltest groups.
         private fun resolveSingBoxEgress(outbounds: JsonArray, tag: String, depth: Int): JsonObject {
@@ -451,8 +452,8 @@ class Custom : Outbound("custom") {
             val type = target.string("type")
             if (type == "selector" || type == "urltest") {
                 val subs = target.array("outbounds")
-                var next = target.string("default")
-                if (next.isEmpty() && subs.isNotEmpty()) next = JsonValues.toStringValue(subs[0])
+                var next = outboundReferenceTag(target["default"])
+                if (next.isEmpty() && subs.isNotEmpty()) next = outboundReferenceTag(subs[0])
                 return resolveSingBoxEgress(outbounds, next, depth - 1)
             }
             if (type.isEmpty() || isSingBoxInfra(type)) return JsonObject()

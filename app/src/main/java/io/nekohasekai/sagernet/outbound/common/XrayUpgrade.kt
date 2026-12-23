@@ -53,6 +53,21 @@ private fun xrayUpgradeLegacyMux(outbound: JsonObject, settings: JsonObject): Bo
     return true
 }
 
+// Cores before 26.12.22 read the counts of settings.multiplex under names Xray now ignores, which would turn Mux off.
+private fun xrayRenameMultiplexCounts(settings: JsonObject): Boolean {
+    var changed = false
+    for (key in xrayKeysNamed(settings, "multiplex")) {
+        val multiplex = settings[key] as? JsonObject ?: continue
+        for ((older, name) in listOf("concurrency" to "maxInnerConns", "xudpConcurrency" to "xudpMaxInnerConns")) {
+            val value = xrayValue(multiplex, older, false)
+            if (!xrayRemoveNamed(multiplex, older)) continue
+            if (value != null && xrayKeysNamed(multiplex, name).isEmpty()) multiplex[name] = value
+            changed = true
+        }
+    }
+    return changed
+}
+
 // Freedom's proxyProtocol 1 or 2 is now the proxy-protocol mask Xray appends to finalmask.tcp unless one is there.
 private fun xrayUpgradeProxyProtocol(outbound: JsonObject, settings: JsonObject): Boolean {
     val version = when (val value = xrayValue(settings, "proxyProtocol", false)) {
@@ -139,9 +154,9 @@ private fun xrayUpgradeBlackhole(outbound: JsonObject): Boolean {
 }
 
 /**
- * UpgradeXrayOutbound (xrayStreamSetting.cpp): rewrites what Xray now refuses or deprecates in an outbound of a custom
- * config: the nested vnext/servers lists, the top-level mux of VLESS and VMess, and Freedom's finalRules, blockDelay and
- * proxyProtocol; true when any changed.
+ * UpgradeXrayOutbound (xrayStreamSetting.cpp): rewrites what Xray now refuses, ignores or deprecates in an outbound of a
+ * custom config: the nested vnext/servers lists, the top-level mux and old settings.multiplex counts of VLESS and VMess,
+ * and Freedom's finalRules, blockDelay and proxyProtocol; true when any changed.
  */
 fun upgradeXrayOutbound(outbound: JsonObject): Boolean {
     // Xray matches the protocol lower-cased, and settings is a json.RawMessage whose last spelling replaces the rest.
@@ -154,7 +169,8 @@ fun upgradeXrayOutbound(outbound: JsonObject): Boolean {
     val changed = when (protocol) {
         "vless", "vmess" -> {
             val flattened = xrayFlattenServers(settings, "vnext", true)
-            xrayUpgradeLegacyMux(outbound, settings) || flattened
+            val converted = xrayUpgradeLegacyMux(outbound, settings)
+            xrayRenameMultiplexCounts(settings) || converted || flattened
         }
         "trojan", "shadowsocks" -> xrayFlattenServers(settings, "servers", false)
         "socks", "http" -> xrayFlattenServers(settings, "servers", true)

@@ -553,6 +553,15 @@ object ProfileImport {
             differs(reality, "mldsa65Verify", s.reality.mldsa65Verify)
     }
 
+    /** adoptXrayXDriveFront (SubscriptionParser.cpp): Xray dials the storage at the VLESS address unless the stream names one; Throne keeps such a front in the stream only. */
+    private fun adoptXrayXDriveFront(typed: XrayVless) {
+        val xdrive = typed.streamSetting.xdrive
+        val storage = xdrive.storageHost()
+        if (typed.streamSetting.network != "xdrive" || xdrive.frontAddress.isNotEmpty() || storage.isEmpty() || typed.server == storage) return
+        xdrive.frontAddress = typed.server
+        xdrive.frontPort = typed.serverPort
+    }
+
     private class Parser(
         private val preference: OutboundFactory.XrayVlessPreference,
         private val ctx: BuildContext,
@@ -912,6 +921,7 @@ object ProfileImport {
                 if (normalized != null) {
                     val vless = XrayVless()
                     if (guarded(issues) { vless.parseFromJson(normalized) } && vless.getXrayStream().network in xrayNetworks) {
+                        adoptXrayXDriveFront(vless)
                         val unmodelled = xrayUnmodelledKeys(out)
                         val checked = ArrayList<Issue>()
                         if (unmodelled.isNotEmpty()) {
