@@ -181,8 +181,8 @@ class VpnAuthActivity : ThemedActivity(), SagerConnection.Callback {
             VpnAuthState.KIND_CREDENTIALS -> {
                 val username = textField(ANSWER_USERNAME, getString(R.string.username), challenge.username, masked = false)
                 val password = textField(ANSWER_PASSWORD, getString(R.string.password), "", masked = true)
-                // The core packs the answer into SCRV1 next to the password; the message is its label.
-                textField(ANSWER_SECRET, challenge.message.ifEmpty { getString(R.string.vpn_auth_answer) }, "", !challenge.echo)
+                // Only a static challenge has a message: the label of the answer the core packs into SCRV1 next to the password.
+                if (challenge.message.isNotEmpty()) textField(ANSWER_SECRET, challenge.message, "", !challenge.echo)
                 text(binding.message, null)
                 (if (challenge.username.isEmpty()) username else password).requestFocus()
                 buttons(negative = cancel, positive = getString(R.string.vpn_auth_sign_in) to { submit(challenge) })

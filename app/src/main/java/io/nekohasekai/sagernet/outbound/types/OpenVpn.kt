@@ -1183,6 +1183,7 @@ class OpenVpn : Outbound("openvpn") {
         var fatal = ""
         var clientCertSwitch = ""
         var friendlyName = ""
+        var needsLogin = false
 
         // OpenVPN Connect keeps its display name in a comment, which the tokenizer drops.
         for (line in body.split('\n')) {
@@ -1231,6 +1232,7 @@ class OpenVpn : Outbound("openvpn") {
                         static_key = ArrayList(item.inlineBody)
                     }
                     "auth-user-pass" -> {
+                        needsLogin = true
                         if (item.inlineBody.isNotEmpty()) username = item.inlineBody[0]
                         if (item.inlineBody.size > 1) password = item.inlineBody[1]
                     }
@@ -1311,6 +1313,7 @@ class OpenVpn : Outbound("openvpn") {
                 continue
             }
             if (key == "auth-user-pass") {
+                needsLogin = true
                 if (value.isNotEmpty() && value != "[inline]") {
                     notes.add(vtr(R.string.validation_ovpn_note_credentials_file, value))
                 }
@@ -1702,6 +1705,8 @@ class OpenVpn : Outbound("openvpn") {
             notes.add(vtr(R.string.validation_ovpn_note_eku_replaces))
             tls.remote_certificate_tls = ""
         }
+        // The core asks for a missing login only under `auth-retry interact`, whatever the file says about retries.
+        if (needsLogin && password.isEmpty() && mode != "static_key") auth_retry = "interact"
         // A redirect-gateway config is a full tunnel, not a management network.
         if (redirect_gateway && !route_no_pull) only_advertised_routes = false
 
