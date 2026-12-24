@@ -11,6 +11,9 @@ class ProxyService : Service(), BaseService.Interface {
 
     override var upstreamInterfaceName: String? = null
 
+    // Apps that use the proxy would be left without a connection.
+    override val canPause: Boolean get() = false
+
     override fun onBind(intent: Intent) = super.onBind(intent)
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int =
         super<BaseService.Interface>.onStartCommand(intent, flags, startId)

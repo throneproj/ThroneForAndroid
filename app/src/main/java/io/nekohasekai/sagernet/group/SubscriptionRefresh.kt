@@ -5,6 +5,7 @@ import android.os.SystemClock
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.bg.BaseService
+import io.nekohasekai.sagernet.bg.NetworkActions
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.GroupRepo
 import io.nekohasekai.sagernet.database.GroupSort
@@ -375,9 +376,10 @@ internal object SubscriptionRefresh {
         while (SystemClock.elapsedRealtime() < deadline) {
             val state = DataStore.serviceState
             if (state == BaseService.State.Stopped) {
+                NetworkActions.replaceProfile(stoppedId, successor)
                 DataStore.selectedProxy = successor
                 try {
-                    SagerNet.startService()
+                    SagerNet.startService(NetworkActions.Start.RESTART)
                 } catch (e: Exception) {
                     Logs.w(e)
                 }

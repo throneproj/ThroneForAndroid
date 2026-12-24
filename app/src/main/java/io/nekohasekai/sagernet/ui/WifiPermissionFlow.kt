@@ -1,11 +1,14 @@
 package io.nekohasekai.sagernet.ui
 
 import android.Manifest
+import android.app.Activity
+import android.app.Dialog
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.result.ActivityResultCaller
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -15,25 +18,31 @@ import io.nekohasekai.sagernet.utils.WifiStateAccess
 import io.nekohasekai.sagernet.utils.WifiStateAccess.Status
 
 /**
- * Walks the user through what Wi-Fi rules need (WifiStateAccess): precise location, then "all the time", then location
- * services. Never blocking: a refusal leaves the rules inactive. Create it while the activity initialises.
+ * Walks the user through what reading the Wi-Fi name takes (WifiStateAccess): precise location, then "all the time",
+ * then location services. Never blocking: a refusal leaves the rules inactive. Create it while the activity or fragment
+ * initialises.
  */
-class WifiPermissionFlow(private val activity: ComponentActivity) {
+class WifiPermissionFlow(caller: ActivityResultCaller, private val host: () -> Activity) {
+
+    constructor(activity: ComponentActivity) : this(activity, { activity })
+
+    private val activity get() = host()
 
     private var onDone: ((Boolean) -> Unit)? = null
+    private var shown: Dialog? = null
 
     // The status the last step tried to fix: seeing it again means the user refused.
     private var step: Status? = null
 
-    private val foreground = activity.registerForActivityResult(
+    private val foreground = caller.registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { afterRequest(Manifest.permission.ACCESS_FINE_LOCATION) }
 
-    private val background = activity.registerForActivityResult(
+    private val background = caller.registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { afterRequest(Manifest.permission.ACCESS_BACKGROUND_LOCATION) }
 
-    private val settings = activity.registerForActivityResult(
+    private val settings = caller.registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { next() }
 
@@ -87,7 +96,9 @@ class WifiPermissionFlow(private val activity: ComponentActivity) {
 
     private fun explain(@StringRes message: Int, @StringRes positive: Int = R.string.wifi_permission_continue, action: () -> Unit) {
         if (activity.isFinishing || activity.isDestroyed) return finish(false)
-        MaterialAlertDialogBuilder(activity)
+        // A walk-through that a recreated screen began again may have shown the last step already.
+        shown?.dismiss()
+        shown = MaterialAlertDialogBuilder(activity)
             .setTitle(R.string.wifi_permission_title)
             .setMessage(message)
             .setPositiveButton(positive) { _, _ -> action() }
@@ -108,6 +119,8 @@ class WifiPermissionFlow(private val activity: ComponentActivity) {
 
     private fun finish(granted: Boolean) {
         step = null
+        shown?.dismiss()
+        shown = null
         if (granted) {
             // A running service re-reads the Wi-Fi state and drops its warning.
             activity.sendBroadcast(Intent(Action.REFRESH_WIFI_STATE).setPackage(activity.packageName))

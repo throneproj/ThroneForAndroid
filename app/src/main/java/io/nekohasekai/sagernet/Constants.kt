@@ -38,6 +38,11 @@ object Key {
     const val SHOW_GROUP_IN_NOTIFICATION = "showGroupInNotification"
     const val NOTIFICATION_ACTIONS = "notificationActions"
 
+    const val NETWORK_ACTIONS = "networkActions"
+    const val NETWORK_ACTIONS_OWN = "networkActionsOwn"
+    const val NETWORK_ACTIONS_SEEN = "networkActionsSeen"
+    const val NETWORK_ACTIONS_HOLD = "networkActionsHold"
+
     const val APPEND_HTTP_PROXY = "appendHttpProxy"
     const val HTTP_PROXY_BYPASS = "httpProxyBypass"
 
@@ -114,5 +119,14 @@ object Action {
 
     /** The kill switch goes off, from its notification or the settings: a VPN stopped behind it lets go. */
     const val KILL_SWITCH_OFF = "io.nekohasekai.sagernet.KILL_SWITCH_OFF"
+
+    /** A service that a network paused starts again. */
+    const val RESUME = "io.nekohasekai.sagernet.RESUME"
+
+    /** The list of network actions, or what decides whether they may pause, changed. */
+    const val NETWORK_ACTIONS_CHANGED = "io.nekohasekai.sagernet.NETWORK_ACTIONS_CHANGED"
     const val EXTRA_PROFILE_ID = "profileId"
+
+    /** The bg.NetworkActions.Start of a service start; without it the user asked. */
+    const val EXTRA_START = "start"
 }

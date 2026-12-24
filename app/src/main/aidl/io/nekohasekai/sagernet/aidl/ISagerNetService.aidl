@@ -6,6 +6,8 @@ import io.nekohasekai.sagernet.aidl.LiveStatsBatch;
 interface ISagerNetService {
   int getState();
   String getProfileName();
+  // The network that paused the service (bg.NetworkActions), as shown; "" when none did. The state is Stopped then.
+  String getPausedOn();
 
   void registerCallback(in ISagerNetServiceCallback cb, int id);
   oneway void unregisterCallback(in ISagerNetServiceCallback cb);

@@ -1,6 +1,7 @@
 package io.nekohasekai.sagernet.group
 
 import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.bg.NetworkActions
 import io.nekohasekai.sagernet.database.ProfileManager
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.database.SagerDatabase
@@ -8,15 +9,15 @@ import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.app
 
 /**
- * Android-only (#94): route rules and default outbounds name a server by profile id, so a refresh that replaces a node
- * (a new identity, "clear servers before updating", a filter) would leave them pointing at nothing. They follow the
- * group's member of the same name instead, when exactly one member has it.
+ * Android-only (#94): route rules, default outbounds and Actions by network name a server by profile id, so a refresh
+ * that replaces a node (a new identity, "clear servers before updating", a filter) would leave them pointing at
+ * nothing. They follow the group's member of the same name instead, when exactly one member has it.
  */
 internal object SubscriptionRouteRebind {
 
-    /** The names of the [members] some route profile references, taken before the refresh deletes any of them. */
+    /** The names of the [members] that routes or Actions by network reference, taken before the refresh deletes any. */
     fun referencedNames(members: List<ProxyEntity>): Map<Long, String> {
-        val referenced = SagerDatabase.routeDao.referencedOutboundIds().toHashSet()
+        val referenced = SagerDatabase.routeDao.referencedOutboundIds().toHashSet() + NetworkActions.profileIds()
         if (referenced.isEmpty()) return emptyMap()
         val names = HashMap<Long, String>()
         for (profile in members) {
@@ -47,6 +48,7 @@ internal object SubscriptionRouteRebind {
                 val name = names.getValue(old)
                 if (name in ambiguous) continue
                 val target = byName[name] ?: continue
+                NetworkActions.replaceProfile(old, target)
                 val count = dao.replaceRuleOutbound(old, target) + dao.replaceDefaultOutbound(old, target)
                 if (count > 0) movedIds.add(old)
                 rebound += count

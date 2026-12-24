@@ -30,6 +30,11 @@
             app:key="kill_switch"
             app:summary="@string/kill_switch_summary"
             app:title="@string/kill_switch" />
+        <Preference
+            app:fragment="io.nekohasekai.sagernet.ui.settings.NetworkActionsFragment"
+            app:icon="@drawable/ic_baseline_wifi_24"
+            app:summary="@string/network_actions_sum"
+            app:title="@string/network_actions" />
     </PreferenceCategory>
 
     <PreferenceCategory app:title="@string/cag_behaviour">

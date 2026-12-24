@@ -5,6 +5,7 @@ import android.database.sqlite.SQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
 import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.bg.NetworkActions
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.GroupSort
 import io.nekohasekai.sagernet.database.GroupSortMethod
@@ -598,7 +599,10 @@ object BackupRestore {
 
     /** Database.cpp:548-555: a selection whose table stays keeps this phone's id; the backup's would name an unrelated row. */
     private fun keptSelection(choice: Choice): Set<String> = buildSet {
-        if (!choice.profiles) addAll(listOf(SettingsRegistry.CURRENT_GROUP.key, Key.PROFILE_ID, Key.PROFILE_CURRENT, REMEMBER_ID))
+        if (!choice.profiles) {
+            addAll(listOf(SettingsRegistry.CURRENT_GROUP.key, Key.PROFILE_ID, Key.PROFILE_CURRENT, REMEMBER_ID))
+            add(Key.NETWORK_ACTIONS)
+        }
         if (!choice.routes) add(SettingsRegistry.CURRENT_ROUTE_ID.key)
     }
 
@@ -607,7 +611,8 @@ object BackupRestore {
      * backup replaced now names an unrelated row. So `current_group` (else the first tab), `current_route_id` (a raw
      * profile too, which RouteManager.current stands in for; else the first non-raw one, else the first one) and the
      * selected / last profile (a desktop backup's `remember_id` when it names a restored profile, else none) follow the
-     * replaced tables; `inbound_address` goes back to loopback unless LAN access was already on.
+     * replaced tables; the profiles of Actions by network go when their ids are this phone's, and so does what the
+     * service remembers of them; `inbound_address` goes back to loopback unless LAN access was already on.
      */
     private fun fixSelection(
         db: SupportSQLiteDatabase,
@@ -638,6 +643,13 @@ object BackupRestore {
             for (selection in listOf(Key.PROFILE_ID, Key.PROFILE_CURRENT)) {
                 val selected = id(selection) ?: continue
                 if (selected > 0L && (staleProfile || selected !in profiles)) writeSetting(db, selection, null)
+            }
+            if (staleProfile) readSetting(db, Key.NETWORK_ACTIONS)?.let {
+                writeSetting(db, Key.NETWORK_ACTIONS, NetworkActions.withoutProfiles(it))
+            }
+            if (choice.profiles) {
+                val memory = listOf(Key.NETWORK_ACTIONS_OWN, Key.NETWORK_ACTIONS_SEEN, Key.NETWORK_ACTIONS_HOLD)
+                for (key in memory) writeSetting(db, key, null)
             }
             val rememberId = id(REMEMBER_ID)
             if (rememberId != null && rememberId >= 0L && (stale || rememberId !in profiles)) {

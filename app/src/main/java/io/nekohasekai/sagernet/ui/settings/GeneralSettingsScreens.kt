@@ -78,7 +78,8 @@ class GeneralSettingsFragment : SettingsScreenFragment(R.xml.settings_general) {
                 }
 
                 else -> {
-                    if (DataStore.serviceState.started) SagerNet.stopService()
+                    // Also a paused service, which counts as stopped.
+                    SagerNet.stopService()
                     RootExtras.syncVpnServiceComponent(requireContext(), mode)
                     showRootSettings(mode)
                     true
@@ -108,6 +109,9 @@ class GeneralSettingsFragment : SettingsScreenFragment(R.xml.settings_general) {
                 if (DataStore.rootMode && (state == BaseService.State.Stopped || state == BaseService.State.Idle)) {
                     cleanUpRoot()
                 }
+            } else {
+                // A paused service starts again, once the value is stored.
+                SagerNet.networkActionsChanged()
             }
             // It keeps the direct IPs of enable_tun_routing in the tun.
             if (DataStore.enableTunRouting) needReload()
@@ -145,7 +149,7 @@ class GeneralSettingsFragment : SettingsScreenFragment(R.xml.settings_general) {
             toast(R.string.root_no_access)
             return@changeModeLater
         }
-        if (DataStore.serviceState.started) SagerNet.stopService()
+        SagerNet.stopService()
         serviceMode.value = Key.MODE_ROOT
         RootExtras.syncVpnServiceComponent(requireContext())
         rootSettings.isVisible = true
@@ -157,11 +161,9 @@ class GeneralSettingsFragment : SettingsScreenFragment(R.xml.settings_general) {
      */
     private fun leaveRootMode(serviceMode: SimpleMenuPreference, mode: String) = changeModeLater(serviceMode) {
         fun running() = DataStore.serviceState.canStop || DataStore.serviceState == BaseService.State.Stopping
-        if (running()) {
-            SagerNet.stopService()
-            withTimeoutOrNull(ROOT_STOP_TIMEOUT_MS) {
-                while (running()) delay(100L)
-            }
+        SagerNet.stopService()
+        withTimeoutOrNull(ROOT_STOP_TIMEOUT_MS) {
+            while (running()) delay(100L)
         }
         // The main activity binds the new mode's service as soon as the mode is written.
         RootExtras.syncVpnServiceComponent(requireContext(), mode)

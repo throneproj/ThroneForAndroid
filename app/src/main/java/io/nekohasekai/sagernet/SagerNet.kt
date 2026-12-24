@@ -20,6 +20,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.getSystemService
 import io.nekohasekai.sagernet.appwidget.Widgets
 import io.nekohasekai.sagernet.bg.CoreRuntime
+import io.nekohasekai.sagernet.bg.NetworkActions
 import io.nekohasekai.sagernet.bg.SagerConnection
 import io.nekohasekai.sagernet.bg.VpnAuthRuntime
 import io.nekohasekai.sagernet.bg.autoselector.AutoSelectorRuntime
@@ -230,9 +231,10 @@ class SagerNet : Application(),
             }
         }
 
-        fun startService() {
+        fun startService(origin: NetworkActions.Start = NetworkActions.Start.HAND) {
             RootExtras.syncVpnServiceComponent(application)
-            ContextCompat.startForegroundService(application, Intent(application, SagerConnection.serviceClass))
+            val intent = Intent(application, SagerConnection.serviceClass).putExtra(Action.EXTRA_START, origin.name)
+            ContextCompat.startForegroundService(application, intent)
         }
 
         fun reloadService() =
@@ -246,6 +248,9 @@ class SagerNet : Application(),
 
         fun killSwitchOff() =
             application.sendBroadcast(Intent(Action.KILL_SWITCH_OFF).setPackage(application.packageName))
+
+        fun networkActionsChanged() =
+            application.sendBroadcast(Intent(Action.NETWORK_ACTIONS_CHANGED).setPackage(application.packageName))
 
         var underlyingNetwork: Network? = null
 

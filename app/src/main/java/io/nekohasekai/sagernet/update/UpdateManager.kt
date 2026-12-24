@@ -8,6 +8,7 @@ import android.os.Build
 import io.nekohasekai.sagernet.BuildConfig
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.bg.ProxyService
+import io.nekohasekai.sagernet.bg.RootTunService
 import io.nekohasekai.sagernet.bg.VpnService
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.ktx.Logs
@@ -211,7 +212,7 @@ object UpdateManager {
     // The main process may not be bound to the service (update started from a notification), so ask the system.
     @Suppress("DEPRECATION")
     private fun isServiceRunning(): Boolean {
-        val services = setOf(VpnService::class.java.name, ProxyService::class.java.name)
+        val services = setOf(VpnService::class.java.name, ProxyService::class.java.name, RootTunService::class.java.name)
         return runCatching {
             app.getSystemService(ActivityManager::class.java).getRunningServices(Int.MAX_VALUE)
                 .any { it.service.className in services && it.started }

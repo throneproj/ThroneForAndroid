@@ -34,6 +34,8 @@ class TileService : BaseTileService(), SagerConnection.Callback {
     }
 
     override fun cbSelectorUpdate(id: Long) {
+        // Also sent while stopped, where the tile names no profile.
+        if (!DataStore.serviceState.connected) return
         val profile = SagerDatabase.proxyDao.getById(id) ?: return
         updateTile(BaseService.State.Connected, profile.displayName())
     }

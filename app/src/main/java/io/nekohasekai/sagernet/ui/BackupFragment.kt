@@ -491,7 +491,7 @@ class BackupFragment : Fragment(R.layout.layout_backup) {
 
     private suspend fun stopService() {
         fun running() = DataStore.serviceState.canStop || DataStore.serviceState == BaseService.State.Stopping
-        if (!running()) return
+        // Also a paused service, which counts as stopped.
         SagerNet.stopService()
         withTimeoutOrNull(5000L) {
             while (running()) delay(100L)

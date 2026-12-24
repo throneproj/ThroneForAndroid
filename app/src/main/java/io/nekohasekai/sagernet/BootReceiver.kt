@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import io.nekohasekai.sagernet.bg.NetworkActions
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.ktx.app
 
@@ -31,7 +32,7 @@ class BootReceiver : BroadcastReceiver() {
             else -> Build.VERSION.SDK_INT < 24 || SagerNet.user.isUserUnlocked
         } && DataStore.selectedProxy > 0
 
-        if (doStart) SagerNet.startService()
+        if (doStart) SagerNet.startService(NetworkActions.Start.AUTOMATIC)
     }
 }
 
@@ -46,7 +47,8 @@ class PackageReplacedReceiver : BroadcastReceiver() {
         if (resume != 0L) DataStore.resumeAfterUpdate = 0
         val wanted = resume > 0 || DataStore.rememberEnable
         if (wanted && DataStore.selectedProxy > 0 && (Build.VERSION.SDK_INT < 24 || SagerNet.user.isUserUnlocked)) {
-            SagerNet.startService()
+            // An interrupted connection goes on as it was, with what the user chose by hand on this network.
+            SagerNet.startService(if (resume > 0) NetworkActions.Start.RESTART else NetworkActions.Start.AUTOMATIC)
         }
     }
 }

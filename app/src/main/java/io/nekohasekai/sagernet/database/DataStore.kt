@@ -71,6 +71,13 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var serviceErrorRuleSets by configurationStore.boolean(Key.SERVICE_ERROR_RULE_SETS)
     /** When (epoch ms) the user agreed to start without those rule-sets; the next start spends it, 0 = none. */
     var startWithoutRuleSets by configurationStore.long(Key.START_WITHOUT_RULE_SETS)
+
+    /** Actions by network (NetworkActions): the list, and what the service remembers of it (NetworkActions.Memory). */
+    var networkActions by configurationStore.string(Key.NETWORK_ACTIONS)
+    var networkActionsOwn by configurationStore.long(Key.NETWORK_ACTIONS_OWN)
+    var networkActionsSeen by configurationStore.long(Key.NETWORK_ACTIONS_SEEN)
+    var networkActionsHold by configurationStore.string(Key.NETWORK_ACTIONS_HOLD)
+
     var groupLayoutMode by configurationStore.stringToInt(Key.GROUP_LAYOUT_MODE) { 0 }
 
     var networkChangeResetConnections by configurationStore.boolean(Key.NETWORK_CHANGE_RESET_CONNECTIONS) { true }

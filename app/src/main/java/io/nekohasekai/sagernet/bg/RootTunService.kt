@@ -260,14 +260,7 @@ class RootTunService : Service(), BaseService.Interface {
     /** No rules are kept any more: a stop behind the kill switch ends its hold. Main thread. */
     private fun endHold() {
         rulesKept = false
-        if (data.state != BaseService.State.Stopped) return
-        data.notification?.destroy()
-        data.notification = null
-        if (data.closeReceiverRegistered) {
-            runCatching { unregisterReceiver(data.receiver) }
-            data.closeReceiverRegistered = false
-        }
-        stopSelf()
+        if (data.state == BaseService.State.Stopped && !data.paused) standDown()
     }
 
     /** Removes the kept rules; the hold ends through [rulesCleared], and stays while they could not be removed. */

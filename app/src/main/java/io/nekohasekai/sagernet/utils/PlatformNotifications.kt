@@ -20,6 +20,7 @@ object PlatformNotifications {
     private const val TAG = "platform"
     private const val ID_WIFI_RULES = 1
     private const val ID_ALWAYS_ON = 2
+    private const val ID_NETWORK_START = 3
 
     fun wifiRulesInactive(context: Context) = post(
         context, ID_WIFI_RULES, R.string.wifi_rules_inactive_title, R.string.wifi_rules_inactive_text,
@@ -34,6 +35,14 @@ object PlatformNotifications {
     )
 
     fun cancelAlwaysOnNoProfile(context: Context) = cancel(context, ID_ALWAYS_ON)
+
+    /** A start that Actions by network asked for failed. */
+    fun networkStartFailed(context: Context) = post(
+        context, ID_NETWORK_START, R.string.network_start_failed_title, R.string.network_start_failed_text,
+        mainIntent(context),
+    )
+
+    fun cancelNetworkStartFailed(context: Context) = cancel(context, ID_NETWORK_START)
 
     private fun mainIntent(context: Context) = Intent(context, MainActivity::class.java)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)

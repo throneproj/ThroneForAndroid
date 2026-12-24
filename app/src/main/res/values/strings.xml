@@ -1947,11 +1947,11 @@
     <string name="channel_warnings">Warnings</string>
 
     <!-- Wi-Fi rules -->
-    <string name="wifi_permission_title">Wi-Fi rules</string>
-    <string name="wifi_permission_message">Rules that match a Wi-Fi name (SSID) or access point (BSSID) need precise location access: Android hides the connected Wi-Fi from apps without it. Throne only reads the connected network, never your location.</string>
-    <string name="wifi_permission_background_message">The VPN keeps running while Throne is closed, so Wi-Fi rules also need location access all the time. Choose \"Allow all the time\" on the next screen.</string>
-    <string name="wifi_location_off_message">Location is turned off, and Android hides the Wi-Fi name while it is off. Turn location on for Wi-Fi rules to match.</string>
-    <string name="wifi_permission_settings_message">Location access is denied. Allow it in the app settings for Wi-Fi rules to match.</string>
+    <string name="wifi_permission_title">Access to the Wi-Fi name</string>
+    <string name="wifi_permission_message">Android hides the connected Wi-Fi from apps without precise location access. Throne needs it to read the network\'s name (SSID) and access point (BSSID), never your location.</string>
+    <string name="wifi_permission_background_message">The VPN keeps running while Throne is closed, so it also needs location access all the time. Choose \"Allow all the time\" on the next screen.</string>
+    <string name="wifi_location_off_message">Location is turned off, and Android hides the Wi-Fi name while it is off. Turn it on so Throne can read the name.</string>
+    <string name="wifi_permission_settings_message">Location access is denied. Allow it in the app settings so Throne can read the Wi-Fi name.</string>
     <string name="wifi_permission_continue">Continue</string>
     <string name="location_settings">Location settings</string>
     <string name="wifi_rule_needs_location">Needs location access to match; saving the rule asks for it</string>
@@ -2001,6 +2001,27 @@
     <string name="kill_switch_blocking">Kill switch is blocking traffic</string>
     <string name="kill_switch_disable">Disable kill switch</string>
     <string name="kill_switch_blocks_request">The kill switch blocks this request while no profile is running.</string>
+
+    <!-- Actions by network -->
+    <string name="network_actions">Actions by network</string>
+    <string name="network_actions_sum">Pause the VPN or switch profiles on chosen networks</string>
+    <string name="network_actions_other_wifi">Other Wi-Fi networks</string>
+    <string name="network_actions_wifi">Wi-Fi networks</string>
+    <string name="network_actions_add">Add a Wi-Fi network</string>
+    <string name="network_actions_none">No action</string>
+    <string name="network_actions_pause">Pause the VPN</string>
+    <string name="network_actions_switch">Switch to a profile</string>
+    <string name="network_actions_profile_gone">Deleted profile</string>
+    <string name="network_actions_name">Wi-Fi name</string>
+    <string name="network_actions_name_exists">This network is already in the list.</string>
+    <string name="network_actions_paused">Paused on %s</string>
+    <string name="network_actions_mobile_data">mobile data</string>
+    <string name="network_actions_resume">Resume</string>
+    <string name="network_actions_blocked_kill_switch">The VPN is not paused while the kill switch is on.</string>
+    <string name="network_actions_blocked_lockdown">The VPN is not paused while Android blocks connections without VPN.</string>
+    <string name="network_actions_blocked_proxy">Proxy only mode is not paused.</string>
+    <string name="network_start_failed_title">Throne is not connected</string>
+    <string name="network_start_failed_text">Connecting after a network change failed. Tap to see why.</string>
 
     <!-- VPN consent -->
     <string name="vpn_dialog_missing_title">VPN confirmation unavailable</string>

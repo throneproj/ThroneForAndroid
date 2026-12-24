@@ -76,6 +76,11 @@ class VpnService : BaseVpnService(),
 
     override fun keepsBlock(): Boolean = !revoked && KillSwitch.enabled
 
+    // Under Android's own lockdown a pause would cut every app off.
+    override val canPause: Boolean
+        get() = super.canPause &&
+            !(Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && runCatching { isLockdownEnabled }.getOrDefault(false))
+
     override fun killSwitchBeforeStart() {
         blockTraffic()
     }
@@ -115,14 +120,7 @@ class VpnService : BaseVpnService(),
     /** Ends the kill switch's hold; when stopped behind it, the notification and the service go too. Main thread. */
     fun endBlock() {
         releaseBlock()
-        if (data.state != BaseService.State.Stopped) return
-        data.notification?.destroy()
-        data.notification = null
-        if (data.closeReceiverRegistered) {
-            runCatching { unregisterReceiver(data.receiver) }
-            data.closeReceiverRegistered = false
-        }
-        stopSelf()
+        if (data.state == BaseService.State.Stopped && !data.paused) standDown()
     }
 
     @Suppress("EXPERIMENTAL_API_USAGE")
@@ -320,7 +318,9 @@ class VpnService : BaseVpnService(),
 
     override fun onRevoke() {
         revoked = true
-        if (data.state == BaseService.State.Stopped) {
+        if (data.paused) {
+            endPause()
+        } else if (data.state == BaseService.State.Stopped) {
             endBlock()
         } else {
             releaseBlock()

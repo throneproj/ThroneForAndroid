@@ -74,6 +74,12 @@ class StatsBar @JvmOverloads constructor(
     @Suppress("unused")
     private lateinit var behavior: YourBehavior
     private var currentState = BaseService.State.Idle
+
+    /** The network that paused the service, "" when none did. */
+    private var pausedOn = ""
+
+    /** The bar shows while connected and while a network pauses the service. */
+    private val hasStatus: Boolean get() = currentState == BaseService.State.Connected || pausedOn.isNotEmpty()
     private var pendingTransition: Transition? = Transition.HideImmediate
     private var transitionJob: Job? = null
 
@@ -262,12 +268,12 @@ class StatsBar @JvmOverloads constructor(
     // On TV the bar stays put: it holds the URL test and must stay reachable by D-pad.
     private fun updateHideOnScroll() {
         hideOnScroll = !SagerNet.isTv &&
-            !useExternalScrollDriver && allowShow && currentState == BaseService.State.Connected
+            !useExternalScrollDriver && allowShow && hasStatus
         isFocusable = shouldShow()
     }
 
     private fun shouldShow(): Boolean {
-        return allowShow && currentState == BaseService.State.Connected
+        return allowShow && hasStatus
     }
 
     private fun resetScrollDriverState() {
@@ -314,7 +320,7 @@ class StatsBar @JvmOverloads constructor(
         currentState = state
         allowShow = showControls
         when {
-            !showControls || state != BaseService.State.Connected -> {
+            !showControls || !hasStatus -> {
                 applyTransition(
                     if (animate && showControls) Transition.HideAfterStart else Transition.HideImmediate
                 )
@@ -409,8 +415,9 @@ class StatsBar @JvmOverloads constructor(
         return pendingTransition == Transition.HideAfterStart || transitionJob != null
     }
 
-    fun changeState(state: BaseService.State) {
+    fun changeState(state: BaseService.State, pausedOn: String = "") {
         currentState = state
+        this.pausedOn = pausedOn
         updateHideOnScroll()
         when {
             state == BaseService.State.Connected -> ExitIp.ensure()
@@ -422,6 +429,11 @@ class StatsBar @JvmOverloads constructor(
         if (state == BaseService.State.Connected) {
             setStatus(app.getText(R.string.vpn_connected))
             (context as? LifecycleOwner)?.lifecycleScope?.launch { showLan() }
+        } else if (pausedOn.isNotEmpty()) {
+            lanText?.isVisible = false
+            txText.text = ""
+            rxText.text = ""
+            setStatus(context.getString(R.string.network_actions_paused, pausedOn))
         } else {
             lanText?.isVisible = false
             updateSpeed(0, 0)

@@ -31,6 +31,7 @@ import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 import io.nekohasekai.sagernet.aidl.ISagerNetService
 import io.nekohasekai.sagernet.bg.BaseService
+import io.nekohasekai.sagernet.bg.NetworkActions
 import io.nekohasekai.sagernet.bg.SagerConnection
 import io.nekohasekai.sagernet.database.DataStore
 
@@ -72,7 +73,7 @@ class QuickToggleShortcut : Activity(), SagerConnection.Callback {
                 }
             }
             state == BaseService.State.Stopped -> {
-                if (profileId >= 0L) DataStore.selectedProxy = profileId
+                if (profileId >= 0L) NetworkActions.pick(profileId)
                 SagerNet.startService()
             }
         }

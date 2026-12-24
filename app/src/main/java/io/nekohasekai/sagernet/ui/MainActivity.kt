@@ -228,7 +228,7 @@ class MainActivity : ThemedActivity(),
             currentMainFragment = restoredFragment
             syncMainControls(
                 fragment = restoredFragment,
-                showWhenConnected = DataStore.serviceState == BaseService.State.Connected,
+                showWhenConnected = true,
                 animate = false,
             )
         }
@@ -456,15 +456,22 @@ class MainActivity : ThemedActivity(),
             is DashboardFragment -> fragment.onServiceStateChanged()
         }
 
-        binding.fab.changeState(state, DataStore.serviceState, animate)
-        binding.stats.changeState(state)
-        syncMainControls(
-            showWhenConnected = state == BaseService.State.Connected,
-            animate = animateControls,
-        )
+        // A pause repeats Stopped, which the button already shows.
+        if (state != shownState || !animate) binding.fab.changeState(state, DataStore.serviceState, animate)
+        shownState = state
+        binding.stats.changeState(state, pausedOn(state))
+        syncMainControls(showWhenConnected = true, animate = animateControls)
         if (state == BaseService.State.Connecting) errorBar?.dismiss()
         if (msg == null) return
         if (msg == DataStore.serviceError) showServiceError(msg) else snackbar(getString(R.string.vpn_error, msg)).show()
+    }
+
+    private var shownState: BaseService.State? = null
+
+    private fun pausedOn(state: BaseService.State): String = if (state != BaseService.State.Stopped) "" else try {
+        connection.service?.pausedOn.orEmpty()
+    } catch (_: RemoteException) {
+        ""
     }
 
     private var errorBar: Snackbar? = null
@@ -645,14 +652,11 @@ class MainActivity : ThemedActivity(),
     }
 
     override fun cbSelectorUpdate(id: Long) {
-        val old = DataStore.selectedProxy
-        DataStore.selectedProxy = id
+        // The service stored the selection already: a late update written here would undo a newer pick.
+        DataStore.configurationStore.changedElsewhere(Key.PROFILE_ID)
         DataStore.currentProfile = id
         refreshConfigurationProfileState()
-        runOnDefaultDispatcher {
-            ProfileManager.postUpdate(old, true)
-            ProfileManager.postUpdate(id, true)
-        }
+        runOnDefaultDispatcher { ProfileManager.postUpdate(id, true) }
     }
 
     override fun onPreferenceDataStoreChanged(store: PreferenceDataStore, key: String) {

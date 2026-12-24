@@ -122,6 +122,9 @@ class SettingsStore(
         listeners.forEach { it.onPreferenceDataStoreChanged(this, key) }
     }
 
+    /** The other process wrote [key]. */
+    fun changedElsewhere(key: String) = fireChangeListener(key)
+
     fun registerChangeListener(listener: OnPreferenceDataStoreChangeListener) {
         synchronized(listeners) {
             listeners.add(listener)

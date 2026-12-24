@@ -120,7 +120,7 @@ class ServiceNotification(
 
     /** A restart in place: the new profile's title and buttons, and no speed of the old one. */
     suspend fun refresh(newTitle: String) {
-        blocking = false
+        hold = Hold.NONE
         updateActions()
         useBuilder {
             title = newTitle
@@ -145,13 +145,17 @@ class ServiceNotification(
     }
 
     /** Stopped behind the kill switch: its title and the one button that turns it off. */
-    suspend fun postBlocking() {
-        service as Context
-        blocking = true
+    suspend fun postBlocking() = postHold(Hold.KILL_SWITCH, (service as Context).getString(R.string.kill_switch_blocking))
+
+    /** Paused by a network action: [newTitle] names the network, the buttons resume and stop. */
+    suspend fun postPaused(newTitle: String) = postHold(Hold.PAUSE, newTitle)
+
+    private suspend fun postHold(newHold: Hold, newTitle: String) {
+        hold = newHold
         updateActions()
         useBuilder {
-            title = service.getString(R.string.kill_switch_blocking)
-            it.setContentTitle(title)
+            title = newTitle
+            it.setContentTitle(newTitle)
             it.setContentText(null)
             it.setSubText(null)
             it.setStyle(null)
@@ -189,8 +193,11 @@ class ServiceNotification(
     @Volatile
     private var showDirectSpeed = DataStore.showDirectSpeed
 
+    /** What a stopped service still shows this notification for. */
+    private enum class Hold { NONE, KILL_SWITCH, PAUSE }
+
     @Volatile
-    private var blocking = false
+    private var hold = Hold.NONE
 
     private var title: String = title
 
@@ -238,12 +245,24 @@ class ServiceNotification(
         val canCycle = (ACTION_NEXT in actions || ACTION_PREVIOUS in actions) && ProfileOrder.canCycle(profileId)
         useBuilder {
             it.clearActions()
-            if (blocking) {
+            if (hold == Hold.KILL_SWITCH) {
                 it.addAction(
                     broadcastAction(
                         R.drawable.ic_notification_stop, service.getText(R.string.kill_switch_disable),
                         Action.KILL_SWITCH_OFF, 6,
                     )
+                )
+                return@useBuilder
+            }
+            if (hold == Hold.PAUSE) {
+                it.addAction(
+                    broadcastAction(
+                        R.drawable.ic_notification_resume, service.getText(R.string.network_actions_resume),
+                        Action.RESUME, 7,
+                    )
+                )
+                it.addAction(
+                    broadcastAction(R.drawable.ic_notification_stop, service.getText(R.string.stop), Action.CLOSE, 8)
                 )
                 return@useBuilder
             }

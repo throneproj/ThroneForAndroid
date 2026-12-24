@@ -43,7 +43,7 @@ class QuickDisableShortcut : Activity(), SagerConnection.Callback {
 
     override fun onServiceConnected(service: ISagerNetService) {
         val state = BaseService.State.values()[service.state]
-        if (state.canStop) {
+        if (state.canStop || service.pausedOn.isNotEmpty()) {
             SagerNet.stopService()
         }
         finish()
