@@ -12,12 +12,14 @@ import android.view.View
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
 import androidx.annotation.LayoutRes
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 import androidx.core.view.ViewCompat
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.lifecycleScope
 import androidx.preference.EditTextPreference
 import androidx.preference.Preference
@@ -112,13 +114,17 @@ abstract class ProfileSettingsActivity<T : Outbound>(
     val proxyEntity by lazy { SagerDatabase.proxyDao.getById(DataStore.editingId) }
     protected var isSubscription by Delegates.notNull<Boolean>()
 
-    /** The outbound under edit: a fresh one for a new profile, the entity's parsed one otherwise. */
-    lateinit var editingOutbound: T
+    /** What a recreated screen (a rotation) goes on with, besides the fields in the profile cache store. */
+    class EditorModel : ViewModel() {
+        var outbound: Outbound? = null
+        var rawJsonSynced: String? = null
+    }
+
+    private val model: EditorModel by viewModels()
 
     /** Set when the preference screen is rebuilt from edited JSON, so the rebuilt screen starts dirty. */
     private var dirtyAfterRebuild = false
     private var endpointSection: EndpointSourceSection? = null
-    private var rawJsonSynced: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -134,10 +140,12 @@ abstract class ProfileSettingsActivity<T : Outbound>(
             val editingId = intent.getLongExtra(EXTRA_PROFILE_ID, 0L)
             isSubscription = intent.getBooleanExtra(EXTRA_IS_SUBSCRIPTION, false)
             DataStore.editingId = editingId
+            val model = model
             runOnDefaultDispatcher {
+                val outbound: T
                 if (editingId == 0L) {
                     DataStore.editingGroup = DataStore.currentGroupId()
-                    editingOutbound = createEntity()
+                    outbound = createEntity()
                 } else {
                     val entity = proxyEntity
                     val loaded = entity?.outbound
@@ -148,10 +156,11 @@ abstract class ProfileSettingsActivity<T : Outbound>(
                         return@runOnDefaultDispatcher
                     }
                     DataStore.editingGroup = entity.groupId
-                    editingOutbound = loaded as T
+                    outbound = loaded as T
                 }
-                editingOutbound.init()
-                EndpointSourceSection.load(if (editingId == 0L) null else proxyEntity, DataStore.editingGroup, editingOutbound)
+                model.outbound = outbound
+                outbound.init()
+                EndpointSourceSection.load(if (editingId == 0L) null else proxyEntity, DataStore.editingGroup, outbound)
 
                 onMainDispatcher {
                     supportFragmentManager.beginTransaction()
@@ -165,12 +174,12 @@ abstract class ProfileSettingsActivity<T : Outbound>(
 
     }
 
+    /** The outbound under edit: a fresh one for a new profile, the entity's parsed one otherwise. */
     protected fun ensureEditingOutbound(): T {
-        if (!::editingOutbound.isInitialized) {
-            editingOutbound = if (DataStore.editingId == 0L) createEntity()
-            else (proxyEntity?.outbound as? T) ?: createEntity()
-        }
-        return editingOutbound
+        (model.outbound as T?)?.let { return it }
+        val outbound = if (DataStore.editingId == 0L) createEntity() else (proxyEntity?.outbound as? T) ?: createEntity()
+        model.outbound = outbound
+        return outbound
     }
 
     /** The screen's validation form; null until the preferences are created. */
@@ -281,7 +290,7 @@ abstract class ProfileSettingsActivity<T : Outbound>(
         outbound.serialize()
         val text = ProfileJson.text(outbound)
         DataStore.profileCacheStore.putString(KEY_RAW_JSON, text)
-        rawJsonSynced = text
+        model.rawJsonSynced = text
         rawJsonEditor.launch(
             JsonEditorActivity.intent(
                 this,
@@ -296,17 +305,17 @@ abstract class ProfileSettingsActivity<T : Outbound>(
     /** A changed JSON text replaces the outbound and the preference screen is rebuilt from it. */
     private fun applyRawJsonFromCache() {
         val text = DataStore.profileCacheStore.getString(KEY_RAW_JSON) ?: return
-        if (text == rawJsonSynced) return
+        if (text == model.rawJsonSynced) return
         val parsed = createEntity()
         val obj = JsonInput.parseObject(text)
         if (obj.isEmpty() || !parsed.parseFromJson(obj)) {
             Toast.makeText(this, R.string.raw_json_invalid, Toast.LENGTH_SHORT).show()
             return
         }
-        rawJsonSynced = text
+        model.rawJsonSynced = text
+        model.outbound = parsed
         runOnDefaultDispatcher {
-            editingOutbound = parsed
-            editingOutbound.init()
+            parsed.init()
             onMainDispatcher {
                 dirtyAfterRebuild = true
                 supportFragmentManager.beginTransaction()
@@ -413,7 +422,8 @@ abstract class ProfileSettingsActivity<T : Outbound>(
 
             activity?.apply {
                 viewCreated(view, savedInstanceState)
-                DataStore.dirty = dirtyAfterRebuild
+                // A screen restored after a rotation keeps its unsaved changes.
+                if (savedInstanceState == null) DataStore.dirty = dirtyAfterRebuild
                 dirtyAfterRebuild = false
                 DataStore.profileCacheStore.registerChangeListener(this)
             }

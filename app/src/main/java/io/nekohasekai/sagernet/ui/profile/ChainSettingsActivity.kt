@@ -50,6 +50,7 @@ import io.nekohasekai.sagernet.validation.Severity
 import io.nekohasekai.sagernet.validation.vplural
 import io.nekohasekai.sagernet.widget.applyInsetPadding
 import io.nekohasekai.sagernet.widget.applyListInsets
+import kotlinx.coroutines.Job
 import moe.matsuri.nb4a.Protocols.getProtocolColor
 import moe.matsuri.nb4a.proxy.PreferenceBindingManager
 
@@ -65,6 +66,7 @@ class ChainSettingsActivity : ProfileSettingsActivity<Chain>(R.layout.layout_cha
 
         /** The row above the hop list that carries the list's problems (name_preferences.xml). */
         const val KEY_HOPS = "chainHops"
+        const val STATE_REPLACING = "replacing"
 
         /** Rebinds a row in place for its hop test result. */
         val STEP_PAYLOAD = Any()
@@ -77,6 +79,7 @@ class ChainSettingsActivity : ProfileSettingsActivity<Chain>(R.layout.layout_cha
     /** Stored hops left out on load because their profile no longer exists. */
     private var droppedHops = 0
     private var hopsLoaded = false
+    private var hopsLoad: Job? = null
 
     /** The last hop test's verdict per row (edit_chain.cpp showStepResult); null when there is none. */
     private var stepRows: List<StepRow>? = null
@@ -111,6 +114,7 @@ class ChainSettingsActivity : ProfileSettingsActivity<Chain>(R.layout.layout_cha
 
     /** Adding, removing, replacing and dragging hops; a test result no longer describes the list. */
     private fun hopsChanged() {
+        DataStore.profileCacheStore.putString(KEY_CHAIN_IDS, proxyList.joinToString(",") { it.id.toString() })
         form?.revalidate(KEY_HOPS)
         if (stepTest == null && stepStatus.isVisible) clearStepResults()
     }
@@ -399,6 +403,7 @@ class ChainSettingsActivity : ProfileSettingsActivity<Chain>(R.layout.layout_cha
     @SuppressLint("InlinedApi")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        replacing = savedInstanceState?.getInt(STATE_REPLACING) ?: 0
 
         supportActionBar!!.setTitle(R.string.chain_settings)
         stepStatus = findViewById(R.id.step_status)
@@ -447,6 +452,11 @@ class ChainSettingsActivity : ProfileSettingsActivity<Chain>(R.layout.layout_cha
         }).attachToRecyclerView(configurationList)
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt(STATE_REPLACING, replacing)
+    }
+
     override fun PreferenceFragmentCompat.viewCreated(view: View, savedInstanceState: Bundle?) {
         // the profile list below takes the bottom inset
         listView.applyInsetPadding(horizontal = true)
@@ -457,7 +467,7 @@ class ChainSettingsActivity : ProfileSettingsActivity<Chain>(R.layout.layout_cha
             }
         }
 
-        runOnDefaultDispatcher {
+        hopsLoad = runOnDefaultDispatcher {
             configurationAdapter.reload()
         }
     }
@@ -558,6 +568,8 @@ class ChainSettingsActivity : ProfileSettingsActivity<Chain>(R.layout.layout_cha
     val selectProfileForAdd =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { (resultCode, data) ->
             if (resultCode == Activity.RESULT_OK) runOnDefaultDispatcher {
+                // A screen recreated behind the picker is still loading its hops.
+                hopsLoad?.join()
                 DataStore.dirty = true
 
                 val profile = ProfileManager.getProfile(
