@@ -5,10 +5,12 @@ import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.database.RouteManager
 import io.nekohasekai.sagernet.database.SagerDatabase
+import io.nekohasekai.sagernet.database.SettingsMapper
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.readableMessage
 import io.nekohasekai.sagernet.outbound.config.GeneratedConfig
 import io.nekohasekai.sagernet.outbound.config.RouteRuleOrigin
+import io.nekohasekai.sagernet.outbound.config.RouteRuleOriginKind
 import io.nekohasekai.sagernet.outbound.json.JsonArray
 import io.nekohasekai.sagernet.outbound.json.JsonInput
 import io.nekohasekai.sagernet.outbound.json.JsonObject
@@ -41,6 +43,9 @@ object RouteTester {
 
     private const val MAX_BUILD_ATTEMPTS = 4
 
+    /** Stands in for the app of a test that names none, which the excluded-apps rule would otherwise reject. */
+    private const val ANY_APP = "any.app"
+
     /**
      * [requestJson]: {"domain","ip","port","network","protocol","package_name"} for the core, then "running" to test
      * the running instance, else "route_json" (an unsaved RouteJson profile) or "route_id" to build and start stripped.
@@ -57,12 +62,12 @@ object RouteTester {
 
     private fun testRunning(request: JsonObject): String {
         val running = CoreRuntime.running ?: return notRunning()
-        val result = JsonInput.parseObject(running.instance.testRoute(coreRequest(request)))
+        val rules = running.routeRules
+        val result = JsonInput.parseObject(running.instance.testRoute(coreRequest(request, rules?.origins.orEmpty())))
         // Closed between the lookup and the call.
         if (CoreRuntime.running?.instance !== running.instance || result.string("error").contains("not running", ignoreCase = true)) {
             return notRunning()
         }
-        val rules = running.routeRules
         return response(result, rules?.origins.orEmpty(), rules?.outboundNames.orEmpty(), rules?.routeId ?: 0L, "")
     }
 
@@ -74,7 +79,7 @@ object RouteTester {
         val built = buildRuleTestConfig(route)
         val config = built.config
         if (config == null || built.profile == null) return failure(if (built.error.isEmpty()) ERROR_NO_PROFILE else ERROR_BUILD, built.error)
-        val coreRequest = coreRequest(request)
+        val coreRequest = coreRequest(request, config.routeRuleOrigins)
         coreRequest.setConfig(config.coreConfig)
         val result = JsonInput.parseObject(Mobile.testRoute(CoreRuntime.platform, coreRequest))
         return response(result, config.routeRuleOrigins, config.outboundNames, route.id, built.profile.displayName())
@@ -115,13 +120,14 @@ object RouteTester {
         return (outbound as? Custom)?.isFullConfig() != true
     }
 
-    private fun coreRequest(request: JsonObject): RouteTestRequest = RouteTestRequest().apply {
+    private fun coreRequest(request: JsonObject, origins: List<RouteRuleOrigin>): RouteTestRequest = RouteTestRequest().apply {
         setDomain(request.string("domain"))
         setIP(request.string("ip"))
         setPort(request.int("port"))
         setNetwork(request.string("network"))
         setProtocol(request.string("protocol"))
-        setPackageName(request.string("package_name"))
+        val needsApp = SettingsMapper.excludedAppsUnidentified && origins.any { it.kind == RouteRuleOriginKind.EXCLUDED_APPS }
+        setPackageName(request.string("package_name").ifEmpty { if (needsApp) ANY_APP else "" })
     }
 
     private fun response(

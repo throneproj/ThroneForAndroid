@@ -30,6 +30,7 @@ object Key {
     const val PROXY_APPS = "proxyApps"
     const val BYPASS_MODE = "bypassMode"
     const val INDIVIDUAL = "individual"
+    const val BLOCK_EXCLUDED_APPS = "blockExcludedApps"
     const val METERED_NETWORK = "meteredNetwork"
     const val ALLOW_BYPASS = "allowBypass"
 

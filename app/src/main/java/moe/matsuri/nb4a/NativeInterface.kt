@@ -118,8 +118,11 @@ class NativeInterface : PlatformInterface {
     override fun packageNamesByUid(uid: Int): StringIterator = packageNamesOf(uid).toStringIterator()
 
     private fun packageNamesOf(uid: Int): List<String> {
-        if (uid % PackageCache.PER_USER_RANGE <= 1000) return listOf("android")
-        return PackageCache.snapshot().packagesOf(uid)
+        val appId = uid % PackageCache.PER_USER_RANGE
+        if (appId <= 1000) return listOf("android")
+        val packages = PackageCache.snapshot().packagesOf(uid)
+        // The system's daemons (GPS, media) run under uids of their own without a package.
+        return if (packages.isEmpty() && appId < Process.FIRST_APPLICATION_UID) listOf("android") else packages
     }
 
     // Registered synchronously so DefaultInterface() is populated before the box's first dial.

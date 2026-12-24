@@ -397,6 +397,10 @@
     <string name="anytls_idle_session_timeout">Тайм-аут простоя сессии</string>
     <string name="anytls_min_idle_session">Минимум простаивающих сессий</string>
     <string name="app_not_installed">%s (не установлено)</string>
+    <string name="block_excluded_apps">Не пускать исключённые</string>
+    <string name="apps_port_password">Защитить порт %1$d</string>
+    <string name="apps_port_password_set">Порт %1$d теперь требует пароль</string>
+    <string name="apps_port_password_show">Показать</string>
     <string name="route_add">Добавить маршрутизирующий профиль</string>
     <string name="auto_connect_superseded">Переопределяется всегда активным VPN</string>
     <string name="auto_update_interval">Интервал обновления</string>
@@ -2925,6 +2929,7 @@
     <string name="route_tester_resolve">Разрешение домена (Throne)</string>
     <string name="route_tester_dns_hijack">Перехват DNS (Throne)</string>
     <string name="route_tester_dns_in_guard">Защита входящего DNS (Throne)</string>
+    <string name="route_tester_excluded_apps">Исключённые приложения (Throne)</string>
     <string name="route_tester_tunnel_gate">Фильтр туннеля (Throne)</string>
     <string name="route_tester_block_final">Блокировать остальное (Throne)</string>
     <string name="route_tester_action_route_to">Маршрут на %1$s</string>

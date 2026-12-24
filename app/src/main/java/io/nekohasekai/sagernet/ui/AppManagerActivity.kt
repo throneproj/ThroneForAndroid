@@ -19,6 +19,7 @@ import android.widget.Filterable
 import androidx.annotation.UiThread
 import androidx.core.util.contains
 import androidx.core.util.set
+import androidx.core.view.isVisible
 import androidx.core.widget.addTextChangedListener
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.DefaultItemAnimator
@@ -39,6 +40,8 @@ import io.nekohasekai.sagernet.ktx.crossFadeFrom
 import io.nekohasekai.sagernet.ktx.onMainDispatcher
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
 import io.nekohasekai.sagernet.route.RouteRule
+import io.nekohasekai.sagernet.ui.settings.InboundSettingsFragment
+import io.nekohasekai.sagernet.ui.settings.SettingsScreenActivity
 import io.nekohasekai.sagernet.utils.PackageCache
 import io.nekohasekai.sagernet.widget.applyListInsets
 import kotlinx.coroutines.Dispatchers
@@ -47,6 +50,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.matsuri.nb4a.utils.NGUtil
+import java.util.UUID
 import kotlin.coroutines.coroutineContext
 
 /**
@@ -218,6 +222,35 @@ class AppManagerActivity : ThemedActivity() {
         DataStore.proxyApps = true
     }
 
+    /** What keeps the excluded apps out, shown with a mode: the tun's rule, and a password while the port has none. */
+    private fun showGuards() {
+        val excludes = DataStore.proxyApps
+        val portHidden = DataStore.rootPortLock && (DataStore.rootMode || DataStore.rootVpnRedirect)
+        val portOpen = !DataStore.mixedInboundDisabled && !DataStore.inboundAuth && !DataStore.appendHttpProxy && !portHidden
+        binding.blockExcludedApps.isVisible = !(DataStore.rootMode && DataStore.rootTproxy)
+        binding.portPassword.isVisible = portOpen
+        binding.portPassword.text = getString(R.string.apps_port_password, DataStore.inboundSocksPort)
+        binding.guards.isVisible = excludes && (binding.blockExcludedApps.isVisible || portOpen)
+    }
+
+    private fun setPortPassword() {
+        if (DataStore.inboundUser.isEmpty()) DataStore.inboundUser = "throne"
+        if (DataStore.inboundPass.isEmpty()) DataStore.inboundPass = UUID.randomUUID().toString().replace("-", "").take(16)
+        DataStore.inboundAuth = true
+        showGuards()
+        Snackbar.make(binding.list, getString(R.string.apps_port_password_set, DataStore.inboundSocksPort), Snackbar.LENGTH_LONG)
+            .setAction(R.string.apps_port_password_show) {
+                val screen = InboundSettingsFragment::class.java.name
+                startActivity(SettingsScreenActivity.intent(this, screen, getString(R.string.settings_inbound)))
+            }
+            .show()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        showGuards()
+    }
+
     private fun refilter() = appsAdapter.filter.filter(binding.search.text?.toString() ?: "")
 
     @UiThread
@@ -275,7 +308,11 @@ class AppManagerActivity : ThemedActivity() {
                 R.id.appProxyModeOn -> setMode(bypass = false)
                 R.id.appProxyModeBypass -> setMode(bypass = true)
             }
+            showGuards()
         }
+        binding.blockExcludedApps.isChecked = DataStore.blockExcludedApps
+        binding.blockExcludedApps.setOnCheckedChangeListener { _, isChecked -> DataStore.blockExcludedApps = isChecked }
+        binding.portPassword.setOnClickListener { setPortPassword() }
         binding.bypassGroup.post {
             val chip = findViewById<View>(binding.bypassGroup.checkedChipId) ?: return@post
             chip.requestRectangleOnScreen(Rect(0, 0, chip.width, chip.height), true)

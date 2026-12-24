@@ -420,6 +420,10 @@
     <string name="anytls_idle_session_timeout">مهلت نشست بیکار</string>
     <string name="anytls_min_idle_session">حداقل نشست‌های بیکار</string>
     <string name="app_not_installed">%s (نصب نشده)</string>
+    <string name="block_excluded_apps">راه ندادن برنامه‌های مستثنا</string>
+    <string name="apps_port_password">محافظت از پورت %1$d</string>
+    <string name="apps_port_password_set">پورت %1$d حالا رمز می‌خواهد</string>
+    <string name="apps_port_password_show">نمایش</string>
     <string name="route_add">افزودن پروفایل مسیریابی</string>
     <string name="auto_connect_superseded">جایگزین‌شده توسط VPN همیشه‌روشن</string>
     <string name="auto_update_interval">بازه به‌روزرسانی</string>
@@ -2790,6 +2794,7 @@
     <string name="route_tester_resolve">حل دامنه (Throne)</string>
     <string name="route_tester_dns_hijack">ربایش DNS (Throne)</string>
     <string name="route_tester_dns_in_guard">محافظ ورودی DNS (Throne)</string>
+    <string name="route_tester_excluded_apps">برنامه‌های مستثنا (Throne)</string>
     <string name="route_tester_tunnel_gate">دروازهٔ تونل (Throne)</string>
     <string name="route_tester_block_final">مسدود کردن بقیه (Throne)</string>
     <string name="route_tester_action_route_to">مسیر به %1$s</string>

@@ -11,6 +11,7 @@ enum class RouteRuleOriginKind(val id: String) {
     RESOLVE("resolve"),
     DNS_HIJACK("dns_hijack"),
     DNS_INBOUND_REJECT("dns_inbound_reject"),
+    EXCLUDED_APPS("excluded_apps"),
     AD_BLOCK("adblock"),
     TUNNEL_GATE("tunnel_gate"),
     BLOCK_FINAL("block_final");

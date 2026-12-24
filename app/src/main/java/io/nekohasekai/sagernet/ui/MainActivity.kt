@@ -659,7 +659,7 @@ class MainActivity : ThemedActivity(),
         when (key) {
             Key.SERVICE_MODE -> onBinderDied()
             // The JSON editors of custom_inbound and dns_object write here from their own activity.
-            Key.PROXY_APPS, Key.BYPASS_MODE, Key.INDIVIDUAL,
+            Key.PROXY_APPS, Key.BYPASS_MODE, Key.INDIVIDUAL, Key.BLOCK_EXCLUDED_APPS,
             SettingsRegistry.CUSTOM_INBOUND.key, SettingsRegistry.DNS_OBJECT.key -> {
                 if (DataStore.serviceState.canStop) {
                     snackbar(getString(R.string.need_reload)).setAction(R.string.apply) {

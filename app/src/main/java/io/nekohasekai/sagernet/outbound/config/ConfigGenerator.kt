@@ -1,5 +1,6 @@
 package io.nekohasekai.sagernet.outbound.config
 
+import io.nekohasekai.sagernet.BuildConfig
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.outbound.BuildContext
@@ -815,6 +816,25 @@ class ConfigGenerator @JvmOverloads constructor(
     private fun perAppList(): List<String> =
         if (settings.perAppEnabled) settings.perAppPackages.map { it.trim() }.filter { it.isNotEmpty() } else emptyList()
 
+    /** An app outside the per-app choice still gets into the tun by binding a socket to it. */
+    private fun excludedAppsRule(): JsonObject? {
+        val packages = perAppList()
+        if (!settings.blockExcludedApps || packages.isEmpty() || !settings.vpnMode || settings.tproxyRoot) return null
+        val parts = JsonArray.of(jsonObjectOf("inbound" to Tags.TUN_IN, "network" to JsonArray.of("tcp", "udp")))
+        val anyApp = JsonArray.of(".*")
+        when {
+            settings.excludedAppsUnidentified -> parts.add(jsonObjectOf("package_name_regex" to anyApp, "invert" to true))
+            settings.perAppBypass -> parts.add(jsonObjectOf("package_name" to JsonValues.stringArray(packages)))
+            else -> {
+                parts.add(jsonObjectOf("package_name_regex" to anyApp))
+                val inside = packages + BuildConfig.APPLICATION_ID
+                parts.add(jsonObjectOf("package_name" to JsonValues.stringArray(inside), "invert" to true))
+            }
+        }
+        if (settings.strictPrivateDns) parts.add(jsonObjectOf("network" to "tcp", "port" to 853, "invert" to true))
+        return jsonObjectOf("type" to "logical", "mode" to "and", "rules" to parts, "action" to "reject")
+    }
+
     /**
      * route_exclude_address (:1158-1178): loopback, broadcast and the bypassed private ranges while the bypass is on,
      * plus the direct ip_cidr values with enable_tun_routing. Never route_exclude_address_set: the Android tun ignores
@@ -1499,7 +1519,10 @@ class ConfigGenerator @JvmOverloads constructor(
             )
         }
         append(jsonObjectOf("protocol" to "dns", "action" to "hijack-dns"), RouteRuleOriginKind.DNS_HIJACK)
-        if (!state.forTest) append(jsonObjectOf("inbound" to Tags.DNS_IN, "action" to "reject"), RouteRuleOriginKind.DNS_INBOUND_REJECT)
+        if (!state.forTest) {
+            append(jsonObjectOf("inbound" to Tags.DNS_IN, "action" to "reject"), RouteRuleOriginKind.DNS_INBOUND_REJECT)
+            excludedAppsRule()?.let { append(it, RouteRuleOriginKind.EXCLUDED_APPS) }
+        }
         // The build copy lacks the disabled rules; an origin names a rule by its place in the stored profile.
         val storedIndexes = storedRules().map { it.index }
         for ((i, rule) in profileRules.withIndex()) {

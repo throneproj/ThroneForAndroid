@@ -242,11 +242,11 @@ class TunSettingsFragment : SettingsScreenFragment(R.xml.settings_tun) {
         startActivity(Intent(requireContext(), AppManagerActivity::class.java))
     }
 
-    /** What per-app mode does to the tunnel; 0 while it is off or its list is empty. */
+    /** What that screen changes in a running service; a per-app mode without apps does nothing. */
     private fun appsState(): Int {
-        if (!DataStore.proxyApps) return 0
-        val packages = GeneratorSettings.splitLines(DataStore.individual).toSet()
-        return if (packages.isEmpty()) 0 else (DataStore.bypass to packages).hashCode()
+        val packages = if (DataStore.proxyApps) GeneratorSettings.splitLines(DataStore.individual).toSet() else emptySet()
+        val mode = if (packages.isEmpty()) null else listOf(DataStore.bypass, packages, DataStore.blockExcludedApps)
+        return listOf(mode, DataStore.inboundAuth).hashCode()
     }
 
     override fun onResume() {

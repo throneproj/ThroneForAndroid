@@ -892,6 +892,10 @@
     <!-- routing: route profiles, rules and pickers -->
     <string name="picker_selected">%d selected</string>
     <string name="app_not_installed">%s (not installed)</string>
+    <string name="block_excluded_apps">Keep excluded apps out</string>
+    <string name="apps_port_password">Protect port %1$d</string>
+    <string name="apps_port_password_set">Port %1$d now asks for a password</string>
+    <string name="apps_port_password_show">Show</string>
     <string name="route_add">Add routing profile</string>
     <string name="route_new_structured">New profile</string>
     <string name="route_new_remote">Remote profile from URL</string>
@@ -2950,6 +2954,7 @@
     <string name="route_tester_resolve">Domain resolve (Throne)</string>
     <string name="route_tester_dns_hijack">DNS hijack (Throne)</string>
     <string name="route_tester_dns_in_guard">DNS inbound guard (Throne)</string>
+    <string name="route_tester_excluded_apps">Excluded apps (Throne)</string>
     <string name="route_tester_adblock" translatable="false">AdBlock</string>
     <string name="route_tester_tunnel_gate">Tunnel gate (Throne)</string>
     <string name="route_tester_block_final">Block the rest (Throne)</string>

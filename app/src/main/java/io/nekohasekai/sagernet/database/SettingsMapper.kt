@@ -1,7 +1,10 @@
 package io.nekohasekai.sagernet.database
 
+import android.os.Build
+import android.provider.Settings
 import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.SagerNet
+import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.outbound.BuildContext
 import io.nekohasekai.sagernet.outbound.Outbound
 import io.nekohasekai.sagernet.outbound.OutboundChecks
@@ -54,6 +57,16 @@ object SettingsMapper {
         AutoSelector.groupNames = AutoSelector.GroupNames { gid -> SagerDatabase.groupDao.getById(gid)?.displayName() }
     }
 
+    /** ConnectivityManager names no owner for an app the VPN does not apply to; the root helper and procfs do. */
+    val excludedAppsUnidentified: Boolean
+        get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !DataStore.rootMode
+
+    private fun strictPrivateDns(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && try {
+        Settings.Global.getString(app.contentResolver, "private_dns_mode") == "hostname"
+    } catch (_: SecurityException) {
+        true
+    }
+
     /** The DNS fields come from [dns], the routing profile's own DNS (RouteDns::Current), when given. */
     fun generatorSettings(dns: RouteDns? = null): GeneratorSettings {
         val mixedEnabled = !DataStore.mixedInboundDisabled
@@ -92,6 +105,9 @@ object SettingsMapper {
             perAppEnabled = DataStore.proxyApps,
             perAppBypass = DataStore.bypass,
             perAppPackages = GeneratorSettings.splitLines(DataStore.individual),
+            blockExcludedApps = DataStore.blockExcludedApps,
+            excludedAppsUnidentified = excludedAppsUnidentified,
+            strictPrivateDns = strictPrivateDns(),
             httpProxyEnabled = DataStore.appendHttpProxy,
             httpProxyBypassDomains = GeneratorSettings.splitLines(DataStore.httpProxyBypass),
             remoteDns = routeDns.remoteDns,

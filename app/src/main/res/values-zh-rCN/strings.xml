@@ -416,6 +416,10 @@
     <string name="anytls_idle_session_timeout">空闲会话超时</string>
     <string name="anytls_min_idle_session">最小空闲会话数</string>
     <string name="app_not_installed">%s（未安装）</string>
+    <string name="block_excluded_apps">不让被排除的应用进入</string>
+    <string name="apps_port_password">保护端口 %1$d</string>
+    <string name="apps_port_password_set">端口 %1$d 现在需要密码</string>
+    <string name="apps_port_password_show">查看</string>
     <string name="route_add">添加路由配置</string>
     <string name="auto_connect_superseded">已被始终开启的 VPN 取代</string>
     <string name="auto_update_interval">更新间隔</string>
@@ -2832,6 +2836,7 @@
     <string name="route_tester_resolve">域名解析(Throne)</string>
     <string name="route_tester_dns_hijack">DNS 劫持(Throne)</string>
     <string name="route_tester_dns_in_guard">DNS 入站防护(Throne)</string>
+    <string name="route_tester_excluded_apps">被排除的应用(Throne)</string>
     <string name="route_tester_tunnel_gate">隧道网关(Throne)</string>
     <string name="route_tester_block_final">阻止其余流量(Throne)</string>
     <string name="route_tester_action_route_to">路由到 %1$s</string>
