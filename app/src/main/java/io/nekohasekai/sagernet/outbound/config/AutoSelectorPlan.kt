@@ -2,6 +2,7 @@ package io.nekohasekai.sagernet.outbound.config
 
 import io.nekohasekai.sagernet.outbound.Outbound
 import io.nekohasekai.sagernet.outbound.OutboundFactory
+import io.nekohasekai.sagernet.outbound.json.JsonInput
 import io.nekohasekai.sagernet.outbound.types.AutoSelector
 import io.nekohasekai.sagernet.outbound.types.Custom
 import java.util.EnumMap
@@ -20,6 +21,8 @@ enum class AutoSelectorSkip(@JvmField val reason: String) {
     ManagementEndpoint("OpenVPN, OpenConnect, IKEv2 or SSTP profile"),
     NameFilter("filtered out by name"),
     CountryFilter("filtered out by country"),
+    ServiceFilter("filtered out by service"),
+    ServiceUnchecked("not checked for the chosen services"),
     XrayFullChained("Xray full config cannot be combined with the group's proxies"),
 
     /** Android only: a stored type this build cannot generate. */
@@ -37,6 +40,8 @@ class SelectorMember(
     @JvmField val latencyAt: Long,
     /** ISO code of the last IP test, "" = unknown. */
     @JvmField val testCountry: String,
+    /** The stored service check document, "" = never checked. */
+    @JvmField val serviceChecks: String,
 )
 
 /** GroupsRepo::GetGroup with Group::Profiles(): the members in list order and the resolved landing / front proxy. */
@@ -131,6 +136,8 @@ class AutoSelectorPlan internal constructor() {
     /** The group member [id] was taken from: it was planned against that group's landing / front proxy, and is built with it. */
     fun groupOf(id: Long): SelectorGroup? = memberGroups[id]
 
+    internal fun skipReasons(): String = skipped.joinToString(", ") { (skip, count) -> "$count ${skip.reason}" }
+
     /** The editor's plan summary (edit_autoselector.cpp:260-295): the error, or what would run and why. */
     fun summary(): String {
         if (error.isNotEmpty()) return error
@@ -156,7 +163,7 @@ class AutoSelectorPlan internal constructor() {
         if (missingGroups == 1) lines.add("1 tracked group no longer exists and is skipped.")
         if (missingGroups > 1) lines.add("$missingGroups tracked groups no longer exist and are skipped.")
         if (skipped.isNotEmpty()) {
-            lines.add("Skipped: " + skipped.joinToString(", ") { (skip, count) -> "$count ${skip.reason}" } + ".")
+            lines.add("Skipped: ${skipReasons()}.")
         }
         if (truncated) {
             val kept = if (tierBuilt.isNotEmpty()) "the best-ranked ones of each tier" else "the best-ranked ones"
@@ -240,6 +247,7 @@ class AutoSelectorPlanner @JvmOverloads constructor(
         plan.eligible = members.size
         if (members.isEmpty()) {
             plan.error = "Auto selector has no usable members"
+            if (plan.skipped.isNotEmpty()) plan.error += " (${plan.skipReasons()})"
             return plan
         }
 
@@ -331,7 +339,8 @@ class AutoSelectorPlanner @JvmOverloads constructor(
 
     // excludedCountries: "!RU" items, removed whether or not includes are given; [tiers] in tier order, priority strategy only.
     private class Filters(
-        val name: Pattern?, val countries: Set<String>, val excludedCountries: Set<String>, val tiers: List<TierFilter>,
+        val name: Pattern?, val countries: Set<String>, val excludedCountries: Set<String>, val services: List<String>,
+        val tiers: List<TierFilter>,
     )
 
     // buildFilters (cpp:40-67): an invalid regex filters nothing (the editor refuses to save one).
@@ -363,7 +372,7 @@ class AutoSelectorPlanner @JvmOverloads constructor(
             }
             TierFilter(tier.gid, compiled, true)
         }
-        return Filters(name, countries, excludedCountries, tiers)
+        return Filters(name, countries, excludedCountries, selector.serviceFilter, tiers)
     }
 
     // memberTierOf (cpp:69-80): first match wins, tiers.size when none does; an invalid pattern matches nothing.
@@ -406,7 +415,12 @@ class AutoSelectorPlanner @JvmOverloads constructor(
                 (filters.countries.isNotEmpty() && country !in filters.countries)
             ) return AutoSelectorSkip.CountryFilter
         }
-        return null
+        if (filters.services.isEmpty()) return null
+        return when (ServiceReach.of(JsonInput.parseObject(member.serviceChecks), filters.services)) {
+            ServiceReach.Reached -> null
+            ServiceReach.Missed -> AutoSelectorSkip.ServiceFilter
+            ServiceReach.Unchecked -> AutoSelectorSkip.ServiceUnchecked
+        }
     }
 
     // eligibleMembers (cpp:200-264), each member against the landing / front proxy of its group; [plan] collects the counters when set.

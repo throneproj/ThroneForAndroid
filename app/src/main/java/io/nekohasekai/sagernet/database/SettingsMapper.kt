@@ -209,7 +209,7 @@ object SettingsMapper {
             val pins = group.pinned.filterTo(LinkedHashSet()) { it in rows }
             val members = (pins.toList() + arrangement.filter { it !in pins }).map { id ->
                 val row = rows.getValue(id)
-                SelectorMember(row.id, row.outbound, row.latency, row.latencyAt, row.testCountry.orEmpty())
+                SelectorMember(row.id, row.outbound, row.latency, row.latencyAt, row.testCountry.orEmpty(), row.serviceChecks)
             }
             val landing = group.landingProxyId.takeIf { it > 0 } ?: -1L
             val front = group.frontProxyId.takeIf { it > 0 } ?: -1L

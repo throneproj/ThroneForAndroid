@@ -246,7 +246,9 @@ object AutoSelectorProfiles {
         val quorumMet = CompletableDeferred<Unit>()
 
         fun onResult(profile: ProxyEntity) {
-            val member = SelectorMember(profile.id, profile.outbound, profile.latency, profile.latencyAt, profile.testCountry.orEmpty())
+            val member = SelectorMember(
+                profile.id, profile.outbound, profile.latency, profile.latencyAt, profile.testCountry.orEmpty(), profile.serviceChecks,
+            )
             val works = AutoSelectorPlanner.memberWorks(member, selector, System.currentTimeMillis() / 1000)
             synchronized(this) {
                 measured.add(profile.id)

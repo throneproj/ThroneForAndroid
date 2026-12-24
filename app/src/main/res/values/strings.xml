@@ -1533,6 +1533,8 @@
     <string name="autosel_skip_management">OpenVPN, OpenConnect, IKEv2 or SSTP profile</string>
     <string name="autosel_skip_name">filtered out by name</string>
     <string name="autosel_skip_country">filtered out by country</string>
+    <string name="autosel_skip_service">filtered out by service</string>
+    <string name="autosel_skip_service_unchecked">not checked for the chosen services</string>
     <string name="autosel_skip_xray_chained">Xray full config cannot be combined with the group\'s proxies</string>
     <string name="autosel_skip_unsupported">type this build cannot use</string>
     <string name="autosel_advanced">Advanced</string>
@@ -1542,6 +1544,8 @@
     <string name="autosel_country_filter">Only countries</string>
     <string name="autosel_country_filter_tip">Comma-separated country codes, empty means any. Put ! before a code to exclude that country instead, e.g. !RU uses every country but Russia. Uses the country found by the IP test, so profiles that were never IP-tested are skipped while this is set.</string>
     <string name="autosel_country_filter_empty">Any country (e.g. DE,NL,FR or !RU)</string>
+    <string name="autosel_service_filter">Only reaching</string>
+    <string name="autosel_service_filter_empty">Any service</string>
     <string name="autosel_build_limit">Run the best</string>
     <string name="autosel_build_limit_tip">How many profiles are loaded into the running config. The selector switches between these instantly, with no reconnect. Higher costs more memory and startup time.</string>
     <string name="autosel_cat_health">Health checks</string>

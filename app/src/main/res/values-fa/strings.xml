@@ -452,6 +452,8 @@
     <string name="autosel_connectivity_url_tip">بدون پراکسی واکشی می‌شود تا اینترنت مرده از سرورهای مرده تمیز داده شود و لحظه بازگشت آن تشخیص داده شود. خالی بگذارید تا «URL آزمایش مستقیم» از تنظیمات › آزمایش‌ها به ارث برده شود و در آنجا نیز خالی بگذارید تا به وضعیت شبکه سیستم تکیه شود. URL مسدودشده فقط می‌تواند چند دقیقه تأخیر ایجاد کند؛ هرگز نمی‌تواند انتخابگر را متوقف نگه دارد.</string>
     <string name="autosel_country_filter">فقط کشورها</string>
     <string name="autosel_country_filter_empty">هر کشوری (مثلاً DE,NL,FR)</string>
+    <string name="autosel_service_filter">فقط با دسترسی به سرویس‌ها</string>
+    <string name="autosel_service_filter_empty">هر سرویسی</string>
     <string name="autosel_country_filter_tip">کدهای کشور جداشده با کاما، خالی یعنی هر کشوری. از کشور یافت‌شده توسط آزمایش IP استفاده می‌کند، بنابراین پروفایل‌هایی که هرگز IP آزمایش نشده‌اند در حالت تنظیم‌شده رد می‌شوند.</string>
     <string name="autosel_detail_balancing">توزیع روی %d</string>
     <string name="autosel_detail_checking">%d در حال بررسی</string>
@@ -542,6 +544,8 @@
     <string name="autosel_select_group">گروهی را که این انتخابگر خودکار باید دنبال کند انتخاب کنید.</string>
     <string name="autosel_skip_core_transitions">به تعویض‌های زیاد هسته نیاز دارد</string>
     <string name="autosel_skip_country">بر اساس کشور رد شده</string>
+    <string name="autosel_skip_service">بر اساس سرویس رد شده</string>
+    <string name="autosel_skip_service_unchecked">برای سرویس‌های انتخاب‌شده بررسی نشده</string>
     <string name="autosel_skip_extra_core">پروفایل خارج از هسته</string>
     <string name="autosel_skip_full_config">پروفایل پیکربندی کامل</string>
     <string name="autosel_skip_malformed">پیکربندی تجزیه نمی‌شود</string>

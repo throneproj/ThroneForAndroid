@@ -71,6 +71,10 @@
             app:key="countryFilter"
             app:title="@string/autosel_country_filter" />
 
+        <Preference
+            app:key="serviceFilter"
+            app:title="@string/autosel_service_filter" />
+
         <EditTextPreference
             app:dialogMessage="@string/autosel_build_limit_tip"
             app:key="buildLimit"

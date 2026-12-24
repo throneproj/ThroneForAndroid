@@ -4,6 +4,7 @@ import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.outbound.BuildContext
 import io.nekohasekai.sagernet.outbound.BuildResult
 import io.nekohasekai.sagernet.outbound.Outbound
+import io.nekohasekai.sagernet.outbound.QtStrings
 import io.nekohasekai.sagernet.outbound.SecurityInfo
 import io.nekohasekai.sagernet.outbound.json.JsonArray
 import io.nekohasekai.sagernet.outbound.json.JsonObject
@@ -30,6 +31,9 @@ class AutoSelector : Outbound("autoselector") {
 
     /** Comma-separated ISO codes matched against the members' test_country, empty = all. */
     @JvmField var countryFilter: String = ""
+
+    /** Service ids every member's stored service check must find available or partial, empty = any. */
+    @JvmField var serviceFilter: MutableList<String> = ArrayList()
 
     /** How many of the ranked pool enter the config. */
     @JvmField var buildLimit: Int = DEFAULT_BUILD_LIMIT
@@ -156,6 +160,7 @@ class AutoSelector : Outbound("autoselector") {
         }
         if (obj.contains("name_filter")) nameFilter = obj.string("name_filter")
         if (obj.contains("country_filter")) countryFilter = obj.string("country_filter")
+        if (obj.contains("service_filter")) serviceFilter = obj.array("service_filter").strings()
         if (obj.contains("build_limit")) buildLimit = intOr(obj["build_limit"], DEFAULT_BUILD_LIMIT)
         if (obj.contains("test_url")) testURL = obj.string("test_url")
         if (obj.contains("connectivity_url")) connectivityURL = obj.string("connectivity_url")
@@ -193,6 +198,7 @@ class AutoSelector : Outbound("autoselector") {
         obj["gids"] = idArray(gids)
         obj["name_filter"] = nameFilter
         obj["country_filter"] = countryFilter
+        obj["service_filter"] = JsonValues.stringArray(serviceFilter)
         obj["build_limit"] = buildLimit
         obj["test_url"] = testURL
         obj["connectivity_url"] = connectivityURL
@@ -225,6 +231,7 @@ class AutoSelector : Outbound("autoselector") {
     fun normalize() {
         val seen = HashSet<Long>()
         gids = gids.filterTo(ArrayList()) { it >= 0 && seen.add(it) }
+        serviceFilter = serviceFilter.map { QtStrings.trimmed(it) }.filter { it.isNotEmpty() }.distinct().toMutableList()
         if (buildLimit < 1) buildLimit = 1
         if (buildLimit > MAX_BUILD_LIMIT) buildLimit = MAX_BUILD_LIMIT
         if (intervalSec < 10) intervalSec = 10

@@ -429,6 +429,8 @@
     <string name="autosel_connectivity_url_tip">Запрашивается БЕЗ прокси, чтобы отличать отсутствие интернета от отказа серверов и замечать момент восстановления. Оставьте пустым, чтобы унаследовать «URL прямого теста» из Настройки › Тестирование, а если пусто и там — полагаться на состояние сети системы. Заблокированный URL может лишь задержать возобновление на несколько минут; он не может навсегда оставить селектор на паузе.</string>
     <string name="autosel_country_filter">Только страны</string>
     <string name="autosel_country_filter_empty">Любая страна (напр., DE,NL,FR)</string>
+    <string name="autosel_service_filter">Только с доступом к сервисам</string>
+    <string name="autosel_service_filter_empty">Любой сервис</string>
     <string name="autosel_country_filter_tip">Коды стран через запятую, пусто — любые. Используется страна, найденная IP-тестом, поэтому профили без IP-теста пропускаются, пока задано это ограничение.</string>
     <string name="autosel_detail_balancing">балансировка из %d</string>
     <string name="autosel_detail_checking">%d проверяется</string>
@@ -521,6 +523,8 @@
     <string name="autosel_select_group">Выберите группу, за которой будет следить этот автовыбор.</string>
     <string name="autosel_skip_core_transitions">слишком много переключений ядра</string>
     <string name="autosel_skip_country">отфильтровано по стране</string>
+    <string name="autosel_skip_service">отфильтровано по сервису</string>
+    <string name="autosel_skip_service_unchecked">без проверки выбранных сервисов</string>
     <string name="autosel_skip_extra_core">профиль с дополнительным ядром</string>
     <string name="autosel_skip_full_config">профиль полной конфигурации</string>
     <string name="autosel_skip_malformed">конфигурация не разбирается</string>

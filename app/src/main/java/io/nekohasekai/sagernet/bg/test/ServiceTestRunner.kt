@@ -10,6 +10,7 @@ import io.nekohasekai.sagernet.database.SettingsRegistry
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.ktx.readableMessage
+import io.nekohasekai.sagernet.outbound.config.ServiceReach
 import io.nekohasekai.sagernet.outbound.json.JsonArray
 import io.nekohasekai.sagernet.outbound.json.JsonInput
 import io.nekohasekai.sagernet.outbound.json.JsonObject
@@ -184,18 +185,8 @@ internal class ServiceTestRunner(
          */
         fun reaches(document: String, ids: Collection<String>, since: Long): Boolean {
             val root = JsonInput.parseObjectOrNull(document) ?: return false
-            if (root.integer("at") < since || root.string("error").isNotEmpty()) return false
-            val reached = HashSet<String>()
-            for (value in root.array("checks")) {
-                val check = value as? JsonObject ?: continue
-                val status = check.string("status")
-                if (status == STATUS_AVAILABLE || status == STATUS_PARTIAL) reached.add(check.string("id"))
-            }
-            return ids.all { it in reached }
+            return root.integer("at") >= since && ServiceReach.of(root, ids) == ServiceReach.Reached
         }
-
-        private const val STATUS_AVAILABLE = "available"
-        private const val STATUS_PARTIAL = "partial"
 
         /**
          * ServiceChecks::ResultJson (ServiceChecks.cpp): the core's {checks, ip_info} under the desktop's column

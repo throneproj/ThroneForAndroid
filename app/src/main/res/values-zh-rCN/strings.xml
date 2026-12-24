@@ -448,6 +448,8 @@
     <string name="autosel_connectivity_url_tip">不经代理获取，用于区分断网与服务器故障，并在恢复的第一时间察觉。留空则继承「设置 › 测试」中的「直连测试 URL」，那里也留空则依赖系统网络状态。URL 被封锁只会让恢复延迟几分钟，绝不会让选择器一直暂停。</string>
     <string name="autosel_country_filter">仅限国家</string>
     <string name="autosel_country_filter_empty">任意国家（如 DE,NL,FR）</string>
+    <string name="autosel_service_filter">仅限可访问</string>
+    <string name="autosel_service_filter_empty">任意服务</string>
     <string name="autosel_country_filter_tip">以逗号分隔的国家代码，留空表示任意。使用 IP 测试找到的国家，因此设置后未做过 IP 测试的配置会被跳过。</string>
     <string name="autosel_detail_balancing">在 %d 个之间均衡</string>
     <string name="autosel_detail_checking">%d 个检查中</string>
@@ -537,6 +539,8 @@
     <string name="autosel_select_group">选择此自动选择要跟踪的分组。</string>
     <string name="autosel_skip_core_transitions">需要过多的核心切换</string>
     <string name="autosel_skip_country">被国家过滤排除</string>
+    <string name="autosel_skip_service">被服务过滤排除</string>
+    <string name="autosel_skip_service_unchecked">未检查所选服务</string>
     <string name="autosel_skip_extra_core">额外核心配置</string>
     <string name="autosel_skip_full_config">完整配置型配置</string>
     <string name="autosel_skip_malformed">配置无法解析</string>
