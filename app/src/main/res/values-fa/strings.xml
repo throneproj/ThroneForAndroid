@@ -710,6 +710,8 @@
     <string name="direct_dns_disable_ipv6">DNS مستقیم: غیرفعال‌سازی IPv6</string>
     <string name="direct_test_url">URL آزمایش مستقیم</string>
     <string name="direct_test_url_empty">وضعیت شبکه سیستم</string>
+    <string name="url_test_check_stall">شناسایی سرورهایی که گیر می‌کنند</string>
+    <string name="url_test_check_stall_sum">بارگیری 32 کیلوبایت پس از هر آزمایش موفق</string>
     <string name="cag_exit_country">کشور خروجی</string>
     <string name="exit_country_lookup">استعلام کشور خروجی</string>
     <string name="exit_country_lookup_sum">پس از اتصال، IP و کشور خروجی از طریق پراکسی استعلام می‌شود</string>
@@ -1351,6 +1353,8 @@
     <string name="test_connect_ok">اتصال موفق</string>
     <string name="test_unknown">نامشخص</string>
     <string name="test_unknown_hint">هنگام آزمایش شبکه قطع بود، پس نتیجه چیزی درباره این پروفایل نمی‌گوید.</string>
+    <string name="test_stalls">گیر می‌کند</string>
+    <string name="test_stalls_hint">آزمایش را می‌گذراند، اما با شروع انتقال داده گیر می‌کند.</string>
     <string name="test_engine_fg_busy">در حال کار در پس‌زمینه…</string>
     <string name="test_engine_fg_subscriptions">در حال به‌روزرسانی اشتراک‌ها…</string>
     <string name="test_engine_ip_current_unsupported">آزمایش IP اتصال در حال اجرا پشتیبانی نمی‌شود</string>
@@ -1369,6 +1373,7 @@
     <string name="test_panel_action_sort_speed">مرتب‌سازی بر اساس سرعت</string>
     <string name="test_panel_action_stop_other">توقف آزمایش در حال اجرا</string>
     <string name="test_panel_axis_connect_only">VPN</string>
+    <string name="test_panel_axis_stalls">گیر</string>
     <string name="test_panel_axis_failed">شکست</string>
     <string name="test_panel_band_connect_only">اتصال موفق</string>
     <string name="test_panel_band_fast">≤100 ms</string>
@@ -1392,6 +1397,7 @@
     <string name="test_panel_fastest">سریع‌ترین</string>
     <string name="test_panel_fastest_so_far">سریع‌ترین تاکنون</string>
     <string name="test_panel_histogram_description">تأخیر: %1$d تا 100 ms، %2$d تا 300 ms، %3$d بیش از 300 ms، %4$d شکست</string>
+    <string name="test_panel_histogram_description_stalls">تأخیر: %1$d تا 100 ms، %2$d تا 300 ms، %3$d بیش از 300 ms، %4$d گیرکرده، %5$d شکست</string>
     <string name="test_panel_hours_minutes">%1$d ساعت %2$d دقیقه</string>
     <string name="test_panel_kind_ip">IP و کشور</string>
     <string name="test_panel_kind_speed">آزمایش سرعت</string>
@@ -1404,6 +1410,7 @@
     <string name="test_panel_ping">ping %d ms</string>
     <string name="test_panel_preparing">در حال آماده‌سازی…</string>
     <string name="test_panel_progress">%1$d / %2$d</string>
+    <string name="test_panel_checking_stalls">در حال بررسی گیر کردن سرورها</string>
     <string name="test_panel_progress_description">%1$d از %2$d انجام شد: %3$d کار می‌کند، %4$d شکست</string>
     <string name="test_panel_removed">%d پروفایل حذف شد</string>
     <string name="test_panel_removed_kept">%1$d پروفایل حذف شد، در حال اجرا نگه داشته شد</string>
@@ -2848,6 +2855,7 @@
     <string name="chain_step_landing_works">همهٔ گام‌ها کار می‌کنند و پراکسی فرود گروه پس از آن‌ها هم کار می‌کند (%1$s).</string>
     <string name="chain_step_landing_fails_through">همهٔ گام‌ها کار می‌کنند، اما پراکسی فرود گروه از طریق آن‌ها کار نمی‌کند.</string>
     <string name="chain_step_landing_unavailable">همهٔ گام‌ها کار می‌کنند، اما پراکسی فرود گروه در دسترس نیست.</string>
+    <string name="chain_step_landing_stalls">همهٔ گام‌ها کار می‌کنند، اما پراکسی فرود گروه گیر می‌کند.</string>
     <string name="chain_step_all_work">هر گام از طریق گام‌های بالای خود کار می‌کند.</string>
     <string name="chain_step_hops_changed">گام‌ها در حین آزمایش تغییر کردند؛ دوباره آزمایش کنید.</string>
     <string name="chain_step_busy">آزمایش دیگری در حال اجراست؛ پس از پایان آن دوباره تلاش کنید.</string>
@@ -2894,12 +2902,14 @@
     <string name="validation_autoselector_tier_count">برای انتخاب به ترتیب اولویت، دست‌کم یک رده اضافه کنید.</string>
     <string name="autosel_status_on_tier">انتخابگر خودکار روی %1$s، رده %2$d (%3$d از %4$d کار می‌کند)</string>
     <string name="autosel_detail_suspect">%d مشکوک</string>
+    <string name="autosel_detail_stalled">%d گیرکرده</string>
     <string name="autosel_state_suspect">مشکوک</string>
     <string name="autosel_note_recovering_checks">در حال بازیابی — %1$d از %2$d بررسی موفق</string>
     <string name="autosel_note_recovering_in">در حال بازیابی — بازگشت در %d ثانیه</string>
     <string name="autosel_note_recovering">در حال بازیابی</string>
     <string name="autosel_note_suspect_in">اتصال‌های واقعی شکست می‌خورند — تلاش مجدد در %d ثانیه</string>
     <string name="autosel_note_suspect">اتصال‌های واقعی شکست می‌خورند — به‌زودی دوباره امتحان می‌شود</string>
+    <string name="autosel_note_stalled">اتصال‌ها با شروع انتقال داده گیر می‌کنند</string>
     <string name="autosel_footer_tier">در حال استفاده از رده %1$d: %2$s.</string>
     <string name="autosel_footer_failback">وقتی پروفایلی از رده بالاتر %1$d بررسی پیاپی را با موفقیت بگذراند و %2$d ثانیه بدون شکست بماند، به بالا بازمی‌گردد.</string>
     <plurals name="autosel_footer_sites">

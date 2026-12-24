@@ -45,6 +45,7 @@ internal class TestSession(
         val url: String = spec.url.ifBlank { DataStore.testUrl }
         val timeoutMs: Int = spec.timeoutMs.takeIf { it > 0 } ?: DataStore.urlTestTimeoutMs
         val concurrency: Int = spec.concurrency.takeIf { it > 0 } ?: DataStore.testConcurrent
+        val checkStall: Boolean = DataStore.urlTestCheckStall
         // The removed "Only country" mode (4) runs as FULL, as on the desktop.
         val speedMode: Int = (spec.speedMode.takeIf { it >= 0 } ?: DataStore.speedTestMode)
             .takeIf { it in SpeedTestSettings.FULL..SpeedTestSettings.SIMPLE_DOWNLOAD } ?: SpeedTestSettings.FULL
@@ -406,14 +407,15 @@ internal class TestSession(
     /**
      * The URL result loop of runUrlProbe (TestRunner.cpp:385-417); the callback carries the latency code as stored. A
      * no-network result is stored without [onUrlStored], so a ranking sweep does not count it as measured. A Connect OK
-     * verdict turns the failure, or the no-network result, its profile already reported into a success.
+     * verdict turns the failure, or the no-network result, its profile already reported into a success; a stall takes
+     * a success back.
      */
     fun reportUrl(probed: List<ProbeResult>) {
         val results = screenGeo(probed)
         val stored = ArrayList<ProxyEntity>()
         persist(results) {
             val profile = ProfileManager.saveUrlTestResult(
-                it.profileId, it.latency, it.error, it.connectOnly, it.inconclusive,
+                it.profileId, it.latency, it.error, it.connectOnly, it.inconclusive, it.stalled,
             )
             if (profile != null && !it.inconclusive) stored.add(profile)
         }
@@ -431,6 +433,11 @@ internal class TestSession(
                 result.connectOnly -> {
                     if (!inconclusiveIds.remove(result.profileId)) failed.decrementAndGet()
                     ok.incrementAndGet()
+                    notification.changed()
+                }
+
+                result.stalled -> {
+                    ok.decrementAndGet()
                     notification.changed()
                 }
 
@@ -588,10 +595,11 @@ internal class TestSession(
         }
 
         /**
-         * The latency code of a core result: ms, aborted = untested (0), a VPN tunnel that is up, a failure while the
-         * local network was down, else failed (-1).
+         * The latency code of a core result: ms, a stall, aborted = untested (0), a VPN tunnel that is up, a failure
+         * while the local network was down, else failed (-1).
          */
         fun latencyCode(result: ProbeResult): Int = when {
+            result.stalled -> ProxyEntity.LATENCY_STALLED
             result.error.isEmpty() -> result.latency
             ProxyEntity.isTestAborted(result.error) -> 0
             result.connectOnly -> ProxyEntity.LATENCY_CONNECT_ONLY

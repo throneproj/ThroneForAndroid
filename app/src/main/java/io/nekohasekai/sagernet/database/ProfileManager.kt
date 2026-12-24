@@ -668,9 +668,10 @@ object ProfileManager {
      */
     fun saveUrlTestResult(
         profileId: Long, latencyMs: Int, error: String, connectOnly: Boolean = false, inconclusive: Boolean = false,
+        stalled: Boolean = false,
     ): ProxyEntity? {
         val profile = getProfile(profileId) ?: return null
-        if (!profile.applyUrlResult(latencyMs, error, connectOnly, inconclusive)) return null
+        if (!profile.applyUrlResult(latencyMs, error, connectOnly, inconclusive, stalled)) return null
         saveTestResult(profile)
         return profile
     }

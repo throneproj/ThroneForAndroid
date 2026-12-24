@@ -285,6 +285,7 @@ object SettingsRegistry {
 
     @JvmField val TEST_URL = string("test_url", "http://cp.cloudflare.com/") { it.isNotBlank() }
     @JvmField val URL_TEST_TIMEOUT_MS = int("url_test_timeout_ms", 5000) { it > 0 }
+    @JvmField val URL_TEST_CHECK_STALL = bool("url_test_check_stall", true)
     @JvmField val TEST_CONCURRENT = int("test_concurrent", 10) { it > 0 }
     @JvmField val DIRECT_TEST_URL = string("direct_test_url", "")
     /** The Service Check ids turned off (SettingsValues.h service_check_disabled); ids no definitions list are kept. */

@@ -289,13 +289,19 @@ class ChainSettingsActivity : ProfileSettingsActivity<Chain>(R.layout.layout_cha
         StepRole.MUTED -> getColorAttr(android.R.attr.textColorSecondary)
     }
 
-    private fun stepLatencyText(result: ChainStepResult): String =
-        if (result.latency == ProxyEntity.LATENCY_CONNECT_ONLY) getString(R.string.test_connect_ok)
-        else getString(R.string.test_panel_ms, result.latency)
+    private fun stepLatencyText(result: ChainStepResult): String = when (result.latency) {
+        ProxyEntity.LATENCY_CONNECT_ONLY -> getString(R.string.test_connect_ok)
+        ProxyEntity.LATENCY_STALLED -> getString(R.string.test_stalls)
+        else -> getString(R.string.test_panel_ms, result.latency)
+    }
+
+    private fun stalls(result: ChainStepResult): Boolean = result.latency == ProxyEntity.LATENCY_STALLED
 
     private fun aloneNote(result: ChainStepResult?): String = when {
         result == null -> ""
-        ProxyEntity.isWorking(result.latency) -> getString(R.string.chain_step_alone, stepLatencyText(result))
+        ProxyEntity.isWorking(result.latency) || stalls(result) ->
+            getString(R.string.chain_step_alone, stepLatencyText(result))
+
         else -> getString(R.string.chain_step_alone_unavailable)
     }
 
@@ -334,7 +340,13 @@ class ChainSettingsActivity : ProfileSettingsActivity<Chain>(R.layout.layout_cha
 
                     else -> {
                         breakAt = i
-                        if (aloneResult != null && ProxyEntity.isWorking(aloneResult.latency)) {
+                        if (stalls(throughResult)) {
+                            StepRow(
+                                stepLatencyText(throughResult),
+                                joinLines(getString(R.string.test_stalls_hint), aloneNote(aloneResult)),
+                                StepRole.DANGER,
+                            )
+                        } else if (aloneResult != null && ProxyEntity.isWorking(aloneResult.latency)) {
                             StepRow(
                                 getString(R.string.chain_step_fails_through),
                                 joinLines(
@@ -350,7 +362,8 @@ class ChainSettingsActivity : ProfileSettingsActivity<Chain>(R.layout.layout_cha
                 }
 
                 aloneResult != null -> StepRow(
-                    if (ProxyEntity.isWorking(aloneResult.latency)) stepLatencyText(aloneResult) else getString(R.string.unavailable),
+                    if (ProxyEntity.isWorking(aloneResult.latency) || stalls(aloneResult)) stepLatencyText(aloneResult)
+                    else getString(R.string.unavailable),
                     joinLines(getString(R.string.chain_step_alone_only_sum), aloneResult.error),
                     StepRole.MUTED,
                 )
@@ -369,6 +382,9 @@ class ChainSettingsActivity : ProfileSettingsActivity<Chain>(R.layout.layout_cha
             !report.hasLanding -> getString(R.string.chain_step_all_work) to StepRole.SUCCESS
             throughLanding != null && ProxyEntity.isWorking(throughLanding.latency) ->
                 getString(R.string.chain_step_landing_works, stepLatencyText(throughLanding)) to StepRole.SUCCESS
+
+            throughLanding != null && stalls(throughLanding) ->
+                getString(R.string.chain_step_landing_stalls) to StepRole.DANGER
 
             aloneLanding != null && ProxyEntity.isWorking(aloneLanding.latency) ->
                 getString(R.string.chain_step_landing_fails_through) to StepRole.DANGER

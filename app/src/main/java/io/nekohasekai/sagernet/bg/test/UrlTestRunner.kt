@@ -17,6 +17,8 @@ import java.util.concurrent.atomic.AtomicReference
  * URL latency tests (runUrlProbe, TestRunner.cpp:320-418): results stream as the core reports them, then a failed
  * OpenVPN/OpenConnect/IKEv2/SSTP profile whose tunnel the core reports up is reported again as Connect OK. A failure the core
  * marks inconclusive (the default interface was gone or replaced while it ran) is [ProxyEntity.LATENCY_INCONCLUSIVE].
+ * With `url_test_check_stall` a passed server that then freezes under load is reported again, as
+ * [ProxyEntity.LATENCY_STALLED].
  */
 internal class UrlTestRunner(session: TestSession) : LatencySweep(session) {
 
@@ -25,6 +27,7 @@ internal class UrlTestRunner(session: TestSession) : LatencySweep(session) {
             url = session.options.url
             timeoutMs = session.options.timeoutMs
             maxConcurrency = session.options.concurrency
+            checkStall = session.options.checkStall
         }
         // The probe box closes with the test, so the verdict is asked for up front (TestRunner.cpp:171-176).
         probe.tagsOf(batch.filter { it.isVpnProfile() }.mapTo(HashSet()) { it.id }).forEach(request::addVPNEndpointTag)
@@ -47,6 +50,7 @@ internal class UrlTestRunner(session: TestSession) : LatencySweep(session) {
             url = session.options.url
             timeoutMs = session.options.timeoutMs
             maxConcurrency = 1
+            checkStall = session.options.checkStall
             if (exitsThroughVpn(ProfileManager.getProfile(running.profileId))) addVPNEndpointTag(CoreConfig.TAG_PROXY)
         }
         // The last emitted result wins: the verdict comes after the failure it replaces.
@@ -71,7 +75,7 @@ internal class UrlTestRunner(session: TestSession) : LatencySweep(session) {
 
     /**
      * Emits every result; once they are in, a failed (not aborted) VPN profile whose tunnel is up is emitted again with
-     * the verdict (TestRunner.cpp:401-410), which wins over an inconclusive one.
+     * the verdict (TestRunner.cpp:401-410), which wins over an inconclusive one, and so is a passed one that stalls.
      */
     private class Handler(
         private val profileOf: (String?) -> Long?,
@@ -88,6 +92,11 @@ internal class UrlTestRunner(session: TestSession) : LatencySweep(session) {
             val result = ProbeResult(id, latency = latencyMs, error = message, inconclusive = failed && inconclusive)
             if (tag != null && failed) failures[tag] = result
             emit(result)
+        }
+
+        override fun onStalled(tag: String?) = guarded {
+            val id = profileOf(tag) ?: return@guarded
+            emit(ProbeResult(id, stalled = true))
         }
 
         override fun onVPNStatus(tag: String?, connected: Boolean, state: String?, err: String?) = guarded {

@@ -50,6 +50,7 @@ data class AutoSelectorStatus(
     /** The selected member's tier, -1 while none is selected; the callbacks carry no member table to read it from. */
     val selectedPriority: Int = -1,
     val membersSuspect: Int = 0,
+    val membersStalled: Int = 0,
     val passive: Boolean = false,
     /** Sites holding the member that last answered them. */
     val sitesRemembered: Int = 0,
@@ -66,7 +67,7 @@ data class AutoSelectorStatus(
         val name: String = "",
         val selected: Boolean = false,
         val selectedUdp: Boolean = false,
-        /** ok | degraded | suspect | untested | dead | cooldown. */
+        /** ok | degraded | suspect | untested | stalled | dead | cooldown. */
         val state: String = "",
         val rank: Int = 0,
         val qualified: Boolean = false,
@@ -103,8 +104,12 @@ data class AutoSelectorStatus(
 
         /** Passes its probes, but recent real connections mostly fail. */
         val isSuspect: Boolean get() = state == STATE_SUSPECT
+
+        /** Passes its probes, but froze when the core loaded more through it. */
+        val isStalled: Boolean get() = state == STATE_STALLED
         val hasProblem: Boolean
-            get() = state == STATE_DEAD || state == STATE_COOLDOWN || state == STATE_DEGRADED || state == STATE_SUSPECT
+            get() = state == STATE_DEAD || state == STATE_COOLDOWN || state == STATE_DEGRADED || state == STATE_SUSPECT ||
+                state == STATE_STALLED
 
         internal fun toJson(): JsonObject = jsonObjectOf(
             "id" to id,
@@ -214,6 +219,7 @@ data class AutoSelectorStatus(
             "failback_delay_ms" to failbackDelayMs,
             "selected_priority" to selectedPriority,
             "members_suspect" to membersSuspect,
+            "members_stalled" to membersStalled,
             "passive" to passive,
             "sites_remembered" to sitesRemembered,
             "notice" to notice,
@@ -239,6 +245,7 @@ data class AutoSelectorStatus(
         const val STATE_DEAD = "dead"
         const val STATE_COOLDOWN = "cooldown"
         const val STATE_SUSPECT = "suspect"
+        const val STATE_STALLED = "stalled"
 
         const val STRATEGY_PRIORITY = "priority"
 
@@ -280,6 +287,7 @@ data class AutoSelectorStatus(
                 tierLabels = obj.array("tier_labels").map { it as? String ?: "" },
                 selectedPriority = if (obj.contains("selected_priority")) obj.int("selected_priority") else -1,
                 membersSuspect = obj.int("members_suspect"),
+                membersStalled = obj.int("members_stalled"),
                 passive = obj.bool("passive"),
                 sitesRemembered = obj.int("sites_remembered"),
                 members = obj.array("members").mapNotNull { (it as? JsonObject)?.let(Member::fromJson) },

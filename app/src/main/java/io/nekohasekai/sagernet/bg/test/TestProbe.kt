@@ -106,9 +106,10 @@ internal suspend fun TestSession.awaitCore(start: (done: () -> Unit) -> Unit) {
 
 /**
  * One URL, IP or service result; [measured] is false for what the core never measured (skip, stop, probe failure). A
- * URL failure is reported again with [connectOnly] once the core finds the profile's VPN tunnel up; one that came while
- * the local network was down or changed is [inconclusive] (ProxyEntity.LATENCY_INCONCLUSIVE). [service] is the
- * `profiles.service_checks` document of a service check, "" when there is nothing to store.
+ * URL failure is reported again with [connectOnly] once the core finds the profile's VPN tunnel up, and a pass with
+ * [stalled] once its server froze under load; a failure that came while the local network was down or changed is
+ * [inconclusive] (ProxyEntity.LATENCY_INCONCLUSIVE). [service] is the `profiles.service_checks` document of a service
+ * check, "" when there is nothing to store.
  */
 internal class ProbeResult(
     @JvmField val profileId: Long,
@@ -120,6 +121,7 @@ internal class ProbeResult(
     @JvmField val connectOnly: Boolean = false,
     @JvmField val service: String = "",
     @JvmField val inconclusive: Boolean = false,
+    @JvmField val stalled: Boolean = false,
 )
 
 /** A candidate kept out of a test build: [invalid] when its config fails the core check, else it cannot be measured. */
@@ -296,7 +298,9 @@ internal abstract class LatencySweep(protected val session: TestSession) {
     /** Runs [probe] and reports its profiles; the core's error, nothing reported, when its box could not start. */
     private suspend fun runProbe(probe: TestProbe, batch: List<ProxyEntity>, results: Channel<ProbeResult>): String? {
         val reported: MutableSet<Long> = ConcurrentHashMap.newKeySet()
-        val emit: (ProbeResult) -> Unit = { if (reported.add(it.profileId) || it.connectOnly) results.trySend(it) }
+        val emit: (ProbeResult) -> Unit = {
+            if (reported.add(it.profileId) || it.connectOnly || it.stalled) results.trySend(it)
+        }
         if (session.cancelled) {
             probe.profileIds.forEach { emit(ProbeResult(it, error = ERROR_ABORTED, measured = false)) }
             return null

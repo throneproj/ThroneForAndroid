@@ -44,6 +44,7 @@ internal object AutoSelectorTexts {
             parts.add(context.getString(R.string.autosel_detail_working, status.membersAlive))
             if (status.membersCooldown > 0) parts.add(context.getString(R.string.autosel_detail_cooling, status.membersCooldown))
             if (status.membersSuspect > 0) parts.add(context.getString(R.string.autosel_detail_suspect, status.membersSuspect))
+            if (status.membersStalled > 0) parts.add(context.getString(R.string.autosel_detail_stalled, status.membersStalled))
             val untested = total - status.membersProbed
             if (untested > 0) parts.add(context.getString(R.string.autosel_detail_untested, untested))
         }

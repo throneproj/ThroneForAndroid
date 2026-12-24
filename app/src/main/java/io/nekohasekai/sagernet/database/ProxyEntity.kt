@@ -46,7 +46,10 @@ data class ProxyEntity(
     @ColumnInfo(name = "name") var name: String? = null,
     @ColumnInfo(name = "gid", defaultValue = "0") var groupId: Long = 0L,
     @ColumnInfo(name = "user_order", defaultValue = "0") var userOrder: Long = 0L,
-    /** 0 untested, > 0 ms, -1 failed, [LATENCY_CONNECT_ONLY], [LATENCY_INCONCLUSIVE]; set it via [recordLatency]. */
+    /**
+     * 0 untested, > 0 ms, -1 failed, [LATENCY_CONNECT_ONLY], [LATENCY_INCONCLUSIVE], [LATENCY_STALLED]; set it via
+     * [recordLatency].
+     */
     @ColumnInfo(name = "latency", defaultValue = "0") var latency: Int = 0,
     /** Epoch seconds of the latency measurement, 0 = never. */
     @ColumnInfo(name = "latency_at", defaultValue = "0") var latencyAt: Long = 0L,
@@ -141,7 +144,7 @@ data class ProxyEntity(
 
     // ------------------------------------------------------------------------------------------------ test results
 
-    /** Profile.h:64; untested and no-network profiles are neither working nor unavailable. */
+    /** Profile.h:64; untested, no-network and stalled profiles are neither working nor unavailable. */
     fun isWorking(): Boolean = ProxyEntity.isWorking(latency)
 
     fun isUnavailable(): Boolean = ProxyEntity.isUnavailable(latency)
@@ -170,14 +173,20 @@ data class ProxyEntity(
     /**
      * TestRunner::applyUrlResult: a result is [latencyMs]; a failed VPN profile whose tunnel is up ([connectOnly]) is
      * [LATENCY_CONNECT_ONLY], a working result that keeps no error (the desktop logs none for it); a failure while the
-     * local network was down ([inconclusive]) is [LATENCY_INCONCLUSIVE], which keeps no error either; else -1. An
-     * aborted test changes nothing and returns false, so nothing is saved.
+     * local network was down ([inconclusive]) is [LATENCY_INCONCLUSIVE], which keeps no error either; else -1. A pass
+     * whose server froze under load ([stalled]) is [LATENCY_STALLED]. An aborted test changes nothing and returns false,
+     * so nothing is saved.
      */
     fun applyUrlResult(
-        latencyMs: Int, error: String, connectOnly: Boolean = false, inconclusive: Boolean = false,
+        latencyMs: Int, error: String, connectOnly: Boolean = false, inconclusive: Boolean = false, stalled: Boolean = false,
     ): Boolean {
         when {
             isTestAborted(error) -> return false
+
+            stalled -> {
+                recordLatency(LATENCY_STALLED)
+                testError = null
+            }
 
             error.isEmpty() -> {
                 recordLatency(latencyMs)
@@ -247,6 +256,9 @@ data class ProxyEntity(
         /** kLatencyInconclusive (Profile.h:41): failed while the local network was down, so it says nothing. */
         const val LATENCY_INCONCLUSIVE = -3
 
+        /** kLatencyStalled (Profile.h): passed the test, but freezes under load. */
+        const val LATENCY_STALLED = -4
+
         /** The rate text of a failed speed test. */
         const val SPEED_NA = "N/A"
 
@@ -256,11 +268,11 @@ data class ProxyEntity(
 
         /**
          * Profile::IsUnavailable for a latency code: a failed test; connect-only counts as working, a no-network result
-         * as neither.
+         * and a stall, which depends on the user's network, as neither.
          */
         @JvmStatic
-        fun isUnavailable(latency: Int): Boolean =
-            latency < 0 && latency != LATENCY_CONNECT_ONLY && latency != LATENCY_INCONCLUSIVE
+        fun isUnavailable(latency: Int): Boolean = latency < 0 && latency != LATENCY_CONNECT_ONLY &&
+            latency != LATENCY_INCONCLUSIVE && latency != LATENCY_STALLED
 
         /** Profile::HasLatencyResult: untested and no-network results count as never measured. */
         @JvmStatic
@@ -441,12 +453,16 @@ data class ProxyEntity(
             testError: String?,
         ): Int
 
-        /** A latency result alone, written only when [latency] differs from the stored one. */
+        /**
+         * A latency result alone, written only when [latency] differs from the stored one, which stays when it is a
+         * stall found at [keepStallSince] (epoch seconds) or later.
+         */
         @Query(
             "UPDATE `profiles` SET `latency` = :latency, `latency_at` = :latencyAt, `test_error` = :testError " +
-                "WHERE `id` = :proxyId AND `latency` != :latency"
+                "WHERE `id` = :proxyId AND `latency` != :latency " +
+                "AND NOT (`latency` = $LATENCY_STALLED AND `latency_at` >= :keepStallSince)"
         )
-        fun updateLatency(proxyId: Long, latency: Int, latencyAt: Long, testError: String?): Int
+        fun updateLatency(proxyId: Long, latency: Int, latencyAt: Long, testError: String?, keepStallSince: Long): Int
 
         /** TestRunner::applyServiceResult: the `service_checks` document alone. */
         @Query("UPDATE `profiles` SET `service_checks` = :document WHERE `id` = :proxyId")

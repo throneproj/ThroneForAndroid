@@ -92,6 +92,7 @@ internal object ChainStepRunner {
                     url = DataStore.testUrl
                     timeoutMs = DataStore.urlTestTimeoutMs
                     maxConcurrency = DataStore.testConcurrent
+                    checkStall = DataStore.urlTestCheckStall
                     step.vpnEndpointTags.forEach { addVPNEndpointTag(it) }
                 }
                 val outcomes = ConcurrentHashMap<String, Outcome>()
@@ -147,6 +148,10 @@ internal object ChainStepRunner {
         // Nothing is stored, so an inconclusive failure is shown like any other (runChainStepTest).
         override fun onResult(tag: String?, latencyMs: Int, error: String?, inconclusive: Boolean) = guarded {
             if (tag != null) outcomes[tag] = Outcome(latencyMs, error.orEmpty())
+        }
+
+        override fun onStalled(tag: String?) = guarded {
+            if (tag != null) outcomes[tag] = Outcome(ProxyEntity.LATENCY_STALLED, "")
         }
 
         override fun onVPNStatus(tag: String?, connected: Boolean, state: String?, err: String?) = guarded {

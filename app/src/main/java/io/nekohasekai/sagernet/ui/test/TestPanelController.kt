@@ -132,6 +132,8 @@ class TestPanelController(
     private val stopOtherAction: Chip = root.findViewById(R.id.test_panel_action_stop_other)
     private val body: TestPanelScrollView = root.findViewById(R.id.test_panel_body)
     private val okCount: TextView = root.findViewById(R.id.test_panel_ok_count)
+    private val stalledBox: View = root.findViewById(R.id.test_panel_stalled)
+    private val stalledCount: TextView = root.findViewById(R.id.test_panel_stalled_count)
     private val failedCount: TextView = root.findViewById(R.id.test_panel_failed_count)
     private val pendingCount: TextView = root.findViewById(R.id.test_panel_pending_count)
     private val pendingLabel: TextView = root.findViewById(R.id.test_panel_pending_label)
@@ -190,8 +192,8 @@ class TestPanelController(
     // DataViewGenerator::testBar: a URL test splits the passed share by the profile list's latency bands, then the VPN
     // profiles that only connect; failed and skipped (aborted) follow in every kind.
     private val urlBarColors = intArrayOf(
-        latencyGraphic.success, latencyGraphic.warning, latencyGraphic.danger, latencyGraphic.info,
-        latencyGraphic.muted, skippedColor,
+        latencyGraphic.success, latencyGraphic.warning, latencyGraphic.danger, latencyGraphic.danger,
+        latencyGraphic.info, latencyGraphic.muted, skippedColor,
     )
     private val verdictBarColors = intArrayOf(latencyGraphic.success, latencyGraphic.muted, skippedColor)
 
@@ -318,6 +320,7 @@ class TestPanelController(
         chart.gridColor = trackColor
         chart.labelColor = textSecondary
         okCount.setTextColor(latencyText.success)
+        stalledCount.setTextColor(latencyText.danger)
         failedCount.setTextColor(FAILED_COLOR)
         latencyTitle.setTextColor(accent)
         countryTitle.setTextColor(accent)
@@ -542,7 +545,7 @@ class TestPanelController(
             if (bands == null) {
                 intArrayOf(s.ok, s.failed, s.aborted)
             } else {
-                intArrayOf(bands[0], bands[1], bands[2], s.histogram.connectOnly, s.failed, s.aborted)
+                intArrayOf(bands[0], bands[1], bands[2], s.stalled, s.histogram.connectOnly, s.failed, s.aborted)
             },
             if (bands == null) verdictBarColors else urlBarColors,
             if (s.running) s.testing else 0, s.total, s.running && s.total == 0, s.testingProgress,
@@ -552,10 +555,19 @@ class TestPanelController(
         // the desktop bar's band tooltip
         ViewCompat.setStateDescription(
             progress,
-            if (bands == null || s.done == 0) null else context.getString(
-                R.string.test_panel_histogram_description, bands[0], bands[1], bands[2], s.failed
-            ),
+            if (bands == null || s.done == 0) null else histogramDescription(s.histogram),
         )
+    }
+
+    private fun histogramDescription(data: LatencyHistogram): String {
+        val bands = data.bandCounts()
+        return if (data.stalled > 0) {
+            context.getString(
+                R.string.test_panel_histogram_description_stalls, bands[0], bands[1], bands[2], data.stalled, data.failed
+            )
+        } else {
+            context.getString(R.string.test_panel_histogram_description, bands[0], bands[1], bands[2], data.failed)
+        }
     }
 
     private fun renderActions(s: TestUiState) {
@@ -593,6 +605,8 @@ class TestPanelController(
 
     private fun renderBody(s: TestUiState) {
         okCount.setTextIfChanged(s.ok.toString())
+        stalledBox.isVisible = s.stalled > 0
+        stalledCount.setTextIfChanged(s.stalled.toString())
         failedCount.setTextIfChanged(s.failed.toString())
         pendingCount.setTextIfChanged(s.pending.toString())
         pendingLabel.setTextIfChanged(
@@ -625,19 +639,18 @@ class TestPanelController(
             val start = text.length
             text.append('●')
             text.setSpan(ForegroundColorSpan(color), start, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            text.append(' ').append(label).append(' ').append(count.toString())
+            text.append('\u00A0').append(label).append('\u00A0').append(count.toString())
         }
         item(latencyGraphic.success, context.getString(R.string.test_panel_band_fast), bands[0])
         item(latencyGraphic.warning, context.getString(R.string.test_panel_band_medium), bands[1])
         item(latencyGraphic.danger, context.getString(R.string.test_panel_band_slow), bands[2])
+        if (data.stalled > 0) item(latencyGraphic.danger, context.getString(R.string.test_stalls), data.stalled)
         item(latencyGraphic.muted, context.getString(R.string.test_panel_failed), data.failed)
         if (data.connectOnly > 0) {
             item(latencyGraphic.info, context.getString(R.string.test_panel_band_connect_only), data.connectOnly)
         }
         legend.text = text
-        histogram.contentDescription = context.getString(
-            R.string.test_panel_histogram_description, bands[0], bands[1], bands[2], data.failed
-        )
+        histogram.contentDescription = histogramDescription(data)
     }
 
     private fun renderCountries(s: TestUiState) {
@@ -772,7 +785,12 @@ class TestPanelController(
 
     private fun progressText(s: TestUiState): String {
         val elapsed = System.currentTimeMillis() - s.startedAt
-        val text = StringBuilder(context.getString(R.string.test_panel_progress, s.done, s.total))
+        // Everything is timed, but the core still loads data from what passed last.
+        val checkingStalls = s.kind == TestSpec.KIND_URL && s.done > 0 && s.pending == 0 && DataStore.urlTestCheckStall
+        val text = StringBuilder(
+            if (checkingStalls) context.getString(R.string.test_panel_checking_stalls)
+            else context.getString(R.string.test_panel_progress, s.done, s.total)
+        )
         text.append(SEP).append(TestFormat.clock(elapsed))
         if (s.stopping) {
             text.append(SEP).append(context.getString(R.string.test_panel_stopping))
@@ -786,7 +804,7 @@ class TestPanelController(
     private fun summaryText(s: TestUiState): String {
         if (s.testCurrent) return currentSummary(s)
         val elapsed = TestFormat.duration(context, s.finishedAt - s.startedAt)
-        val tested = s.ok + s.failed
+        val tested = s.ok + s.failed + s.stalled
         val head = if (s.cancelled) {
             context.getString(R.string.test_panel_summary_stopped, tested, s.total, elapsed)
         } else {
@@ -813,7 +831,8 @@ class TestPanelController(
 
     private fun currentSummary(s: TestUiState): String {
         val row = s.rows.values.firstOrNull {
-            it.ok || it.failed || s.kind == TestSpec.KIND_URL && it.latency == ProxyEntity.LATENCY_INCONCLUSIVE
+            it.ok || it.failed || it.stalled ||
+                s.kind == TestSpec.KIND_URL && it.latency == ProxyEntity.LATENCY_INCONCLUSIVE
         } ?: return context.getString(R.string.test_panel_stage_cancelled)
         if (row.failed) return context.getString(R.string.test_panel_current_unavailable, row.error)
         return when {
@@ -830,6 +849,7 @@ class TestPanelController(
             s.kind == TestSpec.KIND_SERVICE -> context.getString(R.string.service_check_summary_results)
             row.latency > 0 -> TestFormat.latency(context, row.latency)
             row.latency == ProxyEntity.LATENCY_INCONCLUSIVE -> context.getString(R.string.test_unknown)
+            row.stalled -> context.getString(R.string.test_stalls_hint)
             else -> context.getString(R.string.test_panel_band_connect_only)
         }
     }

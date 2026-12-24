@@ -414,8 +414,9 @@ internal object SubscriptionRefresh {
         disturbed: MutableList<Long>,
         removed: MutableList<Long>,
     ): Snapshot? {
-        // The filters win over keep_working.
-        fun keptWorking(profile: ProxyEntity): Boolean = options.keepWorking && profile.isWorking() &&
+        // A stall depends on the user's network, so it costs no server. The filters win over keep_working.
+        fun keptWorking(profile: ProxyEntity): Boolean = options.keepWorking &&
+            (profile.isWorking() || profile.latency == ProxyEntity.LATENCY_STALLED) &&
             filter.admits(profile.type, profile.testCountry.orEmpty()) { profile.outbound.displayName() }
         // Auto selectors are local state, not servers the remote sent: keep them out of the diff.
         var members = ProfileManager.members(gid)

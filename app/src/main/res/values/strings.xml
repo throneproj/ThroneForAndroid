@@ -801,6 +801,8 @@
     <string name="direct_test_url">Direct test URL</string>
     <string name="direct_test_url_sum">Fetched without any proxy to tell a dead connection apart from dead servers. Leave empty to use the system network state.</string>
     <string name="direct_test_url_empty">system network state</string>
+    <string name="url_test_check_stall">Detect stalling servers</string>
+    <string name="url_test_check_stall_sum">Load 32 KB after each passed test</string>
     <string name="cag_exit_country">Exit country</string>
     <string name="exit_country_lookup">Look up exit country</string>
     <string name="exit_country_lookup_sum">Find the exit IP and country through the proxy after connecting</string>
@@ -1106,6 +1108,8 @@
     <string name="test_connect_ok">Connect OK</string>
     <string name="test_unknown">Unknown</string>
     <string name="test_unknown_hint">The network was down during the test, so it says nothing about this profile.</string>
+    <string name="test_stalls">Stalls</string>
+    <string name="test_stalls_hint">Passes the test, but freezes once data flows.</string>
 
     <!-- groups and subscriptions -->
     <!-- Groups screen (dialog_manage_groups, GroupItem) -->
@@ -1407,6 +1411,7 @@
 
     <string name="test_panel_preparing">Preparing…</string>
     <string name="test_panel_progress">%1$d / %2$d</string>
+    <string name="test_panel_checking_stalls">Checking for stalls</string>
     <string name="test_panel_eta">%s left</string>
     <string name="test_panel_stop">Stop</string>
     <string name="test_panel_stopping">Stopping…</string>
@@ -1432,6 +1437,7 @@
     <string name="test_panel_band_connect_only">Connect OK</string>
     <string name="test_panel_axis_failed">fail</string>
     <string name="test_panel_axis_connect_only">VPN</string>
+    <string name="test_panel_axis_stalls">stall</string>
 
     <string name="test_panel_seconds">%d s</string>
     <string name="test_panel_minutes_seconds">%1$d min %2$d s</string>
@@ -1475,6 +1481,7 @@
 
     <string name="test_panel_progress_description">%1$d of %2$d done: %3$d working, %4$d failed</string>
     <string name="test_panel_histogram_description">Latency: %1$d up to 100 ms, %2$d up to 300 ms, %3$d over 300 ms, %4$d failed</string>
+    <string name="test_panel_histogram_description_stalls">Latency: %1$d up to 100 ms, %2$d up to 300 ms, %3$d over 300 ms, %4$d stall, %5$d failed</string>
     <string name="test_panel_chart_description">Download %1$s, upload %2$s</string>
     <string name="test_panel_select_description">Select %1$s, %2$s</string>
     <string name="test_panel_country_description">%1$s: %2$d</string>
@@ -3029,12 +3036,14 @@
     <string name="validation_autoselector_tier_count">Add at least one tier to choose in priority order.</string>
     <string name="autosel_status_on_tier">Auto selector on %1$s, tier %2$d (%3$d of %4$d working)</string>
     <string name="autosel_detail_suspect">%d suspect</string>
+    <string name="autosel_detail_stalled">%d stalling</string>
     <string name="autosel_state_suspect">Suspect</string>
     <string name="autosel_note_recovering_checks">recovering — %1$d of %2$d checks passed</string>
     <string name="autosel_note_recovering_in">recovering — moving back in %ds</string>
     <string name="autosel_note_recovering">recovering</string>
     <string name="autosel_note_suspect_in">real connections failing — retried in %ds</string>
     <string name="autosel_note_suspect">real connections failing — retried soon</string>
+    <string name="autosel_note_stalled">connections freeze once data flows</string>
     <string name="autosel_footer_tier">Using tier %1$d: %2$s.</string>
     <string name="autosel_footer_failback">It moves back up once a profile from a higher tier passes %1$d checks in a row and goes %2$d s without a failure.</string>
     <plurals name="autosel_footer_sites">
@@ -3066,6 +3075,7 @@
     <string name="chain_step_landing_works">Every hop works, and so does the group\'s landing proxy after them (%1$s).</string>
     <string name="chain_step_landing_fails_through">Every hop works, but the group\'s landing proxy fails through them.</string>
     <string name="chain_step_landing_unavailable">Every hop works, but the group\'s landing proxy is unavailable.</string>
+    <string name="chain_step_landing_stalls">Every hop works, but the group\'s landing proxy stalls.</string>
     <string name="chain_step_all_work">Every hop works through the ones above it.</string>
     <string name="chain_step_hops_changed">The hops changed during the test; test again.</string>
     <string name="chain_step_busy">Another test is running; try again when it finishes.</string>

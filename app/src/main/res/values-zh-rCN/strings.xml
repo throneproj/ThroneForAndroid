@@ -706,6 +706,8 @@
     <string name="direct_dns_disable_ipv6">直连 DNS：禁用 IPv6</string>
     <string name="direct_test_url">直连测试 URL</string>
     <string name="direct_test_url_empty">系统网络状态</string>
+    <string name="url_test_check_stall">检测断流的服务器</string>
+    <string name="url_test_check_stall_sum">每次测试通过后加载 32 KB</string>
     <string name="cag_exit_country">出口国家/地区</string>
     <string name="exit_country_lookup">查询出口国家/地区</string>
     <string name="exit_country_lookup_sum">连接后通过代理查询出口 IP 和国家/地区</string>
@@ -1348,6 +1350,8 @@
     <string name="test_connect_ok">连接正常</string>
     <string name="test_unknown">未知</string>
     <string name="test_unknown_hint">测试期间网络不可用，因此无法判断此配置的状态。</string>
+    <string name="test_stalls">断流</string>
+    <string name="test_stalls_hint">能通过测试，但一旦传输数据就会断流。</string>
     <string name="test_engine_fg_busy">正在后台工作…</string>
     <string name="test_engine_fg_subscriptions">正在更新订阅…</string>
     <string name="test_engine_ip_current_unsupported">不支持对当前运行连接进行 IP 测试</string>
@@ -1366,6 +1370,7 @@
     <string name="test_panel_action_sort_speed">按速度排序</string>
     <string name="test_panel_action_stop_other">停止正在运行的测试</string>
     <string name="test_panel_axis_connect_only">VPN</string>
+    <string name="test_panel_axis_stalls">断流</string>
     <string name="test_panel_axis_failed">失败</string>
     <string name="test_panel_band_connect_only">连接正常</string>
     <string name="test_panel_band_fast">≤100 毫秒</string>
@@ -1389,6 +1394,7 @@
     <string name="test_panel_fastest">最快</string>
     <string name="test_panel_fastest_so_far">目前最快</string>
     <string name="test_panel_histogram_description">延迟：%1$d 个不超过 100 毫秒，%2$d 个不超过 300 毫秒，%3$d 个超过 300 毫秒，%4$d 个失败</string>
+    <string name="test_panel_histogram_description_stalls">延迟：%1$d 个不超过 100 毫秒，%2$d 个不超过 300 毫秒，%3$d 个超过 300 毫秒，%4$d 个断流，%5$d 个失败</string>
     <string name="test_panel_hours_minutes">%1$d 小时 %2$d 分</string>
     <string name="test_panel_kind_ip">IP 与国家/地区</string>
     <string name="test_panel_kind_speed">速度测试</string>
@@ -1401,6 +1407,7 @@
     <string name="test_panel_ping">ping %d 毫秒</string>
     <string name="test_panel_preparing">准备中…</string>
     <string name="test_panel_progress">%1$d / %2$d</string>
+    <string name="test_panel_checking_stalls">正在检测断流</string>
     <string name="test_panel_progress_description">已完成 %2$d 个中的 %1$d 个：%3$d 个可用，%4$d 个失败</string>
     <string name="test_panel_removed">已删除 %d 个配置</string>
     <string name="test_panel_removed_kept">已删除 %1$d 个配置，保留了正在运行的</string>
@@ -2763,12 +2770,14 @@
     <string name="validation_autoselector_tier_count">按优先级顺序选择时，请至少添加一个层级。</string>
     <string name="autosel_status_on_tier">自动选择使用 %1$s，层级 %2$d（%4$d 个中 %3$d 个可用）</string>
     <string name="autosel_detail_suspect">%d 个存疑</string>
+    <string name="autosel_detail_stalled">%d 个断流</string>
     <string name="autosel_state_suspect">存疑</string>
     <string name="autosel_note_recovering_checks">恢复中——%2$d 次检查已通过 %1$d 次</string>
     <string name="autosel_note_recovering_in">恢复中——%d 秒后移回</string>
     <string name="autosel_note_recovering">恢复中</string>
     <string name="autosel_note_suspect_in">真实连接失败——%d 秒后重试</string>
     <string name="autosel_note_suspect">真实连接失败——即将重试</string>
+    <string name="autosel_note_stalled">一旦传输数据，连接就会断流</string>
     <string name="autosel_footer_tier">正在使用层级 %1$d：%2$s。</string>
     <string name="autosel_footer_failback">更高层级的配置连续通过 %1$d 次检查且 %2$d 秒内无失败后，将移回该层级。</string>
     <plurals name="autosel_footer_sites">
@@ -2799,6 +2808,7 @@
     <string name="chain_step_landing_works">所有跳均可用，其后的分组落地代理也可用（%1$s）。</string>
     <string name="chain_step_landing_fails_through">所有跳均可用，但分组的落地代理经由它们失败。</string>
     <string name="chain_step_landing_unavailable">所有跳均可用，但分组的落地代理不可用。</string>
+    <string name="chain_step_landing_stalls">所有跳均可用，但分组的落地代理会断流。</string>
     <string name="chain_step_all_work">每一跳经由其上方的跳均可用。</string>
     <string name="chain_step_hops_changed">测试期间跳发生了变化；请重新测试。</string>
     <string name="chain_step_busy">另一个测试正在运行；请在其结束后重试。</string>

@@ -32,7 +32,13 @@ class LatencyHistogramView @JvmOverloads constructor(
     private val bar = RectF()
 
     private val failedLabel = context.getString(R.string.test_panel_axis_failed)
+    private val stalledLabel = context.getString(R.string.test_panel_axis_stalls)
     private val connectOnlyLabel = context.getString(R.string.test_panel_axis_connect_only)
+
+    /** The columns of the verdicts without a latency are as wide as their labels; the bins share the rest. */
+    private val failedWidth = verdictWidth(failedLabel)
+    private val stalledWidth = verdictWidth(stalledLabel)
+    private val connectOnlyWidth = verdictWidth(connectOnlyLabel)
 
     /** Bar colours for the background the view is drawn on; the theme surface's until the panel sets its own. */
     internal var colors = LatencyColors.graphic(context, TestFormat.themeColor(context, R.attr.colorSurface, Color.WHITE))
@@ -56,6 +62,8 @@ class LatencyHistogramView @JvmOverloads constructor(
         }
 
     private var data = LatencyHistogram()
+
+    private fun verdictWidth(label: String): Float = max(labelPaint.measureText(label) + 5 * density, 18 * density)
 
     fun setData(histogram: LatencyHistogram) {
         if (histogram == data) return
@@ -81,38 +89,36 @@ class LatencyHistogramView @JvmOverloads constructor(
         val topY = paddingTop + textHeight + 4 * density
         if (right <= left || baseY <= topY) return
 
-        val extraSlots = if (data.connectOnly > 0) 2 else 1
-        val slotW = (right - left) / (n + GAP_SLOTS + extraSlots)
+        var verdictsW = failedWidth
+        if (data.stalled > 0) verdictsW += stalledWidth
+        if (data.connectOnly > 0) verdictsW += connectOnlyWidth
+        val slotW = (right - left - verdictsW) / (n + GAP_SLOTS)
         val barW = slotW * 0.74f
         val radius = min(barW / 2, 2 * density)
-        var maxCount = max(data.failed, data.connectOnly)
+        var maxCount = max(max(data.failed, data.connectOnly), data.stalled)
         for (count in bins) maxCount = max(maxCount, count)
         maxCount = max(maxCount, 1)
         val plotH = baseY - topY
 
-        fun drawBar(slot: Float, count: Int, @ColorInt color: Int) {
+        fun drawBar(center: Float, room: Float, count: Int, @ColorInt color: Int) {
             if (count <= 0) return
-            val x = left + slot * slotW + (slotW - barW) / 2
             val h = max(plotH * count / maxCount, 2 * density)
-            bar.set(x, baseY - h, x + barW, baseY)
+            bar.set(center - barW / 2, baseY - h, center + barW / 2, baseY)
             barPaint.color = color
             canvas.drawRoundRect(bar, radius, radius, barPaint)
             val text = count.toString()
-            if (labelPaint.measureText(text) <= slotW + 2 * density) {
+            if (labelPaint.measureText(text) <= room + 2 * density) {
                 labelPaint.color = labelColor
                 labelPaint.textAlign = Paint.Align.CENTER
-                canvas.drawText(text, x + barW / 2, baseY - h - 2 * density, labelPaint)
+                canvas.drawText(text, center, baseY - h - 2 * density, labelPaint)
             }
         }
 
-        for (i in 0 until n) drawBar(i.toFloat(), bins[i], colors.of(LatencyHistogram.sampleOf(i)))
-        val failedSlot = n + GAP_SLOTS
-        drawBar(failedSlot, data.failed, colors.muted)
-        if (data.connectOnly > 0) drawBar(failedSlot + 1, data.connectOnly, colors.info)
+        for (i in 0 until n) drawBar(left + (i + 0.5f) * slotW, slotW, bins[i], colors.of(LatencyHistogram.sampleOf(i)))
 
         axisPaint.color = axisColor
         canvas.drawLine(left, baseY, left + n * slotW, baseY, axisPaint)
-        canvas.drawLine(left + failedSlot * slotW, baseY, right, baseY, axisPaint)
+        canvas.drawLine(right - verdictsW, baseY, right, baseY, axisPaint)
 
         // Ticks at the band edges (bins 5 and 10) and at 1 s; the last bin is open ("2s+").
         val labelY = baseY + 4 * density + textHeight
@@ -126,10 +132,17 @@ class LatencyHistogramView @JvmOverloads constructor(
             canvas.drawText(text, x, labelY, labelPaint)
         }
         canvas.drawText(OPEN_BIN_LABEL, left + (n - 0.5f) * slotW, labelY, labelPaint)
-        canvas.drawText(failedLabel, left + (failedSlot + 0.5f) * slotW, labelY, labelPaint)
-        if (data.connectOnly > 0) {
-            canvas.drawText(connectOnlyLabel, left + (failedSlot + 1.5f) * slotW, labelY, labelPaint)
+
+        var verdictX = right - verdictsW
+        fun drawVerdict(label: String, width: Float, count: Int, @ColorInt color: Int) {
+            val center = verdictX + width / 2
+            drawBar(center, width, count, color)
+            canvas.drawText(label, center, labelY, labelPaint)
+            verdictX += width
         }
+        if (data.stalled > 0) drawVerdict(stalledLabel, stalledWidth, data.stalled, colors.danger)
+        drawVerdict(failedLabel, failedWidth, data.failed, colors.muted)
+        if (data.connectOnly > 0) drawVerdict(connectOnlyLabel, connectOnlyWidth, data.connectOnly, colors.info)
     }
 
     private companion object {

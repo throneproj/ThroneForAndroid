@@ -476,6 +476,7 @@ class StatsBar @JvmOverloads constructor(
                         when (elapsed) {
                             ProxyEntity.LATENCY_CONNECT_ONLY -> app.getText(R.string.test_connect_ok)
                             ProxyEntity.LATENCY_INCONCLUSIVE -> app.getText(R.string.test_unknown)
+                            ProxyEntity.LATENCY_STALLED -> app.getText(R.string.test_stalls_hint)
                             else -> app.getString(
                                 if (DataStore.testUrl.startsWith("https://")) {
                                     R.string.connection_test_available

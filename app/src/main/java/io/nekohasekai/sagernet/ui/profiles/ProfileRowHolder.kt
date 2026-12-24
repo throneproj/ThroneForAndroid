@@ -139,8 +139,12 @@ internal class RowContent(
             }
 
             val error = if (phase == null) profile.testError?.takeIf { it.isNotBlank() } else null
-            val unknown = phase == null && columns and ProxyGroup.VisibleColumns.LATENCY != 0 &&
-                profile.latency == ProxyEntity.LATENCY_INCONCLUSIVE
+            val hint = when {
+                phase != null || columns and ProxyGroup.VisibleColumns.LATENCY == 0 -> 0
+                profile.latency == ProxyEntity.LATENCY_INCONCLUSIVE -> R.string.test_unknown_hint
+                profile.latency == ProxyEntity.LATENCY_STALLED -> R.string.test_stalls_hint
+                else -> 0
+            }
             // ProfilesTableModel ServiceItemsRole: the stored check's icons, as the group shows them
             val checks = if (brief || !adapter.showServices) {
                 emptyList<ServiceResults.Check>()
@@ -160,14 +164,14 @@ internal class RowContent(
                 trafficDescription = if (showTraffic) context.getString(R.string.profile_row_traffic, up, down) else null,
                 address = address,
                 error = error,
-                detail = error ?: if (unknown) context.getString(R.string.test_unknown_hint) else null,
+                detail = error ?: if (hint != 0) context.getString(hint) else null,
                 brief = brief,
             )
         }
 
         /**
-         * Profile::DisplayLatency in the latency colour: "135 ms", or the verdict of a failed, connect-only or
-         * no-network test; null while untested.
+         * Profile::DisplayLatency in the latency colour: "135 ms", or the verdict of a failed, connect-only, stalled
+         * or no-network test; null while untested.
          */
         private fun latency(context: Context, profile: ProxyEntity, colors: LatencyColors): Item? {
             val latency = profile.latency
@@ -175,6 +179,7 @@ internal class RowContent(
             val verdict = when {
                 latency == ProxyEntity.LATENCY_CONNECT_ONLY -> R.string.test_connect_ok
                 latency == ProxyEntity.LATENCY_INCONCLUSIVE -> R.string.test_unknown
+                latency == ProxyEntity.LATENCY_STALLED -> R.string.test_stalls
                 latency < 0 -> R.string.unavailable
                 latency > 0 -> return Item("$latency${NBSP}ms", color, "$latency ms", ltr = true)
                 else -> return null

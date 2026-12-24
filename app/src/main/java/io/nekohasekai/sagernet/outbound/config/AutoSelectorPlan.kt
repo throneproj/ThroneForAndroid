@@ -34,7 +34,7 @@ class SelectorMember(
     @JvmField val id: Long,
     /** Null when the row is gone. */
     @JvmField val outbound: Outbound?,
-    /** 0 untested, ms, -1 failed, -2 connect-only, -3 no network. */
+    /** 0 untested, ms, -1 failed, -2 connect-only, -3 no network, -4 stalled. */
     @JvmField val latency: Int,
     /** Unix seconds of [latency], 0 = never. */
     @JvmField val latencyAt: Long,
@@ -457,8 +457,8 @@ class AutoSelectorPlanner @JvmOverloads constructor(
         return members
     }
 
-    // orderMembers (cpp:266-296): the persisted pool is the core's ranking prior; newcomers follow by latency, over-cap
-    // then failed members last.
+    // orderMembers (cpp:266-296): the persisted pool is the core's ranking prior; newcomers follow by latency, over-cap,
+    // stalled and failed members last.
     private fun orderMembers(
         members: List<Long>, persistedPool: List<Long>, selector: AutoSelector, tracked: Tracked, now: Long,
     ): List<Long> {
@@ -473,7 +473,8 @@ class AutoSelectorPlanner @JvmOverloads constructor(
         val demotion = ordered.associateWith { id ->
             val latency = effectiveLatency(tracked.byId[id], now)
             when {
-                latency < 0 -> 2
+                latency == LATENCY_STALLED -> 2
+                latency < 0 -> 3
                 overCap(latency, selector) -> 1
                 else -> 0
             }
@@ -529,7 +530,8 @@ class AutoSelectorPlanner @JvmOverloads constructor(
         return ids.sortedWith(byLatency(latency, selector))
     }
 
-    // byLatency (cpp:178-185) as a comparator: qualifying ascending, then untested, then over the cap ascending, then failed.
+    // byLatency (cpp:178-185) as a comparator: qualifying ascending, then untested, then over the cap ascending, then
+    // stalled, then failed.
     private fun byLatency(latency: Map<Long, Int>, selector: AutoSelector): Comparator<Long> {
         return Comparator { left, right ->
             val leftLatency = latency[left] ?: 0
@@ -545,13 +547,14 @@ class AutoSelectorPlanner @JvmOverloads constructor(
     }
 
     companion object {
-        // ProxyEntity.LATENCY_CONNECT_ONLY and LATENCY_INCONCLUSIVE; the outbound layer has no database.
+        // ProxyEntity's codes; the outbound layer has no database.
         private const val LATENCY_CONNECT_ONLY = -2
         private const val LATENCY_INCONCLUSIVE = -3
+        private const val LATENCY_STALLED = -4
 
         /**
          * AutoSelectorResultValiditySecs (cpp:334-337): how long a stored result counts, a success (connect-only
-         * included) for a day, a failure for an hour so it gets retested.
+         * included) for a day, a failure or a stall for an hour so it gets retested.
          */
         @JvmStatic
         fun resultValiditySecs(latency: Int): Long =
@@ -605,7 +608,8 @@ class AutoSelectorPlanner @JvmOverloads constructor(
         private fun latencyRank(latency: Int, selector: AutoSelector): Int = when {
             latency > 0 -> if (overCap(latency, selector)) 2 else 0
             latency == 0 -> 1
-            else -> 3
+            latency == LATENCY_STALLED -> 3
+            else -> 4
         }
 
         // coreTransitions (cpp:84-98): a chain may hand off sing-box <-> Xray at most twice.

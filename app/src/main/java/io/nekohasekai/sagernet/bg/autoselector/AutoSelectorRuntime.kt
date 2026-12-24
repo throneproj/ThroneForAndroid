@@ -95,6 +95,9 @@ object AutoSelectorRuntime {
     private var lastRebuildRequestMs = 0L
     private var rebuildBackoffS = 0
 
+    /** Until then a usable member does not reset [rebuildBackoffS]. */
+    private var backoffHeldUntilMs = 0L
+
     private var sentJson = AutoSelectorStatus.IDLE.toJson()
     private val updates = Channel<Pair<BaseService.Binder, String>>(Channel.CONFLATED)
 
@@ -550,9 +553,11 @@ object AutoSelectorRuntime {
                     else minOf(rebuildBackoffS * 2, REBUILD_BACKOFF_MAX_S)
                     run.exhaustedSinceMs = 0
                     exhausted = true
+                    // After the rebuild they pass again until the core loads more through them.
+                    if (sample.members.any { it.isStalled }) backoffHeldUntilMs = now + REBUILD_BACKOFF_MAX_S * 1000L
                 }
             }
-            if (usable > 0) rebuildBackoffS = 0
+            if (usable > 0 && now >= backoffHeldUntilMs) rebuildBackoffS = 0
             persist = now - run.lastHealthPersistMs >= HEALTH_PERSIST_MS
         }
         // Nothing shows it while the screen is off, and a frozen UI process would only pile the callbacks up; the
@@ -640,6 +645,7 @@ object AutoSelectorRuntime {
                 tierLabels = run.build.tierLabels,
                 selectedPriority = sample?.members?.firstOrNull { it.selected }?.priority ?: -1,
                 membersSuspect = sample?.members?.count { it.isSuspect } ?: 0,
+                membersStalled = sample?.members?.count { it.isStalled } ?: 0,
                 passive = sample?.passive == true,
                 sitesRemembered = sample?.sitesRemembered ?: 0,
                 members = if (withMembers && sample != null) {

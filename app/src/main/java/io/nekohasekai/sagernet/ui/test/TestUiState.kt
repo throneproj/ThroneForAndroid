@@ -6,8 +6,8 @@ enum class RowPhase { QUEUED, TESTING, DONE }
 
 /**
  * Live state of one profile in the running (or last) session; result fields follow the desktop encodings.
- * [ok]/[failed] are the session's verdict for its kind; a DONE row with neither was aborted, never reported, or failed
- * while the local network was down.
+ * [ok]/[failed]/[stalled] are the session's verdict for its kind; a DONE row with none was aborted, never reported, or
+ * failed while the local network was down.
  */
 data class RowState(
     val phase: RowPhase,
@@ -19,8 +19,9 @@ data class RowState(
     val ip: String = "",
     val ok: Boolean = false,
     val failed: Boolean = false,
+    val stalled: Boolean = false,
 ) {
-    val aborted: Boolean get() = phase == RowPhase.DONE && !ok && !failed
+    val aborted: Boolean get() = phase == RowPhase.DONE && !ok && !failed && !stalled
 }
 
 /** Why a session ended without (all of) its results. */
@@ -40,11 +41,15 @@ data class RankedResult(
 
 data class CountryCount(val code: String, val count: Int)
 
-/** Latency counts per bin (upper bounds [EDGES], the last bin is open) plus failures and VPN connect-only results. */
+/**
+ * Latency counts per bin (upper bounds [EDGES], the last bin is open) plus failures, VPN connect-only results and servers
+ * that passed but stall.
+ */
 data class LatencyHistogram(
     val bins: List<Int> = List(BIN_COUNT) { 0 },
     val failed: Int = 0,
     val connectOnly: Int = 0,
+    val stalled: Int = 0,
 ) {
     /** Counts of the desktop colour bands ≤100 ms, ≤300 ms, >300 ms. */
     fun bandCounts(): IntArray {
@@ -106,7 +111,8 @@ data class SpeedLive(
 
 /**
  * The running or last session as the UI shows it. [kind] < 0 means no session (idle or dismissed). Counters count
- * delivered results: [done] = [ok] + [failed] + aborted; [total] is the engine's count once the session started.
+ * delivered results: [done] = [ok] + [failed] + stalled + aborted; [total] is the engine's count once the session
+ * started.
  */
 data class TestUiState(
     val session: Int = 0,
@@ -152,7 +158,9 @@ data class TestUiState(
 
     val pending: Int get() = (total - done).coerceAtLeast(0)
 
-    val aborted: Int get() = (done - ok - failed).coerceAtLeast(0)
+    val stalled: Int get() = histogram.stalled
+
+    val aborted: Int get() = (done - ok - failed - stalled).coerceAtLeast(0)
 
     /** Ids of the failed profiles still present. */
     fun failedIds(): List<Long> = rows.entries.filter { it.value.failed && it.key !in removed }.map { it.key }

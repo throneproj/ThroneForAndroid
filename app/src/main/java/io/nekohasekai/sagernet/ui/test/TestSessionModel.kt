@@ -62,6 +62,7 @@ internal class TestSessionModel(
     private val bins = IntArray(LatencyHistogram.BIN_COUNT)
     private var binsFailed = 0
     private var binsConnectOnly = 0
+    private var binsStalled = 0
     private var histogram = LatencyHistogram()
     private var histogramDirty = false
 
@@ -139,6 +140,7 @@ internal class TestSessionModel(
         bins.fill(0)
         binsFailed = 0
         binsConnectOnly = 0
+        binsStalled = 0
         histogramDirty = true
         countryCounts.clear()
         ips.clear()
@@ -174,7 +176,13 @@ internal class TestSessionModel(
     fun onUrlResult(profileId: Long, latency: Int, error: String) {
         val ok = ProxyEntity.isWorking(latency)
         val aborted = !ok && (!ProxyEntity.isUnavailable(latency) || ProxyEntity.isTestAborted(error))
-        put(profileId, RowState(RowPhase.DONE, latency = latency, error = error, ok = ok, failed = !ok && !aborted))
+        put(
+            profileId,
+            RowState(
+                RowPhase.DONE, latency = latency, error = error, ok = ok, failed = !ok && !aborted,
+                stalled = latency == ProxyEntity.LATENCY_STALLED,
+            )
+        )
     }
 
     fun onIpResult(profileId: Long, ip: String, country: String, error: String) {
@@ -298,7 +306,7 @@ internal class TestSessionModel(
             rowsDirty = false
         }
         if (histogramDirty) {
-            histogram = LatencyHistogram(bins.toList(), binsFailed, binsConnectOnly)
+            histogram = LatencyHistogram(bins.toList(), binsFailed, binsConnectOnly, binsStalled)
             histogramDirty = false
         }
         if (countriesDirty) {
@@ -452,6 +460,7 @@ internal class TestSessionModel(
                     row.ok && row.latency > 0 -> bins[LatencyHistogram.binOf(row.latency)]++
                     row.ok -> binsConnectOnly++
                     row.failed -> binsFailed++
+                    row.stalled -> binsStalled++
                 }
                 histogramDirty = true
             }
@@ -476,7 +485,7 @@ internal class TestSessionModel(
         }
     }
 
-    // A second result for the same profile (a Connect OK verdict after the failure): rebuild every aggregate.
+    // A second result for the same profile (Connect OK after the failure, a stall after the pass): rebuild every aggregate.
     private fun recount() {
         done = 0
         ok = 0
@@ -484,6 +493,7 @@ internal class TestSessionModel(
         bins.fill(0)
         binsFailed = 0
         binsConnectOnly = 0
+        binsStalled = 0
         countryCounts.clear()
         ips.clear()
         working.clear()

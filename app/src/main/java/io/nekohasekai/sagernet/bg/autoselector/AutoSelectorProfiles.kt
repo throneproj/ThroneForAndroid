@@ -97,27 +97,32 @@ object AutoSelectorProfiles {
     /**
      * AutoSelectorMonitor::PersistHealth (AutoSelectorMonitor.cpp:142-178): a probed member's average becomes its
      * profile's latency, the member in use (TCP or UDP) its best time, a dead one's -1 with the core's last error as the
-     * test error; softer states are inconclusive and keep their result. Only changed latencies are written, and only
-     * the latency result: traffic and the other test columns stay; kept sorts that read test results move the changed
-     * ones. [profileIds] maps the members' tags to profiles.
+     * test error, a stalled one's [ProxyEntity.LATENCY_STALLED]; softer states are inconclusive and keep their result.
+     * Only changed latencies are written, and only the latency result: traffic and the other test columns stay; kept
+     * sorts that read test results move the changed ones. [profileIds] maps the members' tags to profiles.
      */
     fun saveHealth(profileIds: Map<String, Long>, members: List<AutoSelectorStatus.Member>) {
         val at = System.currentTimeMillis() / 1000
+        val stallsValidSince = at - AutoSelectorPlanner.resultValiditySecs(ProxyEntity.LATENCY_STALLED)
         val dao = SagerDatabase.proxyDao
         val dirty = ArrayList<Long>()
         SagerDatabase.instance.runInTransaction {
             for (member in members) {
                 val id = profileIds[member.tag] ?: continue
                 if (member.probes == 0) continue
-                val written = when {
+                val carriesTraffic = member.selected || member.selectedUdp
+                val latency = when {
                     // The core ranks the member carrying traffic by its best time, since that traffic inflates its average.
-                    member.isUsable && (member.selected || member.selectedUdp) && member.minMs > 0 ->
-                        dao.updateLatency(id, member.minMs, at, null)
-
-                    member.isUsable && member.averageMs > 0 -> dao.updateLatency(id, member.averageMs, at, null)
-                    member.isDead -> dao.updateLatency(id, -1, at, member.lastError.ifEmpty { null })
-                    else -> 0
+                    member.isUsable && carriesTraffic && member.minMs > 0 -> member.minMs
+                    member.isUsable && member.averageMs > 0 -> member.averageMs
+                    member.isDead -> -1
+                    member.isStalled -> ProxyEntity.LATENCY_STALLED
+                    else -> continue
                 }
+                val error = if (member.isDead) member.lastError.ifEmpty { null } else null
+                // A stalling server passes the core's small probes, so only the traffic it carries clears it early.
+                val keepStallSince = if (latency > 0 && !carriesTraffic) stallsValidSince else Long.MAX_VALUE
+                val written = dao.updateLatency(id, latency, at, error, keepStallSince)
                 if (written > 0) dirty.add(id)
             }
         }

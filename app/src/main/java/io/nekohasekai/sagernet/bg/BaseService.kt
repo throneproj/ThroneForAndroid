@@ -281,7 +281,7 @@ class BaseService {
                 return runBlocking {
                     urlTestCurrent(
                         proxy.box, proxy.core, DataStore.testUrl, DataStore.urlTestTimeoutMs,
-                        exitsThroughVpn(proxy.profile),
+                        exitsThroughVpn(proxy.profile), DataStore.urlTestCheckStall,
                     )
                 }
             } catch (e: Exception) {

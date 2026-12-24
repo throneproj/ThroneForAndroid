@@ -6,6 +6,10 @@
             app:key="test_url"
             app:title="@string/connection_test_url"
             app:useSimpleSummaryProvider="true" />
+        <SwitchPreference
+            app:key="url_test_check_stall"
+            app:summary="@string/url_test_check_stall_sum"
+            app:title="@string/url_test_check_stall" />
         <EditTextPreference
             app:dialogMessage="@string/direct_test_url_sum"
             app:key="direct_test_url"

@@ -690,6 +690,8 @@
     <string name="direct_dns_disable_ipv6">Прямой DNS: отключить IPv6</string>
     <string name="direct_test_url">URL прямого теста</string>
     <string name="direct_test_url_empty">состояние сети системы</string>
+    <string name="url_test_check_stall">Выявлять зависающие серверы</string>
+    <string name="url_test_check_stall_sum">После каждого успешного теста загружать 32 КБ</string>
     <string name="cag_exit_country">Страна выхода</string>
     <string name="exit_country_lookup">Определять страну выхода</string>
     <string name="exit_country_lookup_sum">После подключения узнавать выходной IP и страну через прокси</string>
@@ -1331,6 +1333,8 @@
     <string name="test_connect_ok">Подключение ОК</string>
     <string name="test_unknown">Неизвестно</string>
     <string name="test_unknown_hint">Во время теста сеть была недоступна, поэтому о профиле ничего не известно.</string>
+    <string name="test_stalls">Зависает</string>
+    <string name="test_stalls_hint">Проходит тест, но зависает при передаче данных.</string>
     <string name="test_engine_fg_busy">Работаем в фоне…</string>
     <string name="test_engine_fg_subscriptions">Обновление подписок…</string>
     <string name="test_engine_ip_current_unsupported">IP-тест текущего соединения не поддерживается</string>
@@ -1349,6 +1353,7 @@
     <string name="test_panel_action_sort_speed">Сортировать по скорости</string>
     <string name="test_panel_action_stop_other">Остановить текущий тест</string>
     <string name="test_panel_axis_connect_only">VPN</string>
+    <string name="test_panel_axis_stalls">завис</string>
     <string name="test_panel_axis_failed">отказ</string>
     <string name="test_panel_band_connect_only">Подключение ОК</string>
     <string name="test_panel_band_fast">≤100 мс</string>
@@ -1372,6 +1377,7 @@
     <string name="test_panel_fastest">Самый быстрый</string>
     <string name="test_panel_fastest_so_far">Лучший на данный момент</string>
     <string name="test_panel_histogram_description">Задержка: %1$d до 100 мс, %2$d до 300 мс, %3$d свыше 300 мс, %4$d неудачно</string>
+    <string name="test_panel_histogram_description_stalls">Задержка: %1$d до 100 мс, %2$d до 300 мс, %3$d свыше 300 мс, %4$d с зависанием, %5$d неудачно</string>
     <string name="test_panel_hours_minutes">%1$d ч %2$d мин</string>
     <string name="test_panel_kind_ip">IP и страна</string>
     <string name="test_panel_kind_speed">Тест скорости</string>
@@ -1384,6 +1390,7 @@
     <string name="test_panel_ping">ping %d мс</string>
     <string name="test_panel_preparing">Подготовка…</string>
     <string name="test_panel_progress">%1$d / %2$d</string>
+    <string name="test_panel_checking_stalls">Проверка на зависание</string>
     <string name="test_panel_progress_description">Готово %1$d из %2$d: работает %3$d, неудачно %4$d</string>
     <string name="test_panel_removed">Удалено профилей: %d</string>
     <string name="test_panel_removed_kept">Удалено %1$d, работающий сохранён</string>
@@ -2853,12 +2860,14 @@
     <string name="validation_autoselector_tier_count">Добавьте хотя бы один уровень, чтобы выбирать по порядку приоритета.</string>
     <string name="autosel_status_on_tier">Автовыбор на %1$s, уровень %2$d (%3$d из %4$d работает)</string>
     <string name="autosel_detail_suspect">%d под подозрением</string>
+    <string name="autosel_detail_stalled">зависает: %d</string>
     <string name="autosel_state_suspect">Под подозрением</string>
     <string name="autosel_note_recovering_checks">восстанавливается — пройдено %1$d из %2$d проверок</string>
     <string name="autosel_note_recovering_in">восстанавливается — возврат через %d с</string>
     <string name="autosel_note_recovering">восстанавливается</string>
     <string name="autosel_note_suspect_in">реальные соединения не удаются — повтор через %d с</string>
     <string name="autosel_note_suspect">реальные соединения не удаются — скоро повтор</string>
+    <string name="autosel_note_stalled">соединения зависают при передаче данных</string>
     <string name="autosel_footer_tier">Используется уровень %1$d: %2$s.</string>
     <string name="autosel_footer_failback">Селектор вернётся выше, как только профиль с более высокого уровня пройдёт %1$d проверок подряд и проработает %2$d с без сбоев.</string>
     <plurals name="autosel_footer_sites">
@@ -2892,6 +2901,7 @@
     <string name="chain_step_landing_works">Все звенья работают, как и посадочный прокси группы после них (%1$s).</string>
     <string name="chain_step_landing_fails_through">Все звенья работают, но посадочный прокси группы через них не работает.</string>
     <string name="chain_step_landing_unavailable">Все звенья работают, но посадочный прокси группы недоступен.</string>
+    <string name="chain_step_landing_stalls">Все звенья работают, но посадочный прокси группы зависает.</string>
     <string name="chain_step_all_work">Каждое звено работает через звенья выше.</string>
     <string name="chain_step_hops_changed">Звенья изменились во время проверки; проверьте ещё раз.</string>
     <string name="chain_step_busy">Выполняется другая проверка; повторите, когда она завершится.</string>
