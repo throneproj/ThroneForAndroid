@@ -7,6 +7,7 @@ import io.nekohasekai.sagernet.outbound.Outbound
 import io.nekohasekai.sagernet.outbound.QtStrings
 import io.nekohasekai.sagernet.outbound.SecurityInfo
 import io.nekohasekai.sagernet.outbound.SecurityLevel
+import io.nekohasekai.sagernet.outbound.common.TlsChecks
 import io.nekohasekai.sagernet.outbound.import.ClashProxy
 import io.nekohasekai.sagernet.outbound.json.JsonArray
 import io.nekohasekai.sagernet.outbound.json.JsonObject
@@ -1136,6 +1137,9 @@ class OpenVpn : Outbound("openvpn") {
         report("tls.certificate", OpenVpnChecks.vpnMaterialConflict(tls.certificate, tls.certificate_path))
         report("tls.client_certificate", OpenVpnChecks.vpnMaterialConflict(tls.client_certificate, tls.client_certificate_path))
         report("tls.client_key", OpenVpnChecks.vpnMaterialConflict(tls.client_key, tls.client_key_path))
+        report("tls.certificate", TlsChecks.pemCertificates(tls.certificate))
+        report("tls.client_certificate", TlsChecks.pemCertificates(tls.client_certificate))
+        report("tls.client_key", TlsChecks.pemPrivateKey(tls.client_key))
         report("tls.control_wrap.key", OpenVpnChecks.vpnMaterialConflict(tls.control_wrap.key, tls.control_wrap.key_path))
         report("tls.control_wrap.type", OpenVpnChecks.openVpnControlWrapKey(this), tls.control_wrap.type)
         report("tls.control_wrap.direction", OpenVpnChecks.openVpnControlWrapDirection(this), tls.control_wrap.direction)

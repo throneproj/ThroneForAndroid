@@ -662,6 +662,9 @@
     <string name="cag_warp">Cloudflare WARP</string>
     <string name="cag_xray">Xray</string>
     <string name="certificate_pem_hint">PEM 文本；每个块一份证书</string>
+    <string name="choose_file">选择文件</string>
+    <string name="pem_no_certificate">此文件不包含证书。</string>
+    <string name="pem_no_private_key">此文件不包含私钥。</string>
     <string name="certificate_public_key_sha256">证书公钥 SHA256</string>
     <string name="channel_warnings">警告</string>
     <string name="clash_api_secret">密钥</string>

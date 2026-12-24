@@ -18,6 +18,7 @@ import io.nekohasekai.sagernet.outbound.Outbound
 import io.nekohasekai.sagernet.outbound.common.Ech
 import io.nekohasekai.sagernet.outbound.common.MUX_CUSTOM
 import io.nekohasekai.sagernet.outbound.common.MuxSettings
+import io.nekohasekai.sagernet.outbound.common.Pem
 import io.nekohasekai.sagernet.outbound.common.QuicChecks
 import io.nekohasekai.sagernet.outbound.common.TLS_FRAGMENT_SEGMENT
 import io.nekohasekai.sagernet.outbound.common.XRAY_MUX_MAX_COUNT
@@ -66,6 +67,12 @@ fun PreferenceFragmentCompat.multilineInput(vararg keys: String) {
         editText.minLines = 3
         editText.setSelection(editText.text.length)
     }
+}
+
+/** [multilineInput] for rows holding PEM text, whose dialog also takes it from a file ([PemPreferenceDialog]). */
+fun PreferenceFragmentCompat.pemInput(kind: Pem.Kind, vararg keys: String) {
+    multilineInput(*keys)
+    for (key in keys) findPreference<Preference>(key)?.let { PemPreferenceDialog.mark(it, kind) }
 }
 
 /**
@@ -288,9 +295,10 @@ object TlsBlock {
         }
 
         multilineInput(
-            "$prefix.alpn", "$prefix.certificate", "$prefix.certificate_sha256", "$prefix.certificate_public_key_sha256",
-            "$prefix.ech.config", "$prefix.cipher_suites",
+            "$prefix.alpn", "$prefix.certificate_sha256", "$prefix.certificate_public_key_sha256", "$prefix.ech.config",
+            "$prefix.cipher_suites",
         )
+        pemInput(Pem.Kind.Certificate, "$prefix.certificate")
         echInputs("$prefix.ech")
         cipherSuitesInput("$prefix.cipher_suites", "\n")
         certificatePinsInput("$prefix.certificate_sha256", "$prefix.certificate_public_key_sha256")

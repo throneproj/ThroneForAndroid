@@ -646,6 +646,9 @@
     <string name="cag_warp">Cloudflare WARP</string>
     <string name="cag_xray">Xray</string>
     <string name="certificate_pem_hint">Текст PEM; один сертификат на блок</string>
+    <string name="choose_file">Выбрать файл</string>
+    <string name="pem_no_certificate">В этом файле нет сертификата.</string>
+    <string name="pem_no_private_key">В этом файле нет закрытого ключа.</string>
     <string name="certificate_public_key_sha256">Открытый ключ сертификата SHA256</string>
     <string name="channel_warnings">Предупреждения</string>
     <string name="clash_api_secret">Секрет</string>

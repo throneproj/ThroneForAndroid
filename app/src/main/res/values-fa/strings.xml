@@ -666,6 +666,9 @@
     <string name="cag_warp">Cloudflare WARP</string>
     <string name="cag_xray">Xray</string>
     <string name="certificate_pem_hint">متن PEM؛ یک گواهی در هر بلوک</string>
+    <string name="choose_file">انتخاب فایل</string>
+    <string name="pem_no_certificate">این فایل گواهی ندارد.</string>
+    <string name="pem_no_private_key">این فایل کلید خصوصی ندارد.</string>
     <string name="certificate_public_key_sha256">SHA256 کلید عمومی گواهی</string>
     <string name="channel_warnings">هشدارها</string>
     <string name="clash_api_secret">رمز</string>

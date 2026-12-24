@@ -388,6 +388,9 @@
     <string name="enable_tls">Enable TLS</string>
     <string name="one_per_line">One per line</string>
     <string name="certificate_pem_hint">PEM text; one certificate per block</string>
+    <string name="choose_file">Choose file</string>
+    <string name="pem_no_certificate">This file holds no certificate.</string>
+    <string name="pem_no_private_key">This file holds no private key.</string>
     <string name="certificate_sha256">Certificate SHA256</string>
     <string name="certificate_sha256_hint">SHA-256 of the server\'s whole certificate in base64, one per line (pcs in share links). A match replaces CA verification, so a self-signed certificate works. Cannot be combined with custom certificates.</string>
     <string name="certificate_public_key_sha256">Certificate public key SHA256</string>

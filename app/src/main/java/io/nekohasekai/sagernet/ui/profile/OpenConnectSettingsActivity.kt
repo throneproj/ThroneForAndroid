@@ -3,6 +3,7 @@ package io.nekohasekai.sagernet.ui.profile
 import androidx.preference.PreferenceFragmentCompat
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
+import io.nekohasekai.sagernet.outbound.common.Pem
 import io.nekohasekai.sagernet.outbound.types.OpenConnect
 import io.nekohasekai.sagernet.outbound.types.OpenConnectChecks
 import io.nekohasekai.sagernet.ui.ValidationForm
@@ -38,7 +39,8 @@ class OpenConnectSettingsActivity : BindingSettingsActivity<OpenConnect>() {
         portInput("serverPort")
         numberInput("mtu")
         passwordSummary("password")
-        multilineInput("tls.certificate_authority", "tls.client_certificate", "tls.client_key")
+        pemInput(Pem.Kind.Certificate, "tls.certificate_authority", "tls.client_certificate")
+        pemInput(Pem.Kind.PrivateKey, "tls.client_key")
     }
 
     /** edit_openconnect.cpp bindValidation: everything else it binds is checked by OpenConnect.validate. */

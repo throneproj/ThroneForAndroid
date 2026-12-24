@@ -4,6 +4,7 @@ import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
+import io.nekohasekai.sagernet.outbound.common.Pem
 import io.nekohasekai.sagernet.outbound.common.TLS_FRAGMENT_SEGMENT
 import io.nekohasekai.sagernet.outbound.types.Naive
 import io.nekohasekai.sagernet.outbound.types.NaiveChecks
@@ -95,7 +96,8 @@ class NaiveSettingsActivity : BindingSettingsActivity<Naive>() {
         portInput("serverPort")
         numberInput("insecure_concurrency")
         passwordSummary("password")
-        multilineInput("extra_headers", "tls.certificate", "tls.ech.config")
+        multilineInput("extra_headers", "tls.ech.config")
+        pemInput(Pem.Kind.Certificate, "tls.certificate")
         echInputs("tls.ech")
         onSwitch("tls.ech.enabled") { setVisible(it, "tls.ech.config", "tls.ech.queryTarget") }
         // limited TLS: only the custom (dialer-level) fragment reaches naive, which stands in for segment alone

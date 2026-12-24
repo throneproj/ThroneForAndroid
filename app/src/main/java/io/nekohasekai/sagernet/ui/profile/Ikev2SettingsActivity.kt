@@ -6,6 +6,7 @@ import androidx.preference.PreferenceFragmentCompat
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.outbound.QtStrings
+import io.nekohasekai.sagernet.outbound.common.Pem
 import io.nekohasekai.sagernet.outbound.types.IKEV2_AUTH_CERTIFICATE
 import io.nekohasekai.sagernet.outbound.types.IKEV2_AUTH_EAP_MSCHAPV2
 import io.nekohasekai.sagernet.outbound.types.IKEV2_AUTH_EAP_TLS
@@ -108,7 +109,9 @@ class Ikev2SettingsActivity : BindingSettingsActivity<Ikev2>() {
         portInput("serverPort", "nat_traversal_port", "tcp_fallback_port")
         numberInput("mtu")
         passwordSummary("pre_shared_key", "password")
-        multilineInput("certificate", "client_certificate", "client_key", "eap_certificate", "ike_proposals", "esp_proposals")
+        multilineInput("ike_proposals", "esp_proposals")
+        pemInput(Pem.Kind.Certificate, "certificate", "client_certificate", "eap_certificate")
+        pemInput(Pem.Kind.PrivateKey, "client_key")
 
         // The desktop placeholders and "Empty: …" tooltips: the core's defaults.
         val portRow = defaultSummary("serverPort") { Ikev2Checks.defaultPort(selectedTransport).toString() }
@@ -173,6 +176,7 @@ class Ikev2SettingsActivity : BindingSettingsActivity<Ikev2>() {
         "eap_tls.client_certificate" -> "client_certificate"
         "eap_tls.client_key" -> "client_key"
         "eap_tls.server_name" -> "eap_server_name"
+        "eap_tls.certificate" -> "eap_certificate"
         else -> null
     }
 

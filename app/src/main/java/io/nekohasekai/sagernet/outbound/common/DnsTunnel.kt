@@ -44,8 +44,6 @@ object DnsTunnels {
     )
     private val TRANSPORT_PARAMS = PARAMS.subList(0, 9)
 
-    private val OPENSSH_MAGIC = "openssh-key-v1\u0000".toByteArray(Charsets.ISO_8859_1)
-
     private fun isXdns(outbound: Outbound): Boolean = outbound is XrayVless && outbound.streamSetting.isXdns()
 
     /** IsDnsTunnelProfile: includes Xray VLESS over mKCP with an xdns mask. */
@@ -59,48 +57,6 @@ object DnsTunnels {
         outbound is MasterDns -> outbound.resolvers
         outbound is XrayVless && outbound.streamSetting.isXdns() -> outbound.streamSetting.xdnsResolvers
         else -> null
-    }
-
-    private class DerElement(val tag: Int, val start: Int, val end: Int)
-
-    private fun derElement(der: ByteArray, pos: Int): DerElement? {
-        if (pos < 0 || pos + 2 > der.size) return null
-        val tag = der[pos].toInt() and 0xFF
-        var length = (der[pos + 1].toLong() and 0xFF)
-        var start = pos + 2
-        if (length and 0x80L != 0L) {
-            val bytes = (length and 0x7F).toInt()
-            if (bytes == 0 || bytes > 4 || start + bytes > der.size) return null
-            length = 0
-            for (i in 0 until bytes) length = (length shl 8) or (der[start + i].toLong() and 0xFF)
-            start += bytes
-        }
-        if (length > der.size - start) return null
-        return DerElement(tag, start, start + length.toInt())
-    }
-
-    // The PEM type of a private key: OpenSSH's own format, or PKCS#8 (plain or encrypted), SEC1, DSA or PKCS#1 told apart by their ASN.1 shape.
-    private fun pemType(der: ByteArray): String {
-        if (der.size >= OPENSSH_MAGIC.size && der.copyOfRange(0, OPENSSH_MAGIC.size).contentEquals(OPENSSH_MAGIC)) return "OPENSSH PRIVATE KEY"
-        val outer = derElement(der, 0) ?: return ""
-        if (outer.tag != 0x30 || outer.end != der.size) return ""
-        val tags = ArrayList<Int>()
-        var firstInteger: ByteArray? = null
-        var pos = outer.start
-        while (pos < outer.end && tags.size <= 16) {
-            val child = derElement(der, pos) ?: return ""
-            if (child.end > outer.end) return ""
-            if (tags.isEmpty() && child.tag == 0x02) firstInteger = der.copyOfRange(child.start, child.end)
-            tags.add(child.tag)
-            pos = child.end
-        }
-        val leadingIntegers = tags.indexOfFirst { it != 0x02 }.let { if (it < 0) tags.size else it }
-        if (tags.size >= 3 && tags[0] == 0x02 && tags[1] == 0x30 && tags[2] == 0x04) return "PRIVATE KEY"
-        if (tags.size == 2 && tags[0] == 0x30 && tags[1] == 0x04) return "ENCRYPTED PRIVATE KEY"
-        if (tags.size >= 2 && tags[0] == 0x02 && tags[1] == 0x04 && firstInteger?.contentEquals(byteArrayOf(1)) == true) return "EC PRIVATE KEY"
-        if (tags.size == 6 && leadingIntegers == 6) return "DSA PRIVATE KEY"
-        if (leadingIntegers >= 9) return "RSA PRIVATE KEY"
-        return ""
     }
 
     private fun jsonText(value: Any?): String = when (value) {
@@ -257,13 +213,8 @@ object DnsTunnels {
     @JvmStatic
     fun privateKeyPem(param: String): String {
         val der = base64(QtStrings.trimmed(param))
-        val type = if (der.isEmpty()) "" else pemType(der)
-        if (type.isEmpty()) return ""
-        val lines = arrayListOf("-----BEGIN $type-----")
-        val encoded = Base64Strict.encode(der)
-        for (i in encoded.indices step 64) lines.add(encoded.substring(i, minOf(i + 64, encoded.length)))
-        lines.add("-----END $type-----")
-        return lines.joinToString("\n")
+        val type = Pem.privateKeyType(der)
+        return if (type.isEmpty()) "" else Pem.wrap(type, der)
     }
 
     /** DnstPrivateKeyParam: "" for a legacy encrypted key, whose Proc-Type headers pk cannot carry. */

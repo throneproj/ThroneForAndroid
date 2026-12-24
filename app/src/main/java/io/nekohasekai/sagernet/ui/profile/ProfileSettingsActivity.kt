@@ -490,6 +490,7 @@ abstract class ProfileSettingsActivity<T : Outbound>(
             activity?.apply {
                 if (displayPreferenceDialog(preference)) return
             }
+            if (PemPreferenceDialog.show(this, preference)) return
             super.onDisplayPreferenceDialog(preference)
         }
 

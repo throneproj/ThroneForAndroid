@@ -7,6 +7,7 @@ import androidx.preference.PreferenceFragmentCompat
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.outbound.QtStrings
+import io.nekohasekai.sagernet.outbound.common.Pem
 import io.nekohasekai.sagernet.outbound.types.Sstp
 import io.nekohasekai.sagernet.outbound.types.SstpChecks
 import io.nekohasekai.sagernet.outbound.types.TUNNEL_DNS_NONE
@@ -65,7 +66,8 @@ class SstpSettingsActivity : BindingSettingsActivity<Sstp>() {
         portInput("serverPort")
         numberInput("mtu")
         passwordSummary("password")
-        multilineInput("client_certificate", "client_key", "eap_certificate")
+        pemInput(Pem.Kind.Certificate, "client_certificate", "eap_certificate")
+        pemInput(Pem.Kind.PrivateKey, "client_key")
         TlsBlock.setup(this, mustTls = true)
 
         // The desktop placeholders and "Empty: …" tooltips.

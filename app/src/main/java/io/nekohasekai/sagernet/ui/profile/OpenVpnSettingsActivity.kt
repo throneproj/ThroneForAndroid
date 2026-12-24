@@ -2,6 +2,7 @@ package io.nekohasekai.sagernet.ui.profile
 
 import androidx.preference.PreferenceFragmentCompat
 import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.outbound.common.Pem
 import io.nekohasekai.sagernet.outbound.types.OpenVpn
 import io.nekohasekai.sagernet.ui.ValidationForm
 import io.nekohasekai.sagernet.validation.Validation
@@ -34,7 +35,8 @@ class OpenVpnSettingsActivity : BindingSettingsActivity<OpenVpn>() {
         portInput("serverPort")
         numberInput("mtu")
         passwordSummary("password", "static_challenge")
-        multilineInput("tls.certificate", "tls.client_certificate", "tls.client_key")
+        pemInput(Pem.Kind.Certificate, "tls.certificate", "tls.client_certificate")
+        pemInput(Pem.Kind.PrivateKey, "tls.client_key")
     }
 
     /** edit_openvpn.cpp bindValidation: everything else it binds is checked by OpenVpn.validate. */

@@ -7,6 +7,7 @@ import io.nekohasekai.sagernet.outbound.Outbound
 import io.nekohasekai.sagernet.outbound.QtStrings
 import io.nekohasekai.sagernet.outbound.SecurityInfo
 import io.nekohasekai.sagernet.outbound.SecurityLevel
+import io.nekohasekai.sagernet.outbound.common.TlsChecks
 import io.nekohasekai.sagernet.outbound.json.JsonObject
 import io.nekohasekai.sagernet.outbound.json.JsonValues
 import io.nekohasekai.sagernet.outbound.link.Hosts
@@ -437,8 +438,12 @@ class Ikev2 : Outbound("ikev2") {
                 val prefix = if (auth == IKEV2_AUTH_EAP_TLS) "eap_tls." else ""
                 missing(prefix + "client_certificate", client_certificate.isEmpty(), R.string.validation_ikev2_client_certificate_missing)
                 missing(prefix + "client_key", client_key.isEmpty(), R.string.validation_ikev2_client_key_missing)
+                report(prefix + "client_certificate", TlsChecks.pemCertificates(client_certificate))
+                report(prefix + "client_key", TlsChecks.pemPrivateKey(client_key))
+                if (auth == IKEV2_AUTH_EAP_TLS) report("eap_tls.certificate", TlsChecks.pemCertificates(eap_certificate))
             }
         }
+        report("certificate", TlsChecks.pemCertificates(certificate))
         report("eap_tls.server_name", CommonChecks.serverName(eap_server_name), eap_server_name)
         report("local_id", Ikev2Checks.ikev2Identity(local_id), local_id)
         report("remote_id", Ikev2Checks.ikev2Identity(remote_id), remote_id)

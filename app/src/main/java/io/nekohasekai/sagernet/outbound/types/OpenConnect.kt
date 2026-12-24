@@ -7,6 +7,7 @@ import io.nekohasekai.sagernet.outbound.Outbound
 import io.nekohasekai.sagernet.outbound.QtStrings
 import io.nekohasekai.sagernet.outbound.SecurityInfo
 import io.nekohasekai.sagernet.outbound.SecurityLevel
+import io.nekohasekai.sagernet.outbound.common.TlsChecks
 import io.nekohasekai.sagernet.outbound.json.JsonArray
 import io.nekohasekai.sagernet.outbound.json.JsonObject
 import io.nekohasekai.sagernet.outbound.json.JsonValues
@@ -677,8 +678,14 @@ class OpenConnect : Outbound("openconnect") {
             "tls.mca_certificate",
             OpenConnectChecks.openConnectCertificatePair(tls.mca_certificate, tls.mca_certificate_path, tls.mca_key, tls.mca_key_path),
         )
+        report("tls.certificate_authority", TlsChecks.pemCertificates(tls.certificate_authority))
+        report("tls.client_certificate", TlsChecks.pemCertificates(tls.client_certificate))
+        report("tls.client_key", TlsChecks.pemPrivateKey(tls.client_key))
+        report("tls.mca_certificate", TlsChecks.pemCertificates(tls.mca_certificate))
+        report("tls.mca_key", TlsChecks.pemPrivateKey(tls.mca_key))
         for ((i, certificate) in tncc.certificates.withIndex()) {
             report("tncc.certificates[$i]", OpenVpnChecks.vpnMaterialConflict(certificate.certificate, certificate.certificate_path))
+            report("tncc.certificates[$i]", TlsChecks.pemCertificates(certificate.certificate))
         }
         report("token", OpenConnectChecks.openConnectToken(this), token.mode)
         report("token", OpenConnectChecks.openConnectTokenUnused(this), severity = Severity.Warning)
