@@ -11,7 +11,7 @@ interface ISagerNetService {
   oneway void unregisterCallback(in ISagerNetServiceCallback cb);
   oneway void resetTraffic(in long[] profileIds);
 
-  // The running instance's URL test in ms, or -2 when it failed through an OpenVPN/OpenConnect exit whose tunnel is up.
+  // URL-test the connected profile, falling back to the live instance for skipped profiles. Returns ms, -2 (tunnel up) or -3 (inconclusive).
   int urlTest();
 
   // Refreshes the running instance's remote rule-sets; blocks up to about 60 s. Returns {"updated":n,"error":"text"}.

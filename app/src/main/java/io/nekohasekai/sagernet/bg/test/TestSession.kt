@@ -219,6 +219,21 @@ internal class TestSession(
         if (described == null) result else ProbeResult(result.profileId, error = described, measured = false)
     }
 
+    // A VPN tunnel verdict can supersede an earlier failure for the same profile.
+    private var lastUrlResult: ProbeResult? = null
+
+    /** Single profile sweep for the stats bar, without panel notifications or automatic deletion. */
+    suspend fun runSingleUrl(): Int? {
+        val profile = resolve().singleOrNull() ?: return null
+        tested = mapOf(profile.id to profile)
+        UrlTestRunner(this).run(listOf(profile))
+        val result = lastUrlResult ?: error(ERROR_NO_RESULT)
+        if (!result.measured && isSkipReason(result.error)) return null
+        if (result.measured) repositionTested()
+        if (result.error.isNotEmpty() && !result.connectOnly && !result.inconclusive) error(result.error)
+        return latencyCode(result)
+    }
+
     private suspend fun runProfiles() {
         val profiles = resolve()
         tested = profiles.associateBy { it.id }
@@ -421,6 +436,7 @@ internal class TestSession(
         // A failing hook must not end the session, whose other results are still to come.
         if (hook != null) for (profile in stored) runCatching { hook(profile) }.onFailure { Logs.w(it) }
         for (result in results) {
+            lastUrlResult = result
             val latency = if (result.measured) latencyCode(result) else 0
             when {
                 result.inconclusive -> {

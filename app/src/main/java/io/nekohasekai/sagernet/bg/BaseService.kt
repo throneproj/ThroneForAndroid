@@ -22,6 +22,7 @@ import io.nekohasekai.sagernet.bg.proto.ProxyInstance
 import io.nekohasekai.sagernet.bg.proto.RuleSetDownloadFailedException
 import io.nekohasekai.sagernet.bg.proto.exitsThroughVpn
 import io.nekohasekai.sagernet.bg.proto.urlTestCurrent
+import io.nekohasekai.sagernet.bg.test.TestEngine
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.ProfileOrder
 import io.nekohasekai.sagernet.database.ProxyEntity
@@ -248,7 +249,7 @@ class BaseService {
             val proxy = data?.proxy?.takeIf { it.isInitialized() } ?: error("core not started")
             try {
                 return runBlocking {
-                    urlTestCurrent(
+                    TestEngine.testProfileUrl(proxy.profile.id) ?: urlTestCurrent(
                         proxy.box, proxy.core, DataStore.testUrl, DataStore.urlTestTimeoutMs,
                         exitsThroughVpn(proxy.profile),
                     )

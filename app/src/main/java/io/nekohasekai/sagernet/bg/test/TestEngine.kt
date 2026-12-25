@@ -1,7 +1,9 @@
 package io.nekohasekai.sagernet.bg.test
 
+import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.aidl.ITestSessionCallback
 import io.nekohasekai.sagernet.database.ProxyEntity
+import io.nekohasekai.sagernet.ktx.app
 import io.throneproj.mobile.Mobile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -96,6 +98,17 @@ object TestEngine {
 
     /** The running session id, 0 when idle. */
     fun runningSession(): Int = current?.id ?: 0
+
+    /** The stats bar tests one profile. Only profiles skipped by the sweep need the live instance. */
+    suspend fun testProfileUrl(profileId: Long): Int? {
+        check(session.tryLock()) { app.getString(R.string.test_panel_failure_busy) }
+        try {
+            val spec = TestSpec(TestSpec.KIND_URL, longArrayOf(profileId))
+            return TestSession(sessionIds.incrementAndGet(), spec, null).runSingleUrl()
+        } finally {
+            session.unlock()
+        }
+    }
 
     /**
      * Waits for a running session to finish, then URL-tests [ids] and persists the results (desktop queueUrlTests);

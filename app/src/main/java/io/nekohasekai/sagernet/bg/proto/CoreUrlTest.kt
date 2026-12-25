@@ -17,7 +17,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * The URL test through the running instance's `proxy` outbound (the stats bar's ISagerNetService.urlTest). With
+ * The stats bar's fallback for profiles skipped by URL tests, through the running instance's `proxy` outbound. With
  * [vpnExit] a failure whose tunnel is up is [ProxyEntity.LATENCY_CONNECT_ONLY]; else one the core marks inconclusive
  * (the default interface was gone or replaced while it ran) is [ProxyEntity.LATENCY_INCONCLUSIVE] (url_test_current,
  * mainwindow_view.cpp:405-433).

@@ -453,6 +453,9 @@ class StatsBar @JvmOverloads constructor(
 
     fun testConnection() {
         val activity = context as MainActivity
+        // An independent profile test can finish after the user disconnects or switches profiles.
+        val profileId = DataStore.currentProfile
+        fun stillConnected() = currentState == BaseService.State.Connected && DataStore.currentProfile == profileId
         isEnabled = false
         setStatus(app.getText(R.string.connection_test_testing))
         runOnDefaultDispatcher {
@@ -460,6 +463,7 @@ class StatsBar @JvmOverloads constructor(
                 val elapsed = activity.urlTest()
                 onMainDispatcher {
                     isEnabled = true
+                    if (!stillConnected()) return@onMainDispatcher
                     setStatus(
                         when (elapsed) {
                             ProxyEntity.LATENCY_CONNECT_ONLY -> app.getText(R.string.test_connect_ok)
@@ -479,14 +483,14 @@ class StatsBar @JvmOverloads constructor(
                 Logs.w(e.toString())
                 onMainDispatcher {
                     isEnabled = true
+                    if (!stillConnected()) return@onMainDispatcher
                     val failure = app.getString(R.string.connection_test_error, e.readableMessage)
                     setStatus(failure)
                     // The status keeps to one line: the snackbar shows a long error in full.
                     activity.snackbar(failure).show()
                 }
             }
-            // After the test, not beside it: one request at a time through the running connection.
-            onMainDispatcher { ExitIp.refresh() }
+            onMainDispatcher { if (stillConnected()) ExitIp.refresh() }
         }
     }
 
