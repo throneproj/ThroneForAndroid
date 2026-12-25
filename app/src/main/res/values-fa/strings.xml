@@ -1228,6 +1228,8 @@
     <string name="route_rule_sets_not_running">برای به‌روزرسانی مجموعه قوانین سرویس را شروع کنید</string>
     <string name="route_rule_sets_running">در حال تازه‌سازی مجموعه قوانین راه دور…</string>
     <string name="route_rule_sets_title">به‌روزرسانی مجموعه قوانین</string>
+    <string name="route_rules_move_top">انتقال به ابتدا</string>
+    <string name="route_rules_move_bottom">انتقال به انتها</string>
     <string name="route_rule_source_ip_cidr">CIDR IP مبدأ</string>
     <string name="route_rule_source_ip_is_private">IP مبدأ خصوصی است</string>
     <string name="route_rule_source_port">پورت مبدأ</string>
@@ -1823,6 +1825,10 @@
     <plurals name="route_rule_sets_refreshed">
         <item quantity="one">%d مجموعه قانون راه دور تازه شد</item>
         <item quantity="other">%d مجموعه قانون راه دور تازه شد</item>
+    </plurals>
+    <plurals name="route_rules_selected">
+        <item quantity="one">%d قانون انتخاب شده</item>
+        <item quantity="other">%d قانون انتخاب شده</item>
     </plurals>
     <plurals name="route_update_complete">
         <item quantity="one">%d پروفایل مسیریابی راه دور به‌روزرسانی شد.</item>

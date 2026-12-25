@@ -1019,6 +1019,12 @@
     <string name="route_summary_metered">metered network</string>
     <string name="route_rule_title">Route rule</string>
     <string name="route_rule_reorder">Drag to reorder</string>
+    <string name="route_rules_move_top">Move to top</string>
+    <string name="route_rules_move_bottom">Move to bottom</string>
+    <plurals name="route_rules_selected">
+        <item quantity="one">%d rule selected</item>
+        <item quantity="other">%d rules selected</item>
+    </plurals>
     <string name="route_rule_category_rule">Rule</string>
     <string name="route_rule_category_match">Match</string>
     <string name="route_rule_name">Name</string>

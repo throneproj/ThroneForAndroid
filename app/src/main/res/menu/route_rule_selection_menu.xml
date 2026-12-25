@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+    <item
+        android:id="@+id/action_selection_delete"
+        android:icon="@drawable/ic_action_delete"
+        android:title="@string/delete"
+        app:showAsAction="ifRoom" />
+    <item
+        android:id="@+id/action_selection_all"
+        android:title="@string/profiles_select_all"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/action_selection_enable"
+        android:title="@string/quick_enable"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/action_selection_disable"
+        android:title="@string/quick_disable"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/action_selection_move_top"
+        android:title="@string/route_rules_move_top"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/action_selection_move_bottom"
+        android:title="@string/route_rules_move_bottom"
+        app:showAsAction="never" />
+</menu>

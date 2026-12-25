@@ -1208,6 +1208,8 @@
     <string name="route_rule_sets_not_running">Запустите службу для обновления наборов правил</string>
     <string name="route_rule_sets_running">Обновляем удалённые наборы правил…</string>
     <string name="route_rule_sets_title">Обновить наборы правил</string>
+    <string name="route_rules_move_top">Переместить в начало</string>
+    <string name="route_rules_move_bottom">Переместить в конец</string>
     <string name="route_rule_source_ip_cidr">IP CIDR источника</string>
     <string name="route_rule_source_ip_is_private">IP источника частный</string>
     <string name="route_rule_source_port">Порт источника</string>
@@ -1855,6 +1857,12 @@
         <item quantity="few">Обновлено %d удалённых набора правил</item>
         <item quantity="many">Обновлено %d удалённых наборов правил</item>
         <item quantity="other">Обновлено %d удалённых наборов правил</item>
+    </plurals>
+    <plurals name="route_rules_selected">
+        <item quantity="one">Выбрано %d правило</item>
+        <item quantity="few">Выбрано %d правила</item>
+        <item quantity="many">Выбрано %d правил</item>
+        <item quantity="other">Выбрано %d правила</item>
     </plurals>
     <plurals name="route_update_complete">
         <item quantity="one">Обновлён %d удалённый маршрутизирующий профиль.</item>

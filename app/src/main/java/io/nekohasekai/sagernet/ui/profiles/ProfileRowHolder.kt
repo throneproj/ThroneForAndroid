@@ -25,6 +25,7 @@ import io.nekohasekai.sagernet.database.SettingsRegistry
 import io.nekohasekai.sagernet.database.preference.OnPreferenceDataStoreChangeListener
 import io.nekohasekai.sagernet.ktx.alert
 import io.nekohasekai.sagernet.ktx.getColorAttr
+import io.nekohasekai.sagernet.ktx.pickedSurface
 import io.nekohasekai.sagernet.ktx.tryToShow
 import io.nekohasekai.sagernet.ui.test.LatencyColors
 import io.nekohasekai.sagernet.ui.test.RowPhase
@@ -423,11 +424,7 @@ internal class ProfileRowHolder(view: View, private val adapter: ProfileListAdap
                 val primary = context.getColorAttr(R.attr.selectedColorPrimary)
                 background = ColorUtils.compositeColors(ColorUtils.setAlphaComponent(primary, 20), background)
             }
-            if (checked) {
-                val accent = context.getColorAttr(R.attr.colorAccent)
-                background = ColorUtils.compositeColors(ColorUtils.setAlphaComponent(accent, 48), background)
-            }
-            return background
+            return if (checked) context.pickedSurface(background) else background
         }
 
         /**

@@ -1225,6 +1225,8 @@
     <string name="route_rule_sets_not_running">启动服务以更新规则集</string>
     <string name="route_rule_sets_running">正在刷新远程规则集…</string>
     <string name="route_rule_sets_title">更新规则集</string>
+    <string name="route_rules_move_top">移到顶部</string>
+    <string name="route_rules_move_bottom">移到底部</string>
     <string name="route_rule_source_ip_cidr">源 IP CIDR</string>
     <string name="route_rule_source_ip_is_private">源 IP 为私有地址</string>
     <string name="route_rule_source_port">源端口</string>
@@ -1801,6 +1803,9 @@
     </plurals>
     <plurals name="route_rule_sets_refreshed">
         <item quantity="other">已刷新 %d 个远程规则集</item>
+    </plurals>
+    <plurals name="route_rules_selected">
+        <item quantity="other">已选择 %d 条规则</item>
     </plurals>
     <plurals name="route_update_complete">
         <item quantity="other">已更新 %d 个远程路由配置。</item>
