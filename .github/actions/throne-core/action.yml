@@ -72,7 +72,7 @@ runs:
       shell: bash
       working-directory: ${{ env.THRONE_DIR }}
       run: DEST="$GITHUB_WORKSPACE/app/libs" bash script/build_android.sh
-    # Same registries as the AAR: the Android TAGS of script/build_android.sh (cf. script/gen_schema.sh). with_purego and
+    # Same registries as the AAR: CORE_ANDROID_TAGS of script/go_core.sh (cf. script/gen_schema.sh). with_purego and
     # CGO_ENABLED=0 only keep cronet-go from linking its static library; option registration does not depend on them.
     - name: Generate sing-box schema
       if: steps.cache.outputs.cache-hit != 'true'
@@ -80,11 +80,11 @@ runs:
       working-directory: ${{ env.THRONE_DIR }}/core
       run: |
         set -euo pipefail
-        TAGS=$(sed -n 's/^TAGS="\(.*\)"$/\1/p' ../script/build_android.sh)
-        test -n "$TAGS"
+        source ../script/go_core.sh
+        test -n "$CORE_ANDROID_TAGS"
         OUT="$GITHUB_WORKSPACE/app/src/main/assets/schema/sing-box.json"
         mkdir -p "$(dirname "$OUT")"
-        CGO_ENABLED=0 go run -trimpath -ldflags=-checklinkname=0 -tags "$TAGS,with_purego" ./cmd/schemagen -o "$OUT"
+        CGO_ENABLED=0 go run -trimpath -ldflags=-checklinkname=0 -tags "$CORE_ANDROID_TAGS,with_purego" ./cmd/schemagen -o "$OUT"
     - name: Verify ThroneCore AAR and schema
       shell: bash
       run: |
