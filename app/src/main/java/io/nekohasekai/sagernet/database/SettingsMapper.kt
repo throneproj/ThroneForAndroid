@@ -138,6 +138,7 @@ object SettingsMapper {
             xrayLogLevel = DataStore.xrayLogLevel,
             testUrl = DataStore.testUrl,
             directTestUrl = DataStore.directTestUrl,
+            urlTestCheckStall = DataStore.urlTestCheckStall,
             exitThrough = DataStore.exitThrough,
             warpMode = DataStore.warpMode,
             warpEp = DataStore.warpEp,

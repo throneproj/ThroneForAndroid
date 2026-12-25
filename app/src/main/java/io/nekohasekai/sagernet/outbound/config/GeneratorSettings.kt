@@ -166,6 +166,8 @@ data class GeneratorSettings(
     val testUrl: String = "http://cp.cloudflare.com/",
     /** direct_test_url: the selector's direct connectivity probe; "" omits it. */
     val directTestUrl: String = "",
+    /** url_test_check_stall: the selector also loads some data through the members it would use. */
+    val urlTestCheckStall: Boolean = true,
 
     // ---- exit (SettingsValues.h exit_through)
     /** exit_through: what proxied traffic finally leaves through. */
