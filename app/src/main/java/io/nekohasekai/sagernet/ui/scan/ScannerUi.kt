@@ -5,17 +5,20 @@ import android.content.Context
 import android.content.Intent
 import android.os.SystemClock
 import androidx.activity.result.ActivityResultLauncher
+import androidx.core.graphics.ColorUtils
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.bg.scan.ScanRunState
 import io.nekohasekai.sagernet.bg.scan.StartMode
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.ProfileManager
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.ktx.Logs
+import io.nekohasekai.sagernet.ktx.getColorAttr
 import io.nekohasekai.sagernet.ktx.runOnMainDispatcher
 import io.nekohasekai.sagernet.outbound.Outbound
 import io.nekohasekai.sagernet.scan.IpListsRepo
@@ -49,12 +52,12 @@ object ScannerUi {
 
     class StatusLine(@JvmField val text: String, @JvmField val error: Boolean)
 
-    fun isResumable(scan: IpScan): Boolean {
-        if (scan.mode == IpScan.Mode.RescanResult && scan.rescanSnapshotListId >= 0 && scan.rescanTotal != 0L &&
-            java.lang.Long.compareUnsigned(scan.rescanCursor, scan.rescanTotal) < 0
-        ) return true
-        return scan.canResumeInitial()
-    }
+    fun isResumable(scan: IpScan): Boolean = scan.canResumeRescan() || scan.canResumeInitial()
+
+    /** The background of a selected address row. */
+    fun selectedRow(context: Context): Int = ColorUtils.compositeColors(
+        ColorUtils.setAlphaComponent(context.getColorAttr(R.attr.colorAccent), 48), context.getColorAttr(R.attr.colorSurface),
+    )
 
     /** Blocking. */
     fun resultCount(scan: IpScan): Int = if (scan.resultListId < 0) 0 else IpListsRepo.entryCount(scan.resultListId)
@@ -68,7 +71,7 @@ object ScannerUi {
     )
 
     /** A saved scan's state: the live one while [run] runs, its row's otherwise (a stopped run's state may lag the row). */
-    fun live(scan: IpScan, run: ScanClient.RunState?): Live = if (run?.running == true) {
+    fun live(scan: IpScan, run: ScanRunState?): Live = if (run?.running == true) {
         Live(true, run.stopping, run.stage, run.tested, run.total, run.found, run.removed, run.error, run.log)
     } else {
         rowState(scan)

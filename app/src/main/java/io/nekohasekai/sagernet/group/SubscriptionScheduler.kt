@@ -1,29 +1,16 @@
 package io.nekohasekai.sagernet.group
 
 import android.content.Context
-import androidx.work.Constraints
-import androidx.work.Data
-import androidx.work.ExistingPeriodicWorkPolicy
-import androidx.work.NetworkType
-import androidx.work.PeriodicWorkRequest
 import androidx.work.WorkerParameters
 import androidx.work.multiprocess.RemoteCoroutineWorker
-import androidx.work.multiprocess.RemoteListenableWorker
-import androidx.work.multiprocess.RemoteWorkManager
-import androidx.work.multiprocess.RemoteWorkerService
-import com.google.common.util.concurrent.ListenableFuture
 import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.bg.PeriodicJobs
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.GroupRepo
 import io.nekohasekai.sagernet.database.ProxyGroup
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.app
-import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
-import kotlinx.coroutines.suspendCancellableCoroutine
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.TimeUnit
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 
 /**
  * The automatic subscription update (GroupUpdater::CheckAutoUpdate on PeriodicRunner, mainwindow_setup.cpp): each
@@ -40,11 +27,6 @@ object SubscriptionScheduler {
     const val MIN_INTERVAL_MINUTES = 30
 
     private const val WORK_NAME = "SubscriptionScheduler"
-
-    /** The per-group updater of v11 and older, whose worker class is gone. */
-    private const val LEGACY_WORK_NAME = "SubscriptionUpdater"
-
-    private const val KEY_PERIOD = "period"
 
     /** autoAttempts (GroupUpdater.hpp): in :bg memory, so a new :bg process retries a failing group once. */
     private val attempts = ConcurrentHashMap<Long, Long>()
@@ -93,61 +75,20 @@ object SubscriptionScheduler {
         return if (last <= 0) 0 else last + interval
     }
 
-    private class Plan(val period: Long, val initialDelay: Long)
-
-    /** The poll period is the intervals' greatest common divisor (at least [MIN_INTERVAL_MINUTES]); null = no poll. */
-    private fun plan(now: Long): Plan? {
+    /** The groups updated automatically, with their intervals. */
+    private fun automatic(): List<Pair<ProxyGroup, Long>> {
         val global = DataStore.subAutoUpdate
         val respectServer = DataStore.subRespectServerInterval
-        var period = 0L
-        var next = Long.MAX_VALUE
-        for (group in GroupRepo.all()) {
-            val interval = interval(group, global, respectServer)
-            if (interval <= 0) continue
-            period = gcd(period, interval)
-            next = minOf(next, due(group, interval))
-        }
-        if (period <= 0) return null
-        period = period.coerceAtLeast(MIN_INTERVAL_MINUTES * 60L)
-        return Plan(period, (next - now).coerceIn(0L, period))
+        return GroupRepo.all().map { it to interval(it, global, respectServer) }.filter { it.second > 0 }
     }
 
-    private tailrec fun gcd(a: Long, b: Long): Long = if (b == 0L) a else gcd(b, a % b)
+    private fun plan(): PeriodicJobs.Plan? =
+        PeriodicJobs.poll(automatic().map { (group, interval) -> interval to due(group, interval) })
 
     private fun nowSeconds(): Long = System.currentTimeMillis() / 1000
 
-    /**
-     * Plans the periodic poll from the groups and the settings, or cancels it while nothing is updated automatically.
-     * UPDATE (app start included) registers the job again whatever happened to it, and keeps the current period's start.
-     */
-    fun schedule() {
-        runOnDefaultDispatcher {
-            try {
-                val workManager = RemoteWorkManager.getInstance(app)
-                workManager.cancelUniqueWork(LEGACY_WORK_NAME).await()
-                val plan = plan(nowSeconds())
-                if (plan == null) {
-                    workManager.cancelUniqueWork(WORK_NAME).await()
-                    return@runOnDefaultDispatcher
-                }
-                val request = PeriodicWorkRequest.Builder(UpdateTask::class.java, plan.period, TimeUnit.SECONDS)
-                    .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-                    .setInitialDelay(plan.initialDelay, TimeUnit.SECONDS)
-                    .setInputData(
-                        // The worker runs in the :bg process, where the queue lives.
-                        Data.Builder()
-                            .putString(RemoteListenableWorker.ARGUMENT_PACKAGE_NAME, app.packageName)
-                            .putString(RemoteListenableWorker.ARGUMENT_CLASS_NAME, RemoteWorkerService::class.java.name)
-                            .putLong(KEY_PERIOD, plan.period)
-                            .build()
-                    )
-                    .build()
-                workManager.enqueueUniquePeriodicWork(WORK_NAME, ExistingPeriodicWorkPolicy.UPDATE, request).await()
-            } catch (e: Throwable) {
-                Logs.w("SubscriptionScheduler: scheduling failed", e)
-            }
-        }
-    }
+    /** Plans the poll from the groups and the settings; there is none while nothing is updated automatically. */
+    fun schedule() = PeriodicJobs.schedule(WORK_NAME, UpdateTask::class.java, ::plan)
 
     /**
      * CheckAutoUpdate (GroupUpdater.cpp:525-535) for a poll every [period] seconds: queues every group due before the
@@ -156,37 +97,24 @@ object SubscriptionScheduler {
     private fun checkAutoUpdate(period: Long): Int {
         val now = nowSeconds()
         val horizon = now + period / 2
-        val global = DataStore.subAutoUpdate
-        val respectServer = DataStore.subRespectServerInterval
         var queued = 0
-        for (group in GroupRepo.all()) {
-            val interval = interval(group, global, respectServer)
-            if (interval <= 0 || due(group, interval) > horizon) continue
+        for ((group, interval) in automatic()) {
+            if (due(group, interval) > horizon) continue
             attempts[group.id] = now
             Logs.i(app.getString(R.string.subs_auto_update_running, group.displayName()))
             // Failures go to the log only (notifyErrors is off for a background refresh).
-            SubscriptionQueue.refreshGroup(group.id, showDiff = false, foreground = false)
+            SubscriptionQueue.refreshGroup(group.id, SubscriptionRefresh.Surface.Log, foreground = false)
             queued++
         }
         return queued
     }
 
-    private suspend fun <T> ListenableFuture<T>.await(): T = suspendCancellableCoroutine { cont ->
-        addListener({
-            try {
-                cont.resume(get())
-            } catch (e: Throwable) {
-                cont.resumeWithException(e)
-            }
-        }, { it.run() })
-    }
-
     class UpdateTask(appContext: Context, params: WorkerParameters) : RemoteCoroutineWorker(appContext, params) {
         override suspend fun doRemoteWork(): Result {
-            val period = inputData.getLong(KEY_PERIOD, 0L)
+            val period = inputData.getLong(PeriodicJobs.KEY_PERIOD, 0L)
             if (checkAutoUpdate(period.takeIf { it > 0 } ?: (MIN_INTERVAL_MINUTES * 60L)) > 0) SubscriptionQueue.awaitIdle()
             // The plan moved without a reschedule (a restored backup, a server interval, a removed group): follow it.
-            if (plan(nowSeconds())?.period != period) schedule()
+            if (plan()?.period != period) schedule()
             return Result.success()
         }
     }

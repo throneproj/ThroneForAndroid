@@ -83,10 +83,10 @@ object VpnAuthRuntime {
             closeLocked(current)
             current
         }
-        if (closed.state != VpnAuthState.EMPTY) closed.service.data.binder.vpnAuthChanged(VpnAuthState.EMPTY.toJson())
+        if (closed.state != VpnAuthState.EMPTY) closed.service.data.binder.vpnAuthChanged(VpnAuthState.EMPTY)
     }
 
-    fun stateJson(): String = synchronized(this) { session?.state ?: VpnAuthState.EMPTY }.toJson()
+    fun state(): VpnAuthState = synchronized(this) { session?.state ?: VpnAuthState.EMPTY }
 
     /** "" or why the answer was not taken. */
     fun submit(tag: String, id: String, answerJson: String): String = withBox { it.submitVPNChallenge(tag, id, answerJson) }
@@ -119,7 +119,7 @@ object VpnAuthRuntime {
         if (next == session.state) return
         session.state = next
         post(session, next)
-        session.service.data.binder.vpnAuthChanged(next.toJson())
+        session.service.data.binder.vpnAuthChanged(next)
     }
 
     // The core drops an expired challenge itself, but not necessarily the moment it expires.

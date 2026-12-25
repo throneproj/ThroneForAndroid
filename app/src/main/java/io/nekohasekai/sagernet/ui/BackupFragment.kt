@@ -24,8 +24,6 @@ import androidx.lifecycle.lifecycleScope
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import io.nekohasekai.sagernet.BuildConfig
 import io.nekohasekai.sagernet.R
-import io.nekohasekai.sagernet.SagerNet
-import io.nekohasekai.sagernet.bg.BaseService
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.backup.BackupExport
 import io.nekohasekai.sagernet.database.backup.BackupRestore
@@ -38,18 +36,18 @@ import io.nekohasekai.sagernet.databinding.LayoutWebdavBackupItemBinding
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.ktx.onMainDispatcher
+import io.nekohasekai.sagernet.ktx.openForWrite
 import io.nekohasekai.sagernet.ktx.readableMessage
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
 import io.nekohasekai.sagernet.ktx.snackbar
 import io.nekohasekai.sagernet.ktx.startFilesForResult
 import io.nekohasekai.sagernet.ktx.triggerFullRestart
-import io.nekohasekai.sagernet.ui.scan.ScanClient
+import io.nekohasekai.sagernet.utils.AppLocale
 import io.nekohasekai.sagernet.widget.applyListInsets
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -73,9 +71,6 @@ class BackupFragment : Fragment(R.layout.layout_backup) {
         }
 
         fun fileName(): String = "Throne-backup-${SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())}.thrbackup"
-
-        /** BackupArchive::PartNames, Android's four and the desktop-only ones. */
-        private val PART_NAMES = setOf("profiles", "routes", "settings", "otp", "ip_lists", "icons")
     }
 
     private var binding: LayoutBackupBinding? = null
@@ -85,6 +80,7 @@ class BackupFragment : Fragment(R.layout.layout_backup) {
 
     /** The backup the restore dialog shows; discarded when the dialog goes away without a restore. */
     private var pending: BackupRestore.Loaded? = null
+    private var languageBefore = ""
 
     private val saveBackup = registerForActivityResult(SaveDocument(MIME)) { uri ->
         if (uri != null) createTo(uri)
@@ -133,13 +129,13 @@ class BackupFragment : Fragment(R.layout.layout_backup) {
     // ------------------------------------------------------------------------------------------------ create
 
     /** The checked parts (the desktop requires at least one), or null with a message. */
-    private fun selection(): BackupExport.Selection? {
+    private fun selection(): ThrBackup.Parts? {
         val b = binding ?: return null
         if (busy) {
             snackbar(R.string.backup_in_progress).show()
             return null
         }
-        val selection = BackupExport.Selection(
+        val selection = ThrBackup.Parts(
             profiles = b.backupProfiles.isChecked,
             routes = b.backupRoutes.isChecked,
             settings = b.backupSettings.isChecked,
@@ -154,44 +150,29 @@ class BackupFragment : Fragment(R.layout.layout_backup) {
 
     /** basicSettingsRestoreCheckedParts: the parts of the last backup made; none, or a name it does not know, ticks all. */
     private fun restoreCheckedParts(b: LayoutBackupBinding) {
-        val saved = DataStore.backupParts
-        if (saved.isEmpty() || saved.any { it !in PART_NAMES }) return
-        val selection = BackupExport.Selection(
-            profiles = "profiles" in saved,
-            routes = "routes" in saved,
-            settings = "settings" in saved,
-            ipLists = "ip_lists" in saved,
-        )
-        if (!selection.any()) return
-        b.backupProfiles.isChecked = selection.profiles
-        b.backupRoutes.isChecked = selection.routes
-        b.backupSettings.isChecked = selection.settings
-        b.backupIpLists.isChecked = selection.ipLists
+        val saved = ThrBackup.Parts.of(DataStore.backupParts)?.copy(otp = false, icons = false)?.takeIf { it.any() } ?: return
+        b.backupProfiles.isChecked = saved.profiles
+        b.backupRoutes.isChecked = saved.routes
+        b.backupSettings.isChecked = saved.settings
+        b.backupIpLists.isChecked = saved.ipLists
     }
 
     /** basicSettingsRememberCheckedParts, once a backup is under way. */
-    private fun rememberCheckedParts(selection: BackupExport.Selection) {
-        val names = listOfNotNull(
-            "profiles".takeIf { selection.profiles },
-            "routes".takeIf { selection.routes },
-            "settings".takeIf { selection.settings },
-            "ip_lists".takeIf { selection.ipLists },
-        )
-        if (DataStore.backupParts != names) DataStore.backupParts = names
+    private fun rememberCheckedParts(selection: ThrBackup.Parts) {
+        DataStore.backupParts = selection.names()
     }
 
     private fun createTo(uri: Uri) {
         val selection = selection() ?: return
         rememberCheckedParts(selection)
         runTask(R.string.backup_creating, R.string.backup_failed, work = {
-            app.contentResolver.openOutputStream(uri)?.use { BackupExport.write(selection, it) }
-                ?: error("cannot write $uri")
+            uri.openForWrite().use { BackupExport.write(selection, it) }
         }) {
             snackbar(getString(R.string.backup_created, included(selection))).show()
         }
     }
 
-    private fun share(selection: BackupExport.Selection) {
+    private fun share(selection: ThrBackup.Parts) {
         rememberCheckedParts(selection)
         runTask(R.string.backup_creating, R.string.backup_failed, work = {
             val dir = File(app.cacheDir, SHARE_DIR).apply { mkdirs() }
@@ -220,18 +201,14 @@ class BackupFragment : Fragment(R.layout.layout_backup) {
         }
     }
 
-    private fun uploadToWebDav(selection: BackupExport.Selection) {
+    private fun uploadToWebDav(selection: ThrBackup.Parts) {
         val dav = webDav() ?: return
         rememberCheckedParts(selection)
         runTask(R.string.webdav_uploading, R.string.webdav_backup_failed, work = {
             val file = File(app.cacheDir, "thrupload-${System.currentTimeMillis()}.thrbackup")
             try {
                 file.outputStream().use { BackupExport.write(selection, it) }
-                val parts = ThrBackup.Parts(
-                    profiles = selection.profiles, routes = selection.routes, settings = selection.settings,
-                    ipLists = selection.ipLists,
-                )
-                dav.upload(file, parts)
+                dav.upload(file, selection)
             } finally {
                 file.delete()
             }
@@ -245,7 +222,7 @@ class BackupFragment : Fragment(R.layout.layout_backup) {
         }
     }
 
-    private fun included(selection: BackupExport.Selection): String = listOfNotNull(
+    private fun included(selection: ThrBackup.Parts): String = listOfNotNull(
         R.string.backup_part_profiles.takeIf { selection.profiles },
         R.string.backup_part_routes.takeIf { selection.routes },
         R.string.backup_part_settings.takeIf { selection.settings },
@@ -368,12 +345,12 @@ class BackupFragment : Fragment(R.layout.layout_backup) {
     /** The contract's part names that this app knows, readable; unknown ones are left out. */
     private fun partNames(parts: List<String>): String = parts.distinct().mapNotNull { part ->
         when (part) {
-            WebDavBackup.PART_PROFILES -> R.string.webdav_part_profiles
-            WebDavBackup.PART_ROUTES -> R.string.webdav_part_routes
-            WebDavBackup.PART_SETTINGS -> R.string.webdav_part_settings
-            WebDavBackup.PART_OTP -> R.string.webdav_part_otp
-            WebDavBackup.PART_IP_LISTS -> R.string.webdav_part_ip_lists
-            WebDavBackup.PART_ICONS -> R.string.webdav_part_icons
+            "profiles" -> R.string.webdav_part_profiles
+            "routes" -> R.string.webdav_part_routes
+            "settings" -> R.string.webdav_part_settings
+            "otp" -> R.string.webdav_part_otp
+            "ip_lists" -> R.string.webdav_part_ip_lists
+            "icons" -> R.string.webdav_part_icons
             else -> null
         }
     }.joinToString(", ") { getString(it) }
@@ -440,7 +417,7 @@ class BackupFragment : Fragment(R.layout.layout_backup) {
             .show()
         restoreDialog = dialog
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-            val choice = BackupRestore.Choice(
+            val choice = ThrBackup.Parts(
                 profiles = available.profiles && view.restoreProfiles.isChecked,
                 routes = available.routes && view.restoreRoutes.isChecked,
                 settings = available.settings && view.restoreSettings.isChecked,
@@ -466,17 +443,13 @@ class BackupFragment : Fragment(R.layout.layout_backup) {
     }
 
     /** Runs to the end even when the screen goes away, then restarts the app as the desktop does. */
-    private fun restore(backup: BackupRestore.Loaded, choice: BackupRestore.Choice) {
+    private fun restore(backup: BackupRestore.Loaded, choice: ThrBackup.Parts) {
         val activity = requireActivity()
         busy = true
         showProgress(R.string.backup_restoring)
+        languageBefore = DataStore.appLanguage
         runOnDefaultDispatcher {
-            val result = runCatching {
-                stopService()
-                // As the desktop's DatabaseManager: no scan may write its progress into the restored database.
-                ScanClient.stopAll(persist = false)
-                BackupRestore.restore(backup, choice)
-            }
+            val result = runCatching { BackupRestore.restore(backup, choice) }
             onMainDispatcher {
                 busy = false
                 progress?.dismiss()
@@ -489,31 +462,29 @@ class BackupFragment : Fragment(R.layout.layout_backup) {
         }
     }
 
-    private suspend fun stopService() {
-        fun running() = DataStore.serviceState.canStop || DataStore.serviceState == BaseService.State.Stopping
-        // Also a paused service, which counts as stopped.
-        SagerNet.stopService()
-        withTimeoutOrNull(5000L) {
-            while (running()) delay(100L)
-        }
-    }
-
     private fun restored(activity: Activity, warnings: List<String>) {
-        if (activity.isFinishing || activity.isDestroyed) {
-            triggerFullRestart(app)
-            return
-        }
+        // Without the page nobody would answer the dialog's end.
+        if (activity.isFinishing || activity.isDestroyed || view == null) return restart()
         val text = if (warnings.isEmpty()) {
             activity.getString(R.string.backup_restored)
         } else {
             activity.getString(R.string.backup_restored_warnings, warnings.joinToString("\n") { "• $it" })
         }
-        MaterialAlertDialogBuilder(activity)
+        restoreDialog = MaterialAlertDialogBuilder(activity)
             .setTitle(R.string.backup_restore_title)
             .setMessage(text)
             .setCancelable(false)
-            .setPositiveButton(android.R.string.ok) { _, _ -> triggerFullRestart(activity) }
+            .setPositiveButton(android.R.string.ok, null)
+            // also when a rotation closes it
+            .setOnDismissListener { restart() }
             .show()
+    }
+
+    private fun restart() {
+        // On Android 13+ AppCompat sets a restored language only while an activity lives, not at the next start. Without
+        // another one the choice made in Android's settings of the app stays.
+        if (DataStore.appLanguage != languageBefore) AppLocale.applyStored()
+        triggerFullRestart(app)
     }
 
     // ------------------------------------------------------------------------------------------------ helpers
@@ -528,6 +499,8 @@ class BackupFragment : Fragment(R.layout.layout_backup) {
         showProgress(text)
         viewLifecycleOwner.lifecycleScope.launch {
             val result = runCatching { withContext(Dispatchers.IO) { work() } }
+            // Only a failure is still worth telling on the next screen.
+            if (result.exceptionOrNull() is CancellationException) return@launch
             busy = false
             progress?.dismiss()
             progress = null

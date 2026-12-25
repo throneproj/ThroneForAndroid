@@ -1,7 +1,6 @@
 package io.nekohasekai.sagernet.bg.test
 
 import io.nekohasekai.sagernet.bg.CoreRuntime
-import io.nekohasekai.sagernet.database.ProxyEntity
 import io.throneproj.mobile.IPTestHandler
 import io.throneproj.mobile.Mobile
 
@@ -11,7 +10,7 @@ import io.throneproj.mobile.Mobile
  */
 internal class IpTestRunner(session: TestSession) : LatencySweep(session) {
 
-    override fun start(probe: TestProbe, batch: List<ProxyEntity>, emit: (ProbeResult) -> Unit, done: () -> Unit) {
+    override fun start(probe: TestProbe, emit: (ProbeResult) -> Unit, done: () -> Unit) {
         val request = probe.request().apply {
             timeoutMs = session.options.timeoutMs
             maxConcurrency = session.options.concurrency
@@ -20,8 +19,8 @@ internal class IpTestRunner(session: TestSession) : LatencySweep(session) {
         Mobile.startIPTest(CoreRuntime.platform, request, object : IPTestHandler {
             override fun onResult(tag: String?, ip: String?, countryCode: String?, error: String?) = guarded {
                 val id = probe.profileOf(tag) ?: return@guarded
-                val country = CountryNames.normalizeRegion(countryCode)
-                emit(ProbeResult(id, ip = ip.orEmpty(), country = country, error = error.orEmpty()))
+                val failure = testError(error, session.cancelled)
+                emit(ProbeResult(id, ip = ip.orEmpty(), country = countryCode.orEmpty(), error = failure))
             }
 
             override fun onDone() = guarded(done)

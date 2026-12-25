@@ -1,28 +1,23 @@
 package io.nekohasekai.sagernet.ui
 
 import android.os.Bundle
-import android.view.MenuItem
 import android.view.View
 import android.text.InputType
-import androidx.annotation.StringRes
-import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.Toolbar
 import androidx.preference.EditTextPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
-import androidx.preference.PreferenceDataStore
-import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
+import io.nekohasekai.sagernet.database.SettingsRegistry
 import io.nekohasekai.sagernet.database.backup.WebDavBackup
 import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.ktx.onMainDispatcher
 import io.nekohasekai.sagernet.ktx.readableMessage
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
 import io.nekohasekai.sagernet.ktx.snackbar
+import io.nekohasekai.sagernet.ui.profile.passwordSummary
 import io.nekohasekai.sagernet.widget.applyListInsets
-import kotlinx.coroutines.launch
-import com.google.android.material.snackbar.Snackbar
 
 class WebDAVSettingsActivity : ThemedActivity() {
     
@@ -40,6 +35,7 @@ class WebDAVSettingsActivity : ThemedActivity() {
             setHomeAsUpIndicator(R.drawable.ic_navigation_close)
         }
         
+        if (savedInstanceState != null) return
         supportFragmentManager.beginTransaction()
             .replace(R.id.settings, WebDAVSettingsFragment())
             .commit()
@@ -100,9 +96,8 @@ class WebDAVSettingsActivity : ThemedActivity() {
                     editText.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
                     editText.setSelection(editText.text.length)
                 }
-                // Masked summary, like the other password fields
-                summaryProvider = GroupSettingsActivity.PasswordSummaryProvider
             }
+            passwordSummary("webdavPassword")
             
             findPreference<EditTextPreference>("webdavPath")?.apply {
                 setOnBindEditTextListener { editText ->
@@ -112,7 +107,7 @@ class WebDAVSettingsActivity : ThemedActivity() {
                 summaryProvider = EditTextPreference.SimpleSummaryProvider.getInstance()
             }
 
-            findPreference<EditTextPreference>(Key.DEVICE_NAME)?.apply {
+            findPreference<EditTextPreference>(SettingsRegistry.DEVICE_NAME.key)?.apply {
                 setOnBindEditTextListener { editText ->
                     editText.setSingleLine()
                     editText.hint = DataStore.defaultDeviceName()
@@ -128,7 +123,7 @@ class WebDAVSettingsActivity : ThemedActivity() {
                 if (isClickAllowed()) {
                     testWebDAV()
                 } else {
-                    Snackbar.make(requireView(), R.string.try_again_later, Snackbar.LENGTH_SHORT).show()
+                    snackbar(R.string.try_again_later).show()
                 }
                 true
             }
@@ -141,22 +136,10 @@ class WebDAVSettingsActivity : ThemedActivity() {
                         ?: throw Exception(app.getString(R.string.webdav_server_empty))
                     dav.check()
 
-                    onMainDispatcher {
-                        if (!isFragmentAlive) return@onMainDispatcher
-                        Snackbar.make(
-                            requireView(),
-                            getString(R.string.webdav_test_success),
-                            Snackbar.LENGTH_SHORT
-                        ).show()
-                    }
+                    onMainDispatcher { if (isFragmentAlive) snackbar(R.string.webdav_test_success).show() }
                 } catch (e: Exception) {
                     onMainDispatcher {
-                        if (!isFragmentAlive) return@onMainDispatcher
-                        Snackbar.make(
-                            requireView(),
-                            getString(R.string.webdav_test_failed, e.readableMessage),
-                            Snackbar.LENGTH_SHORT
-                        ).show()
+                        if (isFragmentAlive) snackbar(getString(R.string.webdav_test_failed, e.readableMessage)).show()
                     }
                 }
             }

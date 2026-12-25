@@ -53,8 +53,21 @@ object ThrBackup {
         /** The scanner's IP lists and saved scans (meta key "ipLists"). */
         val ipLists: Boolean = false,
     ) {
-        fun anyDb(): Boolean = profiles || routes || settings || otp || ipLists
-        fun any(): Boolean = anyDb() || icons
+        fun any(): Boolean = profiles || routes || settings || otp || ipLists || icons
+
+        /** BackupArchive::PartNames: the names in the backup_parts setting and the WebDAV index. */
+        fun names(): List<String> = listOfNotNull(
+            "profiles".takeIf { profiles }, "routes".takeIf { routes }, "settings".takeIf { settings },
+            "otp".takeIf { otp }, "ip_lists".takeIf { ipLists }, "icons".takeIf { icons },
+        )
+
+        companion object {
+            /** BackupArchive::PartsFromNames; null for a name it does not know. */
+            fun of(names: List<String>): Parts? = Parts(
+                "profiles" in names, "routes" in names, "settings" in names,
+                "otp" in names, "icons" in names, "ip_lists" in names,
+            ).takeIf { it.names().containsAll(names) }
+        }
     }
 
     /** A parsed container; the database entry went to the file given to [read]. */
@@ -68,21 +81,9 @@ object ThrBackup {
         val platform: String get() = meta.string("platform")
         val isAndroid: Boolean get() = platform == PLATFORM_ANDROID
 
-        /** The name of the device that made the backup, empty when unknown; untrusted, plain text only. */
+        /** The device that made the backup; both empty when unknown, the name is untrusted plain text. */
+        val deviceId: String get() = meta.obj("device").string("id")
         val deviceName: String get() = meta.obj("device").string("name")
-    }
-
-    /** Written by bytes or copied from a file (the SQLite snapshot). */
-    sealed class Payload {
-        abstract val size: Long
-
-        class Bytes(val bytes: ByteArray) : Payload() {
-            override val size: Long get() = bytes.size.toLong()
-        }
-
-        class FromFile(val file: File) : Payload() {
-            override val size: Long = file.length()
-        }
     }
 
     /** Whether [input] starts with the magic; consumes up to 4 bytes. */
@@ -146,23 +147,18 @@ object ThrBackup {
         return Parts(profiles = hasDatabase, routes = hasDatabase, settings = hasDatabase, icons = hasIcons)
     }
 
-    /** Writes format 2 with [files] in QMap order (ascending UTF-16 code units, which is String.compareTo). */
-    fun write(output: OutputStream, meta: JsonObject, files: Map<String, Payload>) {
+    /** Writes format 2 with [database] as its only entry. */
+    fun write(output: OutputStream, meta: JsonObject, database: File) {
         val out = BufferedOutputStream(output, 64 * 1024)
         out.write(MAGIC)
         u32(out, FORMAT_VERSION.toLong())
         qstring(out, meta.toCompact())
-        u32(out, files.size.toLong())
-        for (key in files.keys.sorted()) {
-            val payload = files.getValue(key)
-            if (payload.size > MAX_SIZE) throw IOException("$key is too large for a backup")
-            qstring(out, key)
-            u32(out, payload.size)
-            when (payload) {
-                is Payload.Bytes -> out.write(payload.bytes)
-                is Payload.FromFile -> payload.file.inputStream().use { copyExactly(it, out, payload.size) }
-            }
-        }
+        u32(out, 1L)
+        val size = database.length()
+        if (size > MAX_SIZE) throw IOException("$DATABASE is too large for a backup")
+        qstring(out, DATABASE)
+        u32(out, size)
+        database.inputStream().use { copyExactly(it, out, size) }
         out.flush()
     }
 

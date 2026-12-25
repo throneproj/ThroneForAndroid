@@ -36,14 +36,6 @@ import java.util.Locale
 /** The Clash YAML document reduced to its `proxies` sequence, each entry as a [JsonObject] tree. */
 object ClashYaml {
 
-    /**
-     * Parser::clash (SubscriptionParser.cpp:415-442): null when the document is not a mapping with a `proxies`
-     * sequence; the entries are returned untyped, [ClashProxy] applies the desktop's field conversions. YAML
-     * errors propagate as exceptions (the caller reports them like the desktop's "YAML Exception" warning).
-     */
-    @JvmStatic
-    fun proxies(text: String): List<JsonObject>? = document(text).proxies
-
     /** The parsed document: [proxies] null without a `proxies` sequence; [proxyProviders] null without a `proxy-providers` key. */
     class Document(@JvmField val proxies: List<JsonObject>?, @JvmField val mapping: Boolean, @JvmField val proxyProviders: List<ProxyProvider>?)
 
@@ -60,7 +52,7 @@ object ClashYaml {
     }
 
     /**
-     * [proxies] with what Parser::clash reports about a document without proxies. YAML errors propagate as exceptions.
+     * The config's proxies with what Parser::clash reports about a document without proxies. YAML errors propagate as exceptions.
      * Like the desktop's fkYAML, only the first document of a stream is read, plain scalars take fkYAML's types and a
      * repeated mapping key fails. A plain mapping is read one top-level value, and one sequence item, at a time; a
      * document with anchors, explicit tags, a top-level merge key or another root is composed whole, and its root's

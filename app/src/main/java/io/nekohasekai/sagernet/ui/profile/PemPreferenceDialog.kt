@@ -13,9 +13,11 @@ import androidx.preference.PreferenceFragmentCompat
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.app
+import io.nekohasekai.sagernet.ktx.readCapped
 import io.nekohasekai.sagernet.ktx.readableMessage
 import io.nekohasekai.sagernet.ktx.startFilesForResult
 import io.nekohasekai.sagernet.outbound.common.Pem
+import io.nekohasekai.sagernet.ui.EditorActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -51,31 +53,22 @@ class PemPreferenceDialog : EditTextPreferenceDialogFragmentCompat() {
                 dialog?.findViewById<EditText>(android.R.id.edit)?.setText(pem)
                 return@launch
             }
-            val message = file.exceptionOrNull()?.readableMessage
-                ?: getString(if (kind == Pem.Kind.Certificate) R.string.pem_no_certificate else R.string.pem_no_private_key)
+            val message = file.exceptionOrNull()?.readableMessage ?: getString(
+                when (kind) {
+                    Pem.Kind.Certificate -> R.string.pem_no_certificate
+                    Pem.Kind.PrivateKey -> R.string.pem_no_private_key
+                    Pem.Kind.OpenVPNKey -> R.string.pem_no_openvpn_key
+                }
+            )
             Toast.makeText(app, message, Toast.LENGTH_LONG).show()
         }
     }
 
-    /** One byte past the limit tells a larger file. */
-    private fun read(uri: Uri): ByteArray {
-        val buffer = ByteArray(Pem.MAX_FILE_SIZE + 1)
-        var size = 0
-        app.contentResolver.openInputStream(uri)?.use { input ->
-            while (size < buffer.size) {
-                val count = input.read(buffer, size, buffer.size - size)
-                if (count < 0) break
-                size += count
-            }
-        }
-        return buffer.copyOf(size)
-    }
+    private fun read(uri: Uri): ByteArray =
+        app.contentResolver.openInputStream(uri)?.use { it.readCapped(Pem.MAX_FILE_SIZE) } ?: ByteArray(0)
 
     companion object {
         private const val ARG_KIND = "kind"
-
-        /** The one PreferenceFragmentCompat uses, so two quick taps still open one dialog. */
-        private const val TAG = "androidx.preference.PreferenceFragment.DIALOG"
 
         fun mark(preference: Preference, kind: Pem.Kind) = preference.extras.putString(ARG_KIND, kind.name)
 
@@ -84,11 +77,12 @@ class PemPreferenceDialog : EditTextPreferenceDialogFragmentCompat() {
         fun show(screen: PreferenceFragmentCompat, preference: Preference): Boolean {
             val kind = preference.peekExtras()?.getString(ARG_KIND) ?: return false
             val manager = screen.parentFragmentManager
-            if (manager.findFragmentByTag(TAG) != null) return true
+            // As PreferenceFragmentCompat does: two quick taps open one dialog.
+            if (manager.findFragmentByTag(EditorActivity.ROW_DIALOG) != null) return true
             val dialog = PemPreferenceDialog()
             dialog.arguments = bundleOf(ARG_KEY to preference.key, ARG_KIND to kind)
             dialog.setTargetFragment(screen, 0)
-            dialog.show(manager, TAG)
+            dialog.show(manager, EditorActivity.ROW_DIALOG)
             return true
         }
     }

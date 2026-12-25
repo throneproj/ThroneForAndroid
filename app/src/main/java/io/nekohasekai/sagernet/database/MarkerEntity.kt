@@ -31,19 +31,10 @@ data class MarkerEntity(
     @androidx.room.Dao
     interface Dao {
 
-        @Query("SELECT * FROM `markers` ORDER BY `key`")
-        fun all(): List<MarkerEntity>
-
         @Query("SELECT * FROM `markers` WHERE `key` = :key")
         fun get(key: String): MarkerEntity?
 
         @Insert(onConflict = OnConflictStrategy.REPLACE)
         fun put(marker: MarkerEntity)
-
-        @Insert(onConflict = OnConflictStrategy.REPLACE)
-        fun putAll(markers: List<MarkerEntity>)
-
-        @Query("DELETE FROM `markers`")
-        fun reset()
     }
 }

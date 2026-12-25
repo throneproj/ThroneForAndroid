@@ -86,7 +86,6 @@ object SubscriptionReconcile {
                 plan.order.add(entry.supersedes)
                 continue
             }
-            if (entry.id < 0) continue
             plan.order.add(entry.id)
             if (!entry.reused) plan.added.add(entry.display)
         }
@@ -105,7 +104,7 @@ class OldEntry(
 
 /**
  * A parsed profile in arrival order; [id] is the claimed old id when [reused], the updated old id when it
- * [supersedes] one, the inserted id otherwise (-1 = not stored).
+ * [supersedes] one, the inserted id otherwise.
  */
 class NewEntry(@JvmField val display: String) {
     @JvmField var id: Long = -1L

@@ -11,15 +11,15 @@ import io.nekohasekai.sagernet.outbound.json.JsonObject
 import io.nekohasekai.sagernet.outbound.json.JsonValues
 import io.nekohasekai.sagernet.outbound.link.Hosts
 import io.nekohasekai.sagernet.validation.CommonChecks
-import io.nekohasekai.sagernet.validation.Empty
 import io.nekohasekai.sagernet.validation.Issue
 import io.nekohasekai.sagernet.validation.ParseDiag
-import io.nekohasekai.sagernet.validation.Rule
 import io.nekohasekai.sagernet.validation.Severity
 import io.nekohasekai.sagernet.validation.Validation
-import io.nekohasekai.sagernet.validation.acceptOptional
 import io.nekohasekai.sagernet.validation.addIssue
+import io.nekohasekai.sagernet.validation.jsonLines
 import io.nekohasekai.sagernet.validation.jsonStringList
+import io.nekohasekai.sagernet.validation.keepItemsOnImport
+import io.nekohasekai.sagernet.validation.readChecked
 import io.nekohasekai.sagernet.validation.vtr
 
 /** The Checks of sstp.h, shared by the editor and [Sstp.validate]. */
@@ -50,10 +50,6 @@ object SstpChecks {
         return ""
     }
 }
-
-/** sstpKeep: only an import drops an optional value the core would refuse; DB loads and clones keep it. */
-private fun sstpKeep(field: String, value: String, rule: Rule): Boolean =
-    !ParseDiag.active() || acceptOptional(field, rule(value), value)
 
 /**
  * sstp (include/configs/outbounds/sstp.h, src/configs/outbounds/sstp.cpp): the sing-box `sstp-client` endpoint.
@@ -98,33 +94,23 @@ class Sstp : Outbound("sstp") {
         if (type != "sstp" && type != "sstp-client") return false
         super.parseFromJson(obj)
 
-        if (obj.contains("host")) {
-            val value = QtStrings.trimmed(obj.string("host"))
-            if (sstpKeep("host", value) { CommonChecks.hostHeader(it, false) }) host = value
-        }
+        host = readChecked(obj, "host", host) { CommonChecks.hostHeader(it, false) }
         if (obj.contains("username")) username = obj.string("username")
         if (obj.contains("password")) password = obj.string("password")
         if (obj.contains("identity")) identity = obj.string("identity")
         if (obj.contains("auth_methods")) {
-            val known = Validation.Rules.oneOf(SstpChecks.AUTH_METHODS, Empty.Required)
-            auth_methods = jsonStringList(obj["auth_methods"], "auth_methods").map { QtStrings.trimmed(it) }
-                .filterTo(ArrayList()) { sstpKeep("auth_methods", it, known) }
+            val known = Validation.Rules.oneOf(SstpChecks.AUTH_METHODS)
+            auth_methods = keepItemsOnImport("auth_methods", jsonStringList(obj["auth_methods"], "auth_methods"), known)
         }
         if (obj.contains("mppe")) mppe = obj.bool("mppe")
-        if (obj.contains("mtu")) {
-            val value = obj.int("mtu")
-            if (sstpKeep("mtu", value.toString(), SstpChecks::sstpMtu)) mtu = value
-        }
+        mtu = readChecked(obj, "mtu", mtu, rule = SstpChecks::sstpMtu)
 
         val eap = obj.obj("eap_tls")
-        if (eap.contains("server_name")) {
-            val value = QtStrings.trimmed(eap.string("server_name"))
-            if (sstpKeep("eap_tls.server_name", value, CommonChecks::serverName)) eap_server_name = value
-        }
+        eap_server_name = readChecked(eap, "server_name", eap_server_name, "eap_tls.", CommonChecks::serverName)
         if (eap.contains("insecure")) eap_insecure = eap.bool("insecure")
-        if (eap.contains("certificate")) eap_certificate = ikev2Pem(eap["certificate"], "eap_tls.certificate")
-        if (eap.contains("client_certificate")) client_certificate = ikev2Pem(eap["client_certificate"], "eap_tls.client_certificate")
-        if (eap.contains("client_key")) client_key = ikev2Pem(eap["client_key"], "eap_tls.client_key")
+        if (eap.contains("certificate")) eap_certificate = jsonLines(eap["certificate"], "eap_tls.certificate")
+        if (eap.contains("client_certificate")) client_certificate = jsonLines(eap["client_certificate"], "eap_tls.client_certificate")
+        if (eap.contains("client_key")) client_key = jsonLines(eap["client_key"], "eap_tls.client_key")
 
         val tlsObj = obj.obj("tls")
         if (obj.contains("tls")) tls.parseFromJson(tlsObj)
@@ -155,9 +141,6 @@ class Sstp : Outbound("sstp") {
         tls.ech.config_path = ""
         ParseDiag.warn(paths.joinToString(", "), vtr(R.string.validation_ikev2_file_paths))
     }
-
-    /** sstp::ExportToLink: there is no link format. */
-    override fun exportToLink(): String = ""
 
     /** sstp::ExportToJson. */
     override fun exportToJson(): JsonObject {
@@ -249,16 +232,4 @@ class Sstp : Outbound("sstp") {
 
     /** sstp::IsEndpoint. */
     override fun isEndpoint(): Boolean = true
-
-    /** sstp::SupportsCredentialStrip. */
-    override fun supportsCredentialStrip(): Boolean = true
-
-    /** sstp::StripCredentials. */
-    override fun stripCredentials() {
-        username = ""
-        password = ""
-        client_key.clear()
-        tls.client_key.clear()
-        tls.client_key_path = ""
-    }
 }

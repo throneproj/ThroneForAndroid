@@ -57,7 +57,4 @@ class FixedGridLayoutManager(val recyclerView: RecyclerView, spanCount: Int) :
         return false
     }
 
-    fun rowIndexOf(position: Int): Int =
-        position / spanCount
-
 }

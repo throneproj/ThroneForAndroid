@@ -37,7 +37,6 @@ object TestSessionClient {
     private const val PUBLISH_INTERVAL_MS = 100L
     private const val CONNECT_TIMEOUT_MS = 15_000L
     private const val STOP_TIMEOUT_MS = 15_000L
-    private const val PRUNE_DELAY_MS = 2_000L
 
     private val scope = CoroutineScope(
         SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, e -> Logs.w(e) }
@@ -56,28 +55,6 @@ object TestSessionClient {
     private var model: TestSessionModel? = null
     private var publishJob: Job? = null
     private var lastPublish = 0L
-
-    /** Starts [spec]; false when another session is running. */
-    fun start(spec: TestSpec): Boolean = start(spec, 0L)
-
-    /**
-     * Starts [spec]; [groupId] names the tested group for the panel's sort action. With 0 the group is inferred
-     * when every profile of the spec belongs to one group.
-     */
-    fun start(spec: TestSpec, groupId: Long): Boolean {
-        val m = begin(spec.kind, spec.scopeLabel, groupId, spec.testCurrent) ?: return false
-        prepare(m) {
-            if (groupId <= 0 && !spec.testCurrent && spec.profileIds.isNotEmpty()) {
-                val gid = ProfileManager.getProfile(spec.profileIds[0])?.groupId ?: 0L
-                if (gid > 0) {
-                    val members = ProfileManager.memberIds(gid).toHashSet()
-                    if (spec.profileIds.all { it in members }) synchronized(lock) { m.groupId = gid }
-                }
-            }
-            spec
-        }
-        return true
-    }
 
     /** Tests every member of group [groupId] in list order; a compound test runs [plan]. */
     fun startGroup(kind: Int, groupId: Long, plan: CompoundPlan? = null): Boolean {
@@ -107,7 +84,7 @@ object TestSessionClient {
 
     private fun planned(spec: TestSpec, plan: CompoundPlan?): TestSpec = plan?.applyTo(spec) ?: spec
 
-    /** Tests the running connection (URL or speed). */
+    /** Tests the running connection (speed or service check). */
     fun startCurrent(kind: Int): Boolean {
         val label = app.getString(R.string.test_panel_scope_current)
         val m = begin(kind, label, 0L, true) ?: return false
@@ -167,12 +144,18 @@ object TestSessionClient {
         }
     }
 
-    /** Records profiles deleted through the panel so the remove action is not offered again. */
-    fun markRemoved(profileIds: Collection<Long>) {
-        synchronized(lock) {
-            val m = model ?: return
-            m.markRemoved(profileIds)
-            publishLocked()
+    /** The profiles the last test found unavailable count as removed once they are deleted or have another result. */
+    fun pruneFailed() {
+        scope.launch(Dispatchers.IO) {
+            val (m, failed) = synchronized(lock) {
+                model?.takeIf { !it.running && it.kind == TestSpec.KIND_URL }?.let { it to it.failedIds() }
+            } ?: return@launch
+            val gone = failed - ProfileManager.unavailableAmong(failed).toHashSet()
+            if (gone.isEmpty()) return@launch
+            synchronized(lock) {
+                m.markRemoved(gone)
+                if (model === m) publishLocked()
+            }
         }
     }
 
@@ -194,9 +177,9 @@ object TestSessionClient {
         scope.launch(Dispatchers.IO) {
             val spec = try {
                 val resolved = resolve()
-                val speedMode = if (resolved.speedMode >= 0) resolved.speedMode else DataStore.speedTestMode
-                val speedTimeoutMs = resolved.speedTimeoutMs.takeIf { it > 0 } ?: DataStore.speedTestTimeoutMs
-                val concurrency = resolved.concurrency.takeIf { it > 0 } ?: DataStore.testConcurrent
+                val speedMode = DataStore.speedTestMode
+                val speedTimeoutMs = DataStore.speedTestTimeoutMs
+                val concurrency = DataStore.testConcurrent
                 synchronized(lock) {
                     if (!m.running) return@launch
                     m.speedMode = speedMode
@@ -300,29 +283,8 @@ object TestSessionClient {
             publishLocked()
         }
         release(m)
-        if ((m.kind == TestSpec.KIND_URL || m.kind == TestSpec.KIND_SPEED) && !m.testCurrent) prune(m)
-    }
-
-    // :bg may delete the failed profiles itself (auto_clear_unavailable); keep the remove action's count honest.
-    private fun prune(m: TestSessionModel) {
-        scope.launch(Dispatchers.IO) {
-            delay(PRUNE_DELAY_MS)
-            val failed = synchronized(lock) { if (model === m) m.failedIds() else emptyList() }
-            if (failed.isEmpty()) return@launch
-            val existing = try {
-                ProfileManager.getProfiles(failed).mapTo(HashSet()) { it.id }
-            } catch (e: Exception) {
-                Logs.w(e)
-                return@launch
-            }
-            val gone = failed.filter { it !in existing }
-            if (gone.isEmpty()) return@launch
-            synchronized(lock) {
-                if (model !== m) return@launch
-                m.markRemoved(gone)
-                publishLocked()
-            }
-        }
+        // :bg has already deleted what auto_clear_unavailable covers.
+        pruneFailed()
     }
 
     private fun release(m: TestSessionModel) {

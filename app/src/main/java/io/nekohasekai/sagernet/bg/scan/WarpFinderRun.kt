@@ -8,7 +8,8 @@ import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.ktx.readableMessage
-import io.nekohasekai.sagernet.outbound.OutboundFactory
+import io.nekohasekai.sagernet.outbound.config.Cidrs
+import io.nekohasekai.sagernet.outbound.link.Hosts
 import io.nekohasekai.sagernet.outbound.types.Masque
 import io.nekohasekai.sagernet.outbound.types.WireGuard
 import io.nekohasekai.sagernet.scan.IpListEntry
@@ -16,7 +17,6 @@ import io.nekohasekai.sagernet.scan.IpListParse
 import io.nekohasekai.sagernet.scan.ScanProfiles
 import io.nekohasekai.sagernet.scan.WarpPresets
 import io.throneproj.mobile.TestRequest
-import java.net.InetAddress
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.roundToInt
@@ -118,7 +118,6 @@ internal class WarpFinderRun(
     private var searching = false
 
     private val stop = AtomicBoolean(false)
-    private val finalized = AtomicBoolean(false)
 
     @Volatile
     private var tickStop = false
@@ -130,10 +129,6 @@ internal class WarpFinderRun(
     private val live = ScanLiveState(running = true, stage = str(R.string.scan_stage_preparing), total = BUDGET_SECONDS)
 
     override val isStopping: Boolean get() = stop.get()
-
-    override val isFinalized: Boolean get() = finalized.get()
-
-    override fun disablePersist() {}
 
     override fun start() {
         Thread(::run, "warp-finder").start()
@@ -176,35 +171,16 @@ internal class WarpFinderRun(
         ScanBinding.stop(sessionId)
     }
 
-    // The budget runs down inside long probe calls too, so a ticker keeps the progress moving. It also reads the core
-    // session's counters, which the desktop does not show.
+    // The budget runs down inside long probe calls too, so a ticker keeps the progress moving.
     private fun tickLoop() {
         var shown = Long.MAX_VALUE
         while (!tickStop) {
             sleep(TICK_MS)
             if (tickStop) break
-            var changed = false
-            ScanBinding.query(sessionId, Long.MAX_VALUE - 1)?.let { counters ->
-                synchronized(lock) {
-                    if (live.probed != counters.probed || live.probePassed != counters.probePassed ||
-                        live.urlTested != counters.urlTested || live.urlPassed != counters.urlPassed
-                    ) {
-                        live.probed = counters.probed
-                        live.probePassed = counters.probePassed
-                        live.urlTested = counters.urlTested
-                        live.urlPassed = counters.urlPassed
-                        changed = true
-                    }
-                }
-            }
-            if (searching) {
-                val cursor = budgetCursor()
-                if (cursor != shown) {
-                    shown = cursor
-                    changed = true
-                }
-            }
-            if (changed) notifyProgress()
+            val cursor = budgetCursor()
+            if (!searching || cursor == shown) continue
+            shown = cursor
+            notifyProgress()
         }
     }
 
@@ -244,16 +220,14 @@ internal class WarpFinderRun(
         val masque = carrier == "masque"
         val pools = ArrayList<Pool>()
         for (entry in entries) {
-            var cidr = entry.cidr.trim()
-            if (!cidr.contains('/')) cidr += if (isIpv6(cidr)) "/128" else "/32"
-            val (bytes, prefix) = parseSubnet(cidr) ?: continue
+            val subnet = Cidrs.parse(entry.cidr) ?: continue
+            val prefix = subnet.bits
             val port = if (entry.port in 1..65535) entry.port else 0
-            if (bytes.size == 16) {
-                pools.add(Pool(v6 = true, v6Net = maskV6(bytes, prefix), v6Prefix = prefix, port = port))
+            if (subnet.addr.size == 16) {
+                pools.add(Pool(v6 = true, v6Net = subnet.addr, v6Prefix = prefix, port = port))
                 continue
             }
-            val mask = if (prefix == 0) 0L else (0xFFFFFFFFL shl (32 - prefix)) and 0xFFFFFFFFL
-            val network = v4ToLong(bytes) and mask
+            val network = subnet.addr.fold(0L) { value, byte -> (value shl 8) or (byte.toLong() and 0xFF) }
             if (prefix > 24) {
                 val size = 1L shl (32 - prefix)
                 pools.add(
@@ -415,7 +389,7 @@ internal class WarpFinderRun(
     private fun tryJunk(targets: List<Target>, found: MutableList<Candidate>): String {
         val wireguard = base.outbound as? WireGuard
         if (found.isNotEmpty() || wireguard == null || wireguard.enable_amnezia || stopRuleMet()) return ""
-        val junk = copyOf(base) ?: return ""
+        val junk = ScanProfiles.clone(base) ?: return ""
         (junk.outbound as? WireGuard)?.let { ScanProfiles.applyWarpJunk(it) } ?: return ""
         junk.putOutbound(junk.outbound)
         val json = probeJsonOf(junk)
@@ -442,7 +416,7 @@ internal class WarpFinderRun(
             return
         }
         // Only 3 turns the HTTP/2 fallback off.
-        val copy = copyOf(base) ?: return
+        val copy = ScanProfiles.clone(base) ?: return
         (copy.outbound as? Masque)?.let {
             it.http_version = 0
             it.disable_version_fallback = false
@@ -743,7 +717,7 @@ internal class WarpFinderRun(
             for (pool in eligible) {
                 if (addresses.size >= count) break
                 if (pool.v6) continue
-                val anchor = formatV4(pool.v4First)
+                val anchor = Hosts.formatIpv4(pool.v4First)
                 if (anchor in pool.used) continue
                 pool.used.add(anchor)
                 addresses.add(anchor)
@@ -809,7 +783,6 @@ internal class WarpFinderRun(
     private fun finishRun(completed: Boolean, error: String) {
         // A stop ends on what was found too; an error speaks for itself.
         if (!completed && error.isEmpty()) pushLog(plural(R.plurals.scan_warp_log_found, hits.size))
-        finalized.set(true)
         synchronized(lock) {
             live.running = false
             live.error = error
@@ -1012,44 +985,6 @@ internal class WarpFinderRun(
             return canonical.substringBefore('/')
         }
 
-        // QHostAddress::parseSubnet on a list entry: the address bytes (4 or 16) and the prefix.
-        private fun parseSubnet(cidr: String): Pair<ByteArray, Int>? {
-            val canonical = IpListParse.normalizeCidr(cidr)
-            if (canonical.isEmpty()) return null
-            val slash = canonical.indexOf('/')
-            // A literal, so no lookup happens.
-            val bytes = try {
-                InetAddress.getByName(if (slash < 0) canonical else canonical.substring(0, slash)).address
-            } catch (_: Exception) {
-                return null
-            }
-            val bits = bytes.size * 8
-            val prefix = if (slash < 0) bits else canonical.substring(slash + 1).toIntOrNull() ?: return null
-            return if (prefix in 0..bits) bytes to prefix else null
-        }
-
-        private fun maskV6(source: ByteArray, prefix: Int): ByteArray {
-            val bytes = source.copyOf()
-            for (i in 0 until 16) {
-                val keep = (prefix - i * 8).coerceIn(0, 8)
-                bytes[i] = (bytes[i].toInt() and (0xFF shl (8 - keep)) and 0xFF).toByte()
-            }
-            return bytes
-        }
-
-        private fun v4ToLong(bytes: ByteArray): Long =
-            bytes.fold(0L) { acc, b -> (acc shl 8) or (b.toLong() and 0xFF) }
-
-        private fun formatV4(value: Long): String =
-            "${(value ushr 24) and 0xFF}.${(value ushr 16) and 0xFF}.${(value ushr 8) and 0xFF}.${value and 0xFF}"
-
-        private fun formatV6(bytes: ByteArray): String {
-            val text = (0 until 8).joinToString(":") { i ->
-                Integer.toHexString(((bytes[2 * i].toInt() and 0xFF) shl 8) or (bytes[2 * i + 1].toInt() and 0xFF))
-            }
-            return IpListParse.normalizeCidr(text).ifEmpty { text }
-        }
-
         private fun nextAddress(pool: Pool): String {
             if (pool.exhausted) return ""
             fun take(address: String): String {
@@ -1064,15 +999,15 @@ internal class WarpFinderRun(
                     val mask = (0xFF shl (8 - keep)) and 0xFF
                     bytes[i] = ((bytes[i].toInt() and mask) or (Random.nextInt(256) and mask.inv() and 0xFF)).toByte()
                 }
-                return take(formatV6(bytes))
+                return take(Hosts.formatIpv6(bytes))
             }
             // At most 256 addresses: drawn without repeats.
             val count = if (pool.v6) 1L shl (128 - pool.v6Prefix) else pool.v4Count
             fun addressAt(offset: Long): String {
-                if (!pool.v6) return formatV4(pool.v4First + offset)
+                if (!pool.v6) return Hosts.formatIpv4(pool.v4First + offset)
                 val bytes = pool.v6Net.copyOf()
                 bytes[15] = (bytes[15].toInt() or offset.toInt()).toByte()
-                return formatV6(bytes)
+                return Hosts.formatIpv6(bytes)
             }
             if (pool.used.size >= count) {
                 pool.exhausted = true
@@ -1088,13 +1023,6 @@ internal class WarpFinderRun(
             }
             pool.exhausted = true
             return ""
-        }
-
-        // warpWorkerCopy: a deep copy keeping the id and group; null when it cannot be made.
-        private fun copyOf(base: ProxyEntity): ProxyEntity? {
-            val outbound = OutboundFactory.newByType(base.type)
-            if (outbound.invalid || !outbound.parseFromJson(base.outbound.exportToJson().copy())) return null
-            return ProxyEntity(id = base.id, groupId = base.groupId).putOutbound(outbound)
         }
 
         // "" when the profile cannot be built.

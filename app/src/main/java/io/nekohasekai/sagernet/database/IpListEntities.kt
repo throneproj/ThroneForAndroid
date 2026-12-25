@@ -219,14 +219,8 @@ interface IpScanDao {
     @Query("UPDATE `ip_scans` SET `name` = :name, `updated_at` = strftime('%s', 'now') WHERE `id` = :id")
     fun rename(id: Long, name: String): Int
 
-    @Query("UPDATE `ip_scans` SET `result_list_id` = :resultListId, `updated_at` = strftime('%s', 'now') WHERE `id` = :id")
-    fun setResultList(id: Long, resultListId: Long): Int
-
     @Query("DELETE FROM `ip_scans` WHERE `id` = :id")
     fun delete(id: Long)
-
-    @Query("UPDATE `ip_scans` SET `sort_order` = :order WHERE `id` = :id")
-    fun setSortOrder(id: Long, order: Int)
 
     /** Rows still Running (1) after the process that ran them died become Paused (2). */
     @Query("UPDATE `ip_scans` SET `status` = 2 WHERE `status` = 1")

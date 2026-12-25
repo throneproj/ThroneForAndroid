@@ -1,9 +1,8 @@
 package io.nekohasekai.sagernet.route
 
-import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.outbound.config.Cidrs
 import io.nekohasekai.sagernet.outbound.json.JsonObject
 import io.nekohasekai.sagernet.validation.Severity
-import io.nekohasekai.sagernet.validation.vtr
 
 /**
  * A RouteProfile (include/database/entities/RouteProfile.h). [id] 0 means not saved yet. The desktop's raw profile
@@ -62,14 +61,13 @@ class RouteProfile {
      * [outbound] (PROXY, DIRECT, BLOCK or WARP_BYPASS), which is added at the end when missing; false when the line is
      * rejected. Values are kept once, domain/suffix/keyword lowercased (add_simple_address_rule).
      */
-    fun appendSimpleAddressRule(rawLine: String, outbound: Long, catalog: RuleSetCatalog? = null): Boolean {
-        val line = rawLine.trim()
-        val colon = line.indexOf(':')
-        if (colon < 0) return false
-        val prefix = line.substring(0, colon).trim()
-        if (prefix !in ADDRESS_PREFIXES) return false
-        if (checkSimpleRule(line, catalog)?.severity == Severity.Error) return false
-        val value = line.substring(colon + 1).trim()
+    fun appendSimpleAddressRule(line: String, outbound: Long, catalog: RuleSetCatalog? = null): Boolean {
+        val prefix = line.substringBefore(':', "").trim()
+        val attr = SIMPLE_ADDRESS_ATTRIBUTES[prefix] ?: return false
+        var value = line.substringAfter(':').trim()
+        // sing-box lowercases the host but takes these as written; a regex stays as written, lowercasing can change it.
+        if (prefix == "domain" || prefix == "suffix" || prefix == "keyword") value = value.lowercase()
+        if (value.isEmpty() || RouteRule.checkValue(attr.name, value, catalog)?.severity == Severity.Error) return false
         val type = when (outbound) {
             OutboundIds.PROXY -> RuleType.SIMPLE_ADDRESS_PROXY
             OutboundIds.DIRECT -> RuleType.SIMPLE_ADDRESS_BYPASS
@@ -82,17 +80,8 @@ class RouteProfile {
             name = SIMPLE_ADDRESS_NAMES.getValue(type)
             if (type == RuleType.SIMPLE_ADDRESS_BLOCK) action = "reject" else outbound_id = outbound
         }
-        val values = when (prefix) {
-            "domain" -> rule.domain
-            "suffix" -> rule.domain_suffix
-            "keyword" -> rule.domain_keyword
-            "regex" -> rule.domain_regex
-            "ruleset" -> rule.rule_set
-            else -> rule.ip_cidr
-        }
-        // sing-box lowercases the host but takes these as written; a regex stays as written, lowercasing can change it.
-        val stored = if (prefix == "domain" || prefix == "suffix" || prefix == "keyword") value.lowercase() else value
-        if (stored !in values) values.add(stored)
+        val values = attr.get(rule)
+        if (value !in values) values.add(value)
         if (existing == null) rules.add(rule)
         return true
     }
@@ -108,13 +97,7 @@ class RouteProfile {
      * carries an outbound, so a leftover id on a reject or sniff rule does not require that server.
      */
     fun usedOutboundIds(): List<Long> {
-        val out = LinkedHashSet<Long>()
-        for (rule in rules) {
-            if (rule.type == RuleType.ENDPOINT_PREFERRED_BY.id) continue
-            val action = rule.effectiveAction()
-            if (action == "route" || action == "bypass") out.add(rule.outbound_id)
-        }
-        return ArrayList(out)
+        return rules.filter { it.usesOutbound() }.map { it.outbound_id }.distinct()
     }
 
     /** RoutedSites: one route rule's sites and [RouteRule.networkConditions]; any server counts as not [direct]. */
@@ -146,35 +129,42 @@ class RouteProfile {
             val action = rule.effectiveAction()
             if ((action != "route" && action != "bypass") || rule.outbound_id == OutboundIds.DIRECT) return@all true
             if (action != "route" || rule.invert || rule.matchesByApp()) return@all false
-            val sets = rule.rule_set.map { it.trim() }.filter { it.isNotEmpty() }
             // A downloaded list may hold names the DNS rules never see.
-            if (sets.any { !it.startsWith("geosite-") && !it.startsWith("geoip-") }) return@all false
-            ruleSites(rule).isNotEmpty() || sets.isNotEmpty() || rule.ip_cidr.any { it.isNotBlank() } || rule.ip_is_private
+            !rule.hasDownloadedList() && rule.namesDestination()
         }
     }
 
-    /** get_direct_ips (RouteProfile.cpp:745-759) over the [unconditional] rules only. */
+    /**
+     * get_direct_ips without its rule-sets (D13), for the tun to leave out: a tun route holds for every app, port and
+     * network, so a range counts only while no rule above can want part of it. What a rule takes by name or rule-set
+     * is not known here.
+     */
     fun directIps(): List<String> {
         val out = ArrayList<String>()
-        for (rule in rules) {
-            if (rule.outbound_id != OutboundIds.DIRECT || rule.action != "route" || !unconditional(rule)) continue
-            for (entry in rule.rule_set) {
-                val e = entry.trim()
-                if (e.startsWith("geoip-")) out.add("ruleset:$e")
+        val taken = Cidrs.PrefixSet()
+        // DNS is hijacked above all of these rules, wherever this one stands.
+        val (hijacks, others) = rules.partition { it.effectiveAction() == "hijack-dns" }
+        for (rule in hijacks) if (rule.diverts() && !rule.invert) rule.ranges().forEach(taken::add)
+        for (rule in others) {
+            if (!rule.diverts()) {
+                val direct = rule.action == "route" && rule.outbound_id == OutboundIds.DIRECT && rule.matchesByDestinationOnly()
+                if (direct && !rule.isEmpty()) addPrefixed(out, "", rule.ip_cidr.filterNot(taken::overlaps))
+            } else if (!rule.invert && rule.namesDestination()) {
+                rule.ranges().forEach(taken::add)
+            } else {
+                break
             }
-            addPrefixed(out, "ip:", rule.ip_cidr)
         }
         return out
     }
 
-    /** get_hijacked_ips (RouteProfile.cpp:761-772): the CIDRs non-direct route and reject rules take away from direct. */
-    fun hijackedIps(privateRanges: List<String>): List<String> {
-        val out = ArrayList<String>()
+    /** get_hijacked_ips (RouteProfile.cpp:761-772): the ranges rules want for anything but direct, wherever they stand. */
+    internal fun hijackedIps(): Cidrs.PrefixSet {
+        val out = Cidrs.PrefixSet()
         for (rule in rules) {
-            if (rule.action == "route" && rule.outbound_id == OutboundIds.DIRECT) continue
-            if (rule.action != "route" && rule.action != "reject") continue
-            if (rule.ip_is_private) addPrefixed(out, "", privateRanges)
-            addPrefixed(out, "", rule.ip_cidr)
+            if (rule.invert || !rule.diverts() || rule.effectiveAction() == "route-options") continue
+            if (rule.usesOutbound() && rule.outbound_id == OutboundIds.DIRECT) continue
+            rule.ranges().forEach(out::add)
         }
         return out
     }
@@ -192,14 +182,6 @@ class RouteProfile {
         return out
     }
 
-    /**
-     * Whether the rule's addresses may become tun routes that hold on every network for every app
-     * (routeRuleUnconditional, RouteProfile.cpp): inverted rules (their values are what they do NOT match), app rules and
-     * network-dependent rules are left out; the route rule alone decides for them.
-     */
-    private fun unconditional(rule: RouteRule): Boolean =
-        !rule.invert && !rule.matchesByApp() && rule.networkConditions().isEmpty()
-
     private fun addPrefixed(out: MutableList<String>, prefix: String, values: List<String>) {
         for (value in values) {
             val v = value.trim()
@@ -210,13 +192,11 @@ class RouteProfile {
     companion object {
         private val RULE_IDS = Regex("-?\\d+")
 
-        /** The member each Basic-tab "prefix:value" line fills (add_simple_address_rule / add_simple_process_rule). */
-        private val SIMPLE_RULE_ATTRS = mapOf(
-            "domain" to "domain", "suffix" to "domain_suffix", "keyword" to "domain_keyword", "regex" to "domain_regex",
-            "ruleset" to "rule_set", "ip" to "ip_cidr", "processName" to "process_name", "processPath" to "process_path",
+        /** The member each "prefix:value" address line fills (add_simple_address_rule). */
+        private val SIMPLE_ADDRESS_ATTRIBUTES = mapOf(
+            "domain" to RouteRule::domain, "suffix" to RouteRule::domain_suffix, "keyword" to RouteRule::domain_keyword,
+            "regex" to RouteRule::domain_regex, "ruleset" to RouteRule::rule_set, "ip" to RouteRule::ip_cidr,
         )
-
-        private val ADDRESS_PREFIXES = setOf("domain", "suffix", "keyword", "regex", "ruleset", "ip")
 
         /** ruleTypeToString (RouteRule.h:47-56): the names get_simple_rules gives the address rules. */
         private val SIMPLE_ADDRESS_NAMES = mapOf(
@@ -226,23 +206,15 @@ class RouteProfile {
             RuleType.SIMPLE_ADDRESS_WARP_BYPASS to "Simple Address Warp-bypass",
         )
 
-        /**
-         * RouteProfile::CheckSimpleRule: one "prefix:value" line of the desktop's Basic tab on its own, null when
-         * acceptable. Android edits no simple rules; only [appendSimpleAddressRule] applies them, for subscription imports.
-         */
-        @JvmStatic
-        @JvmOverloads
-        fun checkSimpleRule(rawLine: String, catalog: RuleSetCatalog? = null): RuleIssue? {
-            val line = rawLine.trim()
-            if (line.isEmpty()) return null
-            val colon = line.indexOf(':')
-            val prefix = if (colon < 0) "" else line.substring(0, colon).trim()
-            val attr = SIMPLE_RULE_ATTRS[prefix] ?: return RuleIssue(Severity.Error, "", vtr(R.string.validation_route_simple_prefix))
-            var value = line.substring(colon + 1).trim()
-            if (value.isEmpty()) return RuleIssue(Severity.Error, attr, vtr(R.string.validation_route_simple_value, prefix))
-            // Stored lowercased by add_simple_address_rule.
-            if (prefix == "domain" || prefix == "suffix" || prefix == "keyword") value = value.lowercase()
-            return RouteRule.checkValue(attr, value, catalog)
+        /** routeItemUniqueRuleName: a custom rule named like one before it, or as in [taken], becomes "X (2)", "X (3)". */
+        fun uniqueNames(rules: List<RouteRule>, taken: MutableSet<String> = HashSet()) {
+            val (custom, simple) = rules.partition { it.type == RuleType.CUSTOM.id }
+            simple.mapTo(taken) { it.name }
+            for (rule in custom) {
+                val base = rule.name
+                var n = 2
+                while (!taken.add(rule.name)) rule.name = "$base (${n++})"
+            }
         }
 
         /** GetDefaultChain (RouteProfile.cpp:981-985). */

@@ -31,6 +31,7 @@ class SchemaCompletion(
     private val doc: SchemaDocument,
     private val roots: List<String>,
     private val typeAliases: Map<String, String> = emptyMap(),
+    private val versionAliases: Map<Int, Int> = emptyMap(),
     private val builtinTags: Map<String, List<String>> = emptyMap(),
 ) {
 
@@ -354,7 +355,9 @@ class SchemaCompletion(
 
     private fun instanceScalar(frame: Frame, key: String): Any? {
         val value = frame.scalars[key]
-        if (frame.parent == null && key == "type" && value is String) return typeAliases[value] ?: value
+        if (frame.parent != null) return value
+        if (key == "type" && value is String) return typeAliases[value] ?: value
+        if (key == "version" && value is Number) return versionAliases[value.toInt()] ?: value
         return value
     }
 

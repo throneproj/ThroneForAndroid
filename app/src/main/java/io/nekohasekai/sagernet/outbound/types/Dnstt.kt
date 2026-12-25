@@ -20,6 +20,7 @@ import io.nekohasekai.sagernet.outbound.json.JsonObject
 import io.nekohasekai.sagernet.outbound.json.JsonValues
 import io.nekohasekai.sagernet.outbound.json.jsonObjectOf
 import io.nekohasekai.sagernet.outbound.link.Hosts
+import io.nekohasekai.sagernet.outbound.link.linkSwitch
 import io.nekohasekai.sagernet.validation.Empty
 import io.nekohasekai.sagernet.validation.Issue
 import io.nekohasekai.sagernet.validation.ParseDiag
@@ -240,21 +241,12 @@ class Dnstt : Outbound("dnstt") {
         if (backend.isNotEmpty() && backend in dnsttBackends) obj[backend] = backendObject()
     }
 
-    /** dnsttReadBool: null when the text is no boolean (reported). */
-    private fun readBool(field: String, text: String): Boolean? {
-        val value = QtStrings.trimmed(text).lowercase()
-        return when (value) {
-            "true", "1", "yes" -> true
-            "", "false", "0", "no" -> false
-            else -> {
-                acceptOptional(field, vtr(R.string.validation_use_true_false), value)
-                null
-            }
-        }
-    }
-
     private fun readVayKnobs(params: Map<String, String>) {
-        if (params.containsKey("dnstt-compat")) readBool("dnstt_compat", params["dnstt-compat"].orEmpty())?.let { dnstt_compat = it }
+        QtStrings.trimmed(params["dnstt-compat"].orEmpty()).let { text ->
+            if (text.isEmpty()) return@let
+            val compat = linkSwitch(text)
+            if (compat != null) dnstt_compat = compat else acceptOptional("dnstt_compat", vtr(R.string.validation_use_true_false), text)
+        }
         QtStrings.trimmed(params["record-type"].orEmpty()).lowercase().let { text ->
             if (text.isNotEmpty() && acceptOptional("record_type", DnsttChecks.dnsttRecordType(mode, dnstt_compat, text), text)) record_type = text
         }
@@ -528,7 +520,7 @@ class Dnstt : Outbound("dnstt") {
             val lines = ArrayList<String>()
             for (item in items) {
                 when (item) {
-                    is String -> lines.add(item)
+                    is String -> if (QtStrings.trimmed(item).isNotEmpty()) lines.add(item)
                     is JsonObject -> {
                         val converted = ResolverSources.dnsttObjectLine(item)
                         if (converted.tcpFallback) tcp_fallback = true

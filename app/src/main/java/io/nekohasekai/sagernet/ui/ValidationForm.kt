@@ -19,8 +19,8 @@ import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.database.preference.MemoryPreferenceStore
 import io.nekohasekai.sagernet.database.preference.OnPreferenceDataStoreChangeListener
-import io.nekohasekai.sagernet.database.preference.RoomPreferenceDataStore
 import io.nekohasekai.sagernet.database.preference.SettingsStore
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.validation.Issue
@@ -138,8 +138,11 @@ class ValidationForm(private val fragment: PreferenceFragmentCompat) : OnPrefere
     fun addModelIssues(collect: () -> List<Issue>, alias: (String) -> String? = { null }) {
         addIssueSource {
             val keys = screenKeys()
-            collect().map { issue ->
+            collect().mapNotNull { issue ->
                 val key = keyFor(issue.field, keys, alias)
+                // The config leaves out what a greyed row holds; a warning may say just that.
+                val unused = fragment.findPreference<Preference>(key)?.isEnabled == false
+                if (unused && issue.severity == Severity.Error) return@mapNotNull null
                 FormIssue(issue.severity, if (key.isEmpty()) unplacedLabel(issue.field) else titleOf(key), issue.message, key)
             }
         }
@@ -155,7 +158,7 @@ class ValidationForm(private val fragment: PreferenceFragmentCompat) : OnPrefere
         if (started) return
         started = true
         when (val store = fragment.preferenceManager.preferenceDataStore) {
-            is RoomPreferenceDataStore -> store.registerChangeListener(this)
+            is MemoryPreferenceStore -> store.registerChangeListener(this)
             is SettingsStore -> store.registerChangeListener(this)
         }
         installGates()
@@ -168,7 +171,7 @@ class ValidationForm(private val fragment: PreferenceFragmentCompat) : OnPrefere
         started = false
         handler.removeCallbacksAndMessages(null)
         when (val store = fragment.preferenceManager.preferenceDataStore) {
-            is RoomPreferenceDataStore -> store.unregisterChangeListener(this)
+            is MemoryPreferenceStore -> store.unregisterChangeListener(this)
             is SettingsStore -> store.unregisterChangeListener(this)
         }
     }

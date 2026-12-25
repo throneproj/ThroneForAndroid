@@ -926,11 +926,6 @@
         <item>switch</item>
         <item>reset</item>
     </string-array>
-    <string-array name="notification_action_defaults" translatable="false">
-        <item>stop</item>
-        <item>next</item>
-        <item>switch</item>
-    </string-array>
 
     <!-- auto selector -->
     <string-array name="autosel_balance_modes">

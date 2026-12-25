@@ -34,9 +34,8 @@ class MTUPreference
             MaterialAlertDialogBuilder(context).setTitle("MTU")
                 .setView(view)
                 .setPositiveButton(android.R.string.ok) { _, _ ->
-                    val mtu = view.text.toString().toInt()
-                    if (mtu < 1000 || mtu > 10000) return@setPositiveButton
-                    value = mtu.toString()
+                    val mtu = view.text.toString()
+                    if (callChangeListener(mtu)) value = mtu
                 }
                 .setNegativeButton(android.R.string.cancel, null)
                 .show()

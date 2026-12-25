@@ -29,6 +29,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.lang.ref.WeakReference
 
 /**
  * The sign-in prompt of an OpenVPN/OpenConnect endpoint of the running profile (the desktop's DialogVpnAuth): the
@@ -51,6 +52,11 @@ class VpnAuthActivity : ThemedActivity(), SagerConnection.Callback {
 
         fun intent(context: Context, tag: String): Intent =
             Intent(context, VpnAuthActivity::class.java).putExtra(EXTRA_TAG, tag)
+
+        private var current = WeakReference<VpnAuthActivity>(null)
+
+        /** The endpoint of the open prompt, which may lie behind other screens. */
+        val openTag: String? get() = current.get()?.takeUnless { it.isFinishing }?.endpointTag
     }
 
     /** One answer slot: an OpenVPN answer key or a form field's submission key, and how to read it. */
@@ -83,6 +89,7 @@ class VpnAuthActivity : ThemedActivity(), SagerConnection.Callback {
         setContentView(binding.root)
         setFinishOnTouchOutside(false)
         endpointTag = intent.getStringExtra(EXTRA_TAG)
+        current = WeakReference(this)
     }
 
     override fun onNewIntent(intent: Intent) {

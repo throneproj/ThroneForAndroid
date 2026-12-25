@@ -5,7 +5,6 @@ import android.os.Bundle
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
-import androidx.activity.addCallback
 import androidx.core.text.buildSpannedString
 import androidx.core.text.color
 import androidx.core.view.ViewCompat
@@ -30,7 +29,7 @@ import io.nekohasekai.sagernet.route.RuleIssue
 import io.nekohasekai.sagernet.route.RuleSetCatalog
 import io.nekohasekai.sagernet.route.RuleType
 import io.nekohasekai.sagernet.ui.AppListActivity
-import io.nekohasekai.sagernet.ui.ThemedActivity
+import io.nekohasekai.sagernet.ui.EditorActivity
 import io.nekohasekai.sagernet.ui.ValidationForm
 import io.nekohasekai.sagernet.ui.WifiPermissionFlow
 import io.nekohasekai.sagernet.ui.profile.multilineInput
@@ -53,7 +52,7 @@ import moe.matsuri.nb4a.ui.SimpleMenuPreference
  * as [EXTRA_RULE] (RouteJson) with its list position [EXTRA_INDEX] (-1 for a new rule) and goes back the same way
  * with RESULT_OK, or [RESULT_DELETE]. Fields are bound to the profile cache store by their member names.
  */
-class RouteRuleActivity : ThemedActivity(R.layout.layout_config_settings), OnPreferenceDataStoreChangeListener {
+class RouteRuleActivity : EditorActivity(R.layout.layout_config_settings), OnPreferenceDataStoreChangeListener {
 
     companion object {
         const val EXTRA_RULE = "rule"
@@ -65,33 +64,12 @@ class RouteRuleActivity : ThemedActivity(R.layout.layout_config_settings), OnPre
         private const val KEY_ADVANCED_TOGGLE = "advancedToggle"
         private const val KEY_ADVANCED_CATEGORY = "advancedCategory"
 
-        private val TEXT_KEYS = listOf(
-            "name", "action", "outbound_id", "reject_method", "strategy", "network", "protocol", "ip_version",
-            "override_address", "override_port", "tls_fragment", "tls_fragment_fallback_delay",
-        )
+        /** The attributes with a row of their own, besides the rule's name. */
+        private val ROWS = RouteRule.ATTRIBUTES.filter { it.label != 0 }
+        private val LIST_KEYS = ROWS.filter { it.isList }.map { it.name }
 
         /** The single-value rows that show their own issues; the action row carries the whole-rule ones. */
-        private val SCALAR_KEYS = TEXT_KEYS - setOf("name", "action")
-
-        private val LIST_KEYS = listOf(
-            "domain_suffix", "domain", "ip_cidr", "rule_set", "package_name", "network_type", "domain_keyword",
-            "domain_regex", "source_ip_cidr", "port", "port_range", "source_port", "source_port_range", "inbound",
-            "package_name_regex", "process_name", "process_path", "process_path_regex", "wifi_ssid", "wifi_bssid",
-            "gateway_mac_address",
-        )
-        private val BOOL_KEYS = listOf(
-            "sniff_override_dest", "resolve_route_only", "ip_is_private", "source_ip_is_private", "invert", "no_drop",
-            "network_is_expensive",
-        )
-
-        /** The members inside the collapsed group. */
-        private val ADVANCED_KEYS = listOf(
-            "domain_keyword", "domain_regex", "ip_is_private", "source_ip_cidr", "source_ip_is_private", "port",
-            "port_range", "source_port", "source_port_range", "network", "protocol", "ip_version", "inbound", "invert",
-            "override_address", "override_port", "tls_fragment", "tls_fragment_fallback_delay",
-            "no_drop", "package_name_regex", "process_name", "process_path", "process_path_regex",
-            "network_is_expensive", "wifi_ssid", "wifi_bssid", "gateway_mac_address",
-        )
+        private val SCALAR_KEYS = ROWS.filter { !it.isList && !it.isFlag && it.name != "action" }.map { it.name }
 
         /**
          * Shown only when a desktop rule brought a value: Android names apps by package, never by process, and keeps
@@ -101,8 +79,8 @@ class RouteRuleActivity : ThemedActivity(R.layout.layout_config_settings), OnPre
     }
 
     private val pbm = PreferenceBindingManager().apply {
-        for (key in TEXT_KEYS + LIST_KEYS) text(key)
-        for (key in BOOL_KEYS) bool(key)
+        text("name")
+        for (row in ROWS) if (row.isFlag) bool(row.name) else text(row.name)
     }
 
     private lateinit var rule: RouteRule
@@ -141,19 +119,21 @@ class RouteRuleActivity : ThemedActivity(R.layout.layout_config_settings), OnPre
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setSupportActionBar(findViewById(R.id.toolbar))
-        supportActionBar?.apply {
-            setTitle(R.string.route_rule_title)
-            setDisplayHomeAsUpEnabled(true)
-            setHomeAsUpIndicator(R.drawable.ic_navigation_close)
-        }
+        closeRestoredDialog()
+        setUpToolbar(getString(R.string.route_rule_title))
         rule = RouteJson.ruleFromJson(intent.getStringExtra(EXTRA_RULE))
         index = intent.getIntExtra(EXTRA_INDEX, -1)
         advancedExpanded = savedInstanceState?.getBoolean(STATE_ADVANCED) ?: false
         fragmentDelay = savedInstanceState?.getString(STATE_FRAGMENT_DELAY).orEmpty()
-        onBackPressedDispatcher.addCallback(this) { close() }
 
-        val fresh = savedInstanceState == null
+        // Also for a screen that was left before it had loaded.
+        val fresh = fragment == null
+        if (!fresh && Key.PROFILE_DIRTY !in DataStore.profileCacheStore) {
+            // The process ended in between, and the routing profile that waits for this rule with it.
+            finish()
+            return
+        }
+        restoring = !fresh
         lifecycleScope.launch {
             withContext(Dispatchers.IO) {
                 servers = RouteServers.list()
@@ -171,8 +151,11 @@ class RouteRuleActivity : ThemedActivity(R.layout.layout_config_settings), OnPre
                 .replace(R.id.settings, RuleFragment())
                 .commitNowAllowingStateLoss()
             DataStore.profileCacheStore.registerChangeListener(this@RouteRuleActivity)
+            askAgain()
         }
     }
+
+    override val unsaved get() = (loaded || restoring) && DataStore.dirty
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
@@ -198,10 +181,7 @@ class RouteRuleActivity : ThemedActivity(R.layout.layout_config_settings), OnPre
     }
 
     /** The rule as the screen shows it. */
-    private fun editedRule(): RouteRule = rule.copy().also {
-        pbm.fromCacheAll(it)
-        it.name = it.name.trim()
-    }
+    private fun editedRule(): RouteRule = rule.copy().also(pbm::fromCacheAll)
 
     /** RouteRule::validate of [editedRule], kept until the next change in the cache store. */
     private fun currentIssues(): List<RuleIssue> =
@@ -210,7 +190,9 @@ class RouteRuleActivity : ThemedActivity(R.layout.layout_config_settings), OnPre
     private fun checkLine(key: String, line: String): RuleIssue? {
         val memo = lineChecks.getOrPut(key) { HashMap() }
         if (memo.containsKey(line)) return memo[line]
-        return RouteRule.checkValue(key, line, catalog).also { memo[line] = it }
+        val issue = RouteRule.checkValue(key, line, catalog)
+        // A disabled rule only warns, as in RouteRule.editorIssues.
+        return (if (rule.disabled) issue?.copy(severity = Severity.Warning) else issue).also { memo[line] = it }
     }
 
     private fun setListValue(key: String, values: List<String>) {
@@ -270,7 +252,7 @@ class RouteRuleActivity : ThemedActivity(R.layout.layout_config_settings), OnPre
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         when (item.itemId) {
             R.id.action_apply -> {
-                if (loaded) save()
+                save()
                 return true
             }
 
@@ -283,50 +265,15 @@ class RouteRuleActivity : ThemedActivity(R.layout.layout_config_settings), OnPre
         return super.onOptionsItemSelected(item)
     }
 
-    override fun onSupportNavigateUp(): Boolean {
-        close()
-        return true
-    }
-
-    private fun close() {
-        if (!loaded || !DataStore.dirty) {
-            finish()
-            return
-        }
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.unsaved_changes_prompt)
-            .setPositiveButton(R.string.save) { _, _ -> save() }
-            .setNegativeButton(R.string.discard) { _, _ -> finish() }
-            .setNeutralButton(android.R.string.cancel, null)
-            .show()
-    }
-
-    private fun message(title: Int, text: String) {
-        MaterialAlertDialogBuilder(this)
-            .setTitle(title)
-            .setMessage(text)
-            .setPositiveButton(android.R.string.ok, null)
-            .show()
-    }
-
-    private fun save() {
+    override fun save() {
         // RouteItem::accept: errors keep the editor open, warnings never do.
-        if (fragment?.form?.validateAll() == false) return
+        if (!loaded || fragment?.form?.validateAll() == false) return
         val edited = editedRule()
-        lifecycleScope.launch {
-            val unknown = withContext(Dispatchers.IO) {
-                RouteRuleChecks.unknownRuleSets(edited.rule_set, RouteManager.catalog())
-            }
-            if (unknown.isNotEmpty()) {
-                message(R.string.route_rule_invalid_title, getString(R.string.route_rule_unknown_rule_sets, unknown.joinToString(", ")))
-                return@launch
-            }
-            // D11: a desktop simple rule keeps its type only while it still fits it.
-            val type = RuleType.ofId(edited.type)
-            if (type != RuleType.CUSTOM && !edited.fitsType(type)) edited.type = RuleType.CUSTOM.id
-            // RuleProblems made an enabled catch-all rule an error, so the form has refused it already.
-            finishWith(edited)
-        }
+        // D11: a desktop simple rule keeps its type only while it still fits it.
+        val type = RuleType.ofId(edited.type)
+        if (type != RuleType.CUSTOM && !edited.fitsType(type)) edited.type = RuleType.CUSTOM.id
+        // RuleProblems made an enabled catch-all rule an error, so the form has refused it already.
+        finishWith(edited)
     }
 
     private fun finishWith(edited: RouteRule, checkWifi: Boolean = true) {
@@ -354,9 +301,6 @@ class RouteRuleActivity : ThemedActivity(R.layout.layout_config_settings), OnPre
 
             setupOutbounds()
             setupActions()
-            for (key in listOf("action", "reject_method", "strategy", "network", "protocol", "ip_version", "tls_fragment")) {
-                findPreference<SimpleMenuPreference>(key)?.ensureValue()
-            }
             setupFragment()
 
             val multiline = LIST_KEYS - setOf("rule_set", "package_name", "network_type")
@@ -474,7 +418,7 @@ class RouteRuleActivity : ThemedActivity(R.layout.layout_config_settings), OnPre
 
         /** The worst issue on a shown Advanced row, which the collapsed toggle reports like the desktop's tab icons. */
         private fun advancedSeverity(): Severity? {
-            fun advanced(key: String) = key in ADVANCED_KEYS && findPreference<Preference>(key)?.isVisible == true
+            fun advanced(key: String) = findPreference<Preference>(key)?.let { collapsedRow(it) } == true
             var worst: Severity? = null
             for (issue in host.currentIssues()) {
                 if (!advanced(issue.attr) && !advanced(issue.related)) continue
@@ -581,21 +525,6 @@ class RouteRuleActivity : ThemedActivity(R.layout.layout_config_settings), OnPre
             }
         }
 
-        /** A stored value the menu does not offer (e.g. from a desktop profile) is added so it is not replaced. */
-        private fun SimpleMenuPreference.ensureValue() {
-            val v = value ?: return
-            if (entryValues?.any { it.toString() == v } == true) return
-            val entryList = ArrayList<CharSequence>()
-            val valueList = ArrayList<CharSequence>()
-            entries?.let { entryList.addAll(it) }
-            entryValues?.let { valueList.addAll(it) }
-            entryList.add(v)
-            valueList.add(v)
-            entries = entryList.toTypedArray()
-            entryValues = valueList.toTypedArray()
-            value = v
-        }
-
         /** Shows the fields of the chosen action and counts the advanced fields that are set. */
         fun refreshState() {
             if (preferenceScreen == null) return
@@ -619,16 +548,12 @@ class RouteRuleActivity : ThemedActivity(R.layout.layout_config_settings), OnPre
             setVisible(routeOptions && delay, "tls_fragment_fallback_delay")
             for (key in DESKTOP_ONLY_KEYS) findPreference<Preference>(key)?.isVisible = !store.getString(key).isNullOrBlank()
 
-            val set = ADVANCED_KEYS.count { key ->
-                val pref = findPreference<Preference>(key)
-                when {
-                    pref == null || !pref.isVisible -> false
-                    pref is SwitchPreference -> store.getBoolean(key, false)
-                    else -> !store.getString(key).isNullOrBlank()
-                }
+            val advanced = findPreference<PreferenceCategory>(KEY_ADVANCED_CATEGORY)!!
+            val set = (0 until advanced.preferenceCount).map { advanced.getPreference(it) }.count {
+                it.isVisible && if (it is SwitchPreference) store.getBoolean(it.key, false) else !store.getString(it.key).isNullOrBlank()
             }
             val expanded = host.advancedExpanded
-            findPreference<PreferenceCategory>(KEY_ADVANCED_CATEGORY)?.isVisible = expanded
+            advanced.isVisible = expanded
             findPreference<Preference>(KEY_ADVANCED_TOGGLE)?.apply {
                 title = if (set > 0) getString(R.string.route_rule_advanced_count, set) else getString(R.string.route_rule_advanced)
                 val state = getString(if (expanded) R.string.route_rule_advanced_hide else R.string.route_rule_advanced_show)

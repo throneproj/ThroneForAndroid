@@ -25,15 +25,21 @@ class OpenConnectSettingsActivity : BindingSettingsActivity<OpenConnect>() {
         pbm.text("server_path")
         pbm.text("flavor")
         pbm.text("username")
-        pbm.text("password")
+        pbm.text("password", raw = true)
         pbm.text("auth_group")
-        pbm.int("mtu")
+        pbm.int("mtu", blankZero = true)
+        pbm.bool("only_advertised_routes")
+        pbm.text("tunnel_dns")
         pbm.text("tls.server_name")
         pbm.bool("tls.insecure")
         pbm.text("tls.certificate_authority")
         pbm.text("tls.client_certificate")
         pbm.text("tls.client_key")
     }
+
+    override fun OpenConnect.writeUnboundToCache() = writeTunnelDns(tunnel_dns)
+
+    override fun OpenConnect.readUnboundFromCache() = tls.dropReplacedPaths()
 
     override fun PreferenceFragmentCompat.onPreferencesCreated() {
         portInput("serverPort")

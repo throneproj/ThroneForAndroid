@@ -19,6 +19,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import io.nekohasekai.sagernet.Action
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.bg.autoselector.AutoSelectorProfiles
+import io.nekohasekai.sagernet.bg.proto.CoreConfigs
 import io.nekohasekai.sagernet.bg.test.ServiceCatalog
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.GroupRepo
@@ -30,9 +31,12 @@ import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
 import io.nekohasekai.sagernet.ktx.runOnMainDispatcher
 import io.nekohasekai.sagernet.ktx.tryToShow
+import io.nekohasekai.sagernet.outbound.Outbound
 import io.nekohasekai.sagernet.outbound.config.AutoSelectorPlan
 import io.nekohasekai.sagernet.outbound.config.AutoSelectorPlanner
-import io.nekohasekai.sagernet.outbound.config.AutoSelectorSkip
+import io.nekohasekai.sagernet.outbound.config.ProfileGroup
+import io.nekohasekai.sagernet.outbound.config.ProfileProvider
+import io.nekohasekai.sagernet.outbound.config.startPath
 import io.nekohasekai.sagernet.outbound.json.JsonArray
 import io.nekohasekai.sagernet.outbound.json.JsonInput
 import io.nekohasekai.sagernet.outbound.json.jsonObjectOf
@@ -162,24 +166,29 @@ class AutoSelectorSettingsActivity : BindingSettingsActivity<AutoSelector>() {
         pbm.fromCacheAll(this)
         gids = checkedGroups(gids)
         tiers = cachedTiers()
-        nameFilter = nameFilter.trim()
-        countryFilter = countryFilter.trim()
-        testURL = testURL.trim()
-        connectivityURL = connectivityURL.trim()
         pinnedID = pinnedId
+        normalize()
         val id = DataStore.editingId
-        // The runtime writes these while the editor is open (after a start and after a ranking).
+        val eligible = planner(this).rankingCandidates(id, this).toHashSet()
+        // The runtime writes these while the editor is open (after a start and after a ranking), so they come last.
         if (id > 0) AutoSelectorProfiles.load(id)?.let { stored ->
             pool = stored.pool
             poolRankedAt = stored.poolRankedAt
             lastBuilt = stored.lastBuilt
             lastBuiltAt = stored.lastBuiltAt
-            history = stored.history
         }
-        normalize()
         // The pool is a ranking, so a filter change can leave entries that no longer qualify.
-        val eligible = AutoSelectorPlanner(SettingsMapper.selectorStore()).rankingCandidates(id, this).toHashSet()
         pool = pool.filterTo(ArrayList()) { it in eligible }
+    }
+
+    /** Plans as a start of [selector], the one being edited, does. */
+    private fun planner(selector: AutoSelector): AutoSelectorPlanner {
+        val group = CoreConfigs.group(DataStore.editingGroup)
+        val edited = object : ProfileProvider {
+            override fun get(id: Long): Outbound = selector
+            override fun groupOf(id: Long): ProfileGroup? = group
+        }
+        return AutoSelectorPlanner(SettingsMapper.selectorStore(), surround = edited.startPath(DataStore.editingId).surround)
     }
 
     /** serialize() runs the planner and reads the database, so Validate gets the screen's fields on a plain copy. */
@@ -189,10 +198,6 @@ class AutoSelectorSettingsActivity : BindingSettingsActivity<AutoSelector>() {
         pbm.fromCacheAll(copy)
         copy.gids = checkedGroups(copy.gids)
         copy.tiers = cachedTiers()
-        copy.nameFilter = copy.nameFilter.trim()
-        copy.countryFilter = copy.countryFilter.trim()
-        copy.testURL = copy.testURL.trim()
-        copy.connectivityURL = copy.connectivityURL.trim()
         return copy
     }
 
@@ -598,11 +603,7 @@ class AutoSelectorSettingsActivity : BindingSettingsActivity<AutoSelector>() {
             try {
                 ensureEditingOutbound().pinnedID = -1
                 if (id <= 0) return@runOnDefaultDispatcher
-                val stored = AutoSelectorProfiles.load(id) ?: return@runOnDefaultDispatcher
-                if (stored.pinnedID >= 0) {
-                    stored.pinnedID = -1
-                    AutoSelectorProfiles.save(id, stored)
-                }
+                AutoSelectorProfiles.update(id) { it.pinnedID = -1 } ?: return@runOnDefaultDispatcher
                 val release = Intent(Action.AUTO_SELECTOR_AUTOMATIC).putExtra(Action.EXTRA_PROFILE_ID, id)
                 sendBroadcast(release.setPackage(packageName))
             } catch (e: Exception) {
@@ -631,7 +632,7 @@ class AutoSelectorSettingsActivity : BindingSettingsActivity<AutoSelector>() {
         planJob = lifecycleScope.launch {
             delay(150)
             val plan = withContext(Dispatchers.IO) {
-                runCatching { AutoSelectorPlanner(SettingsMapper.selectorStore()).plan(selectorId, preview) }
+                runCatching { planner(preview).plan(selectorId, preview) }
                     .onFailure { Logs.w(it) }.getOrNull()
             } ?: return@launch
             row.summary = describe(plan)
@@ -639,20 +640,8 @@ class AutoSelectorSettingsActivity : BindingSettingsActivity<AutoSelector>() {
     }
 
     private fun describe(plan: AutoSelectorPlan): String {
+        if (!plan.ok) return plan.error
         val separator = getString(R.string.autosel_list_separator)
-        val skipped = plan.skipped.joinToString(separator) { (skip, count) ->
-            getString(R.string.autosel_plan_skip_item, count, getString(skipText(skip)))
-        }
-        if (!plan.ok) {
-            val error = getString(
-                when {
-                    plan.groups.isNotEmpty() -> R.string.autosel_error_no_members
-                    plan.missingGroups > 0 -> R.string.autosel_error_no_group
-                    else -> R.string.autosel_error_no_tracked_group
-                }
-            )
-            return if (skipped.isEmpty()) error else "$error ($skipped)"
-        }
         val lines = ArrayList<String>()
         lines.add(
             if (plan.groups.size > 1) {
@@ -682,32 +671,13 @@ class AutoSelectorSettingsActivity : BindingSettingsActivity<AutoSelector>() {
         if (plan.missingGroups > 0) {
             lines.add(resources.getQuantityString(R.plurals.autosel_plan_missing_groups, plan.missingGroups, plan.missingGroups))
         }
-        if (skipped.isNotEmpty()) lines.add(getString(R.string.autosel_plan_skipped, skipped))
+        if (plan.skipped.isNotEmpty()) lines.add(getString(R.string.autosel_plan_skipped, plan.skipReasons()))
         if (plan.truncated) {
             val text = if (plan.tierBuilt.isNotEmpty()) R.string.autosel_plan_truncated_tiers else R.string.autosel_plan_truncated
-            lines.add(getString(text, plan.poolCapUsed))
+            lines.add(getString(text, AutoSelector.POOL_CAP))
         }
         if (plan.rankedByTest > 0) lines.add(getString(R.string.autosel_plan_reused, plan.rankedByTest))
         if (plan.needsRanking) lines.add(getString(R.string.autosel_plan_needs_ranking))
         return lines.joinToString(" ")
-    }
-
-    /** AutoSelectorSkipReason (AutoSelectorPlan.cpp:225-243). */
-    @StringRes
-    private fun skipText(skip: AutoSelectorSkip): Int = when (skip) {
-        AutoSelectorSkip.Missing -> R.string.autosel_skip_missing
-        AutoSelectorSkip.MetaType -> R.string.autosel_skip_meta
-        AutoSelectorSkip.CoreTransitions -> R.string.autosel_skip_core_transitions
-        AutoSelectorSkip.ExtraCore -> R.string.autosel_skip_extra_core
-        AutoSelectorSkip.FullConfig -> R.string.autosel_skip_full_config
-        AutoSelectorSkip.Malformed -> R.string.autosel_skip_malformed
-        AutoSelectorSkip.Tailscale -> R.string.autosel_skip_tailscale
-        AutoSelectorSkip.ManagementEndpoint -> R.string.autosel_skip_management
-        AutoSelectorSkip.NameFilter -> R.string.autosel_skip_name
-        AutoSelectorSkip.CountryFilter -> R.string.autosel_skip_country
-        AutoSelectorSkip.ServiceFilter -> R.string.autosel_skip_service
-        AutoSelectorSkip.ServiceUnchecked -> R.string.autosel_skip_service_unchecked
-        AutoSelectorSkip.XrayFullChained -> R.string.autosel_skip_xray_chained
-        AutoSelectorSkip.Unsupported -> R.string.autosel_skip_unsupported
     }
 }

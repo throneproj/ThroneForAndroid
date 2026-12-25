@@ -3,9 +3,14 @@ package io.nekohasekai.sagernet.database
 import android.database.sqlite.SQLiteCantOpenDatabaseException
 import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.aidl.TrafficData
-import io.nekohasekai.sagernet.group.SubscriptionClient
+import io.nekohasekai.sagernet.bg.BaseService
+import io.nekohasekai.sagernet.bg.NetworkActions
 import io.nekohasekai.sagernet.ktx.Logs
+import io.nekohasekai.sagernet.ktx.needReload
 import io.nekohasekai.sagernet.outbound.Outbound
+import io.nekohasekai.sagernet.outbound.OutboundFactory
+import io.nekohasekai.sagernet.outbound.config.GroupProxy
+import io.nekohasekai.sagernet.outbound.config.HopKind
 import java.io.IOException
 import java.sql.SQLException
 import java.util.concurrent.Callable
@@ -21,8 +26,7 @@ object ProfileManager {
     interface Listener {
         suspend fun onAdd(profile: ProxyEntity)
         suspend fun onUpdated(data: List<TrafficData>)
-        suspend fun onUpdated(profile: ProxyEntity, noTraffic: Boolean)
-        suspend fun onRemoved(groupId: Long, profileId: Long)
+        suspend fun onUpdated(profile: ProxyEntity)
     }
 
     /** Told about the bytes [addTraffic] credits, in the process that credits them. */
@@ -31,9 +35,9 @@ object ProfileManager {
     }
 
     /**
-     * The result of [batchDeleteProfiles]: [kept] holds the requested ids that were not deleted, [stopped] the running
-     * profile this delete stopped (allow_stopping_active_profile), [clearedHops] the groups that lost a deleted profile
-     * as front/landing proxy.
+     * The result of [batchDeleteProfiles]: [kept] holds what stays, such as the running profile, or all requested ids
+     * when the delete failed, [stopped] the running profile this delete stopped (allow_stopping_active_profile),
+     * [clearedHops] the groups that lost a deleted profile as front/landing proxy.
      */
     class DeleteOutcome(
         @JvmField val ok: Boolean,
@@ -99,10 +103,12 @@ object ProfileManager {
         }
     }
 
+    /** The stored ones of [profileIds], in that order. */
     fun getProfiles(profileIds: List<Long>): List<ProxyEntity> {
         if (profileIds.isEmpty()) return listOf()
         return try {
-            profileIds.chunked(CHUNK).flatMap { dao.getEntities(it) }
+            val rows = profileIds.chunked(CHUNK).flatMap { dao.getEntities(it) }.associateBy { it.id }
+            profileIds.distinct().mapNotNull { rows[it] }
         } catch (ex: SQLiteCantOpenDatabaseException) {
             throw IOException(ex)
         } catch (ex: SQLException) {
@@ -117,34 +123,72 @@ object ProfileManager {
     /** The group's profiles in list order. */
     fun members(groupId: Long): List<ProxyEntity> = dao.getByGroup(groupId)
 
+    /** UnavailableAmong: those of [profileIds] whose URL test failed, each once, in that order. */
+    fun unavailableAmong(profileIds: List<Long>): List<Long> {
+        val unavailable = profileIds.chunked(CHUNK).flatMapTo(HashSet()) { dao.unavailableAmong(it) }
+        return profileIds.filter(unavailable::remove)
+    }
+
+    /**
+     * RemoveUnavailable's choice: those of [profiles] that [failed] a URL test, by id with the [StoredProfiles.pathKey] of
+     * then, and still are unavailable with the same settings.
+     */
+    fun stillUnavailable(profiles: List<ProxyEntity>, failed: Map<Long, String>): List<ProxyEntity> {
+        val stored = StoredProfiles(profiles)
+        return profiles.filter { it.isUnavailable() && it.id in failed && stored.pathKey(it.id) == failed[it.id] }
+    }
+
     /** The profile the service runs (the desktop's started_id), 0 when stopped. */
     fun runningProfileId(): Long = if (DataStore.serviceState.started) DataStore.currentProfile else 0L
 
+    /** Whether [id] runs and nobody picked another profile since, whose switch a stop or a restart of [id] would end too. */
+    fun staysRunning(id: Long): Boolean {
+        if (id != runningProfileId()) return false
+        val picked = DataStore.selectedProxy
+        return picked == id || dao.existingIds(listOf(picked)).isEmpty()
+    }
+
     /**
-     * The running config was built from [profileId]: the started profile, or one of the profiles it pulled in (chain
-     * hops, the group's landing / front proxy, auto-selector members, route outbounds), RunningUsesProfile.
+     * After a delete: the service stops when the running profile is gone, and the one picked instead of it as well, so
+     * that no switch ends it any more. A picked one that is gone gives way to the one that still runs. Returns whether
+     * the service stops.
      */
-    fun runningUses(profileId: Long): Boolean {
+    fun settleDeleted(): Boolean {
         val running = runningProfileId()
-        if (running <= 0L || profileId <= 0L) return false
-        return profileId == running || profileId.toString() in DataStore.runningProfiles
+        val picked = DataStore.selectedProxy
+        val left = dao.existingIds(listOf(running, picked))
+        val stops = running > 0L && left.isEmpty()
+        if (stops) SagerNet.stopService()
+        if (picked > 0L && picked !in left) {
+            if (running in left) NetworkActions.goBack(running) else DataStore.selectedProxy = 0L
+        }
+        return stops
+    }
+
+    /**
+     * The profiles the running config was built from: the started one and those it pulled in (chain hops, the group's
+     * landing / front proxy, auto-selector members, route outbounds), RunningUsesProfile. Empty when stopped.
+     */
+    private fun runningIds(): Set<Long> {
+        val running = runningProfileId()
+        if (running <= 0L) return emptySet()
+        return DataStore.runningProfiles.mapNotNullTo(hashSetOf(running)) { it.toLongOrNull() }
+    }
+
+    fun runningUses(profileId: Long): Boolean = profileId in runningIds()
+
+    fun runningUsesAny(profileIds: Collection<Long>): Boolean {
+        val used = runningIds()
+        return used.isNotEmpty() && profileIds.any { it in used }
     }
 
     /**
      * Whether a change to [profileIds] leaves the running config stale: it uses one of them besides the running
-     * profile itself, which a delete either stops or keeps. Read before the change, which may stop the service.
+     * profile itself, which a delete either stops or keeps.
      */
     internal fun runningUsesOther(profileIds: Collection<Long>): Boolean {
-        val running = runningProfileId()
-        return running > 0L && profileIds.any { it != running && runningUses(it) }
-    }
-
-    /**
-     * ProfileService's noteRestartNeeded for a change made in the main process: the window's reload hint. The deletes of
-     * :bg (subscription refreshes, test clean-ups) give none, as GroupUpdater's do not.
-     */
-    internal fun noteRestartNeeded(groupId: Long) {
-        if (!SagerNet.application.isBgProcess) SubscriptionClient.reloadNeeded(groupId)
+        val used = runningIds() - runningProfileId()
+        return used.isNotEmpty() && profileIds.any { it in used }
     }
 
     /**
@@ -154,6 +198,15 @@ object ProfileManager {
     fun checkTarget(groupId: Long): TargetRefusal? {
         val group = GroupRepo.get(groupId) ?: return TargetRefusal.NOT_FOUND
         return if (group.archive) TargetRefusal.ARCHIVED else null
+    }
+
+    /** UnusableGroupProxies (HopPath.cpp): those of [names] that cannot be the [place] proxy of a group. */
+    fun unusableGroupProxies(place: GroupProxy, names: List<ProfileName>): Set<Long> {
+        val (customs, others) = names.partition { it.type == "custom" }
+        val unusableTypes = others.map { it.type }.distinct().filter { !place.takes(HopKind.of(OutboundFactory.newByType(it))) }
+        val ids = others.filter { it.type in unusableTypes }.mapTo(HashSet()) { it.id }
+        // Whether a custom profile is a full config only its data tells.
+        return getProfiles(customs.map { it.id }).filter { !place.takes(HopKind.of(it.outbound)) }.mapTo(ids) { it.id }
     }
 
     // ------------------------------------------------------------------------------------------------ add
@@ -197,18 +250,6 @@ object ProfileManager {
 
     // ------------------------------------------------------------------------------------------------ update
 
-    suspend fun updateProfile(profile: ProxyEntity) {
-        dao.updateProxy(profile)
-        iterator { onUpdated(profile, false) }
-    }
-
-    suspend fun updateProfile(profiles: List<ProxyEntity>) {
-        dao.updateProxy(profiles)
-        profiles.forEach {
-            iterator { onUpdated(it, false) }
-        }
-    }
-
     /**
      * Stores only the profile data (type, name, outbound JSON): test results and traffic written meanwhile stay.
      * Returns whether that data changed.
@@ -217,15 +258,11 @@ object ProfileManager {
         val before = dao.getById(profile.id)
         dao.updateOutbound(profile.id, profile.type, profile.name, profile.outboundJson)
         val stored = dao.getById(profile.id) ?: return false
-        iterator { onUpdated(stored, false) }
+        iterator { onUpdated(stored) }
         val changed = before == null || before.type != stored.type || before.name != stored.name ||
             before.outboundJson != stored.outboundJson
         if (changed) GroupSort.repositionLater(mapOf(stored.groupId to listOf(stored.id)), SortInput.CONFIG)
         return changed
-    }
-
-    suspend fun updateTraffic(profileId: Long, rx: Long, tx: Long) {
-        dao.updateTraffic(profileId, rx, tx)
     }
 
     /**
@@ -248,65 +285,54 @@ object ProfileManager {
     // ------------------------------------------------------------------------------------------------ delete
 
     /**
-     * Deletes one profile (the list's own delete, no running-profile rule) and closes the gap in its group; groups
-     * lose it as front/landing proxy, and one the running config uses gives the reload hint (ProfileService::Delete).
-     */
-    suspend fun deleteProfile(groupId: Long, profileId: Long) {
-        val used = runningUsesOther(listOf(profileId))
-        val deleted = SagerDatabase.instance.runInTransaction(Callable {
-            // In a group numbered 0..n-1, shifting the rows behind the gap is the same as renumbering them all.
-            val order = dao.orderInGroup(profileId, groupId)?.takeIf { dao.isDense(groupId) }
-            if (dao.deleteById(profileId) == 0) return@Callable false
-            if (order != null) dao.closeGap(groupId, order) else compactLocked(groupId)
-            normalizePinsLocked(groupId)
-            true
-        })
-        if (!deleted) return
-        if (DataStore.selectedProxy == profileId) {
-            DataStore.selectedProxy = 0L
-        }
-        iterator { onRemoved(groupId, profileId) }
-        GroupRepo.clearHopReferences(listOf(profileId))
-        if (used) noteRestartNeeded(groupId)
-    }
-
-    /**
      * ProfilesRepo::BatchDeleteProfiles through GroupUpdater's deleteProfiles: when the running profile is among
-     * [profileIds] the service is stopped if [stopRunning] (allow_stopping_active_profile), otherwise that profile is
-     * kept. Each affected group is compacted and reloaded once, and groups lose the deleted ones as front/landing proxy
-     * (ClearHopReferences). A delete that leaves the service running with a config built from a deleted profile gives
-     * the reload hint ([noteRestartNeeded]).
+     * [profileIds] the service is stopped if [stopRunning] (allow_stopping_active_profile), unless a switch to another
+     * profile ends it anyway; without [stopRunning] that profile is kept, as is the one that starts once the old core
+     * is closed or, which only :bg knows of, a pause by network ends (HeldProfileIds). Each affected group is compacted
+     * and reloaded once, and groups lose the deleted ones as front/landing proxy (ClearHopReferences). A delete that
+     * leaves the service running with a config built from a deleted profile gives the reload hint; in :bg (a
+     * subscription refresh, a test's clean-up) the caller asks for it, which may rebuild instead.
+     * [asRead]: the rows a clean-up chose them from; one moved to another group or edited since stays.
      */
     suspend fun batchDeleteProfiles(
         profileIds: List<Long>,
         stopRunning: Boolean = DataStore.allowStoppingActiveProfile,
+        asRead: List<ProxyEntity>? = null,
     ): DeleteOutcome {
         val requested = profileIds.distinct()
         if (requested.isEmpty()) return DeleteOutcome(true, emptyList(), emptyList())
-        val toDelete = ArrayList(requested)
+        val kept = HashSet<Long>()
+        if (SagerNet.application.isBgProcess) kept.add(DataStore.editedProfile)
         val running = runningProfileId()
-        val used = requested.filter { runningUsesOther(listOf(it)) }
-        var stopping: ProxyEntity? = null
-        if (running > 0 && running in toDelete) {
-            if (stopRunning) {
-                stopping = dao.getById(running)
-                SagerNet.stopService()
-            } else {
-                toDelete.remove(running)
+        if (!stopRunning) {
+            kept.add(running)
+            if (DataStore.serviceState == BaseService.State.Stopping || NetworkActions.holder != null) {
+                kept.add(DataStore.selectedProxy)
             }
         }
+        val toDelete = requested.filter { it !in kept }
+        val started = if (running in toDelete) dao.getById(running) else null
+        val read = asRead?.associateBy { it.id }
         val groups = HashSet<Long>()
         val deleted = ArrayList<Long>()
         val ok = try {
             SagerDatabase.instance.runInTransaction {
+                // In a group numbered 0..n-1, shifting the rows behind one gap is the same as renumbering them all.
+                val gap = toDelete.singleOrNull()?.let { id ->
+                    dao.groupsOf(toDelete).firstOrNull()?.takeIf(dao::isDense)?.let { dao.orderInGroup(id, it) }
+                }
                 for (chunk in toDelete.chunked(CHUNK)) {
-                    groups.addAll(dao.groupsOf(chunk))
-                    val existing = dao.existingIds(chunk)
-                    dao.deleteByIds(chunk)
-                    deleted.addAll(existing)
+                    val going = if (read == null) dao.existingIds(chunk) else {
+                        val (same, changed) = dao.getEntities(chunk).partition { row -> read[row.id]?.let(row::isStill) == true }
+                        changed.mapTo(kept) { it.id }
+                        same.map { it.id }
+                    }
+                    groups.addAll(dao.groupsOf(going))
+                    dao.deleteByIds(going)
+                    deleted.addAll(going)
                 }
                 for (gid in groups) {
-                    compactLocked(gid)
+                    if (gap != null) dao.closeGap(gid, gap) else compactLocked(gid)
                     normalizePinsLocked(gid)
                 }
             }
@@ -316,14 +342,13 @@ object ProfileManager {
             deleted.clear()
             false
         }
-        if (DataStore.selectedProxy in deleted) DataStore.selectedProxy = 0L
+        val deletedSet = deleted.toHashSet()
+        val stops = settleDeleted()
         for (gid in groups) GroupRepo.postReload(gid)
         val clearedHops = GroupRepo.clearHopReferences(deleted)
-        val deletedSet = deleted.toHashSet()
-        if (stopping == null && used.any { it in deletedSet }) noteRestartNeeded(-1L)
-        return DeleteOutcome(
-            ok, deleted, requested.filter { it !in deletedSet }, stopping?.takeIf { ok && it.id in deletedSet }, clearedHops,
-        )
+        if (!stops && runningUsesOther(deletedSet)) needReload()
+        val stopped = started?.takeIf { stops }
+        return DeleteOutcome(ok, deleted, if (ok) requested.filter(kept::contains) else requested, stopped, clearedHops)
     }
 
     // ------------------------------------------------------------------------------------------------ order
@@ -450,7 +475,7 @@ object ProfileManager {
         for (gid in sources) GroupRepo.postReload(gid)
         GroupRepo.postReload(groupId)
         GroupSort.repositionLater(mapOf(groupId to moved), SortInput.MEMBERSHIP)
-        if (moved.any { runningUses(it) }) noteRestartNeeded(groupId)
+        if (runningUsesAny(moved)) needReload()
         return MoveOutcome(moved.size)
     }
 
@@ -666,12 +691,9 @@ object ProfileManager {
      * TestRunner::applyUrlResult; returns the updated profile, null when it no longer exists or the test was aborted
      * (nothing saved).
      */
-    fun saveUrlTestResult(
-        profileId: Long, latencyMs: Int, error: String, connectOnly: Boolean = false, inconclusive: Boolean = false,
-        stalled: Boolean = false,
-    ): ProxyEntity? {
+    fun saveUrlTestResult(profileId: Long, latency: Int, error: String): ProxyEntity? {
         val profile = getProfile(profileId) ?: return null
-        if (!profile.applyUrlResult(latencyMs, error, connectOnly, inconclusive, stalled)) return null
+        if (!profile.applyUrlResult(latency, error)) return null
         saveTestResult(profile)
         return profile
     }
@@ -729,12 +751,9 @@ object ProfileManager {
 
     // postUpdate: post to listeners, don't change the DB
 
-    suspend fun postUpdate(profileId: Long, noTraffic: Boolean = false) {
-        postUpdate(getProfile(profileId) ?: return, noTraffic)
-    }
-
-    suspend fun postUpdate(profile: ProxyEntity, noTraffic: Boolean = false) {
-        iterator { onUpdated(profile, noTraffic) }
+    suspend fun postUpdate(profileId: Long) {
+        val profile = getProfile(profileId) ?: return
+        iterator { onUpdated(profile) }
     }
 
     suspend fun postUpdate(data: List<TrafficData>) {

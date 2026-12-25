@@ -4,15 +4,17 @@ import io.nekohasekai.sagernet.outbound.BuildContext
 import io.nekohasekai.sagernet.outbound.QtStrings
 import io.nekohasekai.sagernet.outbound.import.ClashProxy
 import io.nekohasekai.sagernet.outbound.json.JsonObject
-import io.nekohasekai.sagernet.outbound.link.LinkParser
 import io.nekohasekai.sagernet.outbound.link.LinkQuery
 import io.nekohasekai.sagernet.outbound.link.ParsedLink
+import io.nekohasekai.sagernet.outbound.link.isLinkFlagOn
 import io.nekohasekai.sagernet.validation.Issue
-import io.nekohasekai.sagernet.validation.ParseDiag
 import io.nekohasekai.sagernet.validation.Severity
 import io.nekohasekai.sagernet.validation.Validation
 import io.nekohasekai.sagernet.validation.acceptOptional
 import io.nekohasekai.sagernet.validation.addIssue
+import io.nekohasekai.sagernet.validation.keepOnImport
+import io.nekohasekai.sagernet.validation.readChecked
+import io.nekohasekai.sagernet.validation.readQueryChecked
 
 /** xrayXudpProxyUDP443Modes (xrayMultiplex.h:8), in the order of the UDP/443 menu. */
 val xrayXudpProxyUDP443Modes = listOf("reject", "allow", "skip")
@@ -40,26 +42,20 @@ private fun readQueryCount(query: LinkQuery, key: String, current: Int?, min: In
 private fun readJsonCount(obj: JsonObject, key: String, current: Int?): Int? {
     if (!obj.contains(key)) return current
     val value = obj.int(key)
-    val text = value.toString()
-    if (ParseDiag.active() && !acceptOptional("mux.$key", countMessage(text), text)) return current
-    return value
+    return if (keepOnImport("mux.$key", value.toString()) { countMessage(it) }) value else current
 }
 
 /** readMultiplexCount (xrayMultiplex.cpp): Xray refuses a negative count in settings.multiplex; cores before 26.12.22 read it under the [older] name. */
 private fun readMultiplexCount(obj: JsonObject, name: String, older: String = ""): Int {
     val key = if (older.isEmpty() || obj.contains(name)) name else older
     val value = obj.int(key)
-    val text = value.toString()
-    if (ParseDiag.active() && !acceptOptional("settings.multiplex.$key", countMessage(text, 0), text)) return 0
-    return value
+    return if (keepOnImport("settings.multiplex.$key", value.toString()) { countMessage(it, 0) }) value else 0
 }
 
 /** readReuseTimes (xrayMultiplex.cpp): Xray decodes a reuse limit into an int32 and takes 0 for its default. */
 private fun readReuseTimes(obj: JsonObject, at: String, key: String): Int? {
     val value = obj.int(key)
-    val text = value.toString()
-    if (ParseDiag.active() && !acceptOptional(at + key, countMessage(text, 0, Int.MAX_VALUE), text)) return null
-    return if (value > 0) value else null
+    return value.takeIf { keepOnImport(at + key, it.toString()) { text -> countMessage(text, 0, Int.MAX_VALUE) } && it > 0 }
 }
 
 /** XrayMuxSettings (xrayMultiplex.h, xrayMultiplex.cpp): the global preset, or a profile's own under Custom. */
@@ -116,14 +112,12 @@ class XrayMultiplex : MuxStateModel<XrayMuxSettings> {
         if (concurrency == null && maxConnections == null && xudpProxyUDP443.isEmpty() && xudpConcurrency == 16) xudpConcurrency = null
     }
 
-    fun parseFromLink(link: String): Boolean = parseFromLink(LinkParser.parse(link))
-
     /** xrayMultiplex::ParseFromLink (xrayMultiplex.cpp:33-48): counts in -1..kXrayMuxMaxCount. */
     fun parseFromLink(url: ParsedLink): Boolean {
         if (!url.isValid) return false
         val q = url.query
         if (q.has("mux")) {
-            enabled = q.valueFully("mux").replace("1", "true") == "true"
+            enabled = isLinkFlagOn(q.valueFully("mux"))
             useDefault = false
         }
         concurrency = readQueryCount(q, "mux_concurrency", concurrency)
@@ -131,10 +125,7 @@ class XrayMultiplex : MuxStateModel<XrayMuxSettings> {
         xudpConcurrency = readQueryCount(q, "mux_xudp_concurrency", xudpConcurrency)
         maxReuseTimes = readQueryCount(q, "mux_max_reuse_times", maxReuseTimes, 1, Int.MAX_VALUE)
         xudpMaxReuseTimes = readQueryCount(q, "mux_xudp_max_reuse_times", xudpMaxReuseTimes, 1, Int.MAX_VALUE)
-        if (q.has("mux_xudp_proxy_udp443")) {
-            val value = QtStrings.trimmed(q.valueFully("mux_xudp_proxy_udp443"))
-            if (acceptOptional("mux_xudp_proxy_udp443", XrayMuxChecks.xrayXudpProxyUDP443(value), value)) xudpProxyUDP443 = value
-        }
+        xudpProxyUDP443 = readQueryChecked(q, "mux_xudp_proxy_udp443", xudpProxyUDP443, XrayMuxChecks::xrayXudpProxyUDP443)
         dropLegacyXudpDefault()
         return true
     }
@@ -151,12 +142,7 @@ class XrayMultiplex : MuxStateModel<XrayMuxSettings> {
         xudpConcurrency = readJsonCount(obj, "xudpConcurrency", xudpConcurrency)
         maxReuseTimes = readReuseTimes(obj, "mux.", "maxReuseTimes")
         xudpMaxReuseTimes = readReuseTimes(obj, "mux.", "xudpMaxReuseTimes")
-        if (obj.contains("xudpProxyUDP443")) {
-            val value = obj.string("xudpProxyUDP443")
-            if (!ParseDiag.active() || acceptOptional("mux.xudpProxyUDP443", XrayMuxChecks.xrayXudpProxyUDP443(value), value)) {
-                xudpProxyUDP443 = value
-            }
-        }
+        xudpProxyUDP443 = readChecked(obj, "xudpProxyUDP443", xudpProxyUDP443, "mux.", XrayMuxChecks::xrayXudpProxyUDP443)
         dropLegacyXudpDefault()
         return true
     }
@@ -166,13 +152,8 @@ class XrayMultiplex : MuxStateModel<XrayMuxSettings> {
         val tcp = readMultiplexCount(obj, "maxInnerConns", "concurrency")
         val xudp = readMultiplexCount(obj, "xudpMaxInnerConns", "xudpConcurrency")
         val connections = readMultiplexCount(obj, "maxConnections")
-        var udp443 = XrayMuxSettings().xudp_proxy_udp443
-        if (obj.contains("xudpProxyUDP443")) {
-            val value = obj.string("xudpProxyUDP443")
-            if (!ParseDiag.active() || acceptOptional("settings.multiplex.xudpProxyUDP443", XrayMuxChecks.xrayXudpProxyUDP443(value), value)) {
-                if (value.isNotEmpty()) udp443 = value
-            }
-        }
+        val udp443 = readChecked(obj, "xudpProxyUDP443", "", "settings.multiplex.", XrayMuxChecks::xrayXudpProxyUDP443)
+            .ifEmpty { XrayMuxSettings().xudp_proxy_udp443 }
         useDefault = false
         enabled = tcp > 0 || xudp > 0
         clearOwnSettings()
@@ -283,9 +264,6 @@ class XrayMultiplex : MuxStateModel<XrayMuxSettings> {
         maxReuseTimes = null
         xudpMaxReuseTimes = null
     }
-
-    /** xrayMultiplex::Build (xrayMultiplex.cpp:103-105). */
-    fun build(ctx: BuildContext): JsonObject = buildMux(ctx, ctx.xrayMuxDefaultOn)
 
     /** xrayMultiplex::BuildMux (xrayMultiplex.cpp): the settings.multiplex object, empty when off; Keep Default resolves to [defaultOn]; only Custom builds from the own settings. */
     fun buildMux(ctx: BuildContext, defaultOn: Boolean): JsonObject {

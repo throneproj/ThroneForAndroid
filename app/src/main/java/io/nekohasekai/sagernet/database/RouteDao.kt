@@ -80,8 +80,4 @@ interface RouteDao {
 
     @Query("UPDATE route_profiles SET default_outbound_id = :newId WHERE default_outbound_id = :oldId")
     fun replaceDefaultOutbound(oldId: Long, newId: Long): Int
-
-    /** Every profile; their rules go by the foreign key cascade. */
-    @Query("DELETE FROM route_profiles")
-    fun reset()
 }

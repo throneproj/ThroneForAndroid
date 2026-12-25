@@ -26,18 +26,16 @@ class MieruSettingsActivity : BindingSettingsActivity<Mieru>() {
         pbm.int("serverPort")
         pbm.text("transport")
         pbm.text("username")
-        pbm.text("password")
+        pbm.text("password", raw = true)
         pbm.text("multiplexing")
         pbm.text("handshake_mode")
-        pbm.int("mtu")
+        pbm.int("mtu", blankZero = true)
         pbm.text("traffic_pattern")
     }
 
     override fun Mieru.writeUnboundToCache() {
-        val store = DataStore.profileCacheStore
         val ports = Validation.items(server_ports, Validation.Split.Comma) + Validation.items(port_bindings, Validation.Split.Comma)
-        store.putString(KEY_PORTS, ports.joinToString(","))
-        if (mtu == 0) store.putString("mtu", "")
+        DataStore.profileCacheStore.putString(KEY_PORTS, ports.joinToString(","))
     }
 
     // Plain ranges stay in server_ports; single ports and anything with its own protocol become port bindings.
@@ -51,8 +49,6 @@ class MieruSettingsActivity : BindingSettingsActivity<Mieru>() {
         }
         server_ports = ranges.joinToString(",")
         port_bindings = bindings.joinToString(",")
-        transport = transport.trim()
-        traffic_pattern = traffic_pattern.trim()
     }
 
     override fun PreferenceFragmentCompat.onPreferencesCreated() {

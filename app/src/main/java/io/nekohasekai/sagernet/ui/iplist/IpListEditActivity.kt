@@ -14,7 +14,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.FrameLayout
-import androidx.activity.addCallback
 import androidx.activity.viewModels
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.widget.PopupMenu
@@ -50,7 +49,7 @@ import io.nekohasekai.sagernet.scan.IpListParseResult
 import io.nekohasekai.sagernet.scan.IpListUpdater
 import io.nekohasekai.sagernet.scan.IpListsRepo
 import io.nekohasekai.sagernet.scan.IpScansRepo
-import io.nekohasekai.sagernet.ui.ThemedActivity
+import io.nekohasekai.sagernet.ui.EditorActivity
 import io.nekohasekai.sagernet.widget.applyListInsets
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -66,7 +65,7 @@ import kotlinx.coroutines.withContext
  * feedback and removed one by one instead of edited as text, and a stored list is read page by page, so long lists
  * stay smooth. Lists a scan owns open read-only. The result carries the saved list's id as [EXTRA_LIST_ID].
  */
-class IpListEditActivity : ThemedActivity(R.layout.layout_ip_list_edit) {
+class IpListEditActivity : EditorActivity(R.layout.layout_ip_list_edit) {
 
     companion object {
         const val EXTRA_LIST_ID = "listId"
@@ -622,17 +621,12 @@ class IpListEditActivity : ThemedActivity(R.layout.layout_ip_list_edit) {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         pendingSaveAs = savedInstanceState?.getString(STATE_SAVE_AS)
-        setSupportActionBar(findViewById(R.id.toolbar))
-        supportActionBar?.apply {
-            setDisplayHomeAsUpEnabled(true)
-            setHomeAsUpIndicator(R.drawable.ic_navigation_close)
-        }
+        setUpToolbar(null)
         recycler = findViewById(R.id.list)
         recycler.layoutManager = FixedLinearLayoutManager(recycler)
         recycler.itemAnimator = null
         recycler.adapter = adapter
         recycler.applyListInsets(ime = true)
-        onBackPressedDispatcher.addCallback(this) { close() }
         model.start(
             intent.getLongExtra(EXTRA_LIST_ID, -1L),
             intent.getBooleanExtra(EXTRA_URL_SOURCE, false),
@@ -760,28 +754,14 @@ class IpListEditActivity : ThemedActivity(R.layout.layout_ip_list_edit) {
         return true
     }
 
-    override fun onSupportNavigateUp(): Boolean {
-        close()
-        return true
-    }
+    override val unsaved get() = model.dirty && model.editable
 
-    private fun close() {
-        val m = model
-        if (m.saving) return
-        if (!m.dirty || !m.editable) {
-            finish()
-            return
-        }
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.unsaved_changes_prompt)
-            .setPositiveButton(R.string.save) { _, _ -> save() }
-            .setNegativeButton(R.string.discard) { _, _ -> finish() }
-            .setNeutralButton(android.R.string.cancel, null)
-            .show()
+    override fun close() {
+        if (!model.saving) super.close()
     }
 
     /** accept(): a URL whose entries were not fetched yet is fetched first, then saved. */
-    private fun save() {
+    override fun save() {
         val m = model
         if (!m.loaded || m.fetching || m.saving || m.materializing) return
         if (!m.editable) {

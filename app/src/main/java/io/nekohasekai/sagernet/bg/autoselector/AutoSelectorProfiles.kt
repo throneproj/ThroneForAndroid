@@ -7,32 +7,47 @@ import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.database.SettingsMapper
 import io.nekohasekai.sagernet.database.SortInput
+import io.nekohasekai.sagernet.database.StoredProfiles
 import io.nekohasekai.sagernet.ktx.Logs
+import io.nekohasekai.sagernet.outbound.config.AutoSelectorBuild
 import io.nekohasekai.sagernet.outbound.config.AutoSelectorPlanner
 import io.nekohasekai.sagernet.outbound.config.SelectorMember
+import io.nekohasekai.sagernet.outbound.config.SelectorStore
+import io.nekohasekai.sagernet.outbound.config.startPath
 import io.nekohasekai.sagernet.outbound.types.AutoSelector
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.util.concurrent.Callable
 
 /** Auto-selector profiles in storage: load / save, and the ranking of mainwindow_autoselector.cpp. */
 object AutoSelectorProfiles {
 
     const val TYPE = "autoselector"
 
-    /** Held by every :bg writer that loads a selector, changes it and saves it whole, so none undoes another's change. */
-    val writes = Mutex()
-
     /** A fresh parse of the stored selector [id]; null when it is gone or not a selector. */
     fun load(id: Long): AutoSelector? = ProfileManager.getProfile(id)?.outbound as? AutoSelector
 
-    /** Writes the selector's JSON only, so traffic and test results written meanwhile stay. */
-    fun save(id: Long, selector: AutoSelector) {
-        SagerDatabase.proxyDao.updateOutbound(id, selector.type, selector.name, selector.exportToJson().toCompact())
+    /**
+     * Lets [change] set its own fields in the stored selector [id], in one step: the editor in the other process may save
+     * at any time. Returns the selector as stored, null when it is gone.
+     */
+    fun update(id: Long, change: (AutoSelector) -> Unit): AutoSelector? = SagerDatabase.instance.runInTransaction(Callable {
+        val profile = ProfileManager.getProfile(id)
+        val selector = profile?.outbound as? AutoSelector ?: return@Callable null
+        change(selector)
+        val json = selector.exportToJson().toCompact()
+        if (json != profile.outboundJson) SagerDatabase.proxyDao.updateOutbound(id, selector.type, selector.name, json)
+        selector
+    })
+
+    private fun savePool(id: Long, ranked: AutoSelector) {
+        update(id) {
+            it.pool = ranked.pool
+            it.poolRankedAt = ranked.poolRankedAt
+        }
     }
 
     /** ProfilesRepo::GetProfileIdsByType("autoselector"). */
@@ -48,49 +63,35 @@ object AutoSelectorProfiles {
     fun existing(ids: Collection<Long>): Set<Long> =
         ids.distinct().chunked(ProfileManager.CHUNK).flatMapTo(HashSet()) { SagerDatabase.proxyDao.existingIds(it) }
 
-    /** RunningSelectorOf (AutoSelectorPlan.cpp): the auto-selector a started [profile] runs, itself or a chain's selector hop. */
-    fun runningSelectorOf(profile: ProxyEntity?): ProxyEntity? {
-        if (profile == null) return null
-        if (profile.type == TYPE) return profile
-        if (!profile.isChain()) return null
-        val hops = profile.requireChain().list
-        if (hops.isEmpty()) return null
-        val rows = ProfileManager.getProfiles(hops).associateBy { it.id }
-        return hops.firstNotNullOfOrNull { id -> rows[id]?.takeIf { it.type == TYPE } }
-    }
+    /** RunningSelectorOf (AutoSelectorPlan.cpp): the auto-selector a start of profile [profileId] runs, itself or a chain's selector hop. */
+    fun runningSelectorOf(profileId: Long): Long? = StoredProfiles().startPath(profileId).selector?.first
 
     /**
-     * SelectorBehindHops (AutoSelectorPlan.cpp): the started [profile]'s selector [selector] has chain hops above it, or
-     * a group front proxy that members from other groups dial through, so a direct test says nothing about them.
+     * The selector a start of profile [profileId] ranks first (AutoSelectorController::rankBeforeStart): its running
+     * selector, unless that sits behind fixed hops, where a direct test says nothing about a member and the core ranks
+     * them itself; null when there is none.
      */
-    fun selectorBehindHops(profile: ProxyEntity, selector: ProxyEntity): Boolean {
-        if (profile.isChain() && profile.requireChain().list.indexOf(selector.id) > 0) return true
-        if ((SagerDatabase.groupDao.getById(profile.groupId)?.frontProxyId ?: -1L) <= 0) return false
-        return (selector.outbound as? AutoSelector)?.drawsOnlyFrom(profile.groupId) != true
+    fun rankedSelectorOf(profileId: Long): Long? {
+        val path = StoredProfiles().startPath(profileId)
+        return path.selector?.first?.takeUnless { path.surround.viaUpstream }
     }
 
-    /**
-     * The selector a start of [profile] ranks first (AutoSelectorController::rankBeforeStart): its running selector,
-     * unless that sits behind fixed hops and the core ranks the members itself; null when there is none.
-     */
-    fun rankedSelectorOf(profile: ProxyEntity?): Long? {
-        val selector = runningSelectorOf(profile) ?: return null
-        return if (profile != null && selectorBehindHops(profile, selector)) null else selector.id
-    }
+    /** Plans as a start of profile [startedId] does. */
+    private fun planner(startedId: Long, store: SelectorStore = SettingsMapper.selectorStore()) =
+        AutoSelectorPlanner(store, surround = StoredProfiles().startPath(startedId).surround)
 
     /**
      * onPoolExhausted behind fixed hops (AutoSelectorController.cpp) with DemoteAutoSelectorMembers: when the pool
      * holds more than one build, the members of the last build move behind the rest, so the next build tries the
-     * others first. False when there is nothing else to try. Callers hold [writes].
+     * others first. False when there is nothing else to try.
      */
-    fun demoteLastBuilt(id: Long): Boolean {
+    fun demoteLastBuilt(id: Long, startedId: Long): Boolean {
         val selector = load(id) ?: return false
-        val plan = AutoSelectorPlanner(SettingsMapper.selectorStore()).plan(id, selector)
+        val plan = planner(startedId).plan(id, selector)
         if (!plan.ok || plan.pool.size <= plan.build.size) return false
         val demoted = selector.lastBuilt.toHashSet()
         val (tail, pool) = plan.pool.partition { it in demoted }
-        selector.pool = (pool + tail).toMutableList()
-        save(id, selector)
+        update(id) { it.pool = (pool + tail).toMutableList() }
         return true
     }
 
@@ -98,18 +99,18 @@ object AutoSelectorProfiles {
      * AutoSelectorMonitor::PersistHealth (AutoSelectorMonitor.cpp:142-178): a probed member's average becomes its
      * profile's latency, the member in use (TCP or UDP) its best time, a dead one's -1 with the core's last error as the
      * test error, a stalled one's [ProxyEntity.LATENCY_STALLED]; softer states are inconclusive and keep their result.
-     * Only changed latencies are written, and only the latency result: traffic and the other test columns stay; kept
-     * sorts that read test results move the changed ones. [profileIds] maps the members' tags to profiles.
+     * Only changed latencies are written, and only the latency result, dated by the member's last probe so that a newer
+     * test result stays: traffic and the other test columns stay too; kept sorts that read test results move the
+     * changed ones. A member whose settings are no longer those in [build] keeps its result.
      */
-    fun saveHealth(profileIds: Map<String, Long>, members: List<AutoSelectorStatus.Member>) {
-        val at = System.currentTimeMillis() / 1000
-        val stallsValidSince = at - AutoSelectorPlanner.resultValiditySecs(ProxyEntity.LATENCY_STALLED)
+    fun saveHealth(build: AutoSelectorBuild, members: List<AutoSelectorStatus.Member>) {
+        val stallsValidSince = System.currentTimeMillis() / 1000 - AutoSelectorPlanner.resultValiditySecs(ProxyEntity.LATENCY_STALLED)
         val dao = SagerDatabase.proxyDao
         val dirty = ArrayList<Long>()
         SagerDatabase.instance.runInTransaction {
+            val stored = StoredProfiles(ProfileManager.getProfiles(members.mapNotNull { build.members[it.tag] }))
             for (member in members) {
-                val id = profileIds[member.tag] ?: continue
-                if (member.probes == 0) continue
+                val id = build.members[member.tag] ?: continue
                 val carriesTraffic = member.selected || member.selectedUdp
                 val latency = when {
                     // The core ranks the member carrying traffic by its best time, since that traffic inflates its average.
@@ -119,10 +120,11 @@ object AutoSelectorProfiles {
                     member.isStalled -> ProxyEntity.LATENCY_STALLED
                     else -> continue
                 }
+                if (stored.row(id)?.latency == latency || stored.pathKey(id) != build.memberKeys[id]) continue
                 val error = if (member.isDead) member.lastError.ifEmpty { null } else null
                 // A stalling server passes the core's small probes, so only the traffic it carries clears it early.
                 val keepStallSince = if (latency > 0 && !carriesTraffic) stallsValidSince else Long.MAX_VALUE
-                val written = dao.updateLatency(id, latency, at, error, keepStallSince)
+                val written = dao.updateLatency(id, latency, member.lastProbeMs / 1000, error, keepStallSince)
                 if (written > 0) dirty.add(id)
             }
         }
@@ -130,9 +132,9 @@ object AutoSelectorProfiles {
     }
 
     /** profile_start (mainwindow_profile_lifecycle.cpp:206-221): the plan succeeds and wants measurements first. */
-    fun needsRanking(id: Long): Boolean {
+    fun needsRanking(id: Long, startedId: Long): Boolean {
         val selector = load(id) ?: return false
-        val plan = AutoSelectorPlanner(SettingsMapper.selectorStore()).plan(id, selector)
+        val plan = planner(startedId).plan(id, selector)
         return plan.ok && plan.needsRanking
     }
 
@@ -141,40 +143,48 @@ object AutoSelectorProfiles {
      * measurements, the results stored since the last sweep (manual tests, persisted health) rerank the pool this
      * build takes.
      */
-    suspend fun needsRankingOrRerank(id: Long): Boolean = writes.withLock {
-        val selector = load(id) ?: return@withLock false
+    fun needsRankingOrRerank(id: Long, startedId: Long): Boolean {
+        val selector = load(id) ?: return false
         // PlanAndRerankAutoSelector: one planner, so the tracked groups are read and parsed once.
-        val planner = AutoSelectorPlanner(SettingsMapper.selectorStore())
+        val planner = planner(startedId)
         val plan = planner.plan(id, selector)
-        if (!plan.ok) return@withLock false
-        if (plan.needsRanking) return@withLock true
+        if (!plan.ok) return false
+        if (plan.needsRanking) return true
         planner.rerank(id, selector)
-        save(id, selector)
-        false
+        savePool(id, selector)
+        return false
     }
 
     /**
      * AutoSelectorController::rank (AutoSelectorController.cpp:121-190): URL-tests the candidates without a fresh
-     * result plus [stale] (waiting for any running test session), then reranks and saves `pool` / `pool_ranked_at`.
-     * [onMeasuring] runs before the tests with their count. With [startEarly], once enough candidates work
-     * ([AutoSelectorPlanner.startQuorum]) the pool is reranked with the stale members not re-measured yet as untested
-     * and [startEarly] runs while the tests go on; the full rerank is then the caller's ([rerankChanges]). Returns
-     * whether it started early.
+     * result plus [stale], unless another test session runs, then reranks and saves `pool` / `pool_ranked_at`.
+     * [afterTests] waits for that session first, so that its results count. [onMeasuring] runs before the tests with
+     * their count. With [startEarly], once enough candidates work ([AutoSelectorPlanner.startQuorum]) the pool is
+     * reranked with the stale members not re-measured yet as untested and [startEarly] runs while the tests go on; the
+     * full rerank is then the caller's ([rerankChanges]). Returns whether it started early.
      */
     suspend fun rank(
         id: Long,
+        startedId: Long,
         stale: Collection<Long> = emptyList(),
+        afterTests: Boolean = false,
         onMeasuring: suspend (Int) -> Unit = {},
         startEarly: (suspend () -> Unit)? = null,
     ): Boolean {
+        if (afterTests) TestEngine.awaitFree()
         val sweep = withContext(Dispatchers.IO) {
             val selector = load(id) ?: return@withContext null
+            val store = SettingsMapper.selectorStore()
             // Stale members do not count as working until this sweep re-measures them.
-            val (needed, working) = AutoSelectorPlanner(SettingsMapper.selectorStore()).unmeasuredCandidates(id, selector, stale)
-            Sweep(selector, needed, working, if (startEarly != null) AutoSelectorPlanner.startQuorum(selector) else 0)
+            val (unmeasured, working) = planner(startedId, store).unmeasuredCandidates(id, selector, stale)
+            // A test dials a member through its own group alone, which may refuse it.
+            val testable = AutoSelectorPlanner(store).rankingCandidates(id, selector).toHashSet()
+            val quorum = if (startEarly != null) AutoSelectorPlanner.startQuorum(selector) else 0
+            Sweep(selector, unmeasured.filter { it in testable }, working, quorum)
         } ?: return false
-        if (sweep.needed.isEmpty()) {
-            val ranked = withContext(Dispatchers.IO) { writes.withLock { rerank(id) } } ?: return false
+        // Another session may take minutes; the core finds a working member without this one.
+        if (sweep.needed.isEmpty() || !afterTests && !TestEngine.isFree()) {
+            val ranked = withContext(Dispatchers.IO) { rerank(id, startedId, stale) } ?: return false
             Logs.i("[Auto selector] Reusing existing test results; ranked ${ranked.size} profiles.")
             return false
         }
@@ -185,7 +195,7 @@ object AutoSelectorProfiles {
                 sweep.quorumMet.await()
                 val (found, remaining, untrusted) = sweep.takeEarlyStart(stale) ?: return@launch
                 // The early build takes the working members first; the core probes the unmeasured rest itself.
-                withContext(Dispatchers.IO) { writes.withLock { rerank(id, untrusted) } }
+                withContext(Dispatchers.IO) { rerank(id, startedId, untrusted) }
                 Logs.i(
                     "[Auto selector] $found working profiles found; starting now while the remaining $remaining are " +
                         "still being measured."
@@ -200,33 +210,33 @@ object AutoSelectorProfiles {
             started
         }
         if (startedEarly) return true
-        val ranked = withContext(Dispatchers.IO) { writes.withLock { rerank(id) } } ?: return false
+        val ranked = withContext(Dispatchers.IO) { rerank(id, startedId) } ?: return false
         Logs.i("[Auto selector] Ranked ${ranked.size} profiles.")
         return false
     }
 
     /**
      * RerankAutoSelectorPool: ranks the selector's members, [untrusted] as untested, and saves `pool` /
-     * `pool_ranked_at`. Null when the selector is gone. Callers hold [writes].
+     * `pool_ranked_at`. Null when the selector is gone.
      */
-    fun rerank(id: Long, untrusted: Collection<Long> = emptyList()): List<Long>? {
+    fun rerank(id: Long, startedId: Long, untrusted: Collection<Long> = emptyList()): List<Long>? {
         // Re-read: the selector may have been saved while the tests ran, and the store must see the new results.
         val selector = load(id) ?: return null
-        val ranked = AutoSelectorPlanner(SettingsMapper.selectorStore()).rerank(id, selector, untrusted)
-        save(id, selector)
+        val ranked = planner(startedId).rerank(id, selector, untrusted)
+        savePool(id, selector)
         return ranked
     }
 
     /**
      * finishEarlySweep's rerank (AutoSelectorController.cpp:192-216) once every result is in: saves the full ranking
      * and tells whether it changes the build of [built], the members running now (AutoSelectorBuildChanged); false
-     * without them. Callers hold [writes].
+     * without them.
      */
-    fun rerankChanges(id: Long, built: Collection<Long>?): Boolean {
+    fun rerankChanges(id: Long, startedId: Long, built: Collection<Long>?): Boolean {
         val selector = load(id) ?: return false
-        val planner = AutoSelectorPlanner(SettingsMapper.selectorStore())
+        val planner = planner(startedId)
         val ranked = planner.rerank(id, selector)
-        save(id, selector)
+        savePool(id, selector)
         Logs.i("[Auto selector] Ranked ${ranked.size} profiles.")
         return built != null && planner.buildChanged(id, selector, built)
     }

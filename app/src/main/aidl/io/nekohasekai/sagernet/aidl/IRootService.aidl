@@ -13,7 +13,6 @@ interface IRootService {
     void setPortLock(String optionsJson) = 6;
     int findConnectionOwner(int ipProtocol, String sourceAddress, int sourcePort, String destinationAddress, int destinationPort) = 7;
     String listUsers() = 8;
-    String tetherInterfaces() = 9;
     boolean isTetherOffloadDisabled() = 10;
     void setTetherOffloadDisabled(boolean disabled) = 11;
     String dumpState() = 12;

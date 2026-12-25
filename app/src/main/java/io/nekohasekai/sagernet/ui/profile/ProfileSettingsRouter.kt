@@ -3,11 +3,11 @@ package io.nekohasekai.sagernet.ui.profile
 import android.content.Context
 import android.content.Intent
 import io.nekohasekai.sagernet.database.ProxyEntity
-import io.nekohasekai.sagernet.outbound.OutboundFactory
+import io.nekohasekai.sagernet.outbound.Protocols
 
 /** The editor activity of a desktop profile type string ("custom" and unknown types open the raw JSON editor). */
 fun settingsActivityFor(type: String): Class<out ProfileSettingsActivity<*>> =
-    when (OutboundFactory.canonicalType(type)) {
+    when (Protocols.find(type)?.id) {
         "socks" -> SocksSettingsActivity::class.java
         "http" -> HttpSettingsActivity::class.java
         "shadowsocks" -> ShadowsocksSettingsActivity::class.java
@@ -39,8 +39,5 @@ fun settingsActivityFor(type: String): Class<out ProfileSettingsActivity<*>> =
         else -> CustomSettingsActivity::class.java
     }
 
-fun ProxyEntity.profileSettingsIntent(ctx: Context, isSubscription: Boolean): Intent =
-    Intent(ctx, settingsActivityFor(type)).apply {
-        putExtra(ProfileSettingsActivity.EXTRA_PROFILE_ID, id)
-        putExtra(ProfileSettingsActivity.EXTRA_IS_SUBSCRIPTION, isSubscription)
-    }
+fun ProxyEntity.profileSettingsIntent(ctx: Context): Intent =
+    Intent(ctx, settingsActivityFor(type)).putExtra(ProfileSettingsActivity.EXTRA_PROFILE_ID, id)

@@ -43,7 +43,6 @@ internal object Tags {
     const val SELECTOR_UPSTREAM_PREFIX = "upstream"
     const val CHAIN_SELECTOR = "auto-selector"
     const val TEST_CHAIN_PREFIX = "proxy"
-    const val TEST_XRAY_FULL_PREFIX = "xrayfull"
     const val BRIDGE_PREFIX = "bridge"
 }
 
@@ -102,13 +101,6 @@ internal class DnsSites(val direct: Boolean, val conditions: JsonObject) {
 }
 
 /**
- * RouteOutboundGroup (generate.cpp): a route outbound's hops wrapped in the landing / front proxy of [group], the
- * route outbound's own group, which a deleted hop then names. [ownXrayInstance]: the outbound is a custom Xray full
- * config, which runs in an Xray instance of its own.
- */
-internal class RouteOutboundGroup(val hopIds: List<Long>, val group: ChainGroup?, val ownXrayInstance: Boolean = false)
-
-/**
  * BuildPrerequisites (generate.cpp:137-171) as far as Android generates them: no DNS-server hijack selectors, no
  * auxiliary endpoints and no address sets. Test builds leave it empty.
  */
@@ -119,17 +111,17 @@ internal class Prerequisites {
     /** What "auto" makes of the final DNS server ([RouteProfile.proxiesOnlyListedSites]). */
     var dnsAutoDirect = false
 
-    /** The `ip:` values of the route -> direct rules; they bypass the tun only with enable_tun_routing. */
+    /** [RouteProfile.directIps] while enable_tun_routing keeps them out of the tun. */
     val directIpCidrs = ArrayList<String>()
 
     /** vpn_private_ranges minus every range a non-direct rule takes away from direct (#1741). */
     val bypassedPrivateRanges = ArrayList<String>()
 
-    /** -1 proxy, -2 direct, -5 warp-bypass (proxy without WARP) and every route outbound profile id -> its `route-<n>` tag. */
+    /** -1 proxy, -2 direct, -5 warp-bypass (proxy without WARP) and, once built, every route outbound profile id -> its tag. */
     val outboundMap = HashMap<Long, String>()
 
-    /** One hop list per route outbound, exit first. */
-    val routeOutboundGroups = ArrayList<RouteOutboundGroup>()
+    /** Route outbound profile id -> its hops, exit first, wrapped in the landing / front proxy of its own group. */
+    val routeChains = LinkedHashMap<Long, List<Long>>()
 
     /** route.rule_set: tag -> download URL, first-seen order. */
     val ruleSets = LinkedHashMap<String, String>()
@@ -151,8 +143,6 @@ internal fun hopEchResolver(hop: Outbound): String {
 
 /** The per-build state of generate.cpp:180-207 that the sections share; [ports] takes every bridge port reserved. */
 internal class BuildState(val forTest: Boolean, val ports: PortLease) {
-    var singToXrayTransitioned = false
-    var xrayToSingTransitioned = false
     var proxyUsesXray = false
     val prerequisites = Prerequisites()
 
@@ -164,6 +154,9 @@ internal class BuildState(val forTest: Boolean, val ports: PortLease) {
     val singIngressTags = ArrayList<String>()
     val singToXrayBridges = ArrayList<BridgeConfig>()
     val xrayToSingBridges = ArrayList<BridgeConfig>()
+
+    /** The hops of a built path from a VPN tunnel on, exit first -> the tag of that tunnel. */
+    val tunnels = HashMap<List<Long>, String>()
 
     /** DNS tunnel domains; a loopback stub resolver forwarding them back through the Tun must not reach dns-remote. */
     val dnsTunnelDomains = ArrayList<String>()
@@ -194,12 +187,6 @@ internal class BuildState(val forTest: Boolean, val ports: PortLease) {
 
     val failed: Boolean get() = error.isNotEmpty()
 
-    /** collectEchQueryName (generate_chain.cpp): records the dns-ech server the hop's ECH resolver needs, if it has one. */
-    fun collectEchQueryName(hop: Outbound) {
-        val resolver = hopEchResolver(hop)
-        if (resolver.isNotEmpty()) echResolvers[echResolverTag(resolver)] = resolver
-    }
-
     /** collectDnsTunnelDomains (generate.cpp). */
     fun collectDnsTunnelDomains(hop: Outbound) {
         val domains = when (hop) {
@@ -226,7 +213,7 @@ internal class BuildState(val forTest: Boolean, val ports: PortLease) {
         if (tunnelDns != TUNNEL_DNS_NONE) vpnEndpointTags[tag] = hop.type
         // Only the main profile owns the remote queries; a routing-rule tunnel keeps to the names it claims.
         if (tunnelDns == TUNNEL_DNS_STRICT && (tag == Tags.PROXY || tag == Tags.WARP_BYPASS)) vpnStrictTag = tag
-        if (gated) vpnGateTags.add(tag)
+        if (gated && tag !in vpnGateTags) vpnGateTags.add(tag)
     }
 
     /** bridgeIngressMismatch (generate.cpp:209-213). */

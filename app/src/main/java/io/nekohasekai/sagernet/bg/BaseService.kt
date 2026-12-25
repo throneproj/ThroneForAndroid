@@ -4,11 +4,12 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.database.sqlite.SQLiteException
 import android.os.*
 import android.widget.Toast
 import io.nekohasekai.sagernet.Action
 import io.nekohasekai.sagernet.BootReceiver
-import io.nekohasekai.sagernet.Key
+import io.nekohasekai.sagernet.PackageReplacedReceiver
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.aidl.ISagerNetService
@@ -20,13 +21,13 @@ import io.nekohasekai.sagernet.bg.proto.DeferredRuleSets
 import io.nekohasekai.sagernet.bg.proto.LocalDnsFailedException
 import io.nekohasekai.sagernet.bg.proto.ProxyInstance
 import io.nekohasekai.sagernet.bg.proto.RuleSetDownloadFailedException
-import io.nekohasekai.sagernet.bg.proto.exitsThroughVpn
 import io.nekohasekai.sagernet.bg.proto.urlTestCurrent
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.ProfileOrder
-import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.database.SagerDatabase
+import io.nekohasekai.sagernet.database.StoredProfiles
 import io.nekohasekai.sagernet.ktx.*
+import io.nekohasekai.sagernet.outbound.config.exitsThroughVpn
 import io.nekohasekai.sagernet.outbound.json.jsonObjectOf
 import io.nekohasekai.sagernet.utils.DefaultNetworkListener
 import io.nekohasekai.sagernet.utils.PlatformNotifications
@@ -37,7 +38,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import moe.matsuri.nb4a.Protocols
 import moe.matsuri.nb4a.utils.Util
-import java.net.UnknownHostException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 
@@ -65,7 +65,8 @@ class BaseService {
         Idle, Connecting(true, true, false), Connected(true, true, true), Stopping, Stopped,
     }
 
-    interface ExpectedException
+    /** Why a start failed; MainActivity offers something else with the message for each. */
+    enum class Failure { OTHER, DNS, GEO, RULE_SETS }
 
     class Data internal constructor(private val service: Interface) {
         var state = State.Stopped
@@ -86,7 +87,10 @@ class BaseService {
             // Stopped behind the kill switch, only the switch going off matters.
             if (state == State.Stopped && !paused && intent.action != Action.KILL_SWITCH_OFF) return@broadcastReceiver
             when (intent.action) {
-                Intent.ACTION_SHUTDOWN -> service.persistStats()
+                Intent.ACTION_SHUTDOWN -> {
+                    PackageReplacedReceiver.connectionOn = false
+                    runOnDefaultDispatcher { proxy?.looper?.flush() }
+                }
                 Action.RELOAD -> if (!paused) service.reload()
                 Action.CLOSE -> if (paused) service.endPause() else service.stopRunner()
                 Action.RESUME -> if (paused) service.startProxy(NetworkActions.Start.HAND)
@@ -172,10 +176,13 @@ class BaseService {
 
         val networkWatch = NetworkWatch(service)
 
+        /** Another service has started since: what they share is no longer this one's to write. */
+        val superseded: Boolean get() = DataStore.baseService.let { it != null && it !== service }
+
         fun changeState(s: State, msg: String? = null) {
             if (state == s && msg == null) return
             state = s
-            DataStore.serviceState = s
+            if (!superseded) DataStore.serviceState = s
             binder.stateChanged(s, msg)
             Widgets.push(service as Context)
         }
@@ -192,7 +199,7 @@ class BaseService {
                 } else if (pausedBox === box) {
                     pausedBox = null
                     box.wake()
-                    if (DataStore.configurationStore.getBoolean(Key.WAKE_RESET_CONNECTIONS, true)) {
+                    if (DataStore.wakeResetConnections) {
                         box.resetNetwork()
                     }
                 }
@@ -227,10 +234,6 @@ class BaseService {
         override fun getPausedOn(): String = data?.pausedOn.orEmpty()
 
         override fun registerCallback(cb: ISagerNetServiceCallback, id: Int) {
-            if (id == SagerConnection.CONNECTION_ID_RESTART_BG) {
-                Runtime.getRuntime().exit(0)
-                return
-            }
             val binder = cb.asBinder()
             synchronized(callbackIds) {
                 if (callbackIds.put(binder, id) == null && !callbacks.register(cb)) callbackIds.remove(binder)
@@ -281,7 +284,7 @@ class BaseService {
                 return runBlocking {
                     urlTestCurrent(
                         proxy.box, proxy.core, DataStore.testUrl, DataStore.urlTestTimeoutMs,
-                        exitsThroughVpn(proxy.profile), DataStore.urlTestCheckStall,
+                        StoredProfiles().exitsThroughVpn(proxy.profile.id), DataStore.urlTestCheckStall,
                     )
                 }
             } catch (e: Exception) {
@@ -308,7 +311,7 @@ class BaseService {
         private fun ruleSetUpdateJson(updated: Int, error: String): String =
             jsonObjectOf("updated" to updated, "error" to error).toCompact()
 
-        override fun autoSelectorStatus(withMembers: Boolean): String = AutoSelectorRuntime.statusJson(withMembers)
+        override fun autoSelectorStatus(withMembers: Boolean) = AutoSelectorRuntime.status(withMembers)
 
         override fun autoSelectorRecheck() = AutoSelectorRuntime.recheck()
 
@@ -316,7 +319,7 @@ class BaseService {
 
         override fun liveStats(session: Long, afterSerial: Long): LiveStatsBatch = LiveStatsRecorder.batch(session, afterSerial)
 
-        override fun vpnAuthState(): String = VpnAuthRuntime.stateJson()
+        override fun vpnAuthState(): VpnAuthState = VpnAuthRuntime.state()
 
         override fun submitVpnChallenge(tag: String?, id: String?, answerJson: String?): String =
             VpnAuthRuntime.submit(tag.orEmpty(), id.orEmpty(), answerJson.orEmpty())
@@ -328,7 +331,7 @@ class BaseService {
             it == SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND || it == SagerConnection.CONNECTION_ID_VPN_AUTH
         }
 
-        fun vpnAuthChanged(json: String) = launch { broadcast { it.cbVpnAuthUpdate(json) } }
+        fun vpnAuthChanged(state: VpnAuthState) = launch { broadcast { it.cbVpnAuthUpdate(state) } }
 
         fun selectionChanged(id: Long) = launch { broadcast { it.cbSelectorUpdate(id) } }
 
@@ -347,7 +350,6 @@ class BaseService {
 
     interface Interface {
         val data: Data
-        val tag: String
         fun createNotification(profileName: String): ServiceNotification
 
         fun onBind(intent: Intent): IBinder? =
@@ -358,6 +360,12 @@ class BaseService {
 
         /** A stop now would leave the kill switch's tunnel up. */
         fun keepsBlock(): Boolean = false
+
+        /**
+         * The kill switch's own tunnel, which leaves Throne out, replaces the last core's if that still holds the traffic.
+         * Before a long wait too: the next core's tunnel is a new network then, so other apps connect again.
+         */
+        fun settleBlock() {}
 
         /** A network may pause this service: nothing holds the traffic while it is stopped. */
         val canPause: Boolean get() = !KillSwitch.enabled
@@ -377,24 +385,22 @@ class BaseService {
                 stopRunner(false, (this as Context).getString(R.string.profile_empty))
                 return
             }
-            val s = data.state
-            when {
-                s == State.Stopped -> startRunner()
-                s.canStop -> {
-                    data.startsFor(network = false)
-                    AutoSelectorRuntime.restart(this) { stopRunner(true) }
-                }
-                else -> Logs.w("Illegal state $s when invoking use")
-            }
+            // While stopping, a restart in flight starts whatever is selected once the old core is gone.
+            if (!data.state.canStop) return
+            data.startsFor(network = false)
+            // Not the list's pick of another profile but a change to what runs, which a switch on its way may not end.
+            val picked = DataStore.selectedProxy
+            data.proxy?.takeIf { it.profile.id == picked || AutoSelectorRuntime.prepares(picked) }?.outdated = true
+            AutoSelectorRuntime.restart(this) { stopRunner(true) }
         }
 
         /** Runs [id] instead of the current profile, staying in the foreground; the running profile is left alone. */
         fun switchProfile(id: Long) {
             if (id <= 0L) return
             DataStore.selectedProxy = id
+            data.binder.selectionChanged(id)
             val s = data.state
             if (s.canStop && data.proxy?.profile?.id == id) return
-            data.binder.selectionChanged(id)
             data.startsFor(network = false)
             // While stopping, a restart in flight starts whatever is selected once the old core is gone.
             if (s.canStop) AutoSelectorRuntime.restart(this) { stopRunner(true) } else Widgets.push(this as Context)
@@ -417,57 +423,11 @@ class BaseService {
             if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
         }
 
-        suspend fun killProcesses(): Throwable? {
-            val proxy = data.proxy
-            val serviceId = Integer.toHexString(System.identityHashCode(data))
-            val proxyId = proxy?.let { Integer.toHexString(System.identityHashCode(it)) } ?: "none"
-            var cleanupError: Throwable? = null
-            fun recordCleanupFailure(stage: String, error: Throwable) {
-                if (cleanupError == null) {
-                    cleanupError = error
-                } else if (cleanupError !== error) {
-                    cleanupError?.addSuppressed(error)
-                }
-                Logs.w(
-                    "ServiceLifecycleTrace serviceId=$serviceId proxyId=$proxyId " +
-                        "profileId=${proxy?.profile?.id ?: -1L} stage=$stage failed " +
-                        "type=${error.javaClass.name} message=${error.message}"
-                )
-            }
-            Logs.i(
-                "ServiceLifecycleTrace serviceId=$serviceId proxyId=$proxyId " +
-                    "profileId=${proxy?.profile?.id ?: -1L} stage=kill begin"
-            )
-            try {
-                data.wifiMonitor?.stop()
-            } catch (error: Throwable) {
-                recordCleanupFailure("wifi-monitor-stop", error)
-            } finally {
-                data.wifiMonitor = null
-            }
-
-            try {
-                if (proxy != null) withContext(coreDispatcher) { proxy.close() }
-                Logs.i(
-                    "ServiceLifecycleTrace serviceId=$serviceId proxyId=$proxyId " +
-                        "profileId=${proxy?.profile?.id ?: -1L} stage=proxy-close success"
-                )
-            } catch (error: Throwable) {
-                recordCleanupFailure("proxy-close", error)
-            }
-
-            try {
-                DefaultNetworkListener.stop(this)
-            } catch (error: Throwable) {
-                recordCleanupFailure("network-listener-stop", error)
-            }
-
-            Logs.i(
-                "ServiceLifecycleTrace serviceId=$serviceId proxyId=$proxyId " +
-                    "profileId=${proxy?.profile?.id ?: -1L} stage=kill done " +
-                    "hasCleanupError=${cleanupError != null}"
-            )
-            return cleanupError
+        suspend fun killProcesses() {
+            stopStep("Wi-Fi monitor") { data.wifiMonitor?.stop() }
+            data.wifiMonitor = null
+            stopStep("core") { data.proxy?.let { withContext(coreDispatcher) { it.close() } } }
+            stopStep("network listener") { DefaultNetworkListener.stop(this) }
         }
 
         /**
@@ -476,31 +436,18 @@ class BaseService {
          * is a restart that is to end in a pause.
          */
         fun stopRunner(restart: Boolean = false, msg: String? = null, pausing: Boolean = false) {
-            DataStore.baseService = null
-            DataStore.vpnService = null
+            if (!data.superseded) {
+                DataStore.baseService = null
+                DataStore.vpnService = null
+            }
 
-            val serviceId = Integer.toHexString(System.identityHashCode(data))
-            val proxy = data.proxy
-            val proxyId = proxy?.let { Integer.toHexString(System.identityHashCode(it)) } ?: "none"
-            val caller = Thread.currentThread().stackTrace.firstOrNull { frame ->
-                frame.className != Thread::class.java.name && frame.methodName != "stopRunner"
-            }?.let { frame -> "${frame.className}.${frame.methodName}:${frame.lineNumber}" }
-                ?: "unknown"
-            Logs.i(
-                "ServiceStopTrace serviceId=$serviceId proxyId=$proxyId restart=$restart " +
-                    "state=${data.state} profileId=${proxy?.profile?.id ?: -1L} " +
-                    "hasMessage=${msg != null} caller=$caller"
-            )
+            Logs.i("stop: restart=$restart, ${data.state}, profile ${data.proxy?.profile?.id}")
             if (data.state == State.Stopping) {
                 // the old core now closes off the main thread, so a Stop can arrive in the middle of a restart
                 if (!restart) {
                     data.stopRequested = true
                     data.startRequested = false
                 }
-                Logs.i(
-                    "ServiceStopTrace serviceId=$serviceId proxyId=$proxyId " +
-                        "stage=ignored-already-stopping"
-                )
                 return
             }
             this as Service
@@ -509,108 +456,44 @@ class BaseService {
             data.startRequested = false
             leavePause()
             data.changeState(State.Stopping)
-            val originalMessage = msg
 
             runOnMainDispatcher {
-                var cleanupError: Throwable? = null
-                fun recordCleanupFailure(stage: String, error: Throwable) {
-                    if (cleanupError == null) {
-                        cleanupError = error
-                    } else if (cleanupError !== error) {
-                        cleanupError?.addSuppressed(error)
-                    }
-                    Logs.w(
-                        "ServiceStopTrace serviceId=$serviceId proxyId=$proxyId " +
-                            "stage=$stage failed type=${error.javaClass.name} " +
-                            "message=${error.message}"
-                    )
-                }
-
-                try {
-                    data.connectingJob?.cancelAndJoin() // ensure stop connecting first
-                } catch (error: Throwable) {
-                    recordCleanupFailure("connecting-job-cancel", error)
-                } finally {
-                    data.connectingJob = null
-                }
+                stopStep("start") { data.connectingJob?.cancelAndJoin() } // ensure stop connecting first
+                data.connectingJob = null
 
                 // A start that already came in keeps the notification too, so it needs no second startForeground; so
                 // does a stop behind the kill switch, whose service stays.
                 val switching = restart || data.startRequested
-                val keepNotification = (switching || keepsBlock()) && data.notification != null
-                if (keepNotification) {
-                    if (switching && !pausing) try {
-                        data.notification?.postNotificationTitle(getString(R.string.notification_switching))
-                    } catch (error: Throwable) {
-                        recordCleanupFailure("notification-title", error)
-                    }
-                } else {
-                    try {
-                        data.notification?.destroy()
-                    } catch (error: Throwable) {
-                        recordCleanupFailure("notification-destroy", error)
-                    } finally {
-                        data.notification = null
-                    }
+                if (!switching && !keepsBlock()) {
+                    dropNotification()
+                } else if (switching && !pausing) stopStep("notification title") {
+                    data.notification?.postNotificationTitle(getString(R.string.notification_switching))
                 }
 
-                try {
-                    killProcesses()?.let { recordCleanupFailure("process-cleanup", it) }
-                } catch (error: Throwable) {
-                    recordCleanupFailure("process-cleanup-boundary", error)
-                }
+                stopStep("processes") { killProcesses() }
 
-                val stopInstead = restart && data.stopRequested
+                // A successor that its network paused at once is not the base service any more.
+                val superseded = data.superseded || NetworkActions.holder.let { it != null && it !== this@Interface }
+                val finishRestart = restart && !data.stopRequested && !superseded
                 val startInstead = data.startRequested
                 data.stopRequested = false
                 data.startRequested = false
-                val finishRestart = restart && !stopInstead
                 // A start asked for meanwhile runs in place: on the kept notification or on the one it put up itself.
                 val startInPlace = startInstead || (finishRestart && data.notification != null)
 
                 // Behind the kill switch the notification and the receiver stay until the switch goes off.
                 if (!startInPlace && !trafficBlocked) {
-                    try {
-                        data.notification?.destroy()
-                    } catch (error: Throwable) {
-                        recordCleanupFailure("notification-destroy", error)
-                    } finally {
-                        data.notification = null
-                    }
-                    try {
-                        if (data.closeReceiverRegistered) {
-                            unregisterReceiver(data.receiver)
-                        }
-                    } catch (error: Throwable) {
-                        recordCleanupFailure("receiver-unregister", error)
-                    } finally {
-                        data.closeReceiverRegistered = false
-                    }
+                    dropNotification()
+                    dropReceiver()
                 }
-                if (!startInPlace) PlatformNotifications.cancelWifiRulesInactive(this@Interface)
-                if (!startInPlace && !finishRestart) data.networkWatch.stop()
+                if (!startInPlace && !superseded) PlatformNotifications.cancelWifiRulesInactive(this@Interface)
+                if (!startInPlace && !finishRestart) {
+                    data.networkWatch.stop()
+                    if (!superseded) PackageReplacedReceiver.connectionOn = false
+                }
                 data.proxy = null
-
-                cleanupError?.let { error ->
-                    Logs.w(
-                        "ServiceStopTrace serviceId=$serviceId proxyId=$proxyId " +
-                            "stage=cleanup failed type=${error.javaClass.name} " +
-                            "message=${error.message} suppressed=${error.suppressed.size} " +
-                            "originalMessagePreserved=${originalMessage != null}"
-                    )
-                }
-
-                try {
-                    data.changeState(State.Stopped, originalMessage)
-                } catch (error: Throwable) {
-                    recordCleanupFailure("state-stopped", error)
-                }
-                Logs.i(
-                    "ServiceStopTrace serviceId=$serviceId proxyId=$proxyId " +
-                        "stage=stopped restart=$restart startInstead=$startInstead " +
-                        "hasCleanupError=${cleanupError != null}"
-                )
-                if (!finishRestart) {
+                data.changeState(State.Stopped, msg)
+                if (!finishRestart && !superseded) {
                     DeferredRuleSets.serviceStopped()
                     AutoSelectorRuntime.serviceStopped()
                 }
@@ -623,16 +506,25 @@ class BaseService {
                         else -> stopSelf() // stop the service if nothing has bound to it
                     }
                 } catch (error: Throwable) {
-                    recordCleanupFailure("service-finish", error)
-                    if (startInPlace) {
-                        failRunner("${getString(R.string.service_failed)} ${error.readableMessage}")
-                    }
+                    Logs.w(error)
+                    if (startInPlace) failRunner("${getString(R.string.service_failed)} ${error.readableMessage}")
                 }
             }
         }
 
+        private fun dropNotification() {
+            stopStep("notification") { data.notification?.destroy() }
+            data.notification = null
+        }
+
+        private fun dropReceiver() {
+            if (data.closeReceiverRegistered) stopStep("receiver") { (this as Context).unregisterReceiver(data.receiver) }
+            data.closeReceiverRegistered = false
+        }
+
         /** Stopped behind the kill switch: the service stays in the foreground, its notification says so. */
         private suspend fun holdBlocked() {
+            settleBlock()
             val notification = data.notification ?: createNotification("").also { data.notification = it }
             notification.postBlocking()
         }
@@ -693,6 +585,7 @@ class BaseService {
         fun endPause() {
             if (!data.paused) return
             leavePause()
+            PackageReplacedReceiver.connectionOn = false
             standDown()
             data.binder.stateChanged(State.Stopped, null)
         }
@@ -701,60 +594,34 @@ class BaseService {
         fun standDown() {
             this as Service
             data.networkWatch.stop()
-            data.notification?.destroy()
-            data.notification = null
-            if (data.closeReceiverRegistered) {
-                runCatching { unregisterReceiver(data.receiver) }
-                data.closeReceiverRegistered = false
-            }
+            dropNotification()
+            dropReceiver()
             stopSelf()
         }
 
-        /**
-         * A start that failed: MainActivity keeps showing [message] until the next start, also on a later visit, and
-         * offers the DNS settings with it when [dnsSettings], the Xray geo asset settings when [geoSettings], a start
-         * without the rule-sets when [ruleSets].
-         */
-        fun failRunner(message: String, dnsSettings: Boolean = false, geoSettings: Boolean = false, ruleSets: Boolean = false) {
-            if (data.state != State.Stopping) {
-                if (data.startedByNetwork && data.networkRetries < NETWORK_RETRIES) {
-                    data.networkRetries++
-                    return stopRunner(true)
-                }
-                DataStore.serviceError = message
-                DataStore.serviceErrorDns = dnsSettings
-                DataStore.serviceErrorGeo = geoSettings
-                DataStore.serviceErrorRuleSets = ruleSets
-                if (data.startedByNetwork) PlatformNotifications.networkStartFailed(this as Context)
+        /** A start that failed: MainActivity keeps showing [message] until the next start, also on a later visit. */
+        fun failRunner(message: String, failure: Failure = Failure.OTHER) {
+            // The stop on its way ends this start and knows what comes after it.
+            if (data.state == State.Stopping) return Logs.w(message)
+            if (data.startedByNetwork && data.networkRetries < NETWORK_RETRIES) {
+                data.networkRetries++
+                return stopRunner(true)
             }
+            tryStore {
+                DataStore.serviceError = message
+                DataStore.serviceErrorKind = failure.name
+            }
+            if (data.startedByNetwork) PlatformNotifications.networkStartFailed(this as Context)
             stopRunner(false, message)
         }
-
-        fun persistStats() {
-            // TODO NEW save app stats?
-        }
-
-        // networks
-        var upstreamInterfaceName: String?
 
         suspend fun preInit() {
             // Tracks the underlying network for VpnService.setUnderlyingNetworks only; the
             // "reset on network change" switch is applied by NativeInterface's monitor callback.
             DefaultNetworkListener.start(this) { network ->
-                if (network == null) {
-                    SagerNet.underlyingNetwork = null
-                    DataStore.vpnService?.updateUnderlyingNetwork()
-                    return@start
-                }
-                SagerNet.connectivity.getLinkProperties(network)?.also { link ->
-                    SagerNet.underlyingNetwork = network
-                    DataStore.vpnService?.updateUnderlyingNetwork()
-                    val oldName = upstreamInterfaceName
-                    if (oldName != link.interfaceName) {
-                        Logs.d("Network changed: $oldName -> ${link.interfaceName}")
-                        upstreamInterfaceName = link.interfaceName
-                    }
-                }
+                if (network != null && SagerNet.connectivity.getLinkProperties(network) == null) return@start
+                SagerNet.underlyingNetwork = network
+                DataStore.vpnService?.updateUnderlyingNetwork()
             }
         }
 
@@ -782,6 +649,8 @@ class BaseService {
         fun onNoProfile() {}
 
         fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+            // Android starts an always-on VPN whatever runs here; two cores would fight over the ports.
+            DataStore.baseService?.takeIf { it !== this }?.stopRunner()
             DataStore.baseService = this
 
             when (data.state) {
@@ -814,6 +683,7 @@ class BaseService {
             PlatformNotifications.cancelNetworkStartFailed(this)
             // Before this start's notification: a paused service of another mode shares its id and removes it.
             NetworkActions.holder?.takeIf { it !== this }?.endPause()
+            PackageReplacedReceiver.connectionOn = true
             val decision = NetworkActions.decide(this, origin)
             if (decision != null && NetworkActions.commit(decision)) data.binder.selectionChanged(decision.selected)
             if (decision?.pause == true) return pauseOn(decision.network)
@@ -838,6 +708,11 @@ class BaseService {
             clearServiceError()
             // Before this start's notification: a VpnService held by the kill switch shares its id and removes it.
             killSwitchBeforeStart()
+            // Connecting counts as running, and no longer as what ran before; the config's build stores them again.
+            tryStore {
+                DataStore.currentProfile = profile.id
+                DataStore.runningProfiles = emptyList()
+            }
             data.changeState(State.Connecting)
             // startForeground before anything can stop the service (see the link above).
             val title = ServiceNotification.genTitle(profile)
@@ -852,10 +727,6 @@ class BaseService {
                     delay(data.networkRetries * NETWORK_RETRY_STEP_MS)
                     preInit()
                     withContext(coreDispatcher) { proxy.init() }
-                    DataStore.currentProfile = profile.id
-                    DataStore.runningProfiles = proxy.config.involvedProfileIds.map { it.toString() }
-                    DataStore.runningRouteId = proxy.routeId
-
                     withContext(coreDispatcher) { startProcesses() }
                     data.changeState(State.Connected)
                     data.startsFor(network = false)
@@ -863,24 +734,22 @@ class BaseService {
 
                     lateInit()
                 } catch (_: CancellationException) { // if the job was cancelled, it is canceller's responsibility to call stopRunner
-                } catch (_: UnknownHostException) {
-                    failRunner(getString(R.string.invalid_server))
                 } catch (exc: LocalDnsFailedException) {
                     failRunner(
                         if (exc.servers.isEmpty()) getString(R.string.local_dns_failed_system)
                         else getString(R.string.local_dns_failed, exc.servers),
-                        dnsSettings = true,
+                        Failure.DNS,
                     )
                 } catch (exc: RuleSetDownloadFailedException) {
                     failRunner(
                         getString(R.string.rule_set_deferred_failed, DeferredRuleSets.describe(exc.readableMessage)),
-                        ruleSets = true,
+                        Failure.RULE_SETS,
                     )
                 } catch (exc: XrayGeoAssets.DownloadException) {
                     failRunner(
                         if (exc.fetchable) getString(R.string.xray_geo_start_download_failed, exc.readableMessage)
                         else exc.readableMessage,
-                        geoSettings = true,
+                        Failure.GEO,
                     )
                 } catch (exc: Throwable) {
                     // gomobile surfaces Go errors as go.Universe$proxyerror: message only, no stack worth logging
@@ -891,7 +760,7 @@ class BaseService {
                     }
                     val geoFailure = XrayGeoAssets.describeFailure(exc.readableMessage, profile.displayName())
                     if (geoFailure != null) {
-                        failRunner(geoFailure, geoSettings = true)
+                        failRunner(geoFailure, Failure.GEO)
                     } else {
                         failRunner("${getString(R.string.service_failed)} ${exc.readableMessage}")
                     }
@@ -940,12 +809,26 @@ class BaseService {
         }
 
         private fun clearServiceError() {
-            if (DataStore.serviceError.isEmpty()) return
-            DataStore.serviceError = ""
-            DataStore.serviceErrorDns = false
-            DataStore.serviceErrorGeo = false
-            DataStore.serviceErrorRuleSets = false
+            if (DataStore.serviceError.isNotEmpty()) tryStore { DataStore.serviceError = "" }
         }
     }
 
+}
+
+/** A write the service goes on without: the app's other process may write for longer than SQLite waits. */
+internal inline fun tryStore(write: () -> Unit) {
+    try {
+        write()
+    } catch (e: SQLiteException) {
+        Logs.w(e)
+    }
+}
+
+/** One step of a stop: a failure is logged and never keeps the next step from running. */
+internal inline fun stopStep(name: String, block: () -> Unit) {
+    try {
+        block()
+    } catch (e: Throwable) {
+        Logs.w("stop: $name failed", e)
+    }
 }

@@ -39,12 +39,14 @@
                         android:padding="8dp">
 
                         <HorizontalScrollView
+                            android:id="@+id/modes"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="4dp"
                             android:fadingEdgeLength="24dp"
                             android:requiresFadingEdge="horizontal"
-                            android:scrollbars="none">
+                            android:scrollbars="none"
+                            android:visibility="gone">
 
                             <com.google.android.material.chip.ChipGroup
                                 android:id="@+id/bypassGroup"
@@ -102,7 +104,8 @@
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:checkable="false"
-                                    android:text="@string/auto_select_proxy_apps" />
+                                    android:text="@string/auto_select_proxy_apps"
+                                    android:visibility="gone" />
 
                             </LinearLayout>
 

@@ -62,20 +62,6 @@ class XrayVlessSettingsActivity : BindingSettingsActivity<XrayVless>() {
         pbm.text("$STREAM.xhttp.path")
         pbm.text("$STREAM.xhttp.mode")
         pbm.text("$STREAM.xhttp.headers")
-        pbm.text("$STREAM.xhttp.xPaddingBytes")
-        pbm.bool("$STREAM.xhttp.noGRPCHeader")
-        pbm.bool("$STREAM.xhttp.noSSEHeader")
-        pbm.text("$STREAM.xhttp.scMaxEachPostBytes")
-        pbm.text("$STREAM.xhttp.scMinPostsIntervalMs")
-        pbm.int("$STREAM.xhttp.scMaxBufferedPosts")
-        pbm.text("$STREAM.xhttp.scStreamUpServerSecs")
-        pbm.text("$STREAM.xhttp.maxConcurrency")
-        pbm.text("$STREAM.xhttp.maxConnections")
-        pbm.text("$STREAM.xhttp.cMaxReuseTimes")
-        pbm.text("$STREAM.xhttp.hMaxRequestTimes")
-        pbm.text("$STREAM.xhttp.hMaxReusableSecs")
-        pbm.int("$STREAM.xhttp.hKeepAlivePeriod")
-        pbm.text("$STREAM.xhttp.downloadSettings")
 
         for ((name, _) in XrayKcp.VALUES) pbm.int("$STREAM.kcp.$name")
         pbm.text("$STREAM.xdnsResolvers.lines", XDNS_RESOLVERS)
@@ -87,8 +73,8 @@ class XrayVlessSettingsActivity : BindingSettingsActivity<XrayVless>() {
         pbm.text(S3_BUCKET)
         pbm.bool(S3_PATH_STYLE)
         pbm.text("$STREAM.xdrive.frontAddress")
-        pbm.int(XDRIVE_FRONT_PORT)
-        for ((name, _) in XrayXDrive.TUNING) pbm.int("$STREAM.xdrive.$name")
+        pbm.int(XDRIVE_FRONT_PORT, blankZero = true)
+        for ((name, _) in XrayXDrive.TUNING) pbm.int("$STREAM.xdrive.$name", blankZero = true)
 
         pbm.text("$STREAM.tls.serverName")
         pbm.text("$STREAM.tls.alpn")
@@ -107,6 +93,9 @@ class XrayVlessSettingsActivity : BindingSettingsActivity<XrayVless>() {
 
         XrayMuxBlock.bind(pbm)
 
+        jsonObjectText(XHTTP_DOWNLOAD, { streamSetting.xhttp.extra.obj("downloadSettings") }, {
+            streamSetting.xhttp.extra.run { if (it.isEmpty()) remove("downloadSettings") else set("downloadSettings", it) }
+        })
         // dialog_edit_profile_xray.cpp: the editor keeps the finalmask in the spellings Xray reads now.
         jsonObjectText(FINALMASK, { streamSetting.finalmask.copy().also { upgradeXrayFinalmask(it) } }, {
             streamSetting.finalmask = it.also { upgradeXrayFinalmask(it) }
@@ -115,20 +104,20 @@ class XrayVlessSettingsActivity : BindingSettingsActivity<XrayVless>() {
     }
 
     // dialog_edit_profile_xdrive.cpp: one secrets list backs the Google Drive rows, the S3 rows and the template's
-    // list, and an unset port or tuning value shows as the Xray default; so does an mKCP value at its default.
+    // list; an mKCP value at its default shows as empty.
     override fun XrayVless.writeUnboundToCache() {
         val store = DataStore.profileCacheStore
         val secrets = streamSetting.xdrive.secrets
         GOOGLE_DRIVE_SECRETS.forEachIndexed { i, key -> store.putString(key, secrets.getOrElse(i) { "" }) }
         S3_SECRETS.forEachIndexed { i, key -> store.putString(key, secrets.getOrElse(i) { "" }) }
         store.putString(XDRIVE_SECRETS, secrets.joinToString("\n"))
-        for (key in listOf(XDRIVE_FRONT_PORT) + XrayXDrive.TUNING.map { "$STREAM.xdrive.${it.first}" }) {
-            if (store.getString(key)?.trim() == "0") store.putString(key, "")
-        }
         for ((name, property) in XrayKcp.VALUES) {
             if (property.get(streamSetting.kcp) == XrayKcp.DEFAULTS[name]) store.putString("$STREAM.kcp.$name", "")
         }
         xdnsResolverList.write(streamSetting.xdnsResolvers.ipListId)
+        for (name in XHTTP_TEXTS) store.putString(xhttpRow(name), streamSetting.xhttp.text(name))
+        for (name in XHTTP_NUMBERS) store.putString(xhttpRow(name), streamSetting.xhttp.text(name).ifEmpty { "0" })
+        for (name in XHTTP_FLAGS) store.putBoolean(xhttpRow(name), streamSetting.xhttp.extra.bool(name))
     }
 
     override fun XrayVless.readUnboundFromCache() {
@@ -137,15 +126,11 @@ class XrayVlessSettingsActivity : BindingSettingsActivity<XrayVless>() {
             if (cached("$STREAM.kcp.$name").isEmpty()) property.set(streamSetting.kcp, XrayKcp.DEFAULTS.getValue(name))
         }
         streamSetting.xdnsResolvers.ipListId = xdnsResolverList.read()
+        val store = DataStore.profileCacheStore
+        for (name in XHTTP_TEXTS + XHTTP_NUMBERS) streamSetting.xhttp.set(name, store.getString(xhttpRow(name)).orEmpty())
+        for (name in XHTTP_FLAGS) streamSetting.xhttp.set(name, store.getBoolean(xhttpRow(name), false))
         if (normalizeXrayNetwork(streamSetting.network) != "xdrive") return
         val xdrive = streamSetting.xdrive
-        // saveXrayXDrive trims these: a pasted folder ID with a trailing space would find nothing on the Drive
-        xdrive.service = xdrive.service.trim()
-        xdrive.remoteFolder = xdrive.remoteFolder.trim()
-        xdrive.s3Endpoint = xdrive.s3Endpoint.trim()
-        xdrive.s3Region = xdrive.s3Region.trim()
-        xdrive.s3Bucket = xdrive.s3Bucket.trim()
-        xdrive.frontAddress = xdrive.frontAddress.trim()
         xdrive.secrets = secretsFromUi(xdrive.service, xdrive.secrets)
     }
 
@@ -241,7 +226,6 @@ class XrayVlessSettingsActivity : BindingSettingsActivity<XrayVless>() {
         ScannerUi.bindFindResolvers(this@XrayVlessSettingsActivity, this)
 
         // dialog_edit_profile_xdrive.cpp updateXrayXDriveControls
-        findPreference<ListPreference>(XDRIVE_SERVICE)?.keepUnlistedValue()
         onMenu(XDRIVE_SERVICE) { service ->
             setVisible(service == "google-drive", *GOOGLE_DRIVE_SECRETS)
             setVisible(service == "s3", S3_ENDPOINT, S3_REGION, S3_BUCKET, S3_PATH_STYLE, *S3_SECRETS)
@@ -265,20 +249,12 @@ class XrayVlessSettingsActivity : BindingSettingsActivity<XrayVless>() {
             reality?.isVisible = security == "reality"
         }
 
-        // dialog_edit_profile_xray.cpp, edit_xrayvless.cpp: a stored value the menu lacks is shown, and flagged by
-        // validate, instead of being rewritten on save; a flow matching an entry but for case is canonicalised.
-        findPreference<ListPreference>("$STREAM.security")?.keepUnlistedValue()
-        val flowMenu = findPreference<ListPreference>("flow")
-        if (flowMenu != null) {
-            val flow = flowMenu.value.orEmpty().trim()
-            val listed = flowMenu.entryValues.firstOrNull { it.toString().equals(flow, ignoreCase = true) }?.toString()
-            if (listed != null) {
-                if (listed != flowMenu.value) flowMenu.value = listed
-            } else if (flow.equals("none", ignoreCase = true)) {
-                flowMenu.value = ""
-            } else {
-                flowMenu.keepUnlistedValue()
-            }
+        // edit_xrayvless.cpp: a flow matching an entry but for case is canonicalised.
+        findPreference<ListPreference>("flow")?.let { menu ->
+            val flow = menu.value.orEmpty().trim()
+            val listed = menu.entryValues.firstOrNull { it.toString().equals(flow, ignoreCase = true) }?.toString()
+            if (listed != null) menu.value = listed
+            else if (flow.equals("none", ignoreCase = true)) menu.value = ""
         }
     }
 
@@ -311,9 +287,10 @@ class XrayVlessSettingsActivity : BindingSettingsActivity<XrayVless>() {
         if (section != null) {
             rest = rest.substringAfter('.', "")
             if (section == "xhttp") {
-                rest = rest.removePrefix("extra.").removePrefix("xmux.")
+                rest = rest.removePrefix("extra.")
                 // the download leg's address, port and network are all edited in its JSON row
-                if (rest.startsWith("downloadSettings", ignoreCase = true)) rest = "downloadSettings"
+                if (rest.startsWith("downloadSettings")) return XHTTP_DOWNLOAD
+                if (rest in XHTTP_TEXTS || rest in XHTTP_NUMBERS) return xhttpRow(rest)
             }
             rest = "$section.$rest"
         }
@@ -393,6 +370,17 @@ class XrayVlessSettingsActivity : BindingSettingsActivity<XrayVless>() {
         private const val FINALMASK = "$STREAM.finalmask"
         private const val XDNS_RESOLVERS = "$STREAM.xdnsResolvers"
         private const val XDNS_RESOLVER_LIST = "$STREAM.xdnsResolverList"
+        private const val XHTTP_DOWNLOAD = "$STREAM.xhttp.downloadSettings"
+
+        /** The XHTTP settings with a row, by their name in the extra object. */
+        private val XHTTP_TEXTS = listOf(
+            "xPaddingBytes", "scMaxEachPostBytes", "scMinPostsIntervalMs", "scStreamUpServerSecs", "xmux.maxConcurrency",
+            "xmux.maxConnections", "xmux.cMaxReuseTimes", "xmux.hMaxRequestTimes", "xmux.hMaxReusableSecs",
+        )
+        private val XHTTP_NUMBERS = listOf("scMaxBufferedPosts", "xmux.hKeepAlivePeriod")
+        private val XHTTP_FLAGS = listOf("noGRPCHeader", "noSSEHeader")
+
+        private fun xhttpRow(name: String) = "$STREAM.xhttp." + name.removePrefix("xmux.")
 
         /** No fields of their own: secrets[0..2] while the service is google-drive. */
         private val GOOGLE_DRIVE_SECRETS = arrayOf(

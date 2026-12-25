@@ -3,12 +3,12 @@ package io.nekohasekai.sagernet.database.backup
 import android.database.DatabaseErrorHandler
 import android.database.sqlite.SQLiteDatabase
 import io.nekohasekai.sagernet.BuildConfig
-import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.MarkerEntity
 import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.database.SettingsRegistry
+import io.nekohasekai.sagernet.database.SettingsRegistry.Scope
 import io.nekohasekai.sagernet.database.backup.DesktopSchema.GROUPS
 import io.nekohasekai.sagernet.database.backup.DesktopSchema.GROUPS_ORDER
 import io.nekohasekai.sagernet.database.backup.DesktopSchema.IP_LISTS
@@ -36,32 +36,17 @@ import java.util.concurrent.Callable
  */
 object BackupExport {
 
-    /** The parts to write. */
-    data class Selection(
-        val profiles: Boolean,
-        val routes: Boolean,
-        val settings: Boolean,
-        val ipLists: Boolean = false,
-    ) {
-        fun any(): Boolean = profiles || routes || settings || ipLists
-    }
-
-    /** Writes the backup to [out]: the database entry and nothing else. */
-    fun write(selection: Selection, out: OutputStream) {
-        if (!selection.any()) error(app.getString(R.string.backup_select_part))
+    /** Writes the backup of [parts] to [out]: the database entry and nothing else. */
+    fun write(parts: ThrBackup.Parts, out: OutputStream) {
+        if (!parts.any()) error(app.getString(R.string.backup_select_part))
         BackupTemp.cleanStale()
         val temp = BackupTemp.newFile(BackupTemp.EXPORT)
         try {
-            buildDatabase(temp, selection)
-            val parts = ThrBackup.Parts(
-                profiles = selection.profiles, routes = selection.routes, settings = selection.settings,
-                ipLists = selection.ipLists,
-            )
-            val files = mapOf(ThrBackup.DATABASE to ThrBackup.Payload.FromFile(temp))
+            buildDatabase(temp, parts)
             val meta = ThrBackup.androidMeta(
                 parts, BuildConfig.VERSION_NAME, DataStore.deviceId, DataStore.effectiveDeviceName()
             )
-            ThrBackup.write(out, meta, files)
+            ThrBackup.write(out, meta, temp)
         } finally {
             BackupTemp.delete(temp)
         }
@@ -86,7 +71,7 @@ object BackupExport {
         val counters = HashMap<String, Long>()
     }
 
-    private fun buildDatabase(file: File, selection: Selection) {
+    private fun buildDatabase(file: File, selection: ThrBackup.Parts) {
         val db = SQLiteDatabase.openDatabase(
             file.path, null, SQLiteDatabase.CREATE_IF_NECESSARY or SQLiteDatabase.NO_LOCALIZED_COLLATORS,
             DatabaseErrorHandler { }
@@ -113,7 +98,7 @@ object BackupExport {
     }
 
     /** Everything read in one SagerDatabase transaction, so the parts agree with each other. */
-    private fun snapshot(selection: Selection, desktopColumns: Map<String, List<String>>): Snapshot =
+    private fun snapshot(selection: ThrBackup.Parts, desktopColumns: Map<String, List<String>>): Snapshot =
         SagerDatabase.instance.runInTransaction(Callable {
             val live = SagerDatabase.instance.openHelper.writableDatabase
             val s = Snapshot()
@@ -206,8 +191,7 @@ object BackupExport {
         profileIds: Set<Long>,
         routes: List<Pair<Long, Boolean>>,
     ): Map<String, String> {
-        val out = LinkedHashMap<String, String>()
-        for ((key, value) in stored) if (key !in SettingsRegistry.DEVICE_LOCAL_KEYS) out[key] = value
+        val out = LinkedHashMap(stored - SettingsRegistry.keys(Scope.Device))
         fun id(key: String): Long? = stored[key]?.trim()?.toLongOrNull()
 
         val group = id(SettingsRegistry.CURRENT_GROUP.key)?.takeIf { it in groupIds } ?: groupIds.firstOrNull()
@@ -218,14 +202,13 @@ object BackupExport {
             ?: usable.firstOrNull() ?: routes.firstOrNull()?.first
         if (route != null) out[SettingsRegistry.CURRENT_ROUTE_ID.key] = route.toString()
 
-        val remember = listOf(Key.PROFILE_ID, Key.PROFILE_CURRENT, REMEMBER_ID).firstNotNullOfOrNull { key ->
-            id(key)?.takeIf { it in profileIds }
-        } ?: DesktopSchema.NO_PROFILE_ID
+        val remember = listOf(SettingsRegistry.PROFILE_ID.key, SettingsRegistry.PROFILE_CURRENT.key, REMEMBER_ID)
+            .firstNotNullOfOrNull { key -> id(key)?.takeIf { it in profileIds } } ?: DesktopSchema.NO_PROFILE_ID
         out[REMEMBER_ID] = remember.toString()
         return out
     }
 
-    private fun fill(db: SQLiteDatabase, s: Snapshot, selection: Selection) {
+    private fun fill(db: SQLiteDatabase, s: Snapshot, selection: ThrBackup.Parts) {
         db.execSQL(
             "INSERT INTO entity_ids (profile_last_id, group_last_id, route_profile_last_id, otp_profile_last_id, " +
                 "ip_list_last_id, ip_scan_last_id) VALUES (?, ?, ?, 0, ?, ?)",
@@ -282,7 +265,7 @@ object BackupExport {
     }
 
     /** R10 §8.7 step 5: what the desktop assumes but never checks (a groups_order row without its group crashes it). */
-    private fun verify(db: SQLiteDatabase, selection: Selection) {
+    private fun verify(db: SQLiteDatabase, selection: ThrBackup.Parts) {
         fun zero(what: String, sql: String) {
             val n = db.longQuery(sql) ?: 0L
             check(n == 0L) { "backup check failed: $what ($n)" }

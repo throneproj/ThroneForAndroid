@@ -115,7 +115,7 @@ class RuleSetPickerActivity : ThemedActivity() {
     @Suppress("NotifyDataSetChanged")
     private fun rebuild() {
         val query = binding.search.text?.toString()?.trim().orEmpty()
-        val extra = selected.map { rowOf(it) }.filter { it.kind != Kind.KNOWN }
+        val extra = selected.filter { it !in catalog.names() }.map { rowOf(it) }
             .sortedBy { if (it.kind == Kind.UNKNOWN) 0 else 1 }
             .filter { query.isEmpty() || it.entry.contains(query, true) }
         val matches = catalog.search(query, Int.MAX_VALUE).map { (name, url) -> Row(name, RuleSetLabels.source(url), Kind.KNOWN) }

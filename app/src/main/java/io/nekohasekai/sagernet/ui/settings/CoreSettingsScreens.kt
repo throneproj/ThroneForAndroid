@@ -18,17 +18,14 @@ import io.nekohasekai.sagernet.database.SettingValidators
 import io.nekohasekai.sagernet.database.SettingsRegistry
 import io.nekohasekai.sagernet.database.preference.EditTextPreferenceModifiers
 import io.nekohasekai.sagernet.database.preference.OnPreferenceDataStoreChangeListener
-import io.nekohasekai.sagernet.ktx.needReload
-import io.nekohasekai.sagernet.ktx.needRestart
 import io.nekohasekai.sagernet.ktx.runOnIoDispatcher
 import io.nekohasekai.sagernet.outbound.OutboundChecks
 import io.nekohasekai.sagernet.outbound.common.QuicChecks
 import io.nekohasekai.sagernet.outbound.common.TlsChecks
-import io.nekohasekai.sagernet.ui.GroupSettingsActivity
 import io.nekohasekai.sagernet.ui.MainActivity
 import io.nekohasekai.sagernet.ui.profile.MuxBlock
 import io.nekohasekai.sagernet.ui.profile.XrayMuxBlock
-import io.nekohasekai.sagernet.ui.profile.keepUnlistedValue
+import io.nekohasekai.sagernet.ui.profile.passwordSummary
 import io.nekohasekai.sagernet.ui.test.ServiceCheckSelector
 import io.nekohasekai.sagernet.validation.Empty
 import io.nekohasekai.sagernet.validation.Validation
@@ -37,7 +34,7 @@ import io.nekohasekai.sagernet.widget.ExitIp
 import moe.matsuri.nb4a.ui.LongClickListPreference
 import moe.matsuri.nb4a.ui.SimpleMenuPreference
 import moe.matsuri.nb4a.ui.UrlTestPreference
-import kotlin.math.abs
+import kotlin.reflect.KMutableProperty0
 
 /**
  * Preset Settings: the globals a profile inherits unless it sets its own (multiplex, TLS fragment, TLS tricks, uTLS,
@@ -46,12 +43,6 @@ import kotlin.math.abs
 class PresetSettingsFragment : SettingsScreenFragment(R.xml.settings_presets) {
 
     override fun bind() {
-        reloadOn(
-            SettingsRegistry.MUX_DEFAULT_ON.key, SettingsRegistry.MUX_PROTOCOL.key, SettingsRegistry.MUX_PADDING.key,
-            SettingsRegistry.XRAY_MUX_DEFAULT_ON.key, SettingsRegistry.XRAY_MUX_XUDP_PROXY_UDP443.key,
-            SettingsRegistry.FRAGMENT_DEFAULT_METHOD.key, SettingsRegistry.TLS_TRICKS_DEFAULT_ON.key,
-            SettingsRegistry.UTLS_FINGERPRINT.key, SettingsRegistry.QUIC_DISABLE_PATH_MTU_DISCOVERY.key,
-        )
         bindSingBoxMux()
         bindXrayMux()
 
@@ -79,11 +70,8 @@ class PresetSettingsFragment : SettingsScreenFragment(R.xml.settings_presets) {
         syncFragment(DataStore.fragmentImplementation)
         implementation.setOnPreferenceChangeListener { _, newValue ->
             syncFragment(newValue as String)
-            needReload()
             true
         }
-        // the desktop combo is editable, so a restored fingerprint may be one the menu does not list
-        pref<SimpleMenuPreference>(SettingsRegistry.UTLS_FINGERPRINT.key).keepUnlistedValue()
         validation.bind(SettingsRegistry.UTLS_FINGERPRINT.key, TlsChecks::singBoxFingerprint)
 
         for (key in listOf(SettingsRegistry.H2_IDLE_TIMEOUT.key, SettingsRegistry.H2_KEEP_ALIVE_PERIOD.key)) {
@@ -131,7 +119,6 @@ class PresetSettingsFragment : SettingsScreenFragment(R.xml.settings_presets) {
         sync()
         mode.setOnPreferenceChangeListener { _, newValue ->
             sync(modeValue = newValue as String)
-            needReload()
             true
         }
         brutal.setOnPreferenceChangeListener { _, newValue ->
@@ -143,7 +130,6 @@ class PresetSettingsFragment : SettingsScreenFragment(R.xml.settings_presets) {
             brutalOn = on
             sync()
             validation.refresh()
-            needReload()
             true
         }
         MuxBlock.modeSummary(this, mode.key)
@@ -192,7 +178,7 @@ class TestingSettingsFragment : SettingsScreenFragment(R.xml.settings_testing) {
     override fun bind() {
         bindUrlTest()
         gateText(
-            SettingsRegistry.DIRECT_TEST_URL.key, Validation.Rules.url(SettingChecks.HTTP), reload = false,
+            SettingsRegistry.DIRECT_TEST_URL.key, Validation.Rules.url(SettingChecks.HTTP),
             invalid = R.string.speed_test_url_invalid,
         ) { it.isEmpty() || SpeedTestSettings.isValidHttpUrl(it) }
         pref<EditTextPreference>(SettingsRegistry.DIRECT_TEST_URL.key).summaryProvider =
@@ -203,11 +189,9 @@ class TestingSettingsFragment : SettingsScreenFragment(R.xml.settings_testing) {
             if (newValue == false) ExitIp.clear()
             true
         }
-        // A newer desktop's service id stays stored (it runs as "auto" here) instead of being replaced by the menu.
-        pref<SimpleMenuPreference>(SettingsRegistry.EXIT_LOOKUP_PROVIDER.key).keepUnlistedValue()
 
         // Only the URL test treats 0 as its default; the download/upload test would time out at once.
-        gateInt(SettingsRegistry.SPEED_TEST_TIMEOUT_MS.key, { SettingChecks.millis(it, 5000, zeroIsDefault = false) }, reload = false)
+        gateInt(SettingsRegistry.SPEED_TEST_TIMEOUT_MS.key, { SettingChecks.millis(it, 5000, zeroIsDefault = false) })
 
         val simpleUrl = pref<EditTextPreference>(SettingsRegistry.SIMPLE_DL_URL.key)
         simpleUrl.setOnBindEditTextListener { editText ->
@@ -215,7 +199,7 @@ class TestingSettingsFragment : SettingsScreenFragment(R.xml.settings_testing) {
             editText.setSingleLine()
         }
         gateText(
-            simpleUrl.key, Validation.Rules.url(SettingChecks.HTTP, Empty.Required), reload = false,
+            simpleUrl.key, Validation.Rules.url(SettingChecks.HTTP, Empty.Required),
             invalid = R.string.speed_test_url_invalid, valid = SpeedTestSettings::isValidHttpUrl,
         )
         simpleUrl.isEnabled = DataStore.speedTestMode == SpeedTestSettings.SIMPLE_DOWNLOAD
@@ -288,10 +272,6 @@ class CoreSettingsFragment : SettingsScreenFragment(R.xml.settings_core) {
         DataStore.configurationStore.registerChangeListener(skipCertListener)
         val logLevel = pref<LongClickListPreference>(SettingsRegistry.LOG_LEVEL.key)
         logLevel.dialogLayoutResource = R.layout.layout_loglevel_help
-        logLevel.setOnPreferenceChangeListener { _, _ ->
-            needRestart()
-            true
-        }
         logLevel.setOnLongClickListener {
             if (context == null) return@setOnLongClickListener true
             val view = EditText(context).apply {
@@ -304,123 +284,65 @@ class CoreSettingsFragment : SettingsScreenFragment(R.xml.settings_core) {
                 .setView(view)
                 .setPositiveButton(android.R.string.ok) { _, _ ->
                     DataStore.logBufSize = view.text.toString().toIntOrNull()?.takeIf { it > 0 }
-                        ?.coerceIn(moe.matsuri.nb4a.utils.CoreLog.MIN_SIZE_KB, moe.matsuri.nb4a.utils.CoreLog.MAX_SIZE_KB) ?: 50
-                    needRestart()
+                        ?.coerceIn(moe.matsuri.nb4a.utils.CoreLog.MIN_SIZE_KB, moe.matsuri.nb4a.utils.CoreLog.MAX_SIZE_KB) ?: 0
                 }
                 .setNegativeButton(android.R.string.cancel, null)
                 .show()
             true
         }
 
-        reloadOn(
-            SettingsRegistry.XRAY_LOG_LEVEL.key, SettingsRegistry.ENABLE_STATS.key, SettingsRegistry.SKIP_CERT.key,
-            SettingsRegistry.USE_MOZILLA_CERTS.key, SettingsRegistry.XRAY_USE_SYSTEM_CA.key,
-            SettingsRegistry.NTP_OUTBOUND.key,
-        )
-
         bindClashApi()
         bindApiDashboard()
         bindNtp()
     }
 
-    /** core_box_clash_api is one sign-encoded port: at most 0 is off, the magnitude is kept while off. */
+    /** [bindSigned] for an API port; the switch refuses one that another listener uses. */
+    private fun bindApiPort(
+        switchKey: String, portKey: String, setting: String, port: KMutableProperty0<Int>, fallback: Int,
+        listener: SettingsRegistry.Listener, rows: List<Preference>, changed: () -> Unit = {},
+    ) {
+        bindSigned(
+            switchKey, portKey, port, fallback, SettingChecks.listenPort(listener), rows,
+            { switch, number -> refusedByPorts(switch, setting to number.toString()) }, changed,
+        ).apply {
+            summaryProvider = EditTextPreference.SimpleSummaryProvider.getInstance()
+            setOnBindEditTextListener(EditTextPreferenceModifiers.Port)
+        }
+    }
+
     private fun bindClashApi() {
-        val enabled = pref<SwitchPreference>(KEY_CLASH_ENABLED)
-        val port = pref<EditTextPreference>(KEY_CLASH_PORT)
         val listen = pref<EditTextPreference>(SettingsRegistry.CORE_BOX_CLASH_LISTEN_ADDR.key)
         val secret = pref<EditTextPreference>(SettingsRegistry.CORE_BOX_CLASH_API_SECRET.key)
-        fun portValue() = abs(DataStore.coreBoxClashApi).takeIf { it > 0 } ?: -SettingsRegistry.CORE_BOX_CLASH_API.default
-        fun sync(on: Boolean) {
-            port.isEnabled = on
-            listen.isEnabled = on
-            secret.isEnabled = on
-        }
-
-        enabled.isChecked = DataStore.clashApiEnabled
-        port.text = portValue().toString()
-        port.summaryProvider = EditTextPreference.SimpleSummaryProvider.getInstance()
-        port.setOnBindEditTextListener(EditTextPreferenceModifiers.Port)
-        secret.summaryProvider = GroupSettingsActivity.PasswordSummaryProvider
-        sync(enabled.isChecked)
-
-        enabled.setOnPreferenceChangeListener { _, newValue ->
-            val on = newValue as Boolean
-            if (on && refusedByPorts(enabled, SettingsRegistry.CORE_BOX_CLASH_API.key to portValue().toString())) {
-                return@setOnPreferenceChangeListener false
-            }
-            DataStore.coreBoxClashApi = if (on) portValue() else -portValue()
-            sync(on)
-            needReload()
-            true
-        }
-        port.setOnPreferenceChangeListener { _, newValue ->
-            val value = newValue?.toString()?.trim()?.toIntOrNull()
-            if (value == null || !SettingValidators.isPort(value)) {
-                toast(R.string.invalid_port, newValue?.toString().orEmpty())
-                return@setOnPreferenceChangeListener false
-            }
-            DataStore.coreBoxClashApi = if (enabled.isChecked) value else -value
-            needReload()
-            true
-        }
-        validation.bind(port.key, SettingChecks.listenPort(SettingsRegistry.Listener.CLASH_API)).gate()
+        val setting = SettingsRegistry.CORE_BOX_CLASH_API
+        bindApiPort(
+            KEY_CLASH_ENABLED, KEY_CLASH_PORT, setting.key, DataStore::coreBoxClashApi, -setting.default,
+            SettingsRegistry.Listener.CLASH_API, listOf(listen, secret),
+        )
+        passwordSummary(secret.key)
         // Empty listens on the loopback address, as the desktop's placeholder says.
         gateText(listen.key, Validation.Rules.host(Empty.Allowed))
         listen.summaryProvider = DefaultSummaryProvider(SettingsRegistry.LOOPBACK_ADDRESS)
-        checkText(secret.key, R.string.invalid_value) { true }
+        checkText(secret.key)
     }
 
     /**
-     * core_box_api_port, sign-encoded like core_box_clash_api; it also shows the dashboard in the drawer. The secret is
-     * never stored empty (sing-box reads that as no authentication): clearing it makes a new random one.
+     * core_box_api_port also shows the dashboard in the drawer. The secret is never stored empty (sing-box reads that as
+     * no authentication): clearing it makes a new random one.
      */
     private fun bindApiDashboard() {
-        val enabled = pref<SwitchPreference>(KEY_API_ENABLED)
-        val port = pref<EditTextPreference>(KEY_API_PORT)
         val secret = pref<EditTextPreference>(SettingsRegistry.CORE_BOX_API_SECRET.key)
-        fun portValue() =
-            abs(DataStore.coreBoxApiPort).takeIf { it > 0 } ?: DataStore.userPortDefault(SettingsRegistry.CORE_BOX_API_PORT)
-        fun sync(on: Boolean) {
-            port.isEnabled = on
-            secret.isEnabled = on
-        }
-
-        enabled.isChecked = DataStore.apiDashboardEnabled
-        port.text = portValue().toString()
-        port.summaryProvider = EditTextPreference.SimpleSummaryProvider.getInstance()
-        port.setOnBindEditTextListener(EditTextPreferenceModifiers.Port)
+        val setting = SettingsRegistry.CORE_BOX_API_PORT
+        bindApiPort(
+            KEY_API_ENABLED, KEY_API_PORT, setting.key, DataStore::coreBoxApiPort, DataStore.userPortDefault(setting),
+            SettingsRegistry.Listener.BOX_API, listOf(secret),
+        ) { (activity as? MainActivity)?.refreshNavMenu(DataStore.apiDashboardEnabled) }
         secret.text = DataStore.coreBoxApiSecret
-        secret.summaryProvider = GroupSettingsActivity.PasswordSummaryProvider
-        sync(enabled.isChecked)
-
-        enabled.setOnPreferenceChangeListener { _, newValue ->
-            val on = newValue as Boolean
-            if (on && refusedByPorts(enabled, SettingsRegistry.CORE_BOX_API_PORT.key to portValue().toString())) {
-                return@setOnPreferenceChangeListener false
-            }
-            DataStore.coreBoxApiPort = if (on) portValue() else -portValue()
-            sync(on)
-            (activity as? MainActivity)?.refreshNavMenu(on)
-            needReload()
-            true
-        }
-        port.setOnPreferenceChangeListener { _, newValue ->
-            val value = newValue?.toString()?.trim()?.toIntOrNull()
-            if (value == null || !SettingValidators.isPort(value)) {
-                toast(R.string.invalid_port, newValue?.toString().orEmpty())
-                return@setOnPreferenceChangeListener false
-            }
-            DataStore.coreBoxApiPort = if (enabled.isChecked) value else -value
-            needReload()
-            true
-        }
-        validation.bind(port.key, SettingChecks.listenPort(SettingsRegistry.Listener.BOX_API)).gate()
+        passwordSummary(secret.key)
         secret.setOnPreferenceChangeListener { _, newValue ->
             val value = newValue?.toString()?.trim().orEmpty()
             // Reading an empty secret back generates and saves a new one.
             if (value.isEmpty()) DataStore.coreBoxApiSecret = ""
             secret.text = value.ifEmpty { DataStore.coreBoxApiSecret }
-            needReload()
             false
         }
     }
@@ -435,7 +357,6 @@ class CoreSettingsFragment : SettingsScreenFragment(R.xml.settings_core) {
         sync(enable.isChecked)
         enable.setOnPreferenceChangeListener { _, newValue ->
             sync(newValue as Boolean)
-            needReload()
             true
         }
         gateText(SettingsRegistry.NTP_SERVER_ADDRESS.key, Validation.Rules.host(Empty.Allowed))

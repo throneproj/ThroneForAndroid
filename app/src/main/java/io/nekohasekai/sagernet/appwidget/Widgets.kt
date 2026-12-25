@@ -11,7 +11,6 @@ import android.text.format.Formatter
 import android.view.View
 import android.widget.RemoteViews
 import androidx.preference.PreferenceDataStore
-import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.QuickToggleShortcut
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.bg.BaseService
@@ -19,6 +18,7 @@ import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.GroupRepo
 import io.nekohasekai.sagernet.database.ProfileOrder
 import io.nekohasekai.sagernet.database.SagerDatabase
+import io.nekohasekai.sagernet.database.SettingsRegistry
 import io.nekohasekai.sagernet.database.preference.OnPreferenceDataStoreChangeListener
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
@@ -76,7 +76,7 @@ object Widgets {
         val app = context.applicationContext
         DataStore.configurationStore.registerChangeListener(object : OnPreferenceDataStoreChangeListener {
             override fun onPreferenceDataStoreChanged(store: PreferenceDataStore, key: String) {
-                if (key == Key.PROFILE_ID) runOnDefaultDispatcher { requestUpdate(app) }
+                if (key == SettingsRegistry.PROFILE_ID.key) runOnDefaultDispatcher { requestUpdate(app) }
             }
         })
     }

@@ -1,23 +1,27 @@
 package io.nekohasekai.sagernet.bg.test
 
+import io.nekohasekai.sagernet.bg.BaseService
 import io.nekohasekai.sagernet.bg.ProfileValidator
 import io.nekohasekai.sagernet.bg.XrayGeoAssets
 import io.nekohasekai.sagernet.bg.proto.CoreConfig
 import io.nekohasekai.sagernet.bg.proto.CoreConfigs
 import io.nekohasekai.sagernet.bg.proto.applyTo
+import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.ProxyEntity
+import io.nekohasekai.sagernet.database.SettingsMapper
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.completeWith
 import io.nekohasekai.sagernet.ktx.readableMessage
+import io.nekohasekai.sagernet.outbound.config.Fault
 import io.nekohasekai.sagernet.outbound.config.GeneratedConfig
 import io.nekohasekai.sagernet.outbound.config.PortLease
+import io.nekohasekai.sagernet.outbound.config.Refusal
+import io.nekohasekai.sagernet.outbound.json.JsonInput
 import io.nekohasekai.sagernet.outbound.types.Custom
 import io.throneproj.mobile.Mobile
 import io.throneproj.mobile.TestRequest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -42,8 +46,9 @@ internal const val ERROR_ABORTED = "test aborted"
 
 internal const val ERROR_NO_RESULT = "no result"
 
-/** classifyTestCandidate's Skip reasons (the generator's texts) and vanished profiles: not tested, never failed. */
-internal fun isSkipReason(reason: String): Boolean = reason.startsWith("Skipping ") || reason == "Profile does not exist"
+/** The [error] of a core test. A stop breaks off the running ones too, which older cores report with errors of their own. */
+internal fun testError(error: String?, stopped: Boolean): String =
+    if (stopped && !error.isNullOrEmpty()) ERROR_ABORTED else error.orEmpty()
 
 /** Core handlers run on Go threads, where an escaping exception would take the process down. */
 internal inline fun guarded(block: () -> Unit) {
@@ -73,13 +78,28 @@ internal class TestProbe private constructor(
     /** The tags the test build gave the profiles [ids] in the shared box. */
     fun tagsOf(ids: Set<Long>): List<String> = tagToProfileId.filterValues { it in ids }.keys.toList()
 
-    /** The tags its core test reports: the shared box's candidates, or the full config's default outbound. */
-    fun reportedTags(): List<String> =
-        if (fullConfigProfileId > 0) listOf(TestTags.defaultOutbound(core.coreConfig)) else tagToProfileId.keys.toList()
+    /** Whether a full config opens a cache file. */
+    private val cached = fullConfigProfileId > 0 &&
+        JsonInput.parseObject(core.coreConfig).obj("experimental").obj("cache_file").bool("enabled")
+
+    /** What its core test reports, the shared box's candidates or the full config's default outbound, and the cache file. */
+    fun tags(): List<String> = when {
+        fullConfigProfileId <= 0 -> tagToProfileId.keys.toList()
+        cached -> listOf(TestTags.defaultOutbound(core.coreConfig), TestTags.CACHE_FILE)
+        else -> listOf(TestTags.defaultOutbound(core.coreConfig))
+    }
 
     fun request(): TestRequest = TestRequest().apply {
-        core.applyTo(this)
+        // The config's own cache file has what the user chose in its selectors, but the service's box may hold it.
+        val busy = DataStore.serviceState.let { it.canStop || it == BaseService.State.Stopping }
+        (if (cached && busy) withCacheFile("test.db") else core).applyTo(this)
         useDefaultOutbound = fullConfigProfileId > 0
+    }
+
+    private fun withCacheFile(path: String): CoreConfig {
+        val config = JsonInput.parseObject(core.coreConfig)
+        config.obj("experimental").obj("cache_file")["path"] = path
+        return core.copy(coreConfig = config.toCompact())
     }
 
     companion object {
@@ -105,11 +125,9 @@ internal suspend fun TestSession.awaitCore(start: (done: () -> Unit) -> Unit) {
 }
 
 /**
- * One URL, IP or service result; [measured] is false for what the core never measured (skip, stop, probe failure). A
- * URL failure is reported again with [connectOnly] once the core finds the profile's VPN tunnel up, and a pass with
- * [stalled] once its server froze under load; a failure that came while the local network was down or changed is
- * [inconclusive] (ProxyEntity.LATENCY_INCONCLUSIVE). [service] is the `profiles.service_checks` document of a service
- * check, "" when there is nothing to store.
+ * One URL, IP or service result; [measured] is false for what the core never measured (skip, stop, probe failure).
+ * [latency] is a [ProxyEntity.latency] code; a later URL result of a profile replaces the one before. [service] is the
+ * `profiles.service_checks` document of a service check, "" when there is nothing to store.
  */
 internal class ProbeResult(
     @JvmField val profileId: Long,
@@ -118,72 +136,49 @@ internal class ProbeResult(
     @JvmField val country: String = "",
     @JvmField val error: String = "",
     @JvmField val measured: Boolean = true,
-    @JvmField val connectOnly: Boolean = false,
     @JvmField val service: String = "",
-    @JvmField val inconclusive: Boolean = false,
-    @JvmField val stalled: Boolean = false,
 )
-
-/** A candidate kept out of a test build: [invalid] when its config fails the core check, else it cannot be measured. */
-internal class Excluded(@JvmField val profileId: Long, @JvmField val reason: String, @JvmField val invalid: Boolean)
 
 /**
  * What the build of [profiles] must leave out: the custom Xray full configs among them first get the geo assets their
- * rules read, then IsValid's core check (generate.cpp:2493-2510), as one config that cannot start takes the whole
- * probe box down with it. A missing asset leaves its profile unmeasured, never failed: it says nothing about the
- * server, and failed results feed auto_clear_unavailable.
+ * rules read, then the core's check, as one config that cannot start takes the whole probe box down with it. A missing
+ * asset leaves its profile unmeasured, never failed: it says nothing about the server, and failed results feed
+ * auto_clear_unavailable.
  */
-internal suspend fun TestSession.screenXrayFullConfigs(profiles: List<ProxyEntity>): List<Excluded> {
-    // The type first: reading outbound parses the profile and keeps the result on it for the rest of the sweep.
-    val candidates = profiles.mapNotNull { profile ->
-        if (profile.type != "custom") return@mapNotNull null
-        (profile.outbound as? Custom)?.takeIf { it.isXrayFullConfig() }?.let { profile to it }
-    }
-    if (candidates.isEmpty() || cancelled) return emptyList()
-    val excluded = ArrayList<Excluded>()
+internal suspend fun TestSession.screenXrayFullConfigs(profiles: List<ProxyEntity>): Map<Long, Refusal> {
+    val candidates = profiles.filter { it.outbound.isXrayFullConfig() }
+    if (candidates.isEmpty() || cancelled) return emptyMap()
+    val excluded = LinkedHashMap<Long, Refusal>()
     val needs = withContext(Dispatchers.IO) {
-        candidates.associate { (profile, custom) -> profile.id to XrayGeoAssets.needed(listOf(custom.config)) }
+        candidates.associate { it.id to XrayGeoAssets.needed(listOf((it.outbound as Custom).config)) }
     }
     val missing = withContext(Dispatchers.IO) { XrayGeoAssets.missing(needs.values.flatten().toSet()) }
     val failures = if (missing.isEmpty()) emptyMap<String, String>() else ensureAssets(missing)
-    val checked = candidates.filter { (profile, _) ->
-        val failure = needs[profile.id].orEmpty().firstNotNullOfOrNull { failures[it] } ?: return@filter true
-        excluded.add(Excluded(profile.id, failure, invalid = false))
-        false
-    }
+    for ((id, files) in needs) files.firstNotNullOfOrNull { failures[it] }?.let { excluded[id] = Refusal(it) }
     if (cancelled) return excluded
-    val permits = Semaphore(CHECK_PARALLELISM)
-    val verdicts = coroutineScope {
-        checked.map { (profile, custom) ->
-            async(Dispatchers.IO) { permits.withPermit { ProfileValidator.xrayFullConfigError(custom.config) } }
-        }.awaitAll()
-    }
-    for ((index, error) in verdicts.withIndex()) {
-        if (error == null) continue
-        val (profile, custom) = checked[index]
-        val geo = XrayGeoAssets.describeFailure(error, profile.displayName())
-        if (geo != null) {
-            assetProblem(geo)
-            excluded.add(Excluded(profile.id, geo, invalid = false))
+    val checked = candidates.filter { it.id !in excluded }
+    val ctx = SettingsMapper.buildContext()
+    for ((profile, verdict) in checked.zip(ProfileValidator.checkAll(checked) { ProfileValidator.check(it.outbound, ctx) })) {
+        if (verdict.reason.isEmpty()) continue
+        excluded[profile.id] = if (verdict.validity == ProfileValidator.Validity.Invalid) {
+            Refusal("Invalid Xray ent ${profile.outbound.name}: ${verdict.reason}", Fault.Profile)
         } else {
-            excluded.add(Excluded(profile.id, "Invalid Xray ent ${custom.name}: $error", invalid = true))
+            Refusal(XrayGeoAssets.describeFailure(verdict.reason, profile.displayName())?.also(::warn) ?: verdict.reason)
         }
     }
     return excluded
 }
 
 /**
- * The probe box's own Xray config reads geo assets too when a group's front proxy is a custom Xray full config; a
- * failure is left to the core, which fails the profiles dialing that config, and the session leaves them unmeasured.
+ * A custom Xray outbound, and a full config that is a group's front proxy, read geo assets too; a failure is left to
+ * the core, which fails the profiles that need the file, and the session leaves them unmeasured.
  */
-internal suspend fun TestSession.ensureSharedXrayAssets(xrayConfig: String?) {
-    if (xrayConfig == null || cancelled) return
-    val missing = withContext(Dispatchers.IO) { XrayGeoAssets.missing(XrayGeoAssets.needed(listOf(xrayConfig))) }
+internal suspend fun TestSession.ensureSharedXrayAssets(generated: GeneratedConfig) {
+    val xrayConfigs = listOfNotNull(generated.xrayConfig) + generated.xrayFullConfigs
+    if (xrayConfigs.isEmpty() || cancelled) return
+    val missing = withContext(Dispatchers.IO) { XrayGeoAssets.missing(XrayGeoAssets.needed(xrayConfigs)) }
     if (missing.isNotEmpty()) ensureAssets(missing)
 }
-
-/** Parallel core checks of Xray full configs (ProfileValidator's parallelism). */
-private const val CHECK_PARALLELISM = 4
 
 /**
  * runLatencyGroup (TestRunner.cpp:307-406) for URL, IP and service tests: batches of [batchSize] profiles, one test
@@ -194,16 +189,18 @@ internal abstract class LatencySweep(protected val session: TestSession) {
 
     protected open val batchSize: Int get() = TEST_BATCH_SIZE
 
-    /** Starts the core test of [probe], one of [batch]'s; [emit] and [done] are called on Go threads. */
-    protected abstract fun start(
-        probe: TestProbe, batch: List<ProxyEntity>, emit: (ProbeResult) -> Unit, done: () -> Unit,
-    )
+    /** Starts the core test of [probe]; [emit] and [done] are called on Go threads. */
+    protected abstract fun start(probe: TestProbe, emit: (ProbeResult) -> Unit, done: () -> Unit)
 
     /** Persists the measured results and reports every one. */
     protected abstract fun report(results: List<ProbeResult>)
 
     /** A candidate the generator rejected (BuildTestConfig: "Skipping invalid config"). */
     protected abstract fun invalid(profileId: Long, reason: String): ProbeResult
+
+    private fun skipped(profileId: Long, skip: Refusal): ProbeResult =
+        if (skip.fault == Fault.Profile) invalid(profileId, skip.text)
+        else ProbeResult(profileId, error = skip.text, measured = false)
 
     suspend fun run(profiles: List<ProxyEntity>) {
         for (slice in profiles.chunked(batchSize)) {
@@ -213,14 +210,10 @@ internal abstract class LatencySweep(protected val session: TestSession) {
     }
 
     private suspend fun runBatch(batch: List<ProxyEntity>) = coroutineScope {
-        val excluded = session.screenXrayFullConfigs(batch)
-        if (excluded.isNotEmpty()) {
-            report(excluded.map {
-                if (it.invalid) invalid(it.profileId, it.reason) else ProbeResult(it.profileId, error = it.reason, measured = false)
-            })
-        }
-        val left = excluded.mapTo(HashSet()) { it.profileId }
-        val ids = batch.map { it.id }.filter { it !in left }
+        val excluded = session.screenXrayFullConfigs(session.beginBatch(batch.map { it.id }))
+        session.logSkipped(excluded)
+        if (excluded.isNotEmpty()) report(excluded.map { (id, skip) -> skipped(id, skip) })
+        val ids = batch.map { it.id }.filter { it !in excluded }
         if (ids.isEmpty()) return@coroutineScope
         val results = Channel<ProbeResult>(Channel.UNLIMITED)
         val gate = Semaphore(MAX_PARALLEL_PROBES)
@@ -242,8 +235,8 @@ internal abstract class LatencySweep(protected val session: TestSession) {
      * One test build over [ids] and its probes. A probe of several profiles whose box cannot start (one config that
      * fails takes the others down) is split in halves, each built and run on its own, down to the profile at fault; a
      * probe holds its [TestTags], then a [gate] permit, only while it runs, so the halves never wait on what their
-     * parent holds. The halves' tags never meet; full configs that share a default outbound tag take turns, and since
-     * the tags come first, one waiting for its turn holds no permit.
+     * parent holds. The halves' tags never meet; full configs that share a default outbound tag or open a cache file
+     * take turns, and since the tags come first, one waiting for its turn holds no permit.
      */
     private suspend fun runBuild(
         ids: List<Long>,
@@ -267,14 +260,13 @@ internal abstract class LatencySweep(protected val session: TestSession) {
                 ids.forEach { results.trySend(ProbeResult(it, error = error, measured = false)) }
                 return
             }
-            for ((id, reason) in generated.skipped) {
-                results.trySend(if (isSkipReason(reason)) ProbeResult(id, error = reason, measured = false) else invalid(id, reason))
-            }
-            session.ensureSharedXrayAssets(generated.xrayConfig)
+            for ((id, skip) in generated.skipped) results.trySend(skipped(id, skip))
+            session.logSkipped(generated.skipped)
+            session.ensureSharedXrayAssets(generated)
             coroutineScope {
                 for (probe in TestProbe.plan(generated)) launch {
-                    val failure = TestTags.holding(probe.reportedTags()) {
-                        gate.withPermit { runProbe(probe, batch, results) }
+                    val failure = TestTags.holding(probe.tags()) {
+                        gate.withPermit { runProbe(probe, results) }
                     } ?: return@launch
                     val profileIds = probe.profileIds
                     if (profileIds.size > 1 && !session.cancelled) {
@@ -296,24 +288,25 @@ internal abstract class LatencySweep(protected val session: TestSession) {
     }
 
     /** Runs [probe] and reports its profiles; the core's error, nothing reported, when its box could not start. */
-    private suspend fun runProbe(probe: TestProbe, batch: List<ProxyEntity>, results: Channel<ProbeResult>): String? {
+    private suspend fun runProbe(probe: TestProbe, results: Channel<ProbeResult>): String? {
         val reported: MutableSet<Long> = ConcurrentHashMap.newKeySet()
         val emit: (ProbeResult) -> Unit = {
-            if (reported.add(it.profileId) || it.connectOnly || it.stalled) results.trySend(it)
+            reported.add(it.profileId)
+            results.trySend(it)
         }
         if (session.cancelled) {
             probe.profileIds.forEach { emit(ProbeResult(it, error = ERROR_ABORTED, measured = false)) }
             return null
         }
         try {
-            session.awaitCore { done -> start(probe, batch, emit, done) }
+            session.awaitCore { done -> start(probe, emit, done) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Logs.w("Test probe failed to start: ${e.readableMessage}")
             return e.readableMessage
         }
-        probe.profileIds.forEach { emit(ProbeResult(it, error = ERROR_NO_RESULT, measured = false)) }
+        for (id in probe.profileIds) if (id !in reported) emit(ProbeResult(id, error = ERROR_NO_RESULT, measured = false))
         return null
     }
 }

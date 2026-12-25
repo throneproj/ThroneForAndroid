@@ -1,8 +1,5 @@
 package io.nekohasekai.sagernet.ui.profile
 
-import androidx.preference.EditTextPreference
-import androidx.preference.ListPreference
-import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
@@ -27,10 +24,10 @@ class MasterDnsSettingsActivity : BindingSettingsActivity<MasterDns>() {
         pbm.text("domains")
         pbm.text("mode")
         pbm.text("encryption_method")
-        pbm.text("encryption_key")
+        pbm.text("encryption_key", raw = true)
         pbm.text("resolvers.lines")
         pbm.text("balancing_strategy")
-        for (key in COUNTS) pbm.int(key)
+        for (key in COUNTS) pbm.int(key, blankZero = true)
         pbm.text("upload_compression")
         pbm.text("download_compression")
         pbm.bool("base64_response")
@@ -38,19 +35,11 @@ class MasterDnsSettingsActivity : BindingSettingsActivity<MasterDns>() {
         pbm.bool("mtu_auto_remove_low")
     }
 
-    // edit_masterdns.cpp onStart: an empty mode or method opens as the default, an unset count as empty text.
     override fun MasterDns.writeUnboundToCache() {
-        val store = DataStore.profileCacheStore
-        store.putString("mode", mode.ifEmpty { "socks5" })
-        store.putString("encryption_method", encryption_method.ifEmpty { "xor" })
-        for (key in COUNTS) {
-            if ((store.getString(key)?.toIntOrNull() ?: 0) <= 0) store.putString(key, "")
-        }
         resolverList.write(resolvers.ipListId)
     }
 
     override fun MasterDns.readUnboundFromCache() {
-        mtu_test_timeout = mtu_test_timeout.trim()
         resolvers.ipListId = resolverList.read()
     }
 
@@ -58,15 +47,8 @@ class MasterDnsSettingsActivity : BindingSettingsActivity<MasterDns>() {
         numberInput(*COUNTS)
         passwordSummary("encryption_key")
         multilineInput("domains", "resolvers.lines")
-        for (key in arrayOf("mode", "encryption_method", "balancing_strategy", "upload_compression", "download_compression")) {
-            findPreference<ListPreference>(key)?.keepUnlistedValue()
-        }
         // The desktop placeholders: MasterDnsVPN's defaults.
-        for ((key, value) in DEFAULTS) {
-            findPreference<EditTextPreference>(key)?.summaryProvider = Preference.SummaryProvider<EditTextPreference> { pref ->
-                pref.text.orEmpty().trim().ifEmpty { pref.context.getString(R.string.setting_default_value, value) }
-            }
-        }
+        for ((key, value) in DEFAULTS) presetTextSummary(key, "", value)
         resolverList.attach(this) { form?.refresh() }
         ScannerUi.bindFindResolvers(this@MasterDnsSettingsActivity, this)
     }

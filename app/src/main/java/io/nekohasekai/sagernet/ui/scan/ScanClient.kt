@@ -4,21 +4,19 @@ import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.aidl.ICoreService
 import io.nekohasekai.sagernet.aidl.IScanCallback
 import io.nekohasekai.sagernet.bg.CoreServiceClient
+import io.nekohasekai.sagernet.bg.scan.ScanRunState
 import io.nekohasekai.sagernet.bg.scan.StartMode
-import io.nekohasekai.sagernet.bg.scan.WarpHit
-import io.nekohasekai.sagernet.database.GroupSort
 import io.nekohasekai.sagernet.database.ProfileManager
 import io.nekohasekai.sagernet.database.ProxyEntity
-import io.nekohasekai.sagernet.database.SortInput
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.app
+import io.nekohasekai.sagernet.ktx.needReload
 import io.nekohasekai.sagernet.ktx.readableMessage
-import io.nekohasekai.sagernet.outbound.json.JsonArray
 import io.nekohasekai.sagernet.outbound.json.JsonInput
-import io.nekohasekai.sagernet.outbound.json.JsonObject
 import io.nekohasekai.sagernet.scan.IpListEntry
 import io.nekohasekai.sagernet.scan.IpScan
 import io.nekohasekai.sagernet.scan.ScanProfiles
+import io.nekohasekai.sagernet.ui.iplist.EndpointSourceSection
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -57,78 +55,27 @@ object ScanClient {
     }
 
     /** A finder run's id (< 0), or why it did not start. */
-    class FinderStart(@JvmField val id: Long, @JvmField val error: String) {
-        val ok: Boolean get() = id < 0 && error.isEmpty()
-    }
-
-    /** One run as the engine last reported it (ScanLiveState plus who it belongs to). */
-    data class RunState(
-        /** The saved scan's id, or the finder run's id (< 0). */
-        val id: Long,
-        /** A WARP finder run, else a saved resolver scan. */
-        val finder: Boolean,
-        /** The saved scan's id; -1 for finder runs. */
-        val scanId: Long,
-        /** The DNS tunnel profile of a resolver scan, or the profile a finder searches for (-1 for a new draft). */
-        val profileId: Long,
-        /** The scan's name, or the finder profile's display name. */
-        val label: String,
-        val running: Boolean,
-        /** A pause was asked for and the run is winding down. */
-        val stopping: Boolean,
-        /** Running while it runs; afterwards the row's status, for finders Completed or Failed. */
-        val status: IpScan.Status,
-        /** The phase while running, e.g. "Probing". */
-        val stage: String,
-        /** Resolver scans: targets done and in total; finders: seconds of the search budget used and the budget. */
-        val tested: Long,
-        val total: Long,
-        /** Hits: saved results of this pass, or confirmed finder endpoints. */
-        val found: Int,
-        /** Results a rescan removed. */
-        val removed: Int,
-        /** The last [io.nekohasekai.sagernet.bg.scan.ScanLiveState.LOG_LINES] log lines, newest last; kept after the run ends. */
-        val log: List<String>,
-        /** Why the run stopped; empty when it completed or was paused. */
-        val error: String,
-        /** Finders: the endpoints answered only with AmneziaWG junk, apply with junk. */
-        val warpJunk: Boolean,
-        /** Finders: MASQUE answered only over HTTP/2, apply with the HTTP/2 fallback. */
-        val warpHttp2: Boolean,
-        /** Finders: confirmed endpoints, best first, those outside the node filter included. */
-        val hits: List<WarpHit>,
-        /** The core session's counters. */
-        val probed: Long,
-        val probePassed: Long,
-        val urlTested: Long,
-        val urlPassed: Long,
-        /** Resolver scans: the result list, -1 until made. */
-        val resultListId: Long,
-        /** Bumped on every results change of the run while it is mirrored here. */
-        val resultsVersion: Long = 0L,
-    ) {
-        val canPause: Boolean get() = running && !stopping
-    }
+    class FinderStart(@JvmField val id: Long, @JvmField val error: String)
 
     /** The registration outlives the last collector by this much (configuration changes). */
     private const val STOP_DELAY_MS = 5_000L
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    private val mutableRuns = MutableStateFlow<Map<Long, RunState>>(emptyMap())
+    private val mutableRuns = MutableStateFlow<Map<Long, ScanRunState>>(emptyMap())
 
     /**
      * Every run the engine has, by id: running ones, finder runs until forgotten, and the last state of saved scans that
      * ended while mirrored. A saved scan missing here is not running; its row tells the rest.
      */
-    val runs: StateFlow<Map<Long, RunState>> get() = mutableRuns
+    val runs: StateFlow<Map<Long, ScanRunState>> get() = mutableRuns
 
     private val mutableResults = MutableSharedFlow<Long>(
         extraBufferCapacity = 64,
         onBufferOverflow = BufferOverflow.DROP_OLDEST,
     )
 
-    /** Ids of runs whose results changed: a saved scan's result list, a finder's [RunState.hits]. */
+    /** Ids of runs whose results changed: a saved scan's result list, a finder's [ScanRunState.hits]. */
     val results: SharedFlow<Long> get() = mutableResults
 
     private val listenerLock = Any()
@@ -151,7 +98,7 @@ object ScanClient {
     }
 
     /** Run [id]'s state as it changes; null while the engine has none. */
-    fun observe(id: Long): Flow<RunState?> = runs.map { it[id] }.distinctUntilChanged()
+    fun observe(id: Long): Flow<ScanRunState?> = runs.map { it[id] }.distinctUntilChanged()
 
     fun isRunning(id: Long): Boolean = runs.value[id]?.running == true
 
@@ -220,17 +167,10 @@ object ScanClient {
         launchCall { it.forgetWarpFinder(id) }
     }
 
-    /** ScanManager::StopAll: [persist] false before a backup restore, so no run writes to the restored database. */
-    suspend fun stopAll(persist: Boolean) {
-        withContext(Dispatchers.IO) {
-            runCatching { CoreServiceClient.call { it.stopAllScans(persist) } }.onFailure { Logs.w(it) }
-        }
-    }
-
     /** Run [id]'s state from the engine now; a saved scan that does not run comes from its row. */
-    suspend fun state(id: Long): RunState? = withContext(Dispatchers.IO) {
+    suspend fun state(id: Long): ScanRunState? = withContext(Dispatchers.IO) {
         try {
-            parse(JsonInput.parseObjectOrNull(CoreServiceClient.call { it.scanState(id) }.orEmpty()))
+            CoreServiceClient.call { it.scanState(id) }
         } catch (e: Exception) {
             Logs.w(e)
             null
@@ -238,39 +178,19 @@ object ScanClient {
     }
 
     /** Every run the engine has now, for one-off checks; screens collect [runs] instead. */
-    suspend fun activeRuns(): List<RunState> = withContext(Dispatchers.IO) {
+    suspend fun activeRuns(): List<ScanRunState> = withContext(Dispatchers.IO) {
         try {
-            parseArray(CoreServiceClient.call { it.activeScans() }.orEmpty())
+            CoreServiceClient.call { it.activeScans() }
         } catch (e: Exception) {
             Logs.w(e)
             emptyList()
         }
     }
 
-    /** ScanManager::DeleteScan: "" or why not; without [deleteResultList] the result list becomes a user list. */
-    suspend fun deleteScan(scanId: Long, deleteResultList: Boolean): String = withContext(Dispatchers.IO) {
-        try {
-            CoreServiceClient.call { it.deleteScan(scanId, deleteResultList) }.orEmpty()
-        } catch (e: Exception) {
-            Logs.w(e)
-            app.getString(R.string.scan_error_unreachable)
-        }
-    }
-
-    /** ScanManager::EnsureResultList: the scan's result list, made when missing; -1 on failure. */
-    suspend fun ensureResultList(scanId: Long): Long = withContext(Dispatchers.IO) {
-        try {
-            CoreServiceClient.call { it.ensureScanResultList(scanId) }
-        } catch (e: Exception) {
-            Logs.w(e)
-            -1L
-        }
-    }
-
     /**
      * MainWindow::applyFoundWarpEndpoint in this process: points stored profile [profileId] at [entry] with the junk or
-     * HTTP/2 fallback the run needed ([RunState.warpJunk], [RunState.warpHttp2]), clears its test results and saves it.
-     * Returns "" or why not. An editor applies to its own draft with [ScanProfiles.applyWarpEndpoint] instead.
+     * HTTP/2 fallback the run needed ([ScanRunState.warpJunk], [ScanRunState.warpHttp2]), clears its test results and
+     * saves it. Returns "" or why not. An editor applies to its own draft with [ScanProfiles.applyWarpEndpoint] instead.
      */
     suspend fun applyWarpEndpoint(profileId: Long, entry: IpListEntry, junk: Boolean, http2: Boolean): String =
         withContext(Dispatchers.IO) {
@@ -280,12 +200,12 @@ object ScanClient {
                 if (!ScanProfiles.applyWarpEndpoint(profile, entry, junk, http2)) {
                     return@withContext app.getString(R.string.scan_apply_not_warp, name)
                 }
-                profile.clearTestResults()
                 val used = ProfileManager.runningUses(profileId)
-                ProfileManager.updateProfile(profile)
+                ProfileManager.clearTestResults(listOf(profileId))
+                EndpointSourceSection.store(profileId, profile.endpointJson)
+                ProfileManager.updateOutbound(profile)
                 if (ProfileManager.getProfile(profileId) == null) return@withContext app.getString(R.string.scan_apply_gone)
-                GroupSort.repositionLater(mapOf(profile.groupId to listOf(profileId)), SortInput.CONFIG)
-                if (used) ProfileManager.noteRestartNeeded(profile.groupId)
+                if (used) needReload()
                 ""
             } catch (e: Exception) {
                 Logs.w(e)
@@ -301,63 +221,21 @@ object ScanClient {
 
     // ------------------------------------------------------------------------------------------------ state
 
-    private fun parse(obj: JsonObject?): RunState? {
-        if (obj == null || !obj.isNumber("id")) return null
-        val hits = ArrayList<WarpHit>()
-        for (item in obj.array("hits")) {
-            if (item !is JsonObject) continue
-            val loss = if (item.isNumber("lossPct")) item.int("lossPct") else -1
-            val entry = IpListEntry(item.string("cidr"), item.int("port"), item.int("latencyMs"), loss)
-            hits.add(WarpHit(entry, item.string("node")))
-        }
-        return RunState(
-            id = obj.integer("id"),
-            finder = obj.string("kind") == "warp",
-            scanId = obj.integer("scanId"),
-            profileId = obj.integer("profileId"),
-            label = obj.string("label"),
-            running = obj.bool("running"),
-            stopping = obj.bool("stopping"),
-            status = IpScan.Status.of(obj.int("status")),
-            stage = obj.string("stage"),
-            tested = obj.integer("tested"),
-            total = obj.integer("total"),
-            found = obj.int("found"),
-            removed = obj.int("removed"),
-            log = obj.array("log").strings(),
-            error = obj.string("error"),
-            warpJunk = obj.bool("warpJunk"),
-            warpHttp2 = obj.bool("warpHttp2"),
-            hits = hits,
-            probed = obj.integer("probed"),
-            probePassed = obj.integer("probePassed"),
-            urlTested = obj.integer("urlTested"),
-            urlPassed = obj.integer("urlPassed"),
-            resultListId = obj.integer("resultListId"),
-        )
-    }
-
-    private fun parseArray(json: String): List<RunState> {
-        val array = JsonInput.parseValue(json) as? JsonArray ?: return emptyList()
-        return array.mapNotNull { parse(it as? JsonObject) }
-    }
-
     // A stopped scan has no live log; the last lines stay up until the next run (DialogScanInstance::refreshRun).
-    private fun merge(old: RunState?, new: RunState): RunState {
+    private fun merge(old: ScanRunState?, new: ScanRunState): ScanRunState {
         if (old == null) return new
-        val log = if (!new.running && new.log.isEmpty()) old.log else new.log
-        return new.copy(log = log, resultsVersion = old.resultsVersion)
+        return if (!new.running && new.log.isEmpty()) new.copy(log = old.log) else new
     }
 
-    private fun ended(state: RunState): RunState = state.copy(
+    private fun ended(state: ScanRunState): ScanRunState = state.copy(
         running = false,
         stopping = false,
         status = if (state.finder) IpScan.Status.Failed else IpScan.Status.Paused,
         error = state.error.ifEmpty { app.getString(R.string.scan_error_service_died) },
     )
 
-    private fun sync(old: Map<Long, RunState>, states: List<RunState>): Map<Long, RunState> {
-        val next = LinkedHashMap<Long, RunState>()
+    private fun sync(old: Map<Long, ScanRunState>, states: List<ScanRunState>): Map<Long, ScanRunState> {
+        val next = LinkedHashMap<Long, ScanRunState>()
         for (state in states) next[state.id] = merge(old[state.id], state)
         for ((id, state) in old) {
             if (id in next) continue
@@ -406,24 +284,18 @@ object ScanClient {
         // delivers in order: onSync first, then every change.
         val active = AtomicBoolean(true)
         val callback = object : IScanCallback.Stub() {
-            override fun onSync(statesJson: String?) {
+            override fun onSync(states: List<ScanRunState>) {
                 if (!active.get()) return
-                val states = parseArray(statesJson.orEmpty())
                 mutableRuns.update { old -> sync(old, states.filter { it.id !in forgotten }) }
             }
 
-            override fun onState(id: Long, stateJson: String?) {
+            override fun onState(state: ScanRunState) {
                 if (!active.get()) return
-                val state = parse(JsonInput.parseObjectOrNull(stateJson.orEmpty())) ?: return
-                mutableRuns.update { if (id in forgotten) it else it + (id to merge(it[id], state)) }
+                mutableRuns.update { if (state.id in forgotten) it else it + (state.id to merge(it[state.id], state)) }
             }
 
             override fun onResults(id: Long) {
                 if (!active.get() || id in forgotten) return
-                mutableRuns.update { runs ->
-                    val state = runs[id] ?: return@update runs
-                    runs + (id to state.copy(resultsVersion = state.resultsVersion + 1))
-                }
                 mutableResults.tryEmit(id)
             }
         }

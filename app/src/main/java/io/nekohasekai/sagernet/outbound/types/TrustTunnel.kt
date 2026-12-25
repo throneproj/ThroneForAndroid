@@ -15,13 +15,14 @@ import io.nekohasekai.sagernet.outbound.link.Base64Strict
 import io.nekohasekai.sagernet.outbound.link.Hosts
 import io.nekohasekai.sagernet.outbound.link.LinkBuilder
 import io.nekohasekai.sagernet.outbound.link.LinkParser
+import io.nekohasekai.sagernet.outbound.link.readQueryFlag
 import io.nekohasekai.sagernet.validation.CommonChecks
 import io.nekohasekai.sagernet.validation.Issue
 import io.nekohasekai.sagernet.validation.ParseDiag
 import io.nekohasekai.sagernet.validation.Severity
 import io.nekohasekai.sagernet.validation.Validation
-import io.nekohasekai.sagernet.validation.acceptOptional
 import io.nekohasekai.sagernet.validation.addIssue
+import io.nekohasekai.sagernet.validation.keepOnImport
 import io.nekohasekai.sagernet.validation.legacyComboValue
 import io.nekohasekai.sagernet.validation.vplural
 import io.nekohasekai.sagernet.validation.vtr
@@ -226,7 +227,7 @@ class TrustTunnel : Outbound("trusttunnel") {
         username = url.userName
         password = url.password
 
-        if (q.has("health_check")) health_check = q.valueFully("health_check") == "true"
+        health_check = readQueryFlag(q, "health_check", health_check)
         if (q.has("congestion_control")) {
             quic = true
             congestion_control = importCongestion(q.valueFully("congestion_control"))
@@ -330,10 +331,12 @@ class TrustTunnel : Outbound("trusttunnel") {
         writeFields(obj, canonicalCongestion(congestion_control))
         if (tls.enabled) {
             val tlsObject = tls.build(ctx)
-            // QUIC dials through qtls, which needs a std TLS config: uTLS and Reality fail there on every connection
+            // QUIC dials through qtls, which needs a std TLS config: uTLS and Reality fail there on every connection.
+            // It takes no cipher suites, but an unknown one fails the config.
             if (quic) {
                 tlsObject.remove("utls")
                 tlsObject.remove("reality")
+                tlsObject.remove("cipher_suites")
             }
             // The official client mimics Chrome by default; "unsafe" (own or global) asks for Go's TLS.
             val own = tls.utls
@@ -473,9 +476,7 @@ class TrustTunnel : Outbound("trusttunnel") {
         /** trustTunnelImportCongestion: an import drops an unknown name with a warning, since the core would run it as BBR. */
         private fun importCongestion(value: String, field: String = "quic_congestion_control"): String {
             val congestion = canonicalCongestion(value)
-            val message = Validation.oneOf(congestion, trustTunnelCongestionControls)
-            if (!ParseDiag.active() || acceptOptional(field, message, congestion)) return congestion
-            return ""
+            return if (keepOnImport(field, congestion, Validation.Rules.oneOf(trustTunnelCongestionControls))) congestion else ""
         }
 
         /** QUrl::query() of the link: the text after the first '?' of the hierarchical part, up to '#'; null without a '?'. */

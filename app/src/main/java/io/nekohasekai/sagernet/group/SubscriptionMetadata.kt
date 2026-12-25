@@ -145,16 +145,16 @@ internal object SubscriptionMetadata {
         return (minOf(value, MAX_INTERVAL_HOURS * 3600) * unit / 3600).coerceIn(1L, MAX_INTERVAL_HOURS).toInt()
     }
 
-    /** metadataHead (GroupUpdater.cpp:244-258): the body's head, decoded first when the body is one base64 blob. */
+    /** panelDetailsText (GroupUpdater.cpp): the body's head, decoded when the body is one base64 blob, or its first one if it is several. */
     private fun metadataHead(body: String): String {
         // scan::trim(body).substr(0, kHeadChars) by index: the body can be tens of MiB and only its head is read.
         var start = 0
         while (start < body.length && body[start] in LEADING_TRIM) start++
         var end = body.length
         while (end > start && body[end - 1] in TRAILING_TRIM) end--
-        val head = body.substring(start, minOf(end, start + HEAD_CHARS))
-        val compact = head.filterNot { it == ' ' || it == '\t' || it == '\n' || it == '\r' || it == '\u000B' || it == '\u000C' }
-        if (compact.isEmpty() || !ProfileImport.Scan.looksLikeBase64(compact)) return head
-        return String(Base64Strict.decodeLenient(compact.substring(0, compact.length and 3.inv())), Charsets.UTF_8)
+        val text = ProfileImport.Scan.plainBody(body.substring(start, minOf(end, start + HEAD_CHARS)))
+        val line = ProfileImport.Scan.trim(text.substringBefore('\n'))
+        // A comment like "//servers" is made of base64 characters too.
+        return (if (line.startsWith("//")) null else ProfileImport.Scan.decodeBase64(line)) ?: text
     }
 }

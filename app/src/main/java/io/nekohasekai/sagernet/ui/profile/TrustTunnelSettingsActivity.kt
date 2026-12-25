@@ -1,14 +1,11 @@
 package io.nekohasekai.sagernet.ui.profile
 
-import androidx.preference.ListPreference
-import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.outbound.types.TrustTunnel
 import io.nekohasekai.sagernet.outbound.types.TrustTunnelChecks
 import io.nekohasekai.sagernet.outbound.types.trustTunnelCongestionControls
-import io.nekohasekai.sagernet.ui.json.ProfileJson
 import io.nekohasekai.sagernet.validation.legacyComboValue
 
 class TrustTunnelSettingsActivity : BindingSettingsActivity<TrustTunnel>() {
@@ -21,7 +18,7 @@ class TrustTunnelSettingsActivity : BindingSettingsActivity<TrustTunnel>() {
         pbm.text("server")
         pbm.int("serverPort")
         pbm.text("username")
-        pbm.text("password")
+        pbm.text("password", raw = true)
         pbm.bool("quic")
         pbm.text("congestion_control")
         pbm.text("custom_sni")
@@ -32,14 +29,7 @@ class TrustTunnelSettingsActivity : BindingSettingsActivity<TrustTunnel>() {
         TlsBlock.bind(pbm)
     }
 
-    override fun TrustTunnel.serialize() {
-        pbm.fromCacheAll(this)
-        client_random_auth_key = client_random_auth_key.trim()
-    }
-
-    override fun TrustTunnel.init() {
-        pbm.writeToCacheAll(this)
-        DataStore.profileCacheStore.putString(KEY_RAW_JSON, ProfileJson.text(this))
+    override fun TrustTunnel.writeUnboundToCache() {
         // edit_trusttunnel.cpp: "" is Default and older builds' item text ("CUBIC") maps back; any other value, the
         // aliases the menu does not list included, stays as its own entry and is saved unchanged
         DataStore.profileCacheStore.putString(
@@ -72,12 +62,11 @@ class TrustTunnelSettingsActivity : BindingSettingsActivity<TrustTunnel>() {
     override fun PreferenceFragmentCompat.onPreferencesCreated() {
         portInput("serverPort")
         passwordSummary("password")
-        findPreference<ListPreference>("congestion_control")?.keepUnlistedValue()
-        TlsBlock.setup(this, mustTls = true)
+        TlsBlock.setup(this, mustTls = true, without = TlsBlock.REALITY_ROWS)
         // QUIC dials through qtls, which takes no uTLS config (dialog_edit_profile.cpp:759-763); it is TLS 1.3 only,
         // where Go does not let the cipher suites be chosen
         onSwitch("quic") { quic ->
-            for (key in arrayOf("tls.utls.fingerPrint", "tls.cipher_suites", "tls.handshake_timeout")) findPreference<Preference>(key)?.isEnabled = !quic
+            TlsBlock.setQuic(this, quic)
             setVisible(quic, "dial.quic_opener")
         }
     }

@@ -1,6 +1,8 @@
 package io.nekohasekai.sagernet.ui.json
 
 import io.nekohasekai.sagernet.outbound.Outbound
+import io.nekohasekai.sagernet.outbound.common.TLS_UNSAFE_FINGERPRINT
+import io.nekohasekai.sagernet.outbound.common.foreignTransportKeys
 import io.nekohasekai.sagernet.outbound.json.JsonObject
 import io.nekohasekai.sagernet.ui.json.JsonRelaxations.ExtraKey
 import io.nekohasekai.sagernet.ui.json.engine.JsonFormatter
@@ -14,10 +16,16 @@ object ProfileJson {
 
     private val TLS_KEYS = listOf(ExtraKey("/tls", "spoof_enabled"), ExtraKey("/tls/ech", "resolver"))
 
-    /** Root keys of the stored forms (the types' exportToJson) that sing-box does not have. */
+    /** Root keys of the stored forms (the types' exportToJson) that sing-box does not have or takes in another shape. */
     private val THRONE_KEYS = mapOf(
         "socks" to rootKeys("uot"),
-        "openconnect" to rootKeys("only_advertised_routes", "otp_profile_id", "server_path", "tunnel_dns"),
+        "vmess" to rootKeys("packet_encoding"),
+        "vless" to rootKeys("packet_encoding"),
+        "hysteria" to rootKeys("obfs"),
+        "wireguard" to rootKeys("worker_count"),
+        "dnstt" to rootKeys("resolvers", "resolver_list", "tcp_fallback"),
+        "masterdns" to rootKeys("resolver_list"),
+        "openconnect" to rootKeys("only_advertised_routes", "otp_profile_id", "server_path", "server_port", "tunnel_dns"),
         "ikev2" to rootKeys("auth", "only_advertised_routes", "tunnel_dns"),
         "sstp" to rootKeys("only_advertised_routes", "tunnel_dns"),
         "openvpn" to rootKeys("only_advertised_routes", "otp_profile_id", "tunnel_dns"),
@@ -41,8 +49,12 @@ object ProfileJson {
     }
 
     fun relaxations(outbound: Outbound) = JsonRelaxations(
-        extraKeys = TLS_KEYS + (THRONE_KEYS[outbound.type] ?: emptyList()),
+        extraKeys = TLS_KEYS + (THRONE_KEYS[outbound.type] ?: emptyList()) +
+            foreignTransportKeys(outbound.getTransport().exportToJson()).map { ExtraKey("/transport", it, ifUnknown = true) },
+        extraValues = mapOf("/tls/utls/fingerprint" to TLS_UNSAFE_FINGERPRINT),
         typeAliases = mapOf("openvpn" to "openvpn-client", "ikev2" to "ikev2-client", "sstp" to "sstp-client"),
+        // Snell 5 runs as 4.
+        versionAliases = if (outbound.type == "snell") mapOf(5 to 4) else emptyMap(),
         unknownKeysAsWarnings = true,
     )
 }

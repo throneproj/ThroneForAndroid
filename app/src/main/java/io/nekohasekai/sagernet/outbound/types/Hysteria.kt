@@ -20,16 +20,20 @@ import io.nekohasekai.sagernet.outbound.link.LinkBuilder
 import io.nekohasekai.sagernet.outbound.link.LinkCodec
 import io.nekohasekai.sagernet.outbound.link.LinkParser
 import io.nekohasekai.sagernet.outbound.link.XrayOnlyLinkLayer
+import io.nekohasekai.sagernet.outbound.link.isLinkFlagOn
+import io.nekohasekai.sagernet.outbound.link.readQueryFlag
 import io.nekohasekai.sagernet.outbound.link.reportXrayOnlyLinkKeys
 import io.nekohasekai.sagernet.validation.Empty
 import io.nekohasekai.sagernet.validation.Issue
 import io.nekohasekai.sagernet.validation.ParseDiag
-import io.nekohasekai.sagernet.validation.Rule
 import io.nekohasekai.sagernet.validation.Severity
 import io.nekohasekai.sagernet.validation.Validation
 import io.nekohasekai.sagernet.validation.acceptOptional
 import io.nekohasekai.sagernet.validation.addIssue
 import io.nekohasekai.sagernet.validation.jsonStringList
+import io.nekohasekai.sagernet.validation.keepOnImport
+import io.nekohasekai.sagernet.validation.readChecked
+import io.nekohasekai.sagernet.validation.readQueryChecked
 import io.nekohasekai.sagernet.validation.vtr
 import kotlin.math.floor
 import kotlin.math.pow
@@ -411,25 +415,22 @@ class Hysteria : Outbound("hysteria") {
             }
             if (minKey.isNotEmpty()) {
                 val value = QtStrings.trimmed(q.valueFully(minKey))
-                if (keep(minKey, value, Validation.Rules.int(0, 2048))) min_packet_size = QtStrings.toInt(value)
+                if (keepOnImport(minKey, value, Validation.Rules.int(0, 2048))) min_packet_size = QtStrings.toInt(value)
             }
             if (maxKey.isNotEmpty()) {
                 val value = QtStrings.trimmed(q.valueFully(maxKey))
-                if (keep(maxKey, value, Validation.Rules.int(0, 2048))) max_packet_size = QtStrings.toInt(value)
+                if (keepOnImport(maxKey, value, Validation.Rules.int(0, 2048))) max_packet_size = QtStrings.toInt(value)
             }
             if (q.has("hop_interval_max")) {
                 val raw = QtStrings.trimmed(q.valueFully("hop_interval_max"))
                 val value = hopDuration(raw)
-                if (keep("hop_interval_max", value, Validation.Rules.duration())) {
+                if (keepOnImport("hop_interval_max", value, Validation.Rules.duration())) {
                     hop_interval_max = value
                     if (value != raw) bareMax = raw
                 }
             }
-            if (q.has("bbr_profile")) {
-                val value = QtStrings.trimmed(q.valueFully("bbr_profile"))
-                if (keep("bbr_profile", value, Validation.Rules.oneOf(hysteriaBBRProfiles))) bbr_profile = value
-            }
-            if (q.has("disable_chrome_parrot")) disable_chrome_parrot = q.valueFully("disable_chrome_parrot") == "true"
+            bbr_profile = readQueryChecked(q, "bbr_profile", bbr_profile) { Validation.oneOf(it, hysteriaBBRProfiles) }
+            disable_chrome_parrot = readQueryFlag(q, "disable_chrome_parrot", disable_chrome_parrot)
         }
         // The URI scheme says a bare number, but panels commonly write "55Mbps".
         if (q.has("upmbps")) up_mbps = bandwidth("upmbps", q.valueFully("upmbps"))
@@ -438,7 +439,7 @@ class Hysteria : Outbound("hysteria") {
         if (q.has("hop_interval")) {
             val raw = QtStrings.trimmed(q.valueFully("hop_interval"))
             val value = hopDuration(raw)
-            if (keep("hop_interval", value, Validation.Rules.duration())) {
+            if (keepOnImport("hop_interval", value, Validation.Rules.duration())) {
                 hop_interval = value
                 if (value != raw) bareInterval = raw
             }
@@ -454,7 +455,7 @@ class Hysteria : Outbound("hysteria") {
         if (q.has("pinSHA256")) parsePinSha256(q.valueFully("pinSHA256"))
         quic.parseFromLink(url)
         if (protocol_version == "1") {
-            foldV1Quic(q.valueFully("recv_window_conn"), q.valueFully("recv_window"), q.valueFully("disable_mtu_discovery") == "true")
+            foldV1Quic(q.valueFully("recv_window_conn"), q.valueFully("recv_window"), isLinkFlagOn(q.valueFully("disable_mtu_discovery")))
         }
 
         if (protocol_version == "2" && !realm) {
@@ -523,14 +524,14 @@ class Hysteria : Outbound("hysteria") {
             if (ports.isNotEmpty()) finalmaskHops("$at.udpHop", ports, jsonField(hop, "interval"), true)
         }
         var congestion = QtStrings.trimmed(JsonValues.toStringValue(jsonField(params, "congestion"))).lowercase()
-        if (!keep("$at.congestion", congestion, Validation.Rules.oneOf(listOf("brutal", "force-brutal", "bbr", "reno")))) congestion = ""
+        if (!keepOnImport("$at.congestion", congestion, Validation.Rules.oneOf(listOf("brutal", "force-brutal", "bbr", "reno")))) congestion = ""
         // The link's own upmbps already picks Brutal for clients that ignore finalmask.
         if (congestion == "reno" && up_mbps == 0) ParseDiag.warn("$at.congestion", vtr(R.string.validation_hysteria_xray_reno), congestion)
         // sing-box sends with Brutal whenever up is set, so BBR and Reno leave brutalUp out.
         if (up_mbps == 0 && congestion != "bbr" && congestion != "reno") up_mbps = xrayBandwidth("$at.brutalUp", jsonField(params, "brutalUp"))
         if (down_mbps == 0) down_mbps = xrayBandwidth("$at.brutalDown", jsonField(params, "brutalDown"))
         val profile = QtStrings.trimmed(JsonValues.toStringValue(jsonField(params, "bbrProfile"))).lowercase()
-        if (bbr_profile.isEmpty() && profile.isNotEmpty() && keep("$at.bbrProfile", profile, Validation.Rules.oneOf(hysteriaBBRProfiles))) {
+        if (bbr_profile.isEmpty() && profile.isNotEmpty() && keepOnImport("$at.bbrProfile", profile, Validation.Rules.oneOf(hysteriaBBRProfiles))) {
             bbr_profile = profile
         }
         fun seconds(key: String, current: String): String {
@@ -662,7 +663,7 @@ class Hysteria : Outbound("hysteria") {
         val rawHop = QtStrings.trimmed(proxy.string("hop-interval"))
         if (!realm && rawHop.isNotEmpty() && (v1 || !clashHopRange(rawHop))) {
             val hopInterval = hopDuration(rawHop)
-            if (keep("hop-interval", hopInterval, Validation.Rules.duration())) {
+            if (keepOnImport("hop-interval", hopInterval, Validation.Rules.duration())) {
                 hop_interval = hopInterval
                 dropBadBareHops("hop-interval", rawHop.takeIf { it != hopInterval }, null)
             }
@@ -702,13 +703,13 @@ class Hysteria : Outbound("hysteria") {
             if (obfsPassword.isNotEmpty()) obfs = obfsPassword
             if (obfs_type == "gecko") {
                 val minSize = proxy.int("obfs-min-packet-size")
-                if (minSize != 0 && keep("obfs-min-packet-size", minSize.toString(), Validation.Rules.int(0, 2048))) min_packet_size = minSize
+                if (minSize != 0 && keepOnImport("obfs-min-packet-size", minSize.toString(), Validation.Rules.int(0, 2048))) min_packet_size = minSize
                 val maxSize = proxy.int("obfs-max-packet-size")
-                if (maxSize != 0 && keep("obfs-max-packet-size", maxSize.toString(), Validation.Rules.int(0, 2048))) max_packet_size = maxSize
+                if (maxSize != 0 && keepOnImport("obfs-max-packet-size", maxSize.toString(), Validation.Rules.int(0, 2048))) max_packet_size = maxSize
                 dropBadGeckoSizes()
             }
             val profile = QtStrings.trimmed(proxy.string("bbr-profile")).lowercase()
-            if (profile.isNotEmpty() && keep("bbr-profile", profile, Validation.Rules.oneOf(hysteriaBBRProfiles))) bbr_profile = profile
+            if (profile.isNotEmpty() && keepOnImport("bbr-profile", profile, Validation.Rules.oneOf(hysteriaBBRProfiles))) bbr_profile = profile
             clashWindow(proxy, "max-stream-receive-window", "initial-stream-receive-window")?.let { quic.stream_receive_window = it }
             clashWindow(proxy, "max-connection-receive-window", "initial-connection-receive-window")?.let { quic.connection_receive_window = it }
             if (realm) realmFromClash(realmOpts)
@@ -728,7 +729,7 @@ class Hysteria : Outbound("hysteria") {
         val useMax = maxText.isNotEmpty()
         val value = QtStrings.trimmed(if (useMax) maxText else proxy.string(initialKey))
         if (value.isEmpty() || value == "0") return null
-        return value.takeIf { keep(if (useMax) maxKey else initialKey, it, Validation.Rules.int(1, Long.MAX_VALUE)) }
+        return value.takeIf { keepOnImport(if (useMax) maxKey else initialKey, it, Validation.Rules.int(1, Long.MAX_VALUE)) }
     }
 
     /**
@@ -750,7 +751,7 @@ class Hysteria : Outbound("hysteria") {
         if (obj.contains("hop_interval")) {
             val raw = QtStrings.trimmed(obj.variantString("hop_interval"))
             val value = hopDuration(raw)
-            if (keep("hop_interval", value, Validation.Rules.duration())) {
+            if (keepOnImport("hop_interval", value, Validation.Rules.duration())) {
                 hop_interval = value
                 if (value != raw) bareInterval = raw
             }
@@ -779,7 +780,7 @@ class Hysteria : Outbound("hysteria") {
                 auth = obj.string("auth")
                 auth_type = "BASE64"
             }
-            if (obj.contains("auth_str")) {
+            if (obj.string("auth_str").isNotEmpty()) {
                 auth = obj.string("auth_str")
                 auth_type = "STRING"
             }
@@ -788,14 +789,8 @@ class Hysteria : Outbound("hysteria") {
                 val obfsObj = obj.obj("obfs")
                 if (obfsObj.contains("password")) obfs = obfsObj.string("password")
                 obfs_type = if (obfsObj.contains("type")) hysteriaObfsType(obfsObj.string("type")) else "salamander"
-                if (obfsObj.contains("min_packet_size")) {
-                    val value = obfsObj.int("min_packet_size")
-                    if (keep("obfs.min_packet_size", value.toString(), Validation.Rules.int(0, 2048))) min_packet_size = value
-                }
-                if (obfsObj.contains("max_packet_size")) {
-                    val value = obfsObj.int("max_packet_size")
-                    if (keep("obfs.max_packet_size", value.toString(), Validation.Rules.int(0, 2048))) max_packet_size = value
-                }
+                min_packet_size = readChecked(obfsObj, "min_packet_size", min_packet_size, "obfs.") { Validation.int(it, 0, 2048) }
+                max_packet_size = readChecked(obfsObj, "max_packet_size", max_packet_size, "obfs.") { Validation.int(it, 0, 2048) }
                 if (obfs_type == "gecko") dropBadGeckoSizes()
             }
             if (obj.contains("obfsPassword")) obfs = obj.string("obfsPassword")
@@ -803,15 +798,12 @@ class Hysteria : Outbound("hysteria") {
             if (obj.contains("hop_interval_max")) {
                 val raw = QtStrings.trimmed(obj.variantString("hop_interval_max"))
                 val value = hopDuration(raw)
-                if (keep("hop_interval_max", value, Validation.Rules.duration())) {
+                if (keepOnImport("hop_interval_max", value, Validation.Rules.duration())) {
                     hop_interval_max = value
                     if (value != raw) bareMax = raw
                 }
             }
-            if (obj.contains("bbr_profile")) {
-                val value = obj.string("bbr_profile").trim()
-                if (keep("bbr_profile", value, Validation.Rules.oneOf(hysteriaBBRProfiles))) bbr_profile = value
-            }
+            bbr_profile = readChecked(obj, "bbr_profile", bbr_profile) { Validation.oneOf(it, hysteriaBBRProfiles) }
             if (obj.contains("disable_chrome_parrot")) disable_chrome_parrot = obj.bool("disable_chrome_parrot")
             if (obj.isObject("realm")) {
                 val realmObj = obj.obj("realm")
@@ -820,17 +812,12 @@ class Hysteria : Outbound("hysteria") {
                 realm_token = realmObj.string("token")
                 realm_id = realmObj.string("realm_id")
                 // Listable: the core accepts a bare string as well as an array.
-                if (realmObj.isArray("stun_servers")) realm_stun_servers = realmObj.array("stun_servers").strings()
-                else if (realmObj.contains("stun_servers")) realm_stun_servers = mutableListOf(realmObj.string("stun_servers"))
-                realm_stun_servers = realm_stun_servers.mapTo(ArrayList()) { it.trim() }
-                val ipVersion = realmObj.int("ip_version")
-                if (keep("realm.ip_version", ipVersion.toString(), Validation.Rules.oneOf(listOf("0", "4", "6")))) realm_ip_version = ipVersion
+                realm_stun_servers = jsonStringList(realmObj["stun_servers"], "realm.stun_servers").mapTo(ArrayList()) { it.trim() }
+                realm_ip_version = readChecked(realmObj, "ip_version", realm_ip_version, "realm.") { Validation.oneOf(it, listOf("0", "4", "6")) }
                 val portMapping = realmObj.obj("port_mapping")
                 realm_port_mapping = portMapping.bool("enabled")
-                val timeout = portMapping.string("timeout").trim()
-                if (keep("realm.port_mapping.timeout", timeout, Validation.Rules.duration())) realm_port_mapping_timeout = timeout
-                val lifetime = portMapping.string("lifetime").trim()
-                if (keep("realm.port_mapping.lifetime", lifetime, Validation.Rules.duration())) realm_port_mapping_lifetime = lifetime
+                realm_port_mapping_timeout = readChecked(portMapping, "timeout", realm_port_mapping_timeout, "realm.port_mapping.") { Validation.duration(it) }
+                realm_port_mapping_lifetime = readChecked(portMapping, "lifetime", realm_port_mapping_lifetime, "realm.port_mapping.") { Validation.duration(it) }
                 realm_http_client = realmObj.obj("http_client").copy()
             }
         }
@@ -964,7 +951,7 @@ class Hysteria : Outbound("hysteria") {
         }
         val obj = super.exportIdentity()
         obj["protocol_version"] = protocol_version
-        if (server_ports.isNotEmpty()) obj["server_ports"] = server_ports.joinToString(",")
+        if (server_ports.isNotEmpty()) obj["server_ports"] = portsToPorts(server_ports).joinToString(",")
         if (if (protocol_version == "1") obfs.isNotEmpty() else obfsActive()) obj["obfs"] = true
         return obj
     }
@@ -1016,7 +1003,7 @@ class Hysteria : Outbound("hysteria") {
     /** hysteria.cpp:445-451: QUrl(realm_server_url).host(), the whole string when that is empty. */
     override fun displayAddress(): String {
         if (!realmActive()) return super.displayAddress()
-        var host = prettyHost(LinkParser.parse(realm_server_url).host, bracketed = false)
+        var host = Hosts.toUnicode(LinkParser.parse(realm_server_url).host)
         if (host.isEmpty()) host = realm_server_url
         return if (realm_id.isEmpty()) host else "$realm_id@$host"
     }
@@ -1067,7 +1054,6 @@ class Hysteria : Outbound("hysteria") {
     }
 
     companion object {
-        private val PORT_RANGE_SEPARATOR = Regex("[:-]")
         private val V1_WINDOW = Regex("\\+?[0-9]+")
         private val CLASH_PORT_SEPARATOR = Regex("[,/]")
         private val CLASH_BANDWIDTH = Regex("^(\\d+(?:\\.\\d+)?)\\s*([KMGTkmgt]?)(?:([bB])(?:ps|/s)?|ps)?$")
@@ -1078,10 +1064,6 @@ class Hysteria : Outbound("hysteria") {
 
         /** The official client's STUN servers, for a realm link without stun=. */
         private val REALM_STUN_SERVERS = listOf("stun.nextcloud.com:3478", "stun.sip.us:3478", "global.stun.twilio.com:3478")
-
-        /** hysteriaKeep: without a diagnostics scope (DB loads, clones) a parse keeps every value as it always did. */
-        private fun keep(field: String, value: String, rule: Rule): Boolean =
-            !ParseDiag.active() || acceptOptional(field, rule(value), value)
 
         /** hysteriaJsonField: Go's encoding/json falls back to a key in another letter case; null when absent. */
         private fun jsonField(obj: JsonObject, key: String): Any? {
@@ -1263,91 +1245,9 @@ class Hysteria : Outbound("hysteria") {
             return maxOf(1L, Math.round(minOf(mbps, Int.MAX_VALUE.toDouble()))).toInt()
         }
 
-        /** portsToPorts (hysteria.cpp): "a-b" and "a:b" become "a:b", anything else "v:v"; blank items (every port) are dropped. */
+        /** portsToPorts (hysteria.cpp): "a-b" and "a:b" become "a:b", a single port "v:v"; blank items (every port) are dropped. */
         @JvmStatic
-        fun portsToPorts(ports: List<String>): MutableList<String> {
-            val result = ArrayList<String>(ports.size)
-            for (raw in ports) {
-                val v = raw.trim()
-                if (v.isEmpty()) continue
-                val range = v.split(PORT_RANGE_SEPARATOR)
-                result.add(if (range.size == 2) "${range[0]}:${range[1]}" else "$v:$v")
-            }
-            return result
-        }
-
-        /**
-         * The host as QUrl::host() / QUrl::authority() print it (PrettyDecoded): reg-names in Unicode (ACE labels
-         * decoded), an IPv6 literal with its brackets inside an authority and its zone id decoded outside of one.
-         */
-        private fun prettyHost(hostFullyEncoded: String, bracketed: Boolean): String {
-            if (hostFullyEncoded.contains(':')) {
-                return if (bracketed) "[$hostFullyEncoded]" else hostFullyEncoded.replace("%25", "%")
-            }
-            if (!hostFullyEncoded.contains("xn--")) return hostFullyEncoded
-            return hostFullyEncoded.split('.').joinToString(".") { label ->
-                if (label.startsWith("xn--")) punycodeDecode(label.substring(4)) ?: label else label
-            }
-        }
-
-        // RFC 3492 section 6.2; null for input the algorithm rejects, in which case Qt keeps the ACE label
-        private fun punycodeDecode(input: String): String? {
-            val output = ArrayList<Int>()
-            var n = 128
-            var i = 0
-            var bias = 72
-            val delimiter = input.lastIndexOf('-')
-            val basicEnd = if (delimiter > 0) delimiter else 0
-            for (j in 0 until basicEnd) {
-                val c = input[j]
-                if (c.code >= 0x80) return null
-                output.add(c.code)
-            }
-            var pos = if (delimiter > 0) delimiter + 1 else 0
-            while (pos < input.length) {
-                val oldI = i
-                var w = 1
-                var k = 36
-                while (true) {
-                    if (pos >= input.length) return null
-                    val c = input[pos++]
-                    val digit = when (c) {
-                        in 'a'..'z' -> c - 'a'
-                        in 'A'..'Z' -> c - 'A'
-                        in '0'..'9' -> c - '0' + 26
-                        else -> return null
-                    }
-                    if (digit > (Int.MAX_VALUE - i) / w) return null
-                    i += digit * w
-                    val t = if (k <= bias) 1 else if (k >= bias + 26) 26 else k - bias
-                    if (digit < t) break
-                    if (w > Int.MAX_VALUE / (36 - t)) return null
-                    w *= 36 - t
-                    k += 36
-                }
-                val count = output.size + 1
-                bias = punycodeAdapt(i - oldI, count, oldI == 0)
-                if (i / count > Int.MAX_VALUE - n) return null
-                n += i / count
-                i %= count
-                if (n > 0x10FFFF || (n in 0xD800..0xDFFF)) return null
-                output.add(i, n)
-                i++
-            }
-            val sb = StringBuilder()
-            for (cp in output) sb.appendCodePoint(cp)
-            return sb.toString()
-        }
-
-        private fun punycodeAdapt(delta0: Int, numPoints: Int, firstTime: Boolean): Int {
-            var delta = if (firstTime) delta0 / 700 else delta0 / 2
-            delta += delta / numPoints
-            var k = 0
-            while (delta > ((36 - 1) * 26) / 2) {
-                delta /= 36 - 1
-                k += 36
-            }
-            return k + (36 - 1 + 1) * delta / (delta + 38)
-        }
+        fun portsToPorts(ports: List<String>): MutableList<String> = ports.map { it.trim().replace('-', ':') }
+            .filter { it.isNotEmpty() }.mapTo(ArrayList()) { if (':' in it) it else "$it:$it" }
     }
 }

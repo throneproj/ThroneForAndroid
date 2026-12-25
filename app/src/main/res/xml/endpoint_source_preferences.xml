@@ -3,6 +3,7 @@
 
     <PreferenceCategory
         app:key="profileEndpointCategory"
+        app:order="200"
         app:title="@string/endpoint_server_address">
         <moe.matsuri.nb4a.ui.SimpleMenuPreference
             app:icon="@drawable/ic_hardware_router"

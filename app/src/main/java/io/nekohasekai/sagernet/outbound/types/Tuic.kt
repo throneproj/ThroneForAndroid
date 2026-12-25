@@ -10,15 +10,17 @@ import io.nekohasekai.sagernet.outbound.SecurityInfo
 import io.nekohasekai.sagernet.outbound.common.QuicFields
 import io.nekohasekai.sagernet.outbound.common.Tls
 import io.nekohasekai.sagernet.outbound.json.JsonObject
+import io.nekohasekai.sagernet.outbound.link.Hosts
 import io.nekohasekai.sagernet.outbound.link.LinkBuilder
 import io.nekohasekai.sagernet.outbound.link.LinkParser
+import io.nekohasekai.sagernet.outbound.link.readQueryFlag
 import io.nekohasekai.sagernet.validation.Issue
 import io.nekohasekai.sagernet.validation.ParseDiag
-import io.nekohasekai.sagernet.validation.Rule
 import io.nekohasekai.sagernet.validation.Severity
 import io.nekohasekai.sagernet.validation.Validation
 import io.nekohasekai.sagernet.validation.acceptOptional
 import io.nekohasekai.sagernet.validation.addIssue
+import io.nekohasekai.sagernet.validation.keepOnImport
 import io.nekohasekai.sagernet.validation.legacyComboValue
 import io.nekohasekai.sagernet.validation.vtr
 
@@ -33,13 +35,9 @@ private fun canonicalTuicRelayMode(value: String): String {
     return if (mode == "native" || mode == "quic") mode else ""
 }
 
-/** tuicKeep: without a diagnostics scope (DB loads, clones) a parse keeps every value as it always did. */
-private fun tuicKeep(field: String, value: String, rule: Rule): Boolean =
-    !ParseDiag.active() || acceptOptional(field, rule(value), value)
-
 private fun tuicImportCongestion(raw: String): String {
     val value = canonicalTuicCongestion(raw)
-    return if (value.isEmpty() || tuicKeep("congestion_control", value, Validation.Rules.oneOf(ccAlgorithms))) value else ""
+    return if (value.isEmpty() || keepOnImport("congestion_control", value, Validation.Rules.oneOf(ccAlgorithms))) value else ""
 }
 
 /** The core treats an unknown mode as native, so it is dropped with a note. */
@@ -53,7 +51,7 @@ private fun tuicImportRelayMode(raw: String): String {
 
 private fun tuicImportHeartbeat(raw: String): String {
     val value = QtStrings.trimmed(raw)
-    return if (tuicKeep("heartbeat", value, Validation.Rules.duration())) value else ""
+    return if (keepOnImport("heartbeat", value, Validation.Rules.duration())) value else ""
 }
 
 /** tuic (include/configs/outbounds/tuic.h, src/configs/outbounds/tuic.cpp). */
@@ -101,8 +99,8 @@ class Tuic : Outbound("tuic") {
         password = linkPassword
         if (q.has("congestion_control")) congestion_control = tuicImportCongestion(q.valueFully("congestion_control"))
         if (q.has("udp_relay_mode")) udp_relay_mode = tuicImportRelayMode(q.valueFully("udp_relay_mode"))
-        if (q.has("udp_over_stream")) udp_over_stream = q.valueFully("udp_over_stream") == "true"
-        if (q.has("zero_rtt_handshake")) zero_rtt_handshake = q.valueFully("zero_rtt_handshake") == "true"
+        udp_over_stream = readQueryFlag(q, "udp_over_stream", udp_over_stream)
+        zero_rtt_handshake = readQueryFlag(q, "zero_rtt_handshake", zero_rtt_handshake)
         if (q.has("heartbeat")) heartbeat = tuicImportHeartbeat(q.valueFully("heartbeat"))
         tls.parseFromLink(url)
         tls.enabled = true
@@ -131,7 +129,7 @@ class Tuic : Outbound("tuic") {
         val heartbeatInterval = proxy.int("heartbeat-interval")
         if (heartbeatInterval > 0) heartbeat = "${heartbeatInterval}ms"
         val ip = proxy.string("ip")
-        if (ip.isNotEmpty()) server = ip
+        if (ip.isNotEmpty()) server = Hosts.toAceHost(ip)
         tls.parseFromClash(proxy)
         tls.enabled = true
         tls.disable_sni = proxy.bool("disable-sni")

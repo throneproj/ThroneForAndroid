@@ -1,37 +1,25 @@
 package io.nekohasekai.sagernet.scan
 
 import android.content.Context
-import androidx.work.Constraints
-import androidx.work.Data
-import androidx.work.ExistingPeriodicWorkPolicy
-import androidx.work.NetworkType
-import androidx.work.PeriodicWorkRequest
 import androidx.work.WorkerParameters
 import androidx.work.multiprocess.RemoteCoroutineWorker
-import androidx.work.multiprocess.RemoteListenableWorker
-import androidx.work.multiprocess.RemoteWorkManager
-import androidx.work.multiprocess.RemoteWorkerService
-import com.google.common.util.concurrent.ListenableFuture
 import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.bg.PeriodicJobs
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.ktx.HttpGetOptions
 import io.nekohasekai.sagernet.ktx.Logs
+import io.nekohasekai.sagernet.ktx.MAX_DOWNLOAD_BYTES
 import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.ktx.httpGet
 import io.nekohasekai.sagernet.ktx.readableMessage
-import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
 import io.nekohasekai.sagernet.ktx.runOnIoDispatcher
 import io.nekohasekai.sagernet.route.RuleSets
 import io.nekohasekai.sagernet.route.UrlText
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.suspendCancellableCoroutine
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArraySet
-import java.util.concurrent.TimeUnit
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 
 /**
  * Scanner::IpListUpdater (IpListUpdater.h/.cpp): refreshes the user lists with a URL source, one at a time per process,
@@ -43,9 +31,7 @@ object IpListUpdater {
 
     const val MIN_INTERVAL_MINUTES = 30
 
-    private const val MAX_BYTES = 64L * 1024 * 1024
     private const val WORK_NAME = "IpListUpdater"
-    private const val KEY_PERIOD = "period"
 
     /** ImportOutcome: [error] is empty on success. */
     class ImportOutcome(
@@ -62,7 +48,6 @@ object IpListUpdater {
 
     private val lock = Any()
     private val queue = ArrayDeque<Long>()
-    private val finishers = HashMap<Long, MutableList<(String) -> Unit>>()
     private val active = HashSet<Long>()
     private var running = false
     private val idle = MutableStateFlow(true)
@@ -97,7 +82,7 @@ object IpListUpdater {
         if (parsed == null || parsed.host.isEmpty() || (parsed.scheme != "http" && parsed.scheme != "https")) {
             return ImportOutcome(error = str(R.string.iplist_error_not_http))
         }
-        val response = httpGet(RuleSets.mirrorLink(url, DataStore.rulesetMirror), HttpGetOptions(maxBytes = MAX_BYTES))
+        val response = httpGet(RuleSets.mirrorLink(url, DataStore.rulesetMirror), HttpGetOptions(maxBytes = MAX_DOWNLOAD_BYTES))
         if (response.error.isNotEmpty()) return ImportOutcome(error = response.error)
         return parseImportBytes(response.data)
     }
@@ -163,24 +148,15 @@ object IpListUpdater {
                 Logs.w(str(R.string.iplist_error_update_failed_reason, message), e)
                 message
             }
-            val done = synchronized(lock) {
-                active.remove(listId)
-                finishers.remove(listId)
-            }
+            synchronized(lock) { active.remove(listId) }
             for (listener in listeners) listener.onListUpdated(listId, error)
-            done?.forEach { finish -> runCatching { finish(error) } }
         }
     }
 
-    /**
-     * Refresh: queues list [listId] unless it is queued or refreshing already; [finish] runs on the refreshing thread
-     * once it is done, with "" on success. Refreshes run in this process.
-     */
+    /** Refresh: queues list [listId] unless it is queued or refreshing already. Refreshes run in this process. */
     @JvmStatic
-    @JvmOverloads
-    fun refresh(listId: Long, finish: ((String) -> Unit)? = null) {
+    fun refresh(listId: Long) {
         synchronized(lock) {
-            if (finish != null) finishers.getOrPut(listId) { ArrayList() }.add(finish)
             if (!active.add(listId)) return
             queue.addLast(listId)
             if (running) return
@@ -188,15 +164,6 @@ object IpListUpdater {
             idle.value = false
         }
         runOnIoDispatcher { drain() }
-    }
-
-    /** RefreshAll: every refreshable list, or only those with auto_update. Blocking (reads the lists). */
-    @JvmStatic
-    fun refreshAll(onlyAuto: Boolean) {
-        for (list in IpListsRepo.getAllIpLists()) {
-            if (!refreshable(list) || (onlyAuto && !list.autoUpdate)) continue
-            refresh(list.id)
-        }
     }
 
     /** IsRefreshing: queued or refreshing in this process. */
@@ -228,22 +195,7 @@ object IpListUpdater {
 
     private fun autoLists(): List<IpList> = IpListsRepo.getAllIpLists().filter { it.autoUpdate && refreshable(it) }
 
-    private class Plan(val period: Long, val initialDelay: Long)
-
-    /** The poll period is the intervals' greatest common divisor (at least [MIN_INTERVAL_MINUTES]); null = no poll. */
-    private fun plan(now: Long): Plan? {
-        var period = 0L
-        var next = Long.MAX_VALUE
-        for (list in autoLists()) {
-            period = gcd(period, interval(list))
-            next = minOf(next, due(list))
-        }
-        if (period <= 0) return null
-        period = period.coerceAtLeast(MIN_INTERVAL_MINUTES * 60L)
-        return Plan(period, (next - now).coerceIn(0L, period))
-    }
-
-    private tailrec fun gcd(a: Long, b: Long): Long = if (b == 0L) a else gcd(b, a % b)
+    private fun plan(): PeriodicJobs.Plan? = PeriodicJobs.poll(autoLists().map { interval(it) to due(it) })
 
     /**
      * CheckAutoUpdate for a poll every [period] seconds: queues every list due before the middle of the next period;
@@ -262,55 +214,18 @@ object IpListUpdater {
         return queued
     }
 
-    /**
-     * Plans the periodic poll from the lists, or cancels it while none updates automatically. UPDATE (app start
-     * included) registers the job again whatever happened to it, and keeps the current period's start.
-     */
+    /** Plans the poll from the lists; there is none while no list updates automatically. */
     @JvmStatic
     fun schedule() {
-        runOnDefaultDispatcher {
-            try {
-                val workManager = RemoteWorkManager.getInstance(app)
-                val plan = plan(nowSeconds())
-                if (plan == null) {
-                    workManager.cancelUniqueWork(WORK_NAME).await()
-                    return@runOnDefaultDispatcher
-                }
-                val request = PeriodicWorkRequest.Builder(UpdateTask::class.java, plan.period, TimeUnit.SECONDS)
-                    .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-                    .setInitialDelay(plan.initialDelay, TimeUnit.SECONDS)
-                    .setInputData(
-                        // The worker runs in the :bg process.
-                        Data.Builder()
-                            .putString(RemoteListenableWorker.ARGUMENT_PACKAGE_NAME, app.packageName)
-                            .putString(RemoteListenableWorker.ARGUMENT_CLASS_NAME, RemoteWorkerService::class.java.name)
-                            .putLong(KEY_PERIOD, plan.period)
-                            .build()
-                    )
-                    .build()
-                workManager.enqueueUniquePeriodicWork(WORK_NAME, ExistingPeriodicWorkPolicy.UPDATE, request).await()
-            } catch (e: Throwable) {
-                Logs.w("IpListUpdater: scheduling failed", e)
-            }
-        }
-    }
-
-    private suspend fun <T> ListenableFuture<T>.await(): T = suspendCancellableCoroutine { cont ->
-        addListener({
-            try {
-                cont.resume(get())
-            } catch (e: Throwable) {
-                cont.resumeWithException(e)
-            }
-        }, { it.run() })
+        PeriodicJobs.schedule(WORK_NAME, UpdateTask::class.java, ::plan)
     }
 
     class UpdateTask(appContext: Context, params: WorkerParameters) : RemoteCoroutineWorker(appContext, params) {
         override suspend fun doRemoteWork(): Result {
-            val period = inputData.getLong(KEY_PERIOD, 0L)
+            val period = inputData.getLong(PeriodicJobs.KEY_PERIOD, 0L)
             if (checkAutoUpdate(period.takeIf { it > 0 } ?: (MIN_INTERVAL_MINUTES * 60L)) > 0) awaitIdle()
             // The plan moved without a reschedule (a restored backup, an edit from another path): follow it.
-            if (plan(nowSeconds())?.period != period) schedule()
+            if (plan()?.period != period) schedule()
             return Result.success()
         }
     }

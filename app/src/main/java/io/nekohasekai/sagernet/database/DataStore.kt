@@ -3,43 +3,34 @@ package io.nekohasekai.sagernet.database
 import android.os.Binder
 import android.os.Build
 import android.provider.Settings
-import androidx.preference.PreferenceDataStore
 import androidx.sqlite.db.SupportSQLiteDatabase
 import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.bg.BaseService
 import io.nekohasekai.sagernet.bg.VpnService
-import io.nekohasekai.sagernet.database.preference.OnPreferenceDataStoreChangeListener
-import io.nekohasekai.sagernet.database.preference.RoomPreferenceDataStore
+import io.nekohasekai.sagernet.database.preference.MemoryPreferenceStore
 import io.nekohasekai.sagernet.database.preference.SettingsStore
 import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.ktx.boolean
-import io.nekohasekai.sagernet.ktx.int
 import io.nekohasekai.sagernet.ktx.long
 import io.nekohasekai.sagernet.ktx.string
 import io.nekohasekai.sagernet.ktx.stringToInt
 import io.nekohasekai.sagernet.outbound.config.ExitThrough
-import moe.matsuri.nb4a.TempDatabase
 import java.util.UUID
 
-object DataStore : OnPreferenceDataStoreChangeListener {
+object DataStore {
 
     // share service state in main & bg process
     @Volatile
     var serviceState = BaseService.State.Idle
 
     val configurationStore = SettingsStore({ SagerDatabase.instance }, SettingsRegistry::defaultOf)
-    val profileCacheStore = RoomPreferenceDataStore(TempDatabase.profileCacheDao)
+    val profileCacheStore = MemoryPreferenceStore()
 
-    // last used, but may not be running
-    var currentProfile by configurationStore.long(Key.PROFILE_CURRENT)
-
-    /** The involvedProfileIds of the config [currentProfile] last started with, for ProfileManager.runningUses. */
-    var runningProfiles by configurationStore.stringList(Key.RUNNING_PROFILES)
-
-    /** The routing profile the config [currentProfile] last started with was built with, 0 for a custom full config; read it through RouteManager.runningRouteId. */
-    var runningRouteId by configurationStore.long(Key.RUNNING_ROUTE)
-
-    var selectedProxy by configurationStore.long(Key.PROFILE_ID)
+    var currentProfile by SettingsRegistry.PROFILE_CURRENT
+    var runningProfiles by SettingsRegistry.RUNNING_PROFILES
+    var runningRouteId by SettingsRegistry.RUNNING_ROUTE
+    var editedProfile by SettingsRegistry.EDITED_PROFILE
+    var selectedProxy by SettingsRegistry.PROFILE_ID
 
     // only in bg process
     var vpnService: VpnService? = null
@@ -47,105 +38,79 @@ object DataStore : OnPreferenceDataStoreChangeListener {
 
     fun currentGroupId(): Long = GroupRepo.currentId()
 
-    fun currentGroup(): ProxyGroup = GroupRepo.current()
-
     // ------------------------------------------------------------------------------------------------ Android-only
 
-    var appTLSVersion by configurationStore.string(Key.APP_TLS_VERSION)
-    var updateCheckAuto by configurationStore.boolean(Key.UPDATE_CHECK_AUTO)
-    var updateSkippedVersionCode by configurationStore.long(Key.UPDATE_SKIPPED_VERSION_CODE)
-    /** The profile id to restart once after an in-app update, 0 = none. */
-    var resumeAfterUpdate by configurationStore.long(Key.RESUME_AFTER_UPDATE)
-    var batteryPromptShown by configurationStore.boolean(Key.BATTERY_PROMPT_SHOWN)
-    var logExportRedact by configurationStore.boolean(Key.LOG_EXPORT_REDACT) { true }
-    /** The generated HWID used when ANDROID_ID is unavailable. */
-    var hwidFallback by configurationStore.string(Key.HWID_FALLBACK)
-    var wifiPermissionAsked by configurationStore.boolean(Key.WIFI_PERMISSION_ASKED)
-    /** Why the last start failed, until the next start or until the user dismisses it. */
-    var serviceError by configurationStore.string(Key.SERVICE_ERROR)
-    /** [serviceError] asks for a working Direct DNS, so it offers the DNS settings instead of the logs. */
-    var serviceErrorDns by configurationStore.boolean(Key.SERVICE_ERROR_DNS)
-    /** [serviceError] is about Xray's geoip.dat / geosite.dat, so it offers the geo asset settings instead. */
-    var serviceErrorGeo by configurationStore.boolean(Key.SERVICE_ERROR_GEO)
-    /** [serviceError] is about remote rule-sets that could not be downloaded, so it offers to start without them. */
-    var serviceErrorRuleSets by configurationStore.boolean(Key.SERVICE_ERROR_RULE_SETS)
-    /** When (epoch ms) the user agreed to start without those rule-sets; the next start spends it, 0 = none. */
-    var startWithoutRuleSets by configurationStore.long(Key.START_WITHOUT_RULE_SETS)
+    var appTLSVersion by SettingsRegistry.APP_TLS_VERSION
+    var updateCheckAuto by SettingsRegistry.UPDATE_CHECK_AUTO
+    var updateSkippedVersionCode by SettingsRegistry.UPDATE_SKIPPED_VERSION_CODE
+    var resumeAfterUpdate by SettingsRegistry.RESUME_AFTER_UPDATE
+    var batteryPromptShown by SettingsRegistry.BATTERY_PROMPT_SHOWN
+    var logExportRedact by SettingsRegistry.LOG_EXPORT_REDACT
+    var hwidFallback by SettingsRegistry.HWID_FALLBACK
+    var wifiPermissionAsked by SettingsRegistry.WIFI_PERMISSION_ASKED
+    var serviceError by SettingsRegistry.SERVICE_ERROR
+    var serviceErrorKind by SettingsRegistry.SERVICE_ERROR_KIND
+    var startWithoutRuleSets by SettingsRegistry.START_WITHOUT_RULE_SETS
 
-    /** Actions by network (NetworkActions): the list, and what the service remembers of it (NetworkActions.Memory). */
-    var networkActions by configurationStore.string(Key.NETWORK_ACTIONS)
-    var networkActionsOwn by configurationStore.long(Key.NETWORK_ACTIONS_OWN)
-    var networkActionsSeen by configurationStore.long(Key.NETWORK_ACTIONS_SEEN)
-    var networkActionsHold by configurationStore.string(Key.NETWORK_ACTIONS_HOLD)
+    var networkActions by SettingsRegistry.NETWORK_ACTIONS
+    var networkActionsOwn by SettingsRegistry.NETWORK_ACTIONS_OWN
+    var networkActionsSeen by SettingsRegistry.NETWORK_ACTIONS_SEEN
+    var networkActionsHold by SettingsRegistry.NETWORK_ACTIONS_HOLD
 
-    var groupLayoutMode by configurationStore.stringToInt(Key.GROUP_LAYOUT_MODE) { 0 }
+    var networkChangeResetConnections by SettingsRegistry.NETWORK_CHANGE_RESET_CONNECTIONS
+    var wakeResetConnections by SettingsRegistry.WAKE_RESET_CONNECTIONS
 
-    var networkChangeResetConnections by configurationStore.boolean(Key.NETWORK_CHANGE_RESET_CONNECTIONS) { true }
-    var wakeResetConnections by configurationStore.boolean(Key.WAKE_RESET_CONNECTIONS) { true }
-
-    var appTheme by configurationStore.int(Key.APP_THEME)
-    var useSystemTheme by configurationStore.boolean(Key.USE_SYSTEM_THEME)
-    var nightTheme by configurationStore.stringToInt(Key.NIGHT_THEME)
-    var amoledTheme by configurationStore.boolean(Key.AMOLED_THEME)
-    var appLanguage by configurationStore.string(Key.APP_LANGUAGE) { "" }
-    var serviceMode by configurationStore.string(Key.SERVICE_MODE) { Key.MODE_VPN }
+    var appTheme by SettingsRegistry.APP_THEME
+    var useSystemTheme by SettingsRegistry.USE_SYSTEM_THEME
+    var nightTheme by SettingsRegistry.NIGHT_THEME
+    var amoledTheme by SettingsRegistry.AMOLED_THEME
+    var appLanguage by SettingsRegistry.APP_LANGUAGE
+    var serviceMode by SettingsRegistry.SERVICE_MODE
     val rootMode: Boolean get() = serviceMode == Key.MODE_ROOT
 
-    var rootHideInterface by configurationStore.boolean(Key.ROOT_HIDE_INTERFACE) { true }
-    var rootInterfaceName by configurationStore.string(Key.ROOT_INTERFACE_NAME) { "ifb9" }
-    var rootPortLock by configurationStore.boolean(Key.ROOT_PORT_LOCK) { true }
-    var rootDnsAllApps by configurationStore.boolean(Key.ROOT_DNS_ALL_APPS) { true }
-    var rootOtherUsers by configurationStore.boolean(Key.ROOT_OTHER_USERS)
-    var rootTether by configurationStore.boolean(Key.ROOT_TETHER) { true }
-    var rootHotspotOnly by configurationStore.boolean(Key.ROOT_HOTSPOT_ONLY)
-    var rootVpnRedirect by configurationStore.boolean(Key.ROOT_VPN_REDIRECT)
-    var rootTproxy by configurationStore.boolean(Key.ROOT_TPROXY)
-    var rootHideVpnService by configurationStore.boolean(Key.ROOT_HIDE_VPN_SERVICE)
+    var rootHideInterface by SettingsRegistry.ROOT_HIDE_INTERFACE
+    var rootInterfaceName by SettingsRegistry.ROOT_INTERFACE_NAME
+    var rootPortLock by SettingsRegistry.ROOT_PORT_LOCK
+    var rootDnsAllApps by SettingsRegistry.ROOT_DNS_ALL_APPS
+    var rootOtherUsers by SettingsRegistry.ROOT_OTHER_USERS
+    var rootTether by SettingsRegistry.ROOT_TETHER
+    var rootHotspotOnly by SettingsRegistry.ROOT_HOTSPOT_ONLY
+    var rootVpnRedirect by SettingsRegistry.ROOT_VPN_REDIRECT
+    var rootTproxy by SettingsRegistry.ROOT_TPROXY
+    var rootHideVpnService by SettingsRegistry.ROOT_HIDE_VPN_SERVICE
 
-    var showGroupInNotification by configurationStore.boolean(Key.SHOW_GROUP_IN_NOTIFICATION)
-    var showDirectSpeed by configurationStore.boolean(Key.SHOW_DIRECT_SPEED) { true }
-    var alwaysShowAddress by configurationStore.boolean(Key.ALWAYS_SHOW_ADDRESS)
-    var compactProfileRows by configurationStore.boolean(Key.COMPACT_PROFILE_ROWS)
-    var compactGroupCards by configurationStore.boolean(Key.COMPACT_GROUP_CARDS)
+    var notificationActions by SettingsRegistry.NOTIFICATION_ACTIONS
+    var showGroupInNotification by SettingsRegistry.SHOW_GROUP_IN_NOTIFICATION
+    var showDirectSpeed by SettingsRegistry.SHOW_DIRECT_SPEED
+    var alwaysShowAddress by SettingsRegistry.ALWAYS_SHOW_ADDRESS
+    var groupLayoutMode by SettingsRegistry.GROUP_LAYOUT_MODE
+    var compactProfileRows by SettingsRegistry.COMPACT_PROFILE_ROWS
+    var compactGroupCards by SettingsRegistry.COMPACT_GROUP_CARDS
 
-    var logBufSize by configurationStore.int(Key.LOG_BUF_SIZE) { 0 }
-    var hideFromRecentApps by configurationStore.boolean(Key.HIDE_FROM_RECENT_APPS)
-    // The preview version whose hint was dismissed; the hint stays hidden for that version only
-    var previewHintDismissedVersion by configurationStore.string(Key.PREVIEW_HINT_DISMISSED_VERSION) { "" }
+    var logBufSize by SettingsRegistry.LOG_BUF_SIZE
+    var logFontSize by SettingsRegistry.LOG_FONT_SIZE
+    var hideFromRecentApps by SettingsRegistry.HIDE_FROM_RECENT_APPS
+    var previewHintDismissedVersion by SettingsRegistry.PREVIEW_HINT_DISMISSED_VERSION
 
-    var meteredNetwork by configurationStore.boolean(Key.METERED_NETWORK)
-    var allowBypass by configurationStore.boolean(Key.ALLOW_BYPASS)
-    var proxyApps by configurationStore.boolean(Key.PROXY_APPS)
-    var bypass by configurationStore.boolean(Key.BYPASS_MODE) { true }
-    var individual by configurationStore.string(Key.INDIVIDUAL)
-    var blockExcludedApps by configurationStore.boolean(Key.BLOCK_EXCLUDED_APPS) { true }
-    /** The VPN hands the mixed inbound to apps as the system HTTP proxy (only without inbound_auth). */
-    var appendHttpProxy by configurationStore.boolean(Key.APPEND_HTTP_PROXY)
-    var httpProxyBypass by configurationStore.string(Key.HTTP_PROXY_BYPASS) { "" }
+    var meteredNetwork by SettingsRegistry.METERED_NETWORK
+    var allowBypass by SettingsRegistry.ALLOW_BYPASS
+    var proxyApps by SettingsRegistry.PROXY_APPS
+    var bypass by SettingsRegistry.BYPASS_MODE
+    var individual by SettingsRegistry.INDIVIDUAL
+    var blockExcludedApps by SettingsRegistry.BLOCK_EXCLUDED_APPS
+    var appendHttpProxy by SettingsRegistry.APPEND_HTTP_PROXY
+    var httpProxyBypass by SettingsRegistry.HTTP_PROXY_BYPASS
 
-    var webdavServer: String?
-        get() = configurationStore.getString(Key.WEBDAV_SERVER)
-        set(value) = configurationStore.putString(Key.WEBDAV_SERVER, value)
+    var webdavServer by SettingsRegistry.WEBDAV_SERVER
+    var webdavUsername by SettingsRegistry.WEBDAV_USERNAME
+    var webdavPassword by SettingsRegistry.WEBDAV_PASSWORD
+    var webdavPath by SettingsRegistry.WEBDAV_PATH
+    var deviceName by SettingsRegistry.DEVICE_NAME
 
-    var webdavUsername: String?
-        get() = configurationStore.getString(Key.WEBDAV_USERNAME)
-        set(value) = configurationStore.putString(Key.WEBDAV_USERNAME, value)
-
-    var webdavPassword: String?
-        get() = configurationStore.getString(Key.WEBDAV_PASSWORD)
-        set(value) = configurationStore.putString(Key.WEBDAV_PASSWORD, value)
-
-    var webdavPath: String?
-        get() = configurationStore.getString(Key.WEBDAV_PATH) ?: "Throne"
-        set(value) = configurationStore.putString(Key.WEBDAV_PATH, value)
-
-    /** This device in the WebDAV backup list: a random UUID made on first use, never backed up or restored. */
     val deviceId: String
-        @Synchronized get() = configurationStore.getString(Key.DEVICE_ID)?.takeIf { it.isNotBlank() }
-            ?: UUID.randomUUID().toString().also { configurationStore.putString(Key.DEVICE_ID, it) }
-
-    /** The name the user gave this device for WebDAV backups; empty = [defaultDeviceName]. */
-    var deviceName by configurationStore.string(Key.DEVICE_NAME) { "" }
+        @Synchronized get() = SettingsRegistry.DEVICE_ID.read(configurationStore).ifBlank {
+            UUID.randomUUID().toString().also { SettingsRegistry.DEVICE_ID.write(configurationStore, it) }
+        }
 
     fun effectiveDeviceName(): String = deviceName.trim().ifEmpty { defaultDeviceName() }
 
@@ -176,10 +141,10 @@ object DataStore : OnPreferenceDataStoreChangeListener {
      * The default of a local listener's port: [setting]'s plus the Android user index, as Android users and work
      * profiles share one network stack.
      */
-    fun userPortDefault(setting: SettingsRegistry.IntSetting): Int = setting.default + userIndex
+    fun userPortDefault(setting: SettingsRegistry.Setting<Int>): Int = setting.default + userIndex
 
     /** [setting]'s stored port; a missing row means [userPortDefault]. */
-    private fun userPort(setting: SettingsRegistry.IntSetting): Int =
+    private fun userPort(setting: SettingsRegistry.Setting<Int>): Int =
         configurationStore.getRaw(setting.key)?.let(setting::decode) ?: userPortDefault(setting)
 
     /** inbound_socks_port; a missing row means 2080 plus the Android user index. */
@@ -277,8 +242,6 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var fragmentSleep by SettingsRegistry.FRAGMENT_SLEEP
     var tlsTricksDefaultOn by SettingsRegistry.TLS_TRICKS_DEFAULT_ON
     var utlsFingerprint by SettingsRegistry.UTLS_FINGERPRINT
-    var tlsSpoof by SettingsRegistry.TLS_SPOOF
-    var tlsSpoofMethod by SettingsRegistry.TLS_SPOOF_METHOD
     var h2IdleTimeout by SettingsRegistry.H2_IDLE_TIMEOUT
     var h2KeepAlivePeriod by SettingsRegistry.H2_KEEP_ALIVE_PERIOD
     var h2StreamReceiveWindow by SettingsRegistry.H2_STREAM_RECEIVE_WINDOW
@@ -304,7 +267,6 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var netUseProxy by SettingsRegistry.NET_USE_PROXY
     var netInsecure by SettingsRegistry.NET_INSECURE
     var subAutoUpdate by SettingsRegistry.SUB_AUTO_UPDATE
-    var subAutoUpdateLast by SettingsRegistry.SUB_AUTO_UPDATE_LAST
     var subClear by SettingsRegistry.SUB_CLEAR
     var subShowChangePopup by SettingsRegistry.SUB_SHOW_CHANGE_POPUP
     var subSendHwid by SettingsRegistry.SUB_SEND_HWID
@@ -468,14 +430,9 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var editingId by profileCacheStore.long(Key.PROFILE_ID)
     var editingGroup by profileCacheStore.long(Key.PROFILE_GROUP)
 
-    var serverConfig by profileCacheStore.string(Key.SERVER_CONFIG)
-
     var groupName by profileCacheStore.string(Key.GROUP_NAME)
     /** 0 basic, 1 subscription: only chosen while creating a group. */
     var groupType by profileCacheStore.stringToInt(Key.GROUP_TYPE)
 
     var subscriptionLink by profileCacheStore.string(Key.SUBSCRIPTION_LINK)
-
-    override fun onPreferenceDataStoreChanged(store: PreferenceDataStore, key: String) {
-    }
 }

@@ -1,5 +1,6 @@
 package io.nekohasekai.sagernet.database
 
+import android.os.Process
 import android.util.Log
 import androidx.room.AutoMigration
 import androidx.room.Database
@@ -8,10 +9,13 @@ import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.sqlite.db.SupportSQLiteOpenHelper
+import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.database.preference.SettingEntry
+import io.nekohasekai.sagernet.utils.PlatformNotifications
 import java.io.File
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.GlobalScope
@@ -264,62 +268,85 @@ abstract class SagerDatabase : RoomDatabase() {
 
         fun defaultGroupName(): String = SagerNet.application.getString(R.string.group_default_name)
 
-        @OptIn(DelicateCoroutinesApi::class)
+        /** Renames the database file and what SQLite keeps beside it; the next opening creates an empty one. */
+        fun setFileAside() {
+            val path = SagerNet.application.getDatabasePath(Key.DB_PROFILE).path
+            val kept = path + ".bak_" + System.currentTimeMillis()
+            for (suffix in listOf("", "-wal", "-shm")) File(path + suffix).renameTo(File(kept + suffix))
+            Log.e(TAG, "database kept as $kept")
+        }
+
+        /** androidx.sqlite deletes a damaged file; here it is renamed, and an empty database takes its place. */
+        private val keepDamagedFile = SupportSQLiteOpenHelper.Factory { configuration ->
+            val room = configuration.callback
+            val callback = object : SupportSQLiteOpenHelper.Callback(room.version) {
+                override fun onConfigure(db: SupportSQLiteDatabase) = room.onConfigure(db)
+                override fun onCreate(db: SupportSQLiteDatabase) = room.onCreate(db)
+                override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) =
+                    room.onUpgrade(db, oldVersion, newVersion)
+
+                override fun onDowngrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) =
+                    room.onDowngrade(db, oldVersion, newVersion)
+
+                override fun onOpen(db: SupportSQLiteDatabase) = room.onOpen(db)
+                override fun onCorruption(db: SupportSQLiteDatabase) {
+                    // Not open yet while the damage shows in the opening itself.
+                    if (db.isOpen) runCatching { db.close() }
+                    setFileAside()
+                    PlatformNotifications.databaseDamaged(SagerNet.application)
+                }
+            }
+            FrameworkSQLiteOpenHelperFactory().create(
+                SupportSQLiteOpenHelper.Configuration.builder(configuration.context)
+                    .name(configuration.name).callback(callback).build()
+            )
+        }
+
         private fun buildProfileDatabase(): SagerDatabase =
             Room.databaseBuilder(SagerNet.application, SagerDatabase::class.java, Key.DB_PROFILE)
+                .openHelperFactory(keepDamagedFile)
                 .addMigrations(
                     MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20,
                     MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24,
                     MIGRATION_24_25,
                 )
-                .addCallback(callback)
                 // both processes use the file: WAL lets readers in either one run while the other writes
                 .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
-                .allowMainThreadQueries()
                 .enableMultiInstanceInvalidation()
                 .fallbackToDestructiveMigration()
                 .fallbackToDestructiveMigrationOnDowngrade()
-                .setQueryExecutor { GlobalScope.launch { it.run() } }
-                .build()
+                .buildAccessible()
+
+        @OptIn(DelicateCoroutinesApi::class)
+        private fun Builder<SagerDatabase>.buildAccessible(): SagerDatabase = addCallback(callback)
+            .allowMainThreadQueries()
+            .setQueryExecutor { GlobalScope.launch { it.run() } }
+            .build()
+
+        /** Why the database file could not be opened: this run works on an empty database in memory. */
+        var openFailure: Exception? = null
+            private set
 
         // Failures are logged with android.util.Log: Logs reads the log level from the settings in this database.
         val instance by lazy {
             SagerNet.application.getDatabasePath(Key.DB_PROFILE).parentFile?.mkdirs()
             val db = buildProfileDatabase()
-            // A corrupted file throws on first access: keep a copy, rebuild an empty database, keep the app starting.
+            // Full storage, an I/O error or a failed migration says nothing against the data: the file stays as it is.
             val opened = try {
                 db.openHelper.writableDatabase
                 db
             } catch (e: Exception) {
                 Log.e(TAG, "open failed", e)
                 runCatching { db.close() }
-                backupCorruptedDatabase()
-                SagerNet.application.deleteDatabase(Key.DB_PROFILE)
-                buildProfileDatabase()
+                // The next :bg process tries again; MainActivity tells the user and offers it for the main one.
+                if (SagerNet.application.isBgProcess) Process.killProcess(Process.myPid())
+                openFailure = e
+                Room.inMemoryDatabaseBuilder(SagerNet.application, SagerDatabase::class.java).buildAccessible()
             }
             SagerNet.application.deleteDatabase(LEGACY_SETTINGS_DB)
             runCatching { DataStore.migrateSettings(opened.openHelper.writableDatabase) }
                 .onFailure { Log.w(TAG, "settings migration failed", it) }
             opened
-        }
-
-        /** Copies the database file next to itself with a timestamp before it is deleted and rebuilt. */
-        private fun backupCorruptedDatabase() {
-            runCatching {
-                val dbFile = SagerNet.application.getDatabasePath(Key.DB_PROFILE)
-                if (dbFile.exists()) {
-                    val backupFile = File(
-                        dbFile.parentFile, dbFile.name + ".bak_" + System.currentTimeMillis()
-                    )
-                    dbFile.copyTo(backupFile, overwrite = false)
-                    // the latest commits may still be in the write-ahead log
-                    val wal = File(dbFile.path + "-wal")
-                    if (wal.exists()) wal.copyTo(File(backupFile.path + "-wal"), overwrite = false)
-                    Log.i(TAG, "Corrupted database backed up as ${backupFile.name}")
-                }
-            }.onFailure {
-                Log.w(TAG, "Failed to backup corrupted database before rebuild", it)
-            }
         }
 
         val groupDao get() = instance.groupDao()

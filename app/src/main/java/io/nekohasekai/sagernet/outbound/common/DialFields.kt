@@ -4,27 +4,21 @@ import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.outbound.BuildContext
 import io.nekohasekai.sagernet.outbound.QtStrings
 import io.nekohasekai.sagernet.outbound.json.JsonObject
-import io.nekohasekai.sagernet.outbound.link.LinkParser
 import io.nekohasekai.sagernet.outbound.link.ParsedLink
+import io.nekohasekai.sagernet.outbound.link.readQueryFlag
 import io.nekohasekai.sagernet.validation.Empty
 import io.nekohasekai.sagernet.validation.Family
 import io.nekohasekai.sagernet.validation.Issue
 import io.nekohasekai.sagernet.validation.ParseDiag
 import io.nekohasekai.sagernet.validation.Severity
 import io.nekohasekai.sagernet.validation.Validation
-import io.nekohasekai.sagernet.validation.acceptOptional
 import io.nekohasekai.sagernet.validation.addIssue
+import io.nekohasekai.sagernet.validation.readChecked
+import io.nekohasekai.sagernet.validation.readQueryChecked
 import io.nekohasekai.sagernet.validation.vtr
 
 /** The DialerOptions keys Throne has no field for that change how the server is reached; it sets the local knobs itself. */
 private val UNMODELLED_DIAL_KEYS = listOf("detour", "tls_fragment")
-
-/** dialFieldsRule (DialFields.cpp). */
-private fun dialFieldsRule(key: String, value: String): String = when {
-    key.endsWith("connect_timeout") -> Validation.duration(value)
-    key.endsWith("inet4_bind_address") -> DialChecks.bindAddress4(value)
-    else -> DialChecks.bindAddress6(value)
-}
 
 /** dialFieldsReportUnmodelled (DialFields.cpp): the core matches keys case-insensitively. */
 private fun dialFieldsReportUnmodelled(obj: JsonObject) {
@@ -65,26 +59,19 @@ class DialFields {
     @JvmField var inet4_bind_address: String = ""
     @JvmField var inet6_bind_address: String = ""
 
-    fun parseFromLink(link: String): Boolean = parseFromLink(LinkParser.parse(link))
-
     /** DialFields::ParseFromLink (DialFields.cpp). */
     fun parseFromLink(url: ParsedLink): Boolean {
         if (!url.isValid) return false
         val q = url.query
-        fun checked(key: String, current: String): String {
-            if (!q.has(key)) return current
-            val value = QtStrings.trimmed(q.valueFully(key))
-            return if (acceptOptional(key, dialFieldsRule(key, value), value)) value else current
-        }
-        if (q.has("reuse_addr")) reuse_addr = q.valueFully("reuse_addr") == "true"
-        if (q.has("tcp_fast_open")) tcp_fast_open = q.valueFully("tcp_fast_open") == "true"
-        if (q.has("tcp_multi_path")) tcp_multi_path = q.valueFully("tcp_multi_path") == "true"
-        if (q.has("udp_fragment")) udp_fragment = q.valueFully("udp_fragment") == "true"
-        if (q.has("quic_opener")) quic_opener = q.valueFully("quic_opener") == "true"
+        reuse_addr = readQueryFlag(q, "reuse_addr", reuse_addr)
+        tcp_fast_open = readQueryFlag(q, "tcp_fast_open", tcp_fast_open)
+        tcp_multi_path = readQueryFlag(q, "tcp_multi_path", tcp_multi_path)
+        udp_fragment = readQueryFlag(q, "udp_fragment", udp_fragment)
+        quic_opener = readQueryFlag(q, "quic_opener", quic_opener)
         if (q.has("bind_interface")) bind_interface = q.valueFully("bind_interface")
-        connect_timeout = checked("connect_timeout", connect_timeout)
-        inet4_bind_address = checked("inet4_bind_address", inet4_bind_address)
-        inet6_bind_address = checked("inet6_bind_address", inet6_bind_address)
+        connect_timeout = readQueryChecked(q, "connect_timeout", connect_timeout) { Validation.duration(it) }
+        inet4_bind_address = readQueryChecked(q, "inet4_bind_address", inet4_bind_address, DialChecks::bindAddress4)
+        inet6_bind_address = readQueryChecked(q, "inet6_bind_address", inet6_bind_address, DialChecks::bindAddress6)
         return true
     }
 
@@ -94,22 +81,16 @@ class DialFields {
      */
     fun parseFromJson(obj: JsonObject): Boolean {
         if (obj.isEmpty()) return false
-        val importing = ParseDiag.active()
-        fun checked(key: String, current: String): String {
-            if (!obj.contains(key)) return current
-            val value = QtStrings.trimmed(obj.string(key))
-            return if (!importing || acceptOptional(key, dialFieldsRule(key, value), value)) value else current
-        }
         if (obj.contains("reuse_addr")) reuse_addr = obj.bool("reuse_addr")
         if (obj.contains("tcp_fast_open")) tcp_fast_open = obj.bool("tcp_fast_open")
         if (obj.contains("tcp_multi_path")) tcp_multi_path = obj.bool("tcp_multi_path")
         if (obj.contains("udp_fragment")) udp_fragment = obj.bool("udp_fragment")
         if (obj.contains("quic_opener")) quic_opener = obj.bool("quic_opener")
         if (obj.contains("bind_interface")) bind_interface = obj.string("bind_interface")
-        connect_timeout = checked("connect_timeout", connect_timeout)
-        inet4_bind_address = checked("inet4_bind_address", inet4_bind_address)
-        inet6_bind_address = checked("inet6_bind_address", inet6_bind_address)
-        if (importing) dialFieldsReportUnmodelled(obj)
+        connect_timeout = readChecked(obj, "connect_timeout", connect_timeout) { Validation.duration(it) }
+        inet4_bind_address = readChecked(obj, "inet4_bind_address", inet4_bind_address, rule = DialChecks::bindAddress4)
+        inet6_bind_address = readChecked(obj, "inet6_bind_address", inet6_bind_address, rule = DialChecks::bindAddress6)
+        if (ParseDiag.active()) dialFieldsReportUnmodelled(obj)
         return true
     }
 
@@ -157,8 +138,8 @@ class DialFields {
 
     /** DialFields::Validate (DialFields.cpp). */
     fun validate(issues: MutableList<Issue>) {
-        issues.addIssue(Severity.Error, "connect_timeout", dialFieldsRule("connect_timeout", connect_timeout), connect_timeout)
-        issues.addIssue(Severity.Error, "inet4_bind_address", dialFieldsRule("inet4_bind_address", inet4_bind_address), inet4_bind_address)
-        issues.addIssue(Severity.Error, "inet6_bind_address", dialFieldsRule("inet6_bind_address", inet6_bind_address), inet6_bind_address)
+        issues.addIssue(Severity.Error, "connect_timeout", Validation.duration(connect_timeout), connect_timeout)
+        issues.addIssue(Severity.Error, "inet4_bind_address", DialChecks.bindAddress4(inet4_bind_address), inet4_bind_address)
+        issues.addIssue(Severity.Error, "inet6_bind_address", DialChecks.bindAddress6(inet6_bind_address), inet6_bind_address)
     }
 }

@@ -2,13 +2,17 @@ package io.nekohasekai.sagernet.scan
 
 import androidx.room.InvalidationTracker
 import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.database.GroupSort
+import io.nekohasekai.sagernet.database.GroupSortMethod
 import io.nekohasekai.sagernet.database.IpListSchema
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.database.SagerDatabase
+import io.nekohasekai.sagernet.database.SortInput
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.outbound.Outbound
 import io.nekohasekai.sagernet.outbound.OutboundFactory
+import io.nekohasekai.sagernet.outbound.Protocols
 import io.nekohasekai.sagernet.outbound.common.ResolverSources
 import io.nekohasekai.sagernet.outbound.json.JsonInput
 import io.nekohasekai.sagernet.outbound.json.JsonObject
@@ -21,9 +25,11 @@ import io.nekohasekai.sagernet.outbound.types.MasqueClient
 import io.nekohasekai.sagernet.outbound.types.Mieru
 import io.nekohasekai.sagernet.outbound.types.OpenConnect
 import io.nekohasekai.sagernet.outbound.types.OpenVpn
+import io.nekohasekai.sagernet.outbound.types.Shadowsocks
 import io.nekohasekai.sagernet.outbound.types.Socks
 import io.nekohasekai.sagernet.outbound.types.Sstp
 import io.nekohasekai.sagernet.outbound.types.jsonIntOr
+import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
  * Configs::EndpointSource (EndpointSource.h/.cpp): where a profile's server address comes from when its config is
@@ -91,9 +97,6 @@ object EndpointSources {
 
     enum class Serverless { None, Missing, NoServer, Realm, Gateway }
 
-    /** Protocols::Serverless. */
-    private val SERVERLESS_TYPES = setOf("autoselector", "tailscale", "dnstt", "masterdns", "direct", "custom", "extracore", "chain")
-
     private class BuildCache {
         @JvmField val lists = HashMap<Long, EndpointResolution>()
         @JvmField val loggedLists = HashSet<Long>()
@@ -107,6 +110,9 @@ object EndpointSources {
     // The display cache is only trusted while an observer clears it on every change.
     @Volatile
     private var watching = false
+
+    /** Rises with every [invalidateDisplayCache]: what shows or matches these addresses reads them again. */
+    val displayVersion = MutableStateFlow(0)
 
     /**
      * GenerateEndpointScope: builds [block] runs on this thread resolve each IP list once and log its problem once;
@@ -129,9 +135,9 @@ object EndpointSources {
     fun serverlessReason(type: String, outbound: Outbound?): Serverless {
         if (outbound == null) return Serverless.Missing
         // Before the invalid check: tailscale and extracore load as invalid here yet are serverless on the desktop.
-        if (OutboundFactory.canonicalType(type) in SERVERLESS_TYPES) return Serverless.NoServer
+        if (Protocols.find(type)?.serverless == true) return Serverless.NoServer
         if (outbound.invalid) return Serverless.Missing
-        if (outbound.isExtraCore() || outbound.isXrayFullConfig()) return Serverless.NoServer
+        if (outbound.isXrayFullConfig()) return Serverless.NoServer
         if (outbound is Hysteria && outbound.realmActive()) return Serverless.Realm
         if (outbound is Socks && outbound.useGateway) return Serverless.Gateway
         return Serverless.None
@@ -175,7 +181,10 @@ object EndpointSources {
 
     private fun unwrap(host: String): String = host.replace("[", "").replace("]", "")
 
-    private fun deepClone(type: String, base: Outbound): Outbound? {
+    private val HOST_TRANSPORTS = listOf("ws", "httpupgrade", "http")
+
+    /** A deep copy of [base], stored as [type]; null when it cannot be made. */
+    fun deepClone(type: String, base: Outbound): Outbound? {
         val clone = OutboundFactory.newByType(type)
         if (clone.invalid) return null
         if (!clone.parseFromJson(base.exportToJson().copy())) return null
@@ -183,63 +192,78 @@ object EndpointSources {
     }
 
     /**
-     * CloneProfileWithServer: a deep copy of [base] (stored as [type]) dialing [address], and [port] when > 0, that
-     * keeps the original domain as SNI / Host; null when the type has no single dialable server.
+     * CloneProfileWithServer: a deep copy of [base] (stored as [type]) after [replaceServer]; null when the type has no
+     * single dialable server.
      */
     @JvmStatic
     fun cloneWithServer(type: String, base: Outbound, address: String, port: Int): Outbound? {
         if (serverlessReason(type, base) != Serverless.None) return null
         val clone = deepClone(type, base) ?: return null
-
-        var original = base.getAddress().trim()
         if (clone is OpenVpn) {
             // server/server_port and servers are mutually exclusive; the first remote supplies what the scan keeps.
             clone.servers.firstOrNull()?.let { first ->
-                if (original.isEmpty()) original = first.server.trim()
                 if (first.server_port > 0) clone.serverPort = first.server_port
                 if (first.network.isNotEmpty()) clone.network = first.network
             }
             clone.servers.clear()
             clone.remote_random = false
         }
-        original = unwrap(original)
+        replaceServer(clone, address, port)
+        return clone
+    }
 
+    /**
+     * ReplaceServer: [clone] dials [address], and [port] when > 0. What defaulted to its old domain (SNI, Host header,
+     * remote ID) keeps it.
+     */
+    @JvmStatic
+    fun replaceServer(clone: Outbound, address: String, port: Int) {
+        val originalPort = clone.serverPort
+        val original = unwrap(clone.getAddress().trim())
         if (original.isNotEmpty() && !Hosts.isIpAddress(original)) {
-            if (clone.hasTls()) clone.getTls().let { if (it.server_name.isEmpty()) it.server_name = original }
-            if (clone.hasTransport()) {
+            // What the cores send as the Host or authority when nothing names one.
+            val dialed = if (originalPort > 0) Hosts.displayAddress(original, originalPort) else original
+            val tls = if (clone.hasTls()) clone.getTls() else null
+            if (tls != null && tls.server_name.isEmpty()) tls.server_name = original
+            // Over TLS the Host defaults to the TLS name, and for http to a fixed one.
+            if (clone.hasTransport() && tls?.enabled != true) {
                 val transport = clone.getTransport()
-                val tls = if (clone.hasTls()) clone.getTls() else null
-                val reality = tls != null && (tls.reality.enabled || tls.reality.public_key.isNotEmpty())
-                // Xray's host > SNI > address: Build sends a non-REALITY SNI as the ws Host, and the core's httpupgrade falls back to the SNI.
-                val sniHost = tls != null && tls.enabled && tls.server_name.isNotEmpty() &&
-                    (transport.type == "httpupgrade" || (transport.type == "ws" && !reality))
-                if (transport.host.isEmpty() && !sniHost && (transport.type == "ws" || transport.type == "httpupgrade" || transport.type == "http")) {
-                    transport.host = original
+                if (transport.host.isEmpty() && transport.type in HOST_TRANSPORTS) {
+                    transport.host = if (transport.type == "http") original else dialed
                 }
             }
             if (clone.hasXrayStream()) {
                 val stream = clone.getXrayStream()
-                if (stream.security == "tls" && stream.tls.serverName.isEmpty()) stream.tls.serverName = original
-                if (stream.security == "reality" && stream.reality.serverName.isEmpty()) stream.reality.serverName = original
-                // Xray's Host falls back to the SNI (for XHTTP the REALITY one too), set by now, before the address.
-                val xrayTls = stream.security == "tls"
-                if (!xrayTls && stream.network == "ws" && stream.ws.host.isEmpty()) stream.ws.host = original
-                if (!xrayTls && stream.network == "httpupgrade" && stream.httpupgrade.host.isEmpty()) stream.httpupgrade.host = original
-                if (!xrayTls && stream.security != "reality" && stream.network == "xhttp" && stream.xhttp.host.isEmpty()) {
-                    stream.xhttp.host = original
+                val name = when {
+                    // Dials its storage, which its TLS name defaults to.
+                    stream.network == "xdrive" -> null
+                    // With TLS or REALITY the Host defaults to their server name.
+                    stream.security == "tls" -> stream.tls::serverName
+                    stream.security == "reality" -> stream.reality::serverName
+                    stream.network == "ws" -> stream.ws::host
+                    stream.network == "httpupgrade" -> stream.httpupgrade::host
+                    stream.network == "xhttp" -> stream.xhttp::host
+                    stream.network == "grpc" -> stream.grpc::authority
+                    else -> null
+                }
+                if (name != null && name.get().isEmpty()) name.set(original)
+                // gRPC takes no name from REALITY, but the address it dials.
+                if (stream.network == "grpc" && stream.security == "reality" && stream.grpc.authority.isEmpty()) {
+                    stream.grpc.authority = dialed
                 }
             }
             if (clone is OpenConnect && clone.tls.server_name.isEmpty()) clone.tls.server_name = original
             // Without a remote ID the core checks the server certificate against the address it dials; a PSK has no certificate.
             if (clone is Ikev2 && clone.remote_id.isEmpty() && clone.auth != IKEV2_AUTH_PSK) clone.remote_id = original
-            val originalPort = base.serverPort
-            val authority = if (originalPort > 0 && originalPort != 443) "$original:$originalPort" else original
-            // sing-sstp's default Host header is the dialed address, with the port unless it is 443.
-            if (clone is Sstp && clone.host.isEmpty()) clone.host = authority
-            // The core sends the dialed address as :authority unless a Host header names another.
-            if (clone is MasqueClient && clone.headers.filterIndexed { i, _ -> i % 2 == 0 }.none { it.equals("host", ignoreCase = true) }) {
-                clone.headers.add("Host")
-                clone.headers.add(authority)
+            if (clone is Shadowsocks) clone.namePluginHost(original, dialed)
+            // sing-sstp and the MASQUE client default the Host to the TLS name, with the dialed port unless that is 443.
+            if (port > 0 && port != originalPort && tls != null) {
+                val host = if (originalPort > 0 && originalPort != 443) Hosts.displayAddress(tls.server_name, originalPort) else Hosts.formatForUrl(tls.server_name)
+                if (clone is Sstp && clone.host.isEmpty()) clone.host = host
+                if (clone is MasqueClient && clone.headers.filterIndexed { i, _ -> i % 2 == 0 }.none { it.equals("host", ignoreCase = true) }) {
+                    clone.headers.add("Host")
+                    clone.headers.add(host)
+                }
             }
         }
 
@@ -257,7 +281,6 @@ object EndpointSources {
 
         clone.setAddress(unwrap(address.trim()))
         if (port > 0) clone.setPort(port)
-        return clone
     }
 
     @JvmStatic
@@ -285,13 +308,15 @@ object EndpointSources {
 
     // generateDisplayEndpoint
     private fun displayEndpoint(entity: ProxyEntity): EndpointResolution {
-        if (serverlessReason(entity.type, entity.outbound) != Serverless.None) return EndpointResolution()
         val source = EndpointSource.fromJsonText(entity.endpointJson)
         if (source.mode != EndpointSource.Mode.IpList) return EndpointResolution()
-        val cached = watching
-        if (cached) synchronized(displayLock) { displayLists[source.ipListId] }?.let { return it }
+        if (serverlessReason(entity.type, entity.outbound) != Serverless.None) return EndpointResolution()
+        if (!watching) return resolve(source)
+        val version = displayVersion.value
+        synchronized(displayLock) { displayLists[source.ipListId] }?.let { return it }
         val resolution = resolve(source)
-        if (cached) synchronized(displayLock) { displayLists[source.ipListId] = resolution }
+        // Read while the lists changed, it may be the address from before.
+        synchronized(displayLock) { if (displayVersion.value == version) displayLists[source.ipListId] = resolution }
         return resolution
     }
 
@@ -319,10 +344,18 @@ object EndpointSources {
         return entity.outbound.displayAddress()
     }
 
-    /** InvalidateEndpointDisplayCache: [watch] calls it on every change; call it after changes it cannot see. */
+    /**
+     * InvalidateEndpointDisplayCache: [watch] calls it on every change; call it after changes it cannot see. A group
+     * kept sorted by address moves the profiles that use a list.
+     */
     @JvmStatic
     fun invalidateDisplayCache() {
-        synchronized(displayLock) { displayLists.clear() }
+        synchronized(displayLock) {
+            displayLists.clear()
+            displayVersion.value++
+        }
+        val users = SagerDatabase.proxyDao.idsWithEndpointSource(GroupSortMethod.BY_ADDRESS.ordinal)
+        GroupSort.repositionLater(users, SortInput.CONFIG)
     }
 
     /**

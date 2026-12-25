@@ -159,11 +159,9 @@ internal class ResolverScanRun(
     private val removals = RescanRemovals()
 
     private val stop = AtomicBoolean(false)
-    private val persist = AtomicBoolean(true)
 
     @Volatile
     private var pollStop = false
-    private val finalized = AtomicBoolean(false)
 
     private val lock = Any()
     private val live = ScanLiveState(running = true, stage = str(R.string.scan_stage_preparing), found = scan.found)
@@ -179,7 +177,6 @@ internal class ResolverScanRun(
     init {
         this.scan.status = IpScan.Status.Running
         this.scan.lastError = ""
-        live.resultListId = scan.resultListId
         if (startMode == StartMode.Resume) {
             live.tested = scan.activeCursor
             live.total = scan.activeTotal
@@ -188,8 +185,6 @@ internal class ResolverScanRun(
     }
 
     override val isStopping: Boolean get() = stop.get()
-
-    override val isFinalized: Boolean get() = finalized.get()
 
     override fun start() {
         Thread(::run, "resolver-scan").start()
@@ -200,8 +195,6 @@ internal class ResolverScanRun(
         stop.set(true)
         synchronized(lock) { live.stopping = true }
     }
-
-    override fun disablePersist() = persist.set(false)
 
     override fun liveState(): ScanLiveState = synchronized(lock) {
         live.copy().also { it.stopping = stop.get() }
@@ -247,7 +240,7 @@ internal class ResolverScanRun(
             if (check.error.isNotEmpty()) Logs.w(app.getString(R.string.scan_log_network_check_failed, scan.name, check.error))
             return str(R.string.scan_error_network_down)
         }
-        systemResolvers = hostEntries(check.systemResolvers)
+        systemResolvers = ScanProfiles.hostEntries(check.systemResolvers)
         if (stop.get()) return ""
         preparePass().let { if (it.isNotEmpty()) return it }
         if (stop.get()) return ""
@@ -266,31 +259,24 @@ internal class ResolverScanRun(
             StartMode.RescanResults -> return prepareRescan()
             StartMode.Resume -> {}
         }
-        val rescanResumable = rescanPass() && scan.rescanSnapshotListId >= 0 && scan.rescanCursor < scan.rescanTotal
-        if (!rescanResumable && !scan.canResumeInitial()) return prepareInitial()
-        if (!rescanResumable) {
+        if (!scan.canResumeRescan()) {
+            if (!scan.canResumeInitial()) return prepareInitial()
             scan.mode = IpScan.Mode.Initial
             replacePending = IpScansRepo.replacePending(scan)
         }
-        if (!persist.get() || stop.get()) return ""
+        if (stop.get()) return ""
         val previous = scan.resultListId
-        if (ensureResultList() < 0) return str(R.string.scan_error_result_list_create)
+        if (IpScansRepo.ensureScanResultList(scan) < 0) return str(R.string.scan_error_result_list_create)
         if (scan.resultListId != previous) persistPassState()
         return ""
-    }
-
-    private fun ensureResultList(): Long {
-        val id = IpScansRepo.ensureScanResultList(scan)
-        synchronized(lock) { live.resultListId = scan.resultListId }
-        return id
     }
 
     private fun prepareInitial(): String {
         val baseList = IpListsRepo.getIpList(scan.baseListId) ?: return str(R.string.scan_error_base_list_gone)
         if (baseList.entries.isEmpty()) return str(R.string.scan_error_base_list_empty)
-        if (!persist.get() || stop.get()) return ""
+        if (stop.get()) return ""
 
-        val resultId = ensureResultList()
+        val resultId = IpScansRepo.ensureScanResultList(scan)
         if (resultId < 0) return str(R.string.scan_error_result_list_create)
         // The old results stay until the pass's first hit replaces them.
         replacePending = true
@@ -322,7 +308,6 @@ internal class ResolverScanRun(
             entryCount = baseList.entries.size,
             entriesLoaded = true,
         )
-        if (!persist.get()) return ""
         if (!IpListsRepo.addIpList(snapshot)) return str(R.string.scan_error_base_list_copy)
         scan.snapshotListId = snapshot.id
         scan.seed = SecureRandom().nextLong()
@@ -338,13 +323,13 @@ internal class ResolverScanRun(
     }
 
     private fun prepareRescan(): String {
-        if (!persist.get() || stop.get()) return ""
+        if (stop.get()) return ""
         deleteList(scan.rescanSnapshotListId)
         scan.rescanSnapshotListId = -1L
         scan.rescanCursor = 0L
         scan.rescanTotal = 0L
 
-        val resultId = ensureResultList()
+        val resultId = IpScansRepo.ensureScanResultList(scan)
         if (resultId < 0) return str(R.string.scan_error_result_list_create)
         val entries = IpListsRepo.getEntries(resultId)
         if (entries.isEmpty()) {
@@ -359,7 +344,6 @@ internal class ResolverScanRun(
             entryCount = entries.size,
             entriesLoaded = true,
         )
-        if (!persist.get()) return ""
         if (!IpListsRepo.addIpList(snapshot)) return str(R.string.scan_error_result_list_copy)
         scan.rescanSnapshotListId = snapshot.id
         scan.mode = IpScan.Mode.RescanResult
@@ -437,7 +421,7 @@ internal class ResolverScanRun(
     private fun runChunks(): String? {
         val resultId = scan.resultListId
         val chunkSize = (scan.config.concurrency * 4).coerceIn(32, 2048)
-        if (persist.get() && resultId >= 0) {
+        if (resultId >= 0) {
             scan.found = IpListsRepo.entryCount(resultId)
             synchronized(lock) { live.found = scan.found }
         }
@@ -510,7 +494,7 @@ internal class ResolverScanRun(
             if (settled) tally(result)
 
             var resultsChanged = false
-            if (persist.get() && resultId >= 0) {
+            if (resultId >= 0) {
                 resultsChanged = storeHits(result)
                 if (rescan && settled) {
                     removals.add(result.hits, result.failures, chunkStart)
@@ -669,7 +653,7 @@ internal class ResolverScanRun(
     }
 
     private fun storeHits(result: ChunkResult): Boolean {
-        if (!persist.get() || scan.resultListId < 0 || result.hits.isEmpty()) return false
+        if (scan.resultListId < 0 || result.hits.isEmpty()) return false
         val resultId = scan.resultListId
         if (replacePending) {
             replacePending = false
@@ -762,8 +746,8 @@ internal class ResolverScanRun(
             logSummary()
         } else {
             if (rescanPass()) scan.rescanCursor = minOf(scan.rescanCursor, removals.unresolvedFrom())
-            val rescanResumable = rescanPass() && scan.rescanSnapshotListId >= 0 && scan.rescanCursor < scan.rescanTotal
-            if (rescanPass() && !rescanResumable && scan.canResumeInitial()) scan.mode = IpScan.Mode.Initial
+            val rescanResumable = scan.canResumeRescan()
+            if (!rescanResumable && scan.canResumeInitial()) scan.mode = IpScan.Mode.Initial
             scan.lastError = error
             scan.status = when {
                 rescanResumable || scan.canResumeInitial() -> IpScan.Status.Paused
@@ -773,7 +757,6 @@ internal class ResolverScanRun(
             }
         }
         persistPassState()
-        finalized.set(true)
         if (error.isNotEmpty()) Logs.w(app.getString(R.string.scan_log_stopped, scan.name, error))
 
         synchronized(lock) {
@@ -782,13 +765,11 @@ internal class ResolverScanRun(
             live.total = scan.activeTotal
             live.found = scan.found
             live.removed = scan.removed
-            live.resultListId = scan.resultListId
         }
     }
 
     /** Re-reads the row so a rename made while running survives: the run owns only the pass columns. */
     private fun persistPassState() {
-        if (!persist.get()) return
         val row = IpScansRepo.getIpScan(scanId) ?: return
         row.resultListId = scan.resultListId
         row.status = scan.status
@@ -810,14 +791,12 @@ internal class ResolverScanRun(
     }
 
     private fun saveProgress() {
-        if (!persist.get()) return
         val cursor = if (rescanPass()) minOf(scan.rescanCursor, removals.unresolvedFrom()) else scan.cursor
         IpScansRepo.saveProgress(scanId, scan.mode, cursor, scan.activeTotal, scan.found, scan.removed)
     }
 
     private fun deleteList(listId: Long) {
-        if (listId < 0 || !persist.get()) return
-        IpListsRepo.deleteIpList(listId)
+        if (listId >= 0) IpListsRepo.deleteIpList(listId)
     }
 
     // The error of the last countTargets that returned null; "" after a stop.
@@ -856,15 +835,6 @@ internal class ResolverScanRun(
         synchronized(lock) {
             lastProbed = maxOf(lastProbed, response.probed)
             for (line in lines) live.pushLog(line)
-            if (live.probed != response.probed || live.probePassed != response.probePassed ||
-                live.urlTested != response.urlTested || live.urlPassed != response.urlPassed
-            ) {
-                live.probed = response.probed
-                live.probePassed = response.probePassed
-                live.urlTested = response.urlTested
-                live.urlPassed = response.urlPassed
-                changed = true
-            }
             if (chunkActive) {
                 val inChunk = (lastProbed - baseProbed).coerceIn(0L, chunkSize)
                 if (chunkStart + inChunk > live.tested) {
@@ -1002,12 +972,6 @@ internal class ResolverScanRun(
         private fun lossPct(sent: Int, answered: Int): Int {
             if (sent <= 0) return -1
             return (100.0 * maxOf(0, sent - answered) / sent).roundToInt()
-        }
-
-        // Single addresses only, in order; ranges and anything unparsable are dropped.
-        private fun hostEntries(lines: List<String>): List<IpListEntry> {
-            if (lines.isEmpty()) return emptyList()
-            return IpListParse.parseIpListText(lines.joinToString("\n")).entries.filter { IpListParse.isHostCidr(it.cidr) }
         }
 
         // Port 0 is probed on 53, so it dedupes against an explicit 53.

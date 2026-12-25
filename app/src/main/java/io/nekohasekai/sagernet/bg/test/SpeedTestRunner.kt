@@ -36,10 +36,10 @@ internal class SpeedTestRunner(private val session: TestSession) {
     suspend fun run(profiles: List<ProxyEntity>) {
         for (slice in profiles.chunked(1)) {
             if (session.cancelled) break
-            val excluded = session.screenXrayFullConfigs(slice)
-            for (entry in excluded) session.reportSpeedUnmeasured(entry.profileId, entry.reason)
-            val left = excluded.mapTo(HashSet()) { it.profileId }
-            val ids = slice.map { it.id }.filter { it !in left }
+            val excluded = session.screenXrayFullConfigs(session.beginBatch(slice.map { it.id }))
+            session.logSkipped(excluded)
+            for ((id, skip) in excluded) session.reportSpeedUnmeasured(id, skip.text)
+            val ids = slice.map { it.id }.filter { it !in excluded }
             if (ids.isEmpty()) continue
             val names = slice.associate { it.id to TestSession.displayNameOf(it) }
             // The probe boxes bind the bridge ports late; leased until they are over.
@@ -52,8 +52,9 @@ internal class SpeedTestRunner(private val session: TestSession) {
                     ids.forEach { session.reportSpeedUnmeasured(it, error) }
                     continue
                 }
-                for ((id, reason) in generated.skipped) session.reportSpeedUnmeasured(id, reason)
-                session.ensureSharedXrayAssets(generated.xrayConfig)
+                for ((id, skip) in generated.skipped) session.reportSpeedUnmeasured(id, skip.text)
+                session.logSkipped(generated.skipped)
+                session.ensureSharedXrayAssets(generated)
                 for (probe in TestProbe.plan(generated)) {
                     runProbe(probe.request(), probe.profileIds, probe::profileOf, names, null)
                 }
@@ -173,7 +174,7 @@ internal class SpeedTestRunner(private val session: TestSession) {
     }
 
     private fun snapshot(id: Long, name: String?, result: SpeedTestResult, done: Boolean): SpeedTestSnapshot {
-        val error = result.error.orEmpty()
+        val error = testError(result.error, session.cancelled)
         val stage = when {
             !done && result.dlBytes == 0L && result.ulBytes == 0L -> SpeedTestSnapshot.STAGE_LATENCY
             !done && result.ulBytes > 0L -> SpeedTestSnapshot.STAGE_UPLOAD

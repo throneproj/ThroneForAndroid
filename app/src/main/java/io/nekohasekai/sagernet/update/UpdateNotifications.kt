@@ -115,5 +115,11 @@ object UpdateNotifications {
 
     fun cancelProgress(context: Context) = NotificationManagerCompat.from(context).cancel(ID_PROGRESS)
 
+    /** A download ends with its process, its ongoing notification does not. */
+    fun cancelLeftover(context: Context) {
+        val manager = NotificationManagerCompat.from(context)
+        runCatching { if (manager.activeNotifications.any { it.id == ID_PROGRESS && it.isOngoing }) manager.cancel(ID_PROGRESS) }
+    }
+
     fun cancelAvailable(context: Context) = NotificationManagerCompat.from(context).cancel(ID_AVAILABLE)
 }

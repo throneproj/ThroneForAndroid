@@ -35,7 +35,6 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.databinding.LayoutLogcatBinding
@@ -136,7 +135,7 @@ class LogcatFragment : ToolbarFragment(R.layout.layout_logcat),
             val error = try {
                 val file = LogExport.build(context, redact, destinations)
                 try {
-                    context.contentResolver.openOutputStream(uri)!!.use { out ->
+                    uri.openForWrite().use { out ->
                         file.inputStream().use { it.copyTo(out) }
                     }
                 } finally {
@@ -469,7 +468,7 @@ class LogcatFragment : ToolbarFragment(R.layout.layout_logcat),
     }
 
     private fun applyFontSize() {
-        val size = DataStore.configurationStore.getInt(Key.LOG_FONT_SIZE, 0)
+        val size = DataStore.logFontSize
         if (size > 0) {
             binding.textview.setTextSize(TypedValue.COMPLEX_UNIT_SP, size.toFloat())
         } else {
@@ -483,17 +482,12 @@ class LogcatFragment : ToolbarFragment(R.layout.layout_logcat),
 
     /** The desktop's "Log Browser Font Size"; Android has a single monospace family, so there is no family picker. */
     private fun pickFontSize() {
-        val current = DataStore.configurationStore.getInt(Key.LOG_FONT_SIZE, 0)
+        val current = DataStore.logFontSize
         val labels = FONT_SIZES.map { if (it == 0) getString(R.string.setting_default) else it.toString() }
         MaterialAlertDialogBuilder(requireContext())
             .setTitle(R.string.log_font_size)
             .setSingleChoiceItems(labels.toTypedArray(), FONT_SIZES.indexOf(current).coerceAtLeast(0)) { dialog, which ->
-                val size = FONT_SIZES[which]
-                if (size == 0) {
-                    DataStore.configurationStore.remove(Key.LOG_FONT_SIZE)
-                } else {
-                    DataStore.configurationStore.putInt(Key.LOG_FONT_SIZE, size)
-                }
+                DataStore.logFontSize = FONT_SIZES[which]
                 applyFontSize()
                 dialog.dismiss()
             }

@@ -212,13 +212,14 @@ object JsonValues {
         return out
     }
 
-    /** jsonObjectToQStringList (utils.cpp:24-32): [k1, v1, k2, v2, ...] in QJsonObject (sorted) key order. */
+    /** jsonObjectToQStringList (utils.cpp): [k1, v1, k2, v2, ...] in QJsonObject (sorted) key order; of a list of values, the first. */
     @JvmStatic
     fun objectToPairList(obj: JsonObject): MutableList<String> {
         val out = ArrayList<String>()
         for (key in obj.sortedKeys()) {
+            val value = obj[key]
             out.add(key)
-            out.add(obj.string(key))
+            out.add(toStringValue(if (value is JsonArray) value.firstOrNull() else value))
         }
         return out
     }

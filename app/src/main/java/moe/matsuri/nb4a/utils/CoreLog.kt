@@ -2,7 +2,6 @@ package moe.matsuri.nb4a.utils
 
 import androidx.preference.PreferenceDataStore
 import androidx.room.InvalidationTracker
-import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.database.SettingsRegistry
@@ -84,7 +83,7 @@ object CoreLog {
         }
         DataStore.configurationStore.registerChangeListener(object : OnPreferenceDataStoreChangeListener {
             override fun onPreferenceDataStoreChanged(store: PreferenceDataStore, key: String) {
-                if (key == SettingsRegistry.LOG_LEVEL.key || key == Key.LOG_BUF_SIZE) refreshSettings()
+                if (key == SettingsRegistry.LOG_LEVEL.key || key == SettingsRegistry.LOG_BUF_SIZE.key) refreshSettings()
             }
         })
         // The listener only hears this process; the table observer also hears the other one and bulk restores.

@@ -18,6 +18,8 @@ import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.dp2px
 import io.nekohasekai.sagernet.outbound.json.JsonInput
+import io.nekohasekai.sagernet.outbound.types.AMNEZIA_OPTIONS
+import io.nekohasekai.sagernet.outbound.types.AmneziaOption
 import io.nekohasekai.sagernet.outbound.types.WireGuard
 import io.nekohasekai.sagernet.outbound.types.WireGuardChecks
 import io.nekohasekai.sagernet.scan.ScanProfiles
@@ -28,6 +30,7 @@ import io.nekohasekai.sagernet.ui.warp.WarpClient
 import io.nekohasekai.sagernet.ui.warp.WarpGenerate
 import io.nekohasekai.sagernet.ui.warp.setFieldText
 import io.nekohasekai.sagernet.validation.Validation
+import io.nekohasekai.sagernet.validation.hostPrefixed
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -54,21 +57,17 @@ class WireGuardSettingsActivity : BindingSettingsActivity<WireGuard>() {
         pbm.int("worker_count")
         pbm.text("udp_timeout")
         pbm.bool("enable_amnezia")
-        for (field in listOf("jc", "jmin", "jmax", "s1", "s2", "s3", "s4")) pbm.int(field)
-        for (field in listOf(
-            "h1", "h2", "h3", "h4", "i1", "i2", "i3", "i4", "i5", "header_protection_key", "content_padding_addition",
-            "rekey_after_time", "rekey_timeout", "reject_after_time", "keepalive_timeout", "max_handshake_attempts",
-        )) pbm.text(field)
-        pbm.bool("random_trailers")
-        pbm.bool("disable_cookies")
+        for (option in AMNEZIA_OPTIONS) when (option.kind) {
+            AmneziaOption.Kind.Integer -> pbm.int(option.key)
+            AmneziaOption.Kind.Flag -> pbm.bool(option.key)
+            else -> pbm.text(option.key)
+        }
     }
 
     /** edit_wireguard.cpp onEnd: reserved and addresses take commas as well as lines, bare addresses get /32 or /128. */
-    override fun WireGuard.serialize() {
-        pbm.fromCacheAll(this)
+    override fun WireGuard.readUnboundFromCache() {
         WireGuardChecks.wireguardReserved(reservedText(DataStore.profileCacheStore.getString("peer.reserved").orEmpty()), peer.reserved)
-        address = address.flatMapTo(ArrayList()) { it.split(',') }
-        fixAddress()
+        address = hostPrefixed(address.flatMap { it.split(',') })
     }
 
     private fun reservedText(text: String) = text.replace('\n', ',')
@@ -86,10 +85,9 @@ class WireGuardSettingsActivity : BindingSettingsActivity<WireGuard>() {
      * and integers they would turn into 0. WireGuard.validate covers the rest, Amnezia rows included.
      */
     override fun ValidationForm.bindValidation() {
-        val intMax = Int.MAX_VALUE.toLong()
         bind("peer.reserved") { WireGuardChecks.wireguardReserved(reservedText(it)) }
-        for (key in listOf("mtu", "worker_count", "jc", "jmin", "jmax")) bind(key, Validation.Rules.int(0, intMax))
-        for ((i, key) in listOf("s1", "s2", "s3", "s4").withIndex()) bind(key, Validation.Rules.int(0, WireGuardChecks.AMNEZIA_PADDING_MAX[i]))
+        for (key in listOf("mtu", "worker_count")) bind(key, Validation.Rules.int(0, Int.MAX_VALUE.toLong()))
+        for (option in AMNEZIA_OPTIONS) if (option.kind == AmneziaOption.Kind.Integer) bind(option.key, option::check)
     }
 
     override fun PreferenceFragmentCompat.onPreferencesCreated() {
@@ -171,19 +169,11 @@ class WireGuardSettingsActivity : BindingSettingsActivity<WireGuard>() {
         if (choice.junk && amnezia != null && !amnezia.isChecked) {
             // The rows take the junk as Amnezia Options writes it; the rest of the AmneziaWG set is cleared.
             val junk = WireGuard().also { ScanProfiles.applyWarpJunk(it) }
-            for ((key, value) in listOf(
-                "jc" to junk.jc, "jmin" to junk.jmin, "jmax" to junk.jmax, "s1" to junk.s1, "s2" to junk.s2, "s3" to junk.s3,
-                "s4" to junk.s4,
-            )) screen.setFieldText(key, value.toString())
-            for ((key, value) in listOf(
-                "h1" to junk.h1, "h2" to junk.h2, "h3" to junk.h3, "h4" to junk.h4, "i1" to junk.i1, "i2" to junk.i2,
-                "i3" to junk.i3, "i4" to junk.i4, "i5" to junk.i5, "header_protection_key" to junk.header_protection_key,
-                "content_padding_addition" to junk.content_padding_addition, "rekey_after_time" to junk.rekey_after_time,
-                "rekey_timeout" to junk.rekey_timeout, "reject_after_time" to junk.reject_after_time,
-                "keepalive_timeout" to junk.keepalive_timeout, "max_handshake_attempts" to junk.max_handshake_attempts,
-            )) screen.setFieldText(key, value)
-            screen.findPreference<TwoStatePreference>("random_trailers")?.isChecked = junk.random_trailers
-            screen.findPreference<TwoStatePreference>("disable_cookies")?.isChecked = junk.disable_cookies
+            for (option in AMNEZIA_OPTIONS) {
+                val value = option[junk]
+                if (value is Boolean) screen.findPreference<TwoStatePreference>(option.key)?.isChecked = value
+                else screen.setFieldText(option.key, value.toString())
+            }
             amnezia.isChecked = true
             showAmnezia(screen, true)
             form?.refresh()

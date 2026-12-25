@@ -7,8 +7,6 @@ import io.nekohasekai.sagernet.outbound.BuildResult
 import io.nekohasekai.sagernet.outbound.Outbound
 import io.nekohasekai.sagernet.outbound.QtStrings
 import io.nekohasekai.sagernet.outbound.common.Tls
-import io.nekohasekai.sagernet.outbound.json.JsonArray
-import io.nekohasekai.sagernet.outbound.json.JsonNull
 import io.nekohasekai.sagernet.outbound.json.JsonObject
 import io.nekohasekai.sagernet.outbound.link.LinkBuilder
 import io.nekohasekai.sagernet.outbound.link.LinkCodec
@@ -20,6 +18,7 @@ import io.nekohasekai.sagernet.validation.Severity
 import io.nekohasekai.sagernet.validation.Validation
 import io.nekohasekai.sagernet.validation.acceptOptional
 import io.nekohasekai.sagernet.validation.addIssue
+import io.nekohasekai.sagernet.validation.readChecked
 import io.nekohasekai.sagernet.validation.vtr
 
 /** The Checks of anyTLS.h. */
@@ -35,8 +34,8 @@ object AnyTlsChecks {
 /** anyTLS (include/configs/outbounds/anyTLS.h, src/configs/outbounds/anyTLS.cpp). */
 class AnyTls : Outbound("anytls") {
     @JvmField var password: String = ""
-    @JvmField var idle_session_check_interval: String = "30s"
-    @JvmField var idle_session_timeout: String = "30s"
+    @JvmField var idle_session_check_interval: String = DEFAULT_DURATION
+    @JvmField var idle_session_timeout: String = DEFAULT_DURATION
     @JvmField var min_idle_session: Int = 5
     @JvmField var client_metadata: String = ""
     @JvmField var tls: Tls = Tls()
@@ -58,7 +57,7 @@ class AnyTls : Outbound("anytls") {
             var value = queryValue(q, key)?.let { QtStrings.trimmed(it) } ?: return current
             // Sub-Store copies Clash's whole seconds without a unit.
             if ((Validation.toInt(value) ?: -1L) >= 0L) value += "s"
-            return importDuration(key, value, current)
+            return if (acceptOptional(key, Validation.duration(value), value)) value.ifEmpty { DEFAULT_DURATION } else current
         }
         idle_session_check_interval = linkDuration("idle_session_check_interval", idle_session_check_interval)
         idle_session_timeout = linkDuration("idle_session_timeout", idle_session_timeout)
@@ -78,7 +77,7 @@ class AnyTls : Outbound("anytls") {
     override fun parseFromClash(node: JsonObject): Boolean {
         val proxy = ClashProxy(node)
         if (proxy.type != "anytls") return false
-        val wrapper = listOf("shadow-tls-opts", "restls-opts", "jls-opts").firstOrNull { clashTlsWrapper(proxy, it) }
+        val wrapper = listOf("shadow-tls-opts", "restls-opts", "jls-opts").firstOrNull { proxy.tlsWrapper(it) }
         if (wrapper != null) {
             ParseDiag.error(wrapper, vtr(R.string.validation_anytls_tls_wrapper))
             return false
@@ -102,17 +101,11 @@ class AnyTls : Outbound("anytls") {
         if (obj.isEmpty() || obj.string("type") != "anytls") return false
         super.parseFromJson(obj)
         if (obj.contains("password")) password = obj.string("password")
-        fun readDuration(key: String, current: String): String {
-            if (!obj.contains(key)) return current
-            return if (ParseDiag.active()) importDuration(key, obj.string(key), current) else obj.string(key)
-        }
-        idle_session_check_interval = readDuration("idle_session_check_interval", idle_session_check_interval)
-        idle_session_timeout = readDuration("idle_session_timeout", idle_session_timeout)
-        if (obj.contains("min_idle_session")) min_idle_session = obj.int("min_idle_session")
-        if (obj.contains("client_metadata")) {
-            val value = obj.string("client_metadata")
-            client_metadata = if (ParseDiag.active()) importMetadata("client_metadata", value, client_metadata) else value
-        }
+        fun duration(key: String, current: String) = readChecked(obj, key, current) { Validation.duration(it) }.ifEmpty { DEFAULT_DURATION }
+        idle_session_check_interval = duration("idle_session_check_interval", idle_session_check_interval)
+        idle_session_timeout = duration("idle_session_timeout", idle_session_timeout)
+        if (obj.contains("min_idle_session")) min_idle_session = maxOf(0, obj.int("min_idle_session"))
+        client_metadata = readChecked(obj, "client_metadata", client_metadata, rule = AnyTlsChecks::anyTlsClientMetadata)
         if (obj.contains("tls")) tls.parseFromJson(obj.obj("tls"))
         if (ParseDiag.active()) dropFastOpen()
         return true
@@ -135,6 +128,7 @@ class AnyTls : Outbound("anytls") {
         if (idle_session_timeout.isNotEmpty()) url.addQueryItem("idle_session_timeout", idle_session_timeout)
         // 0 is written too: a missing key reads back as the app default of 5, not the core's 0.
         if (min_idle_session >= 0) url.addQueryItem("min_idle_session", min_idle_session.toString())
+        if (client_metadata.isNotEmpty()) url.addQueryItem("client_metadata", client_metadata)
         url.addQueryItems(tls.exportToLink())
         url.addQueryItems(baseLinkQuery())
         return url.build()
@@ -146,9 +140,10 @@ class AnyTls : Outbound("anytls") {
         obj["type"] = "anytls"
         obj.merge(baseExportToJson())
         if (password.isNotEmpty()) obj["password"] = password
-        if (idle_session_check_interval.isNotEmpty()) obj["idle_session_check_interval"] = idle_session_check_interval
-        if (idle_session_timeout.isNotEmpty()) obj["idle_session_timeout"] = idle_session_timeout
-        if (min_idle_session >= 0) obj["min_idle_session"] = min_idle_session
+        // Unset ones are written as the core takes them; a missing key loads as the app's own default.
+        obj["idle_session_check_interval"] = idle_session_check_interval.ifEmpty { DEFAULT_DURATION }
+        obj["idle_session_timeout"] = idle_session_timeout.ifEmpty { DEFAULT_DURATION }
+        obj["min_idle_session"] = maxOf(0, min_idle_session)
         if (client_metadata.isNotEmpty()) obj["client_metadata"] = client_metadata
         obj["tls"] = tls.exportToJson()
         return obj
@@ -183,11 +178,8 @@ class AnyTls : Outbound("anytls") {
     }
 
     private companion object {
-        /** anyTlsImportDuration: the trimmed value when it is a duration, else [current] (reported). */
-        fun importDuration(key: String, raw: String, current: String): String {
-            val value = QtStrings.trimmed(raw)
-            return if (acceptOptional(key, Validation.duration(value), value)) value else current
-        }
+        /** What the core also takes for a duration that is left out. */
+        const val DEFAULT_DURATION = "30s"
 
         /** anyTlsImportMetadata: the trimmed value unless it holds a line break, else [current] (reported). */
         fun importMetadata(key: String, raw: String, current: String): String {
@@ -201,33 +193,6 @@ class AnyTls : Outbound("anytls") {
                 if (LinkCodec.decodeComponent(name).replace('-', '_') == key) return LinkCodec.decodeComponent(value)
             }
             return null
-        }
-
-        /** clashTlsWrapper (clash.cpp): a present wrapper block that is not a mapping, or one with a credential or version set. */
-        fun clashTlsWrapper(proxy: ClashProxy, key: String): Boolean {
-            val opts = proxy.keyOf(key)?.let { proxy.node[it] }
-            if (opts == null || opts === JsonNull) return false
-            if (opts !is JsonObject) return true
-            val view = ClashProxy(opts)
-            val texts = when (key) {
-                "shadow-tls-opts" -> listOf("password")
-                "restls-opts" -> listOf("password", "version-hint", "restls-script")
-                else -> listOf("username", "password")
-            }
-            for (field in texts) {
-                val value = view.keyOf(field)?.let { opts[it] } ?: continue
-                if (value === JsonNull) continue
-                if (value is JsonObject || value is JsonArray || view.string(field).isNotEmpty()) return true
-            }
-            if (key != "shadow-tls-opts") return false
-            val number = when (val version = view.keyOf("version")?.let { opts[it] }) {
-                null, JsonNull -> return false
-                is Long -> if (version in Int.MIN_VALUE..Int.MAX_VALUE) version.toInt() else null
-                is Double -> if (version == Math.floor(version) && version >= Int.MIN_VALUE && version <= Int.MAX_VALUE) version.toInt() else null
-                is String -> version.trim().let { if (Regex("[+-]?[0-9]+").matches(it)) it.toIntOrNull() else null }
-                else -> null
-            }
-            return number != 0
         }
     }
 }

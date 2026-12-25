@@ -3,7 +3,6 @@
     xmlns:app="http://schemas.android.com/apk/res-auto">
     <PreferenceCategory app:title="@string/theme">
         <SwitchPreference
-            app:defaultValue="false"
             app:icon="@drawable/ic_baseline_color_lens_24"
             app:key="useSystemTheme"
             app:summary="@string/use_system_theme_summary"
@@ -13,7 +12,6 @@
             app:icon="@drawable/ic_baseline_color_lens_24"
             app:key="appTheme" />
         <moe.matsuri.nb4a.ui.SimpleMenuPreference
-            app:defaultValue="0"
             app:entries="@array/night_mode"
             app:entryValues="@array/int_array_4"
             app:icon="@drawable/ic_baseline_wb_sunny_24"
@@ -21,13 +19,11 @@
             app:title="@string/night_mode"
             app:useSimpleSummaryProvider="true" />
         <SwitchPreference
-            app:defaultValue="false"
             app:icon="@drawable/ic_baseline_contrast_24"
             app:key="amoledTheme"
             app:summary="@string/amoled_theme_summary"
             app:title="@string/amoled_theme" />
         <moe.matsuri.nb4a.ui.SimpleMenuPreference
-            app:defaultValue=""
             app:entries="@array/language_entries"
             app:entryValues="@array/language_values"
             app:icon="@drawable/baseline_translate_24"
@@ -61,7 +57,6 @@
 
     <PreferenceCategory app:title="@string/cag_notification">
         <SwitchPreference
-            app:defaultValue="true"
             app:icon="@drawable/ic_baseline_speed_24"
             app:key="showDirectSpeed"
             app:summary="@string/show_direct_speed_sum"
@@ -70,7 +65,6 @@
             app:key="showGroupInNotification"
             app:title="@string/show_group_in_notification" />
         <MultiSelectListPreference
-            app:defaultValue="@array/notification_action_defaults"
             app:entries="@array/notification_action_entries"
             app:entryValues="@array/notification_action_values"
             app:icon="@drawable/ic_baseline_compare_arrows_24"

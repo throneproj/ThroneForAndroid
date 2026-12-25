@@ -15,24 +15,20 @@
         app:key="rootTproxy"
         app:title="@string/root_tproxy" />
     <SwitchPreference
-        app:defaultValue="true"
         app:dependency="rootTproxy"
         app:icon="@drawable/ic_baseline_visibility_off_24"
         app:key="rootHideInterface"
         app:title="@string/root_hide_interface" />
     <EditTextPreference
-        app:defaultValue="ifb9"
         app:dependency="rootTproxy"
         app:key="rootInterfaceName"
         app:title="@string/root_interface_name"
         app:useSimpleSummaryProvider="true" />
     <SwitchPreference
-        app:defaultValue="true"
         app:icon="@drawable/ic_baseline_lock_24"
         app:key="rootPortLock"
         app:title="@string/root_port_lock" />
     <SwitchPreference
-        app:defaultValue="true"
         app:icon="@drawable/ic_action_dns"
         app:key="rootDnsAllApps"
         app:title="@string/root_dns_all_apps" />
@@ -41,7 +37,6 @@
         app:key="rootOtherUsers"
         app:title="@string/root_other_users" />
     <SwitchPreference
-        app:defaultValue="true"
         app:icon="@drawable/ic_hardware_router"
         app:key="rootTether"
         app:title="@string/root_tether" />

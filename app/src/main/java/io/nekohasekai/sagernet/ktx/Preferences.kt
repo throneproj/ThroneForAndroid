@@ -13,11 +13,6 @@ fun PreferenceDataStore.boolean(
     defaultValue: () -> Boolean = { false },
 ) = PreferenceProxy(name, defaultValue, ::getBoolean, ::putBoolean)
 
-fun PreferenceDataStore.int(
-    name: String,
-    defaultValue: () -> Int = { 0 },
-) = PreferenceProxy(name, defaultValue, ::getInt, ::putInt)
-
 fun PreferenceDataStore.stringToInt(
     name: String,
     defaultValue: () -> Int = { 0 },

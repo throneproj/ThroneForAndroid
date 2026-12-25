@@ -23,8 +23,13 @@ import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.database.SettingsRegistry
 import io.nekohasekai.sagernet.database.preference.OnPreferenceDataStoreChangeListener
 import io.nekohasekai.sagernet.ktx.Logs
+import io.nekohasekai.sagernet.ktx.app
+import io.nekohasekai.sagernet.ktx.onMainDispatcher
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
+import io.nekohasekai.sagernet.scan.EndpointSources
 import io.nekohasekai.sagernet.ui.ConfigurationFragment
+import io.nekohasekai.sagernet.ui.MessageStore
+import io.nekohasekai.sagernet.ui.deleteMessage
 import io.nekohasekai.sagernet.ui.test.LatencyColors
 import io.nekohasekai.sagernet.ui.test.RowPhase
 import io.nekohasekai.sagernet.ui.test.ServiceResults
@@ -86,6 +91,8 @@ internal class ProfileListAdapter(private val fragment: ProfileListFragment) :
         val type: String,
         val jsonLength: Int,
         val jsonHash: Int,
+        /** An IP list supplies the address in [text]. */
+        val listed: Boolean,
         val text: String,
         val testHash: Int,
         val test: ProfileTestFilter.Key,
@@ -122,8 +129,8 @@ internal class ProfileListAdapter(private val fragment: ProfileListFragment) :
     var memberIds: List<Long> = emptyList()
         private set
 
-    /** The auto selectors among [memberIds], for the pickers that hide them. */
-    private var autoSelectors: Set<Long> = emptySet()
+    /** Those of [memberIds] that cannot be the group proxy being picked. */
+    private var unusable: Set<Long> = emptySet()
 
     /** The group's pins (Group::pinned), which head [memberIds]. */
     private var pinned: Set<Long> = emptySet()
@@ -147,7 +154,7 @@ internal class ProfileListAdapter(private val fragment: ProfileListFragment) :
     private val loadingRows = HashSet<Long>()
     private var rowLoader: Job? = null
 
-    /** Counts the reloads started: a row read while one started may predate the change it reads. */
+    /** Counts the reloads started: a row read meanwhile may predate them. */
     private var generation = 0
 
     /** Traffic the service reported live, newer than the table's last flush; laid over rows as they load. */
@@ -178,6 +185,9 @@ internal class ProfileListAdapter(private val fragment: ProfileListFragment) :
 
     /** The [generation] [searchIndex] was checked against, -1 for none. */
     private var indexedGeneration = -1
+
+    /** The [EndpointSources.displayVersion] its rows that take their address from an IP list were read at. */
+    private var indexedLists = -1
 
     private val hidden = HashSet<Long>()
     private var testState: TestUiState? = null
@@ -297,6 +307,7 @@ internal class ProfileListAdapter(private val fragment: ProfileListFragment) :
                 val window = if (loaded) screenRows() else null
                 val known = if (loaded) window ?: ArrayList(cache.keys) else null
                 val selected = host?.pickedOrSelectedId() ?: 0L
+                val place = host?.groupProxy
                 val (loadedGroup, names, rows) = withContext(Dispatchers.IO) {
                     var loadedGroup = GroupRepo.get(groupId)
                     var names = SagerDatabase.proxyDao.getNamesByGroup(groupId)
@@ -306,6 +317,7 @@ internal class ProfileListAdapter(private val fragment: ProfileListFragment) :
                         loadedGroup = GroupRepo.get(groupId)
                         names = SagerDatabase.proxyDao.getNamesByGroup(groupId)
                     }
+                    if (place != null) unusable = ProfileManager.unusableGroupProxies(place, names)
                     Triple(loadedGroup, names, ProfileManager.getProfiles(known ?: firstRows(loadedGroup, names, selected)))
                 }
                 // a removed group's page goes away with the tabs
@@ -376,7 +388,6 @@ internal class ProfileListAdapter(private val fragment: ProfileListFragment) :
         val oldPinned = pinned
         pinned = newGroup.pinned.toHashSet()
         memberIds = names.map { it.id }
-        autoSelectors = names.filter { it.type == AUTO_SELECTOR }.mapTo(HashSet()) { it.id }
         val members = memberIds.toHashSet()
         val previous = HashMap<Long, ProxyEntity>(cache)
         if (onlyRead) cache.clear() else cache.keys.retainAll(members)
@@ -412,6 +423,7 @@ internal class ProfileListAdapter(private val fragment: ProfileListFragment) :
             firstLoadPending = true
         }
         publish(changed, displayChanged)
+        host?.selection?.onMembersChanged(groupId, members)
         fragment.showEmpty(memberIds.isEmpty())
         if (first && !firstLoadPending) fragment.onFirstLoad()
         // rows that are not loaded may have changed too: the filter checks every row again
@@ -471,10 +483,7 @@ internal class ProfileListAdapter(private val fragment: ProfileListFragment) :
     /** [memberIds] without the hidden ones and, while a filter is applied, without the rows it did not match. */
     private fun visibleIds(): List<Long> {
         val matches = matches
-        val hideAutoSelectors = host?.hideAutoSelectors == true
-        return memberIds.filter { id ->
-            id !in hidden && (!hideAutoSelectors || id !in autoSelectors) && (matches == null || id in matches)
-        }
+        return memberIds.filter { it !in hidden && it !in unusable && (matches == null || it in matches) }
     }
 
     /**
@@ -502,30 +511,35 @@ internal class ProfileListAdapter(private val fragment: ProfileListFragment) :
             val members = memberIds
             val indexing = generation
             val reindex = indexedGeneration != indexing
+            val lists = EndpointSources.displayVersion.value
+            val unread = when {
+                reindex -> members
+                lists != indexedLists -> members.filter { searchIndex[it]?.listed != false }
+                else -> emptyList()
+            }
             val found = try {
                 withContext(Dispatchers.IO) {
-                    if (reindex) {
-                        for (chunk in members.chunked(LOAD_BATCH)) {
-                            ensureActive()
-                            for (row in ProfileManager.getProfiles(chunk)) {
-                                val json = row.outboundJson
-                                val known = searchIndex[row.id]
-                                // an auto selector shows its tracked groups' current names, which its JSON does not hold
-                                val sameText = row.type != AUTO_SELECTOR && known != null && known.type == row.type &&
-                                    known.jsonLength == json.length && known.jsonHash == json.hashCode()
-                                val testHash = 31 * row.testCountry.hashCode() + row.serviceChecks.hashCode()
-                                val sameTest = known != null && known.testHash == testHash
-                                if (sameText && sameTest) continue
-                                searchIndex[row.id] = SearchKey(
-                                    row.type, json.length, json.hashCode(),
-                                    if (sameText) known!!.text else row.searchText(),
-                                    testHash,
-                                    if (sameTest) known!!.test else ProfileTestFilter.keyOf(row),
-                                )
-                            }
+                    for (chunk in unread.chunked(LOAD_BATCH)) {
+                        ensureActive()
+                        for (row in ProfileManager.getProfiles(chunk)) {
+                            val json = row.outboundJson
+                            val listed = row.endpointJson != "{}"
+                            val known = searchIndex[row.id]
+                            // the JSON holds neither an auto selector's current group names nor an IP list's address
+                            val sameText = row.type != AUTO_SELECTOR && !listed && known != null && !known.listed &&
+                                known.type == row.type && known.jsonLength == json.length && known.jsonHash == json.hashCode()
+                            val testHash = 31 * row.testCountry.hashCode() + row.serviceChecks.hashCode()
+                            val sameTest = known != null && known.testHash == testHash
+                            if (sameText && sameTest) continue
+                            searchIndex[row.id] = SearchKey(
+                                row.type, json.length, json.hashCode(), listed,
+                                if (sameText) known!!.text else row.searchText(),
+                                testHash,
+                                if (sameTest) known!!.test else ProfileTestFilter.keyOf(row),
+                            )
                         }
-                        if (searchIndex.size > members.size) searchIndex.keys.retainAll(members.toHashSet())
                     }
+                    if (searchIndex.size > members.size) searchIndex.keys.retainAll(members.toHashSet())
                     val tests = ProfileTestFilter(filter)
                     val disabled = ServiceResults.disabled
                     // ProfilesTableModel::termPicksAnyService over the group's rows
@@ -550,6 +564,7 @@ internal class ProfileListAdapter(private val fragment: ProfileListFragment) :
                 return@launch
             }
             if (reindex) indexedGeneration = indexing
+            indexedLists = lists
             publishMatches(found)
             if (refilterAgain) refilter(0L)
         }
@@ -633,6 +648,16 @@ internal class ProfileListAdapter(private val fragment: ProfileListFragment) :
 
     fun notifyAllContent() = notifyItemRangeChanged(0, ids.size, PAYLOAD_CONTENT)
 
+    /** ProfilesTableModel::invalidateAddresses, for the rows that take their address from an IP list. */
+    suspend fun invalidateAddresses() {
+        val listed = cache.values.filter { it.endpointJson != "{}" }
+        // The cards are bound on the main thread and find the address in the display cache.
+        withContext(Dispatchers.IO) { listed.distinctBy { it.endpointJson }.forEach(EndpointSources::effectiveHost) }
+        listed.forEach { notifyId(it.id, PAYLOAD_CONTENT) }
+        if (!isFiltered || searchIndex.values.none { it.listed }) return
+        if (filterJob?.isActive == true) refilterAgain = true else refilter(0L)
+    }
+
     /** Queued / testing rows of a running session; results arrive through the database. */
     fun onTestState(state: TestUiState) {
         val ended = testState?.running == true && !state.running
@@ -710,22 +735,15 @@ internal class ProfileListAdapter(private val fragment: ProfileListFragment) :
     }
 
     /** Before the counters are reset in the database, so the reload that follows does not keep the old values. */
-    fun clearTraffic() {
-        liveTraffic.clear()
-        for (profile in cache.values) {
-            profile.tx = 0L
-            profile.rx = 0L
+    fun clearTraffic(ids: List<Long>) {
+        for (id in ids) {
+            liveTraffic.remove(id)
+            cache[id]?.apply {
+                tx = 0L
+                rx = 0L
+            }
         }
         notifyAllContent()
-    }
-
-    fun clearTraffic(id: Long) {
-        liveTraffic.remove(id)
-        cache[id]?.apply {
-            tx = 0L
-            rx = 0L
-        }
-        notifyId(id, PAYLOAD_CONTENT)
     }
 
     // ------------------------------------------------------------------------------------------------ pins
@@ -872,9 +890,14 @@ internal class ProfileListAdapter(private val fragment: ProfileListFragment) :
     }
 
     override fun commit(actions: List<Pair<Int, ProxyEntity>>) {
-        val profiles = actions.map { it.second }
+        val ids = actions.map { it.second.id }
         runOnDefaultDispatcher {
-            for (profile in profiles) ProfileManager.deleteProfile(profile.groupId, profile.id)
+            val outcome = ProfileManager.batchDeleteProfiles(ids, stopRunning = true)
+            if (!outcome.ok) onMainDispatcher {
+                hidden.removeAll(ids.toSet())
+                publish(emptySet(), false)
+                MessageStore.showMessage(app.deleteMessage(outcome))
+            }
         }
     }
 
@@ -888,13 +911,8 @@ internal class ProfileListAdapter(private val fragment: ProfileListFragment) :
         fragment.onMain { applyTraffic(data) }
     }
 
-    override suspend fun onUpdated(profile: ProxyEntity, noTraffic: Boolean) {
-        // noTraffic posts announce a selection change (handled by the screen), not new data
-        if (!noTraffic && profile.groupId == groupId) fragment.onMain { reload() }
-    }
-
-    override suspend fun onRemoved(groupId: Long, profileId: Long) {
-        if (groupId == this.groupId) fragment.onMain { reload() }
+    override suspend fun onUpdated(profile: ProxyEntity) {
+        if (profile.groupId == groupId) fragment.onMain { reload() }
     }
 
     override suspend fun groupAdd(group: ProxyGroup) = Unit

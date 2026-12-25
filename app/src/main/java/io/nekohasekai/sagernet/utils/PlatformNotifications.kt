@@ -21,6 +21,7 @@ object PlatformNotifications {
     private const val ID_WIFI_RULES = 1
     private const val ID_ALWAYS_ON = 2
     private const val ID_NETWORK_START = 3
+    private const val ID_DATABASE_DAMAGED = 4
 
     fun wifiRulesInactive(context: Context) = post(
         context, ID_WIFI_RULES, R.string.wifi_rules_inactive_title, R.string.wifi_rules_inactive_text,
@@ -43,6 +44,12 @@ object PlatformNotifications {
     )
 
     fun cancelNetworkStartFailed(context: Context) = cancel(context, ID_NETWORK_START)
+
+    /** The database was replaced by an empty one. */
+    fun databaseDamaged(context: Context) = post(
+        context, ID_DATABASE_DAMAGED, R.string.database_damaged_title, R.string.database_damaged_text,
+        mainIntent(context),
+    )
 
     private fun mainIntent(context: Context) = Intent(context, MainActivity::class.java)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)

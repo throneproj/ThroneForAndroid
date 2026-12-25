@@ -8,7 +8,6 @@ import io.nekohasekai.sagernet.Action
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.database.DataStore
-import io.nekohasekai.sagernet.database.ProfileManager
 import io.nekohasekai.sagernet.database.ProfileOrder
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
 
@@ -43,11 +42,8 @@ object TvControls {
             return
         }
         runOnDefaultDispatcher {
-            val old = DataStore.selectedProxy
-            val target = ProfileOrder.neighbour(old, step) ?: return@runOnDefaultDispatcher
+            val target = ProfileOrder.neighbour(DataStore.selectedProxy, step) ?: return@runOnDefaultDispatcher
             DataStore.selectedProxy = target.id
-            ProfileManager.postUpdate(old, true)
-            ProfileManager.postUpdate(target.id, true)
         }
     }
 }

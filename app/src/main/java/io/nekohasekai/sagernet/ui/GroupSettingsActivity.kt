@@ -1,14 +1,13 @@
 package io.nekohasekai.sagernet.ui
 
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.text.InputType
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
-import android.widget.Toast
-import androidx.activity.addCallback
 import androidx.activity.result.ActivityResult
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
@@ -42,7 +41,11 @@ import io.nekohasekai.sagernet.group.SubscriptionClient
 import io.nekohasekai.sagernet.group.SubscriptionNameFilter
 import io.nekohasekai.sagernet.group.SubscriptionScheduler
 import io.nekohasekai.sagernet.ktx.FixedLinearLayoutManager
-import io.nekohasekai.sagernet.ktx.confirmAction
+import io.nekohasekai.sagernet.ktx.needReload
+import io.nekohasekai.sagernet.ktx.onMainDispatcher
+import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
+import io.nekohasekai.sagernet.outbound.config.GroupProxy
+import io.nekohasekai.sagernet.outbound.config.HopKind
 import io.nekohasekai.sagernet.ui.settings.DefaultSummaryProvider
 import io.nekohasekai.sagernet.ui.settings.SettingChecks
 import io.nekohasekai.sagernet.ui.test.TestFormat
@@ -61,29 +64,16 @@ import moe.matsuri.nb4a.ui.SimpleMenuPreference
  * subscription options. The type is chosen only while creating; a new group is saved without being updated.
  * Fields live in the profile cache store while editing.
  */
-class GroupSettingsActivity : ThemedActivity(R.layout.layout_config_settings), OnPreferenceDataStoreChangeListener {
+class GroupSettingsActivity : EditorActivity(R.layout.layout_config_settings), OnPreferenceDataStoreChangeListener {
 
     companion object {
         const val EXTRA_GROUP_ID = "id"
-
-        /** Ignored: a group created here is never updated right away (DialogEditGroup). */
-        const val EXTRA_FROM_CLIPBOARD = "fromClipboard"
-
-        /** A new group starts as a subscription with this URL. */
-        const val EXTRA_GROUP_SUBSCRIPTION_LINK = "subscription_link"
-
-        /** Result extra: the save changed the routing profile of the running profile's group (dialog_edit_group restartNeeded). */
-        const val EXTRA_RESTART_NEEDED = "restartNeeded"
 
         /** Values of the "Type" menu (@array/group_types). */
         const val TYPE_BASIC = 0
         const val TYPE_SUBSCRIPTION = 1
 
         private const val STATE_ADVANCED = "advancedExpanded"
-        private const val STATE_LOADED_FRONT = "loadedFrontProxy"
-        private const val STATE_LOADED_LANDING = "loadedLandingProxy"
-        private const val AUTO_SELECTOR = "autoselector"
-
         private const val KEY_FRONT = "groupFrontProxyId"
         private const val KEY_LANDING = "groupLandingProxyId"
         private const val KEY_AUTO_CLEAR = "groupAutoClearUnavailable"
@@ -118,6 +108,18 @@ class GroupSettingsActivity : ThemedActivity(R.layout.layout_config_settings), O
         private const val KEY_COUNTRY_FILTER = "groupSubCountryFilter"
         private val NAME_FILTERS = listOf(KEY_NAME_FILTER, KEY_NAME_EXCLUDE)
 
+        private val PROXY_ROWS = mapOf(KEY_FRONT to GroupProxy.Front, KEY_LANDING to GroupProxy.Landing)
+
+        /**
+         * Rows that something else may store while the editor is open: the name and the routing profile of a download, the
+         * proxies of a clean-up. [store] writes only what differs from the value first loaded, kept under this prefix.
+         */
+        private val SHARED_ROWS = listOf(Key.GROUP_NAME, KEY_FRONT, KEY_LANDING, KEY_ROUTE)
+        private const val LOADED = "loaded:"
+
+        private fun changed(key: String) =
+            DataStore.profileCacheStore.let { it.getString(key) != it.getString(LOADED + key) }
+
         private val HWID_KEYS = listOf(KEY_HWID, KEY_HWID_OS, KEY_HWID_OS_VERSION, KEY_HWID_MODEL)
         private val OPTION_TEXT_KEYS = listOf(KEY_USER_AGENT) + HWID_KEYS
         private val OPTION_BOOL_KEYS = listOf(
@@ -128,24 +130,16 @@ class GroupSettingsActivity : ThemedActivity(R.layout.layout_config_settings), O
         /** Override menus whose "0" is "Keep default" (DialogEditGroupAdvanced's override combos). */
         private val OPTION_MENU_KEYS = listOf(KEY_TLS_VERSION, KEY_HTTP_VERSION, KEY_SERVER_INTERVAL)
 
+        fun start(context: Context, groupId: Long) =
+            context.startActivity(Intent(context, GroupSettingsActivity::class.java).putExtra(EXTRA_GROUP_ID, groupId))
+
         /** overrideIndex: index 0 keeps the default, the enum values follow. */
         private fun overrideIndex(value: Int?): String = (if (value == null) 0 else value + 1).toString()
     }
 
-    object PasswordSummaryProvider : Preference.SummaryProvider<EditTextPreference> {
-
-        override fun provideSummary(preference: EditTextPreference): CharSequence {
-            val text = preference.text
-            return if (text.isNullOrBlank()) {
-                preference.context.getString(androidx.preference.R.string.not_set)
-            } else {
-                "•".repeat(text.length)
-            }
-        }
-    }
-
     private var editingId = 0L
     private var loaded = false
+    private var saving = false
     private var advancedExpanded = false
     private var groupCount = 0
 
@@ -164,21 +158,13 @@ class GroupSettingsActivity : ThemedActivity(R.layout.layout_config_settings), O
     private var globalRespectServerInterval = false
     private var serverIntervalHours = 0
 
-    /** "[group] name" of the profiles the front/landing menus offer. */
-    private val proxyLabels = HashMap<Long, String>()
+    /** A profile of the front/landing rows: "[group] name", and what it is to a build. */
+    private class Proxy(val label: String, val kind: HopKind)
 
-    /**
-     * The front/landing ids as the editor first loaded them: [save] writes one only when it changed, so a profile
-     * deleted meanwhile (ClearHopReferences) is not restored.
-     */
-    private var loadedFront = -1L
-    private var loadedLanding = -1L
+    private val proxies = HashMap<Long, Proxy>()
 
     /** The "Routing profile" menu as (route id, label), Default ("-1") first. */
     private var routeChoices: List<Pair<String, String>> = emptyList()
-
-    /** The menu's value on open; while it stays, the stored route_id is kept, a raw one the menu does not offer included. */
-    private var initialRoute = "-1"
 
     /** Stored type_exclude ids this build does not know: offered under their id, so they are kept until unticked. */
     private var unknownTypes: List<String> = emptyList()
@@ -194,38 +180,24 @@ class GroupSettingsActivity : ThemedActivity(R.layout.layout_config_settings), O
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        setSupportActionBar(findViewById(R.id.toolbar))
-        supportActionBar?.apply {
-            setTitle(R.string.grp_edit_group)
-            setDisplayHomeAsUpEnabled(true)
-            setHomeAsUpIndicator(R.drawable.ic_navigation_close)
-        }
+        val kept = DataStore.profileCacheStore.restoreFrom(savedInstanceState)
+        super.onCreate(if (kept) savedInstanceState else null)
+        closeRestoredDialog()
+        setUpToolbar(getString(R.string.grp_edit_group))
         editingId = intent.getLongExtra(EXTRA_GROUP_ID, 0L)
         advancedExpanded = savedInstanceState?.getBoolean(STATE_ADVANCED) ?: false
-        if (savedInstanceState != null) {
-            loadedFront = savedInstanceState.getLong(STATE_LOADED_FRONT, -1L)
-            loadedLanding = savedInstanceState.getLong(STATE_LOADED_LANDING, -1L)
-        }
-        onBackPressedDispatcher.addCallback(this) { close() }
 
-        val fresh = savedInstanceState == null
-        val link = intent.getStringExtra(EXTRA_GROUP_SUBSCRIPTION_LINK)
+        // Also for a screen that was left before it had loaded.
+        val fresh = supportFragmentManager.findFragmentById(R.id.settings) == null
+        restoring = !fresh
         lifecycleScope.launch {
             val found = withContext(Dispatchers.IO) {
                 val group = if (editingId > 0) GroupRepo.get(editingId) ?: return@withContext false else ProxyGroup()
-                loadRouteChoices(group)
+                loadRouteChoices()
                 unknownTypes = group.subOptions.typeExclude.filter { id -> SubscriptionNameFilter.PROTOCOLS.none { it.id == id } }
                 if (fresh) {
                     writeToCache(group)
-                    loadedFront = proxyId(KEY_FRONT)
-                    loadedLanding = proxyId(KEY_LANDING)
-                    val prefilled = editingId == 0L && !link.isNullOrBlank()
-                    if (prefilled) {
-                        DataStore.groupType = TYPE_SUBSCRIPTION
-                        DataStore.subscriptionLink = link!!.trim()
-                    }
-                    DataStore.dirty = prefilled
+                    DataStore.dirty = false
                 }
                 groupCount = GroupRepo.ids().size
                 if (editingId > 0) profileCount = ProfileManager.memberIds(editingId).size
@@ -238,9 +210,9 @@ class GroupSettingsActivity : ThemedActivity(R.layout.layout_config_settings), O
                 globalAutoUpdate = DataStore.subAutoUpdate
                 globalRespectServerInterval = DataStore.subRespectServerInterval
                 serverIntervalHours = group.subInfo.serverInterval
-                for (key in listOf(KEY_FRONT, KEY_LANDING)) {
+                for (key in PROXY_ROWS.keys) {
                     val id = proxyId(key)
-                    if (id > 0) proxyLabel(id)?.let { proxyLabels[id] = it }
+                    if (id > 0) loadProxy(id)?.let { proxies[id] = it }
                 }
                 true
             }
@@ -254,14 +226,16 @@ class GroupSettingsActivity : ThemedActivity(R.layout.layout_config_settings), O
                 .replace(R.id.settings, GroupPreferenceFragment())
                 .commitNowAllowingStateLoss()
             DataStore.profileCacheStore.registerChangeListener(this@GroupSettingsActivity)
+            askAgain()
         }
     }
 
+    override val unsaved get() = (loaded || restoring) && DataStore.dirty
+
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
+        DataStore.profileCacheStore.saveTo(outState)
         outState.putBoolean(STATE_ADVANCED, advancedExpanded)
-        outState.putLong(STATE_LOADED_FRONT, loadedFront)
-        outState.putLong(STATE_LOADED_LANDING, loadedLanding)
     }
 
     override fun onDestroy() {
@@ -289,50 +263,22 @@ class GroupSettingsActivity : ThemedActivity(R.layout.layout_config_settings), O
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         when (item.itemId) {
             R.id.action_apply -> {
-                if (loaded) lifecycleScope.launch { save() }
+                save()
                 return true
             }
 
             R.id.action_delete -> {
-                if (editingId == 0L) finish() else confirmRemove()
+                if (editingId == 0L) finish() else {
+                    confirmDeleteGroup(editingId, displayName()) { finish() }
+                }
                 return true
             }
         }
         return super.onOptionsItemSelected(item)
     }
 
-    override fun onSupportNavigateUp(): Boolean {
-        close()
-        return true
-    }
-
-    private fun close() {
-        if (!loaded || !DataStore.dirty) {
-            finish()
-            return
-        }
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.unsaved_changes_prompt)
-            .setPositiveButton(R.string.save) { _, _ -> lifecycleScope.launch { save() } }
-            .setNegativeButton(R.string.discard) { _, _ -> finish() }
-            .setNeutralButton(android.R.string.cancel, null)
-            .show()
-    }
-
-    /** The question names the other groups that lose one of its profiles as front/landing proxy (HopReferenceWarning). */
-    private fun confirmRemove() {
-        val name = ProxyGroup(name = DataStore.groupName.trim()).displayName()
-        lifecycleScope.launch {
-            val warning = withContext(Dispatchers.IO) { GroupRepo.hopWarning(ProfileManager.memberIds(editingId), editingId) }
-            confirmAction(getString(R.string.confirm_remove_group), name + warning, R.string.delete) {
-                lifecycleScope.launch {
-                    withContext(Dispatchers.IO) { GroupRepo.delete(editingId) }
-                    SubscriptionScheduler.schedule()
-                    finish()
-                }
-            }
-        }
-    }
+    /** What the lists would call the group with the name typed here. */
+    private fun displayName(): String = ProxyGroup(name = DataStore.groupName.trim()).displayName()
 
     // ------------------------------------------------------------------------------------------------ load / save
 
@@ -344,7 +290,8 @@ class GroupSettingsActivity : ThemedActivity(R.layout.layout_config_settings), O
         store.putString(KEY_FRONT, group.frontProxyId.coerceAtLeast(-1L).toString())
         store.putString(KEY_LANDING, group.landingProxyId.coerceAtLeast(-1L).toString())
         store.putBoolean(KEY_AUTO_CLEAR, group.autoClearUnavailable)
-        store.putString(KEY_ROUTE, initialRoute)
+        // A route the menu does not offer, as a raw one, shows as Default and is kept while the row stays.
+        store.putString(KEY_ROUTE, group.routeId.toString().takeIf { id -> routeChoices.any { it.first == id } } ?: "-1")
         store.putBoolean(KEY_SKIP_AUTO_UPDATE, group.skipAutoUpdate)
         store.putBoolean(KEY_IMPORT_ROUTE, group.importSubRoute)
         store.putBoolean(KEY_HIDE_CARD, group.subOptions.hideCard)
@@ -377,6 +324,7 @@ class GroupSettingsActivity : ThemedActivity(R.layout.layout_config_settings), O
         store.putString(KEY_NAME_EXCLUDE, options.nameExclude)
         store.putStringSet(KEY_TYPE_EXCLUDE, options.typeExclude.toMutableSet())
         store.putString(KEY_COUNTRY_FILTER, options.countryFilter)
+        for (key in SHARED_ROWS) store.putString(LOADED + key, store.getString(key))
     }
 
     /**
@@ -427,7 +375,7 @@ class GroupSettingsActivity : ThemedActivity(R.layout.layout_config_settings), O
      * dialog_edit_group.cpp: "Global (<global profile>)", then every routing profile Android can use, this
      * subscription's own marked. A dangling id builds with the global profile, so it shows as Global.
      */
-    private fun loadRouteChoices(group: ProxyGroup) {
+    private fun loadRouteChoices() {
         val choices = arrayListOf("-1" to getString(R.string.grp_route_profile_default, RouteManager.current().name))
         for (route in RouteManager.usable()) {
             val name = route.name.ifBlank { "#" + route.id }
@@ -435,59 +383,70 @@ class GroupSettingsActivity : ThemedActivity(R.layout.layout_config_settings), O
             choices.add(route.id.toString() to if (owned) getString(R.string.grp_route_profile_from_subscription, name) else name)
         }
         routeChoices = choices
-        initialRoute = group.routeId.toString().takeIf { id -> choices.any { it.first == id } } ?: "-1"
     }
 
     /** DialogEditGroup::accept and DialogEditGroupAdvanced::accept behind one save gate. */
-    private suspend fun save() {
-        if (fragment?.form?.validateAll() == false) return
+    override fun save() {
+        if (!loaded || saving || fragment?.form?.validateAll() == false) return
+        saving = true
+        // Not in the scope of this screen, which a rotation cancels.
+        runOnDefaultDispatcher {
+            store()
+            onMainDispatcher { finish() }
+        }
+    }
+
+    private suspend fun store() {
         var refreshNeeded = false
-        val restartNeeded = withContext(Dispatchers.IO) {
-            val group = if (editingId > 0) GroupRepo.get(editingId) ?: return@withContext false else ProxyGroup()
+        withContext(Dispatchers.IO) {
             val url = DataStore.subscriptionLink.trim()
             val store = DataStore.profileCacheStore
             // A basic group keeps no URL, even one typed before switching the type back.
             val newUrl = if (DataStore.groupType == TYPE_SUBSCRIPTION) url else ""
-            // dialog_edit_group.cpp accept: what the old URL's server said no longer applies.
-            if (group.url != newUrl) {
-                group.subMetadata = SubUserInfo()
-                group.subLastUpdate = 0L
-                group.info = ""
-            }
-            group.name = DataStore.groupName.trim()
-            group.autoClearUnavailable = store.getBoolean(KEY_AUTO_CLEAR, false)
-            group.url = newUrl
-            group.skipAutoUpdate = store.getBoolean(KEY_SKIP_AUTO_UPDATE, false)
             val options = optionsFromCache()
-            // DialogEditGroup::accept: new filters apply to an existing subscription right away.
-            refreshNeeded = editingId > 0 && newUrl.isNotEmpty() && !group.archive && !group.subOptions.sameFilters(options)
-            group.subOptions = options
-            proxyId(KEY_FRONT).let { if (it != loadedFront) group.frontProxyId = it }
-            proxyId(KEY_LANDING).let { if (it != loadedLanding) group.landingProxyId = it }
-            val pickedRoute = store.getString(KEY_ROUTE) ?: initialRoute
-            if (pickedRoute != initialRoute) group.routeId = pickedRoute.toLongOrNull()?.takeIf { it > 0 } ?: -1L
-            group.importSubRoute = newUrl.isNotEmpty() && store.getBoolean(KEY_IMPORT_ROUTE, false)
+            val frontChanged = changed(KEY_FRONT)
+            val landingChanged = changed(KEY_LANDING)
+            val change = { group: ProxyGroup ->
+                // dialog_edit_group.cpp accept: what the old URL's server said no longer applies.
+                if (group.url != newUrl) {
+                    group.subMetadata = SubUserInfo()
+                    group.subLastUpdate = 0L
+                    group.info = ""
+                }
+                if (changed(Key.GROUP_NAME)) group.name = DataStore.groupName.trim()
+                group.autoClearUnavailable = store.getBoolean(KEY_AUTO_CLEAR, false)
+                group.url = newUrl
+                group.skipAutoUpdate = store.getBoolean(KEY_SKIP_AUTO_UPDATE, false)
+                // DialogEditGroup::accept: new filters apply to an existing subscription right away.
+                refreshNeeded = editingId > 0 && newUrl.isNotEmpty() && !group.archive && !group.subOptions.sameFilters(options)
+                group.subOptions = options
+                if (frontChanged) group.frontProxyId = proxyId(KEY_FRONT)
+                if (landingChanged) group.landingProxyId = proxyId(KEY_LANDING)
+                if (changed(KEY_ROUTE)) group.routeId = store.getString(KEY_ROUTE)?.toLongOrNull()?.takeIf { it > 0 } ?: -1L
+                group.importSubRoute = newUrl.isNotEmpty() && store.getBoolean(KEY_IMPORT_ROUTE, false)
+            }
+            val group = if (editingId > 0) GroupRepo.edit(editingId, change) ?: return@withContext else ProxyGroup().also(change)
             // dialog_edit_group.cpp: the running profile of this group now resolves to another routing profile.
             val running = RouteManager.runningRouteId()
-            val restart = editingId > 0 && running > 0L &&
-                ProfileManager.getProfile(ProfileManager.runningProfileId())?.groupId == editingId &&
-                RouteManager.resolveRouteId(group.routeId) != running
-            if (editingId > 0) GroupRepo.save(group) else GroupRepo.add(group)
+            val restart = editingId > 0 && (
+                running > 0L && ProfileManager.getProfile(ProfileManager.runningProfileId())?.groupId == editingId &&
+                    RouteManager.resolveRouteId(group.routeId) != running ||
+                    (frontChanged || landingChanged) && ProfileManager.runningUsesAny(ProfileManager.memberIds(editingId))
+                )
+            if (editingId > 0) GroupRepo.postUpdate(group) else GroupRepo.add(group)
             SubscriptionScheduler.schedule()
-            restart
+            if (restart) needReload()
         }
-        if (refreshNeeded) SubscriptionClient.refreshGroup(editingId, showDiff = true)
-        if (restartNeeded) setResult(RESULT_OK, Intent().putExtra(EXTRA_RESTART_NEEDED, true))
-        finish()
+        if (refreshNeeded) SubscriptionClient.refreshGroup(editingId)
     }
 
     // ------------------------------------------------------------------------------------------------ front / landing
 
     /** get_proxy_name: "[group] name"; null when the profile or its group is gone, shown as a missing profile. */
-    private fun proxyLabel(id: Long): String? {
+    private fun loadProxy(id: Long): Proxy? {
         val profile = ProfileManager.getProfile(id) ?: return null
         val group = GroupRepo.get(profile.groupId) ?: return null
-        return "[" + group.displayName() + "] " + profile.displayName()
+        return Proxy("[" + group.displayName() + "] " + profile.displayName(), HopKind.of(profile.outbound))
     }
 
     private fun pickProfile(key: String) {
@@ -496,26 +455,18 @@ class GroupSettingsActivity : ThemedActivity(R.layout.layout_config_settings), O
         lifecycleScope.launch {
             val selected = withContext(Dispatchers.IO) { ProfileManager.getProfile(current) }
             launcher.launch(Intent(this@GroupSettingsActivity, ProfileSelectActivity::class.java).apply {
+                putExtra(ProfileSelectActivity.EXTRA_GROUP_PROXY, PROXY_ROWS.getValue(key).name)
                 selected?.let { putExtra(ProfileSelectActivity.EXTRA_SELECTED, it) }
             })
         }
     }
 
-    /** Auto selectors are refused: they move server on their own (dialog_edit_group.cpp:63). */
     private fun onProfilePicked(key: String, result: ActivityResult) {
         if (result.resultCode != Activity.RESULT_OK) return
         val id = result.data?.getLongExtra(ProfileSelectActivity.EXTRA_PROFILE_ID, 0L) ?: return
         if (id <= 0) return
         lifecycleScope.launch {
-            val picked = withContext(Dispatchers.IO) {
-                val profile = ProfileManager.getProfile(id) ?: return@withContext null
-                profile to proxyLabel(id)
-            } ?: return@launch
-            if (picked.first.type == AUTO_SELECTOR) {
-                Toast.makeText(this@GroupSettingsActivity, R.string.grp_no_auto_selector, Toast.LENGTH_LONG).show()
-                return@launch
-            }
-            picked.second?.let { proxyLabels[id] = it }
+            proxies[id] = withContext(Dispatchers.IO) { loadProxy(id) } ?: return@launch
             fragment?.setProxy(key, id)
         }
     }
@@ -613,6 +564,7 @@ class GroupSettingsActivity : ThemedActivity(R.layout.layout_config_settings), O
                 val bad = CountryRules.problems(text)
                 if (bad.isEmpty()) "" else vtr(R.string.validation_country_rules, bad.joinToString(", "))
             }
+            validation.addIssueSource(::proxyIssues)
             validation.addIssueSource(::advancedIssues)
             validation.revealer = { key ->
                 val category = findPreference<Preference>(key)?.parent?.key
@@ -624,6 +576,13 @@ class GroupSettingsActivity : ThemedActivity(R.layout.layout_config_settings), O
             validation.start()
             if (host.editingId > 0L) validation.markAll()
             form = validation
+        }
+
+        /** A stored proxy that cannot be one stops every profile of the group; the other settings can still be saved. */
+        private fun proxyIssues(): List<FormIssue> = PROXY_ROWS.mapNotNull { (key, place) ->
+            val proxy = host.proxies[host.proxyId(key)]?.takeUnless { place.takes(it.kind) } ?: return@mapNotNull null
+            val problem = place.problem(host.displayName(), proxy.label)
+            FormIssue(Severity.Warning, findPreference<Preference>(key)?.title?.toString().orEmpty(), problem, key)
         }
 
         /** The fetcher reads content:// URLs (a picked file) too, and those carry no host. */
@@ -765,7 +724,7 @@ class GroupSettingsActivity : ThemedActivity(R.layout.layout_config_settings), O
 
         private fun proxyText(id: Long): String = when {
             id <= 0 -> getString(R.string.grp_none)
-            else -> host.proxyLabels[id] ?: getString(R.string.grp_missing_profile, id)
+            else -> host.proxies[id]?.label ?: getString(R.string.grp_missing_profile, id)
         }
 
         /** "None", the current profile as "[group] name", then "Select Profile…" which opens the profile picker. */
@@ -793,7 +752,11 @@ class GroupSettingsActivity : ThemedActivity(R.layout.layout_config_settings), O
         }
 
         fun setProxy(key: String, id: Long) {
-            if (host.proxyId(key) != id) DataStore.profileCacheStore.putString(key, id.toString())
+            if (host.proxyId(key) != id) {
+                DataStore.profileCacheStore.putString(key, id.toString())
+                // A pick can come back before the screen listens to its rows again.
+                DataStore.dirty = true
+            }
             findPreference<Preference>(key)?.summary = proxyText(id)
         }
 

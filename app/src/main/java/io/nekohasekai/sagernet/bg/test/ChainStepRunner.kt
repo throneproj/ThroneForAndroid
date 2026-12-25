@@ -4,25 +4,28 @@ import android.os.Parcelable
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.aidl.IChainStepCallback
 import io.nekohasekai.sagernet.bg.CoreRuntime
+import io.nekohasekai.sagernet.bg.XrayGeoAssets
 import io.nekohasekai.sagernet.bg.proto.CoreConfig
 import io.nekohasekai.sagernet.bg.proto.CoreConfigs
 import io.nekohasekai.sagernet.bg.proto.applyTo
 import io.nekohasekai.sagernet.database.DataStore
+import io.nekohasekai.sagernet.database.ProfileManager
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.ktx.completeWith
 import io.nekohasekai.sagernet.ktx.readableMessage
+import io.nekohasekai.sagernet.outbound.config.ChainStepProbe
 import io.nekohasekai.sagernet.outbound.config.PortLease
+import io.nekohasekai.sagernet.outbound.types.Custom
 import io.throneproj.mobile.Mobile
 import io.throneproj.mobile.TestRequest
-import io.throneproj.mobile.URLTestHandler
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.parcelize.Parcelize
 import java.util.concurrent.ConcurrentHashMap
 
-/** ChainStepResult (TestRunner.h): one probe's verdict, [latency] as stored (ms, -1 failed, -2 Connect OK). */
+/** ChainStepResult (TestRunner.h): one probe's verdict, [latency] as [ProxyEntity.latency]. */
 @Parcelize
 class ChainStepResult(val hop: Int, val alone: Boolean, val latency: Int, val error: String) : Parcelable
 
@@ -64,8 +67,6 @@ internal object ChainStepRunner {
         }
     }
 
-    private class Outcome(val latency: Int, val error: String)
-
     private class Run(private val hops: List<Long>, private val groupId: Long) {
 
         @Volatile
@@ -75,7 +76,19 @@ internal object ChainStepRunner {
             stopped = true
         }
 
+        /** Fetches the geo assets that custom Xray outbounds among the hops read; returns why some are missing. */
+        private suspend fun ensureGeoAssets(): String {
+            val xrayOutbounds = (CoreConfigs.group(groupId)?.wrap(hops) ?: hops).mapNotNull { id ->
+                (ProfileManager.getProfile(id)?.outbound as? Custom)?.takeIf { it.isXray() }?.config
+            }
+            val missing = XrayGeoAssets.missing(XrayGeoAssets.needed(xrayOutbounds))
+            return XrayGeoAssets.ensure(missing, abort = { stopped }).values.joinToString("\n")
+        }
+
         suspend fun execute(): ChainStepReport {
+            val geoProblem = ensureGeoAssets()
+            if (stopped) return ChainStepReport(aborted = true)
+            if (geoProblem.isNotEmpty()) return ChainStepReport(geoProblem)
             // The probe box binds the bridge ports late; leased until the test is over.
             val ports = PortLease()
             try {
@@ -95,14 +108,15 @@ internal object ChainStepRunner {
                     checkStall = DataStore.urlTestCheckStall
                     step.vpnEndpointTags.forEach { addVPNEndpointTag(it) }
                 }
-                val outcomes = ConcurrentHashMap<String, Outcome>()
-                val tunnelsUp: MutableSet<String> = ConcurrentHashMap.newKeySet()
+                val results = ConcurrentHashMap<ChainStepProbe, ChainStepResult>()
                 try {
                     TestTags.holding(build.outboundTags) {
                         suspendCancellableCoroutine<Unit> { continuation ->
                             Mobile.startURLTest(
                                 null, CoreRuntime.platform, request,
-                                Handler(outcomes, tunnelsUp) { continuation.completeWith(Result.success(Unit)) },
+                                UrlTestResults({ stopped }, { tag, latency, error ->
+                                    step.tagToProbe[tag]?.let { results[it] = ChainStepResult(it.hop, it.alone, latency, error) }
+                                }) { continuation.completeWith(Result.success(Unit)) },
                             )
                             // A stop landing while the test starts may have re-armed the core's test context first.
                             if (stopped) Mobile.stopTests()
@@ -116,48 +130,11 @@ internal object ChainStepRunner {
                     return ChainStepReport(error, invalidHops, step.hasLanding)
                 }
 
-                var aborted = false
-                val results = ArrayList<ChainStepResult>()
-                for ((tag, outcome) in outcomes) {
-                    val probe = step.tagToProbe[tag] ?: continue
-                    if (outcome.error.isNotEmpty() && ProxyEntity.isTestAborted(outcome.error)) {
-                        aborted = true
-                        continue
-                    }
-                    results.add(
-                        when {
-                            outcome.error.isEmpty() -> ChainStepResult(probe.hop, probe.alone, outcome.latency, "")
-                            tag in tunnelsUp -> ChainStepResult(probe.hop, probe.alone, ProxyEntity.LATENCY_CONNECT_ONLY, "")
-                            else -> ChainStepResult(probe.hop, probe.alone, -1, outcome.error)
-                        }
-                    )
-                }
-                return ChainStepReport("", invalidHops, step.hasLanding, aborted, results)
+                val (aborted, finished) = results.values.partition { ProxyEntity.isTestAborted(it.error) }
+                return ChainStepReport("", invalidHops, step.hasLanding, aborted.isNotEmpty(), finished)
             } finally {
                 ports.close()
             }
         }
-    }
-
-    /** Collects the results and which OpenVPN / OpenConnect / IKEv2 / SSTP tunnels came up; [done] once the core is through. */
-    private class Handler(
-        private val outcomes: MutableMap<String, Outcome>,
-        private val tunnelsUp: MutableSet<String>,
-        private val done: () -> Unit,
-    ) : URLTestHandler {
-        // Nothing is stored, so an inconclusive failure is shown like any other (runChainStepTest).
-        override fun onResult(tag: String?, latencyMs: Int, error: String?, inconclusive: Boolean) = guarded {
-            if (tag != null) outcomes[tag] = Outcome(latencyMs, error.orEmpty())
-        }
-
-        override fun onStalled(tag: String?) = guarded {
-            if (tag != null) outcomes[tag] = Outcome(ProxyEntity.LATENCY_STALLED, "")
-        }
-
-        override fun onVPNStatus(tag: String?, connected: Boolean, state: String?, err: String?) = guarded {
-            if (tag != null && connected) tunnelsUp.add(tag)
-        }
-
-        override fun onDone() = guarded(done)
     }
 }

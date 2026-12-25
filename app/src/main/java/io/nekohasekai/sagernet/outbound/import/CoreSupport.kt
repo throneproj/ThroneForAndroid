@@ -58,7 +58,7 @@ internal object CoreSupport {
      */
     fun clashProblem(proxy: ClashProxy, outbound: Outbound): String? {
         if (outbound.isXray() || !outbound.hasTransport()) return null
-        val network = proxy.string("network").lowercase()
+        val network = proxy.network
         if (network.isEmpty() || network == "tcp") return null
         if (CLASH_NETWORKS[network]?.contains(outbound.getTransport().type) == true) return null
         return transportTypeProblem(network) ?: vtr(R.string.validation_import_core_clash_network, network)
@@ -77,7 +77,10 @@ internal object CoreSupport {
     }
 
     private fun customProblem(custom: Custom): String? = when (custom.subtype) {
-        Custom.CUSTOM_OUTBOUND -> transportTypeProblem(custom.configObject().obj("transport").string("type"))
+        Custom.CUSTOM_OUTBOUND -> custom.configObject().let {
+            if (it.string("type") == "shadowsocksr") vtr(R.string.validation_import_singbox_unsupported, "shadowsocksr")
+            else transportTypeProblem(it.obj("transport").string("type"))
+        }
         Custom.CUSTOM_XRAY_OUTBOUND -> xrayOutboundProblem(custom.configObject())
         // Xray refuses the whole config when one outbound does not build
         Custom.CUSTOM_XRAY_FULL_CONFIG -> custom.configObject().array("outbounds").withIndex().firstNotNullOfOrNull { (i, o) ->

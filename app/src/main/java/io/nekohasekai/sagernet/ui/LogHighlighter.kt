@@ -141,12 +141,6 @@ class LogHighlighter(private val palette: LogPalette) {
     private var idEnd = -1
     private var bodyStart = 0
 
-    /** ClassifyLogLine: the level of [line] from its prefix alone, Info when it has none. */
-    fun classify(line: String): LogLevel {
-        parse(line)
-        return level
-    }
-
     /** Colours [line], which [out] holds from [offset]. */
     fun paint(out: Spannable, offset: Int, line: String) {
         parse(line)

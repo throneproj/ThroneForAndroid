@@ -1,24 +1,28 @@
 package io.nekohasekai.sagernet.bg
 
+import android.os.Parcelable
 import io.nekohasekai.sagernet.outbound.json.JsonArray
 import io.nekohasekai.sagernet.outbound.json.JsonInput
 import io.nekohasekai.sagernet.outbound.json.JsonObject
-import io.nekohasekai.sagernet.outbound.json.jsonObjectOf
+import kotlinx.parcelize.Parcelize
 
 /**
  * The sign-in side of the running instance's OpenVPN/OpenConnect/IKEv2/SSTP endpoints that [VpnAuthRuntime] reports to the UI
  * (ISagerNetService.vpnAuthState, cbVpnAuthUpdate): the challenges left to a person (the desktop's VpnAuthChallenge)
- * and the endpoints stopped on an error. Keys follow libcore.proto, plus the name of the profile behind each endpoint.
+ * and the endpoints stopped on an error, each with the name of the profile behind it.
  */
+@Parcelize
 data class VpnAuthState(
     val challenges: List<Challenge> = emptyList(),
     val failures: List<Failure> = emptyList(),
     /** Tags of the endpoints whose tunnel is up. */
     val connected: Set<String> = emptySet(),
-) {
+) : Parcelable {
 
-    data class Option(val value: String, val label: String)
+    @Parcelize
+    data class Option(val value: String, val label: String) : Parcelable
 
+    @Parcelize
     data class Field(
         val submissionKey: String,
         val name: String,
@@ -27,8 +31,9 @@ data class VpnAuthState(
         val kind: String,
         val value: String,
         val options: List<Option>,
-    )
+    ) : Parcelable
 
+    @Parcelize
     data class Challenge(
         val tag: String,
         val name: String,
@@ -45,66 +50,19 @@ data class VpnAuthState(
         /** Unix seconds, 0 = none. */
         val deadline: Long,
         val fields: List<Field>,
-    ) {
+    ) : Parcelable {
         val key: String get() = "$tag\u001f$id"
 
         fun expired(nowMs: Long = System.currentTimeMillis()): Boolean = deadline > 0 && deadline * 1000 <= nowMs
     }
 
     /** An endpoint stopped on [error]; [authFailed]: the server refused the sign-in, which only a restart tries again. */
-    data class Failure(val tag: String, val name: String, val error: String, val authFailed: Boolean)
+    @Parcelize
+    data class Failure(val tag: String, val name: String, val error: String, val authFailed: Boolean) : Parcelable
 
     fun challenge(tag: String): Challenge? = challenges.firstOrNull { it.tag == tag }
 
     fun failure(tag: String): Failure? = failures.firstOrNull { it.tag == tag }
-
-    fun toJson(): String {
-        val challengeArray = JsonArray()
-        for (challenge in challenges) {
-            val fields = JsonArray()
-            for (field in challenge.fields) {
-                val options = JsonArray()
-                field.options.forEach { options.add(jsonObjectOf("value" to it.value, "label" to it.label)) }
-                fields.add(
-                    jsonObjectOf(
-                        "submission_key" to field.submissionKey,
-                        "name" to field.name,
-                        "label" to field.label,
-                        "kind" to field.kind,
-                        "value" to field.value,
-                        "options" to options,
-                    )
-                )
-            }
-            challengeArray.add(
-                jsonObjectOf(
-                    "endpoint_tag" to challenge.tag,
-                    "name" to challenge.name,
-                    "id" to challenge.id,
-                    "kind" to challenge.kind,
-                    "username" to challenge.username,
-                    "message" to challenge.message,
-                    "banner" to challenge.banner,
-                    "error" to challenge.error,
-                    "url" to challenge.url,
-                    "echo" to challenge.echo,
-                    "deadline" to challenge.deadline,
-                    "fields" to fields,
-                )
-            )
-        }
-        val failureArray = JsonArray()
-        failures.forEach {
-            failureArray.add(
-                jsonObjectOf("tag" to it.tag, "name" to it.name, "error" to it.error, "auth_failed" to it.authFailed)
-            )
-        }
-        return jsonObjectOf(
-            "challenges" to challengeArray,
-            "failures" to failureArray,
-            "connected" to JsonArray().also { array -> connected.forEach { array.add(it) } },
-        ).toCompact()
-    }
 
     companion object {
         const val KIND_CREDENTIALS = "credentials"
@@ -122,23 +80,6 @@ data class VpnAuthState(
 
         @JvmField
         val EMPTY = VpnAuthState()
-
-        /** Anything unreadable is [EMPTY]. */
-        fun parse(json: String?): VpnAuthState {
-            if (json.isNullOrBlank()) return EMPTY
-            val obj = JsonInput.parseObjectOrNull(json) ?: return EMPTY
-            return VpnAuthState(
-                challenges = obj.array("challenges").mapNotNull { item ->
-                    (item as? JsonObject)?.let { challengeOf(it, it.string("name")) }
-                },
-                failures = obj.array("failures").mapNotNull { item ->
-                    (item as? JsonObject)?.let {
-                        Failure(it.string("tag"), it.string("name"), it.string("error"), it.bool("auth_failed"))
-                    }
-                },
-                connected = obj.array("connected").strings().toSet(),
-            )
-        }
 
         /** Instance.vpnStatus's endpoint list; [nameOf] names an endpoint by its tag. */
         fun fromCore(statusJson: String?, nameOf: (String) -> String): VpnAuthState {

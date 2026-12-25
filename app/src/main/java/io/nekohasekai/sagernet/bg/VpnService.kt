@@ -2,7 +2,6 @@ package io.nekohasekai.sagernet.bg
 
 import android.app.Service
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.IpPrefix
 import android.net.ProxyInfo
 import android.os.Build
@@ -11,9 +10,11 @@ import android.os.Process
 import io.nekohasekai.sagernet.*
 import io.nekohasekai.sagernet.bg.root.RootClient
 import io.nekohasekai.sagernet.bg.root.RootServiceSupport
+import io.nekohasekai.sagernet.bg.test.TestEngine
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.ktx.*
 import io.nekohasekai.sagernet.ui.VpnRequestActivity
+import io.nekohasekai.sagernet.utils.AlwaysOnVpn
 import io.nekohasekai.sagernet.utils.PackageCache
 import io.nekohasekai.sagernet.utils.PlatformNotifications
 import io.throneproj.mobile.Mobile
@@ -33,39 +34,51 @@ class VpnService : BaseVpnService(),
 
         const val PRIVATE_VLAN4_CLIENT = "172.19.0.1"
         const val PRIVATE_VLAN4_ROUTER = "172.19.0.2"
-        const val FAKEDNS_VLAN4_CLIENT = "198.18.0.0"
         const val PRIVATE_VLAN6_CLIENT = "fdfe:dcba:9876::1"
-        const val PRIVATE_VLAN6_ROUTER = "fdfe:dcba:9876::2"
 
     }
 
     var conn: ParcelFileDescriptor? = null
 
+    /**
+     * The [KillSwitch.scope] this start's tunnel is built for; null when a setting changed under the start, or when the
+     * user's own config or the root redirect decides.
+     */
+    @Volatile
+    private var scope: List<Any?>? = null
+
     /** The kill switch's tunnel while it stands in for the core's (KillSwitch). */
     @Volatile
     private var blockConn: ParcelFileDescriptor? = null
+
+    /** [blockConn] is the last core's tunnel, up until the next core's takes its place. */
+    private var blockIsLastCores = false
     private val blockLock = Any()
 
     /** Another VPN took over or the user disconnected this one: the kill switch must not take the VPN back. */
     @Volatile
     private var revoked = false
 
-    private var metered = false
-
     /** VPN + root: this start's tun runs sing-tun's auto-redirect through the root helper. */
     private var rootRedirect = false
     private val rootSupport = RootServiceSupport(this)
-
-    override var upstreamInterfaceName: String? = null
 
     override suspend fun preInit() {
         // Before init(): the core's Xray starts in newInstance and dials (balancer probes) before launch(),
         // and a socket it opens while no service is registered is never protected (#209).
         DataStore.vpnService = this
         rootRedirect = DataStore.rootVpnRedirect
+        // Before the config reads the settings. The next tunnel inherits a held one's apps and whether it is metered,
+        // so the hold ends when they changed since the last start.
+        val now = scopeNow()
+        if (now != scope) settleBlock()
+        scope = now
         if (rootRedirect) Logs.i("root: ${rootSupport.requireRoot()}")
         super.preInit()
     }
+
+    private fun scopeNow(): List<Any?>? =
+        if (rootRedirect || data.proxy?.isCustomFullConfig() == true) null else KillSwitch.scope()
 
     override suspend fun lateInit() {
         super.lateInit()
@@ -74,15 +87,15 @@ class VpnService : BaseVpnService(),
 
     override val trafficBlocked: Boolean get() = blockConn != null
 
-    override fun keepsBlock(): Boolean = !revoked && KillSwitch.enabled
+    override fun keepsBlock(): Boolean = !revoked && KillSwitch.enabled && !data.superseded
 
     // Under Android's own lockdown a pause would cut every app off.
-    override val canPause: Boolean
-        get() = super.canPause &&
-            !(Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && runCatching { isLockdownEnabled }.getOrDefault(false))
+    override val canPause: Boolean get() = super.canPause && !AlwaysOnVpn.blocksOthers(this)
 
     override fun killSwitchBeforeStart() {
         blockTraffic()
+        // A retry waits long.
+        if (data.networkRetries > 0) settleBlock()
     }
 
     override fun killSwitchOff() {
@@ -90,23 +103,43 @@ class VpnService : BaseVpnService(),
         endBlock()
     }
 
-    /** Puts the kill switch's tunnel up in place of any other; false when it is off or Android refuses it. */
+    /**
+     * Holds the traffic with the core's tunnel while that carries what the settings say, or with the kill switch's own;
+     * false when it is off or Android refuses it.
+     */
     private fun blockTraffic(): Boolean {
         if (!keepsBlock()) return false
         synchronized(blockLock) {
-            if (blockConn != null) return true
-            val pfd = try {
-                KillSwitch.establish(this)
-            } catch (e: Exception) {
-                Logs.w("kill switch: cannot block", e)
-                null
+            // The closing core takes the protection of an older test's Xray sockets along: they need Throne outside.
+            val testOutside = TestEngine.isBusy && data.proxy?.startedDuringTest == true
+            if (blockConn != null) {
+                if (testOutside) settleBlock()
+                return true
             }
-            if (pfd == null) return false
-            blockConn = pfd
+            val left = conn?.takeIf { !testOutside && scope == KillSwitch.scope() }
+            blockConn = left ?: ownBlock() ?: return false
+            blockIsLastCores = left != null
+            if (left != null) conn = null
         }
         KillSwitch.holder = this
         Logs.i("kill switch: traffic blocked")
         return true
+    }
+
+    private fun ownBlock(): ParcelFileDescriptor? = try {
+        KillSwitch.establish(this)
+    } catch (e: Exception) {
+        Logs.w("kill switch: cannot block", e)
+        null
+    }
+
+    override fun settleBlock() {
+        synchronized(blockLock) {
+            val left = blockConn?.takeIf { blockIsLastCores } ?: return
+            blockConn = ownBlock() ?: return
+            blockIsLastCores = false
+            runCatching { left.close() }
+        }
     }
 
     /** Takes the kill switch's tunnel down; a tunnel that replaced it stays. */
@@ -123,40 +156,13 @@ class VpnService : BaseVpnService(),
         if (data.state == BaseService.State.Stopped && !data.paused) standDown()
     }
 
-    @Suppress("EXPERIMENTAL_API_USAGE")
-    override suspend fun killProcesses(): Throwable? {
+    override suspend fun killProcesses() {
         // Up before the core's tunnel goes down, so nothing leaves in between.
         if (!blockTraffic()) releaseBlock()
-        val currentConnection = conn
-        var cleanupError: Throwable? = null
-        Logs.i(
-            "VpnLifecycleTrace stage=tun-close begin " +
-                "hasConnection=${currentConnection != null}"
-        )
-        try {
-            currentConnection?.close()
-            Logs.i("VpnLifecycleTrace stage=tun-close success")
-        } catch (error: Throwable) {
-            Logs.w(
-                "VpnLifecycleTrace stage=tun-close failed " +
-                    "type=${error.javaClass.name} message=${error.message}"
-            )
-            cleanupError = error
-        } finally {
-            conn = null
-        }
-        super.killProcesses()?.let { error ->
-            if (cleanupError == null) {
-                cleanupError = error
-            } else if (cleanupError !== error) {
-                cleanupError?.addSuppressed(error)
-            }
-        }
+        stopStep("tun") { conn?.close() }
+        conn = null
+        super.killProcesses()
         withContext(Dispatchers.IO) { rootSupport.unlockPorts() }
-        Logs.i(
-            "VpnLifecycleTrace stage=kill done hasCleanupError=${cleanupError != null}"
-        )
-        return cleanupError
     }
 
     override fun onBind(intent: Intent) = when (intent.action) {
@@ -165,20 +171,20 @@ class VpnService : BaseVpnService(),
     }
 
     override val data = BaseService.Data(this)
-    override val tag = "SagerNetVpnService"
     override fun createNotification(profileName: String) =
         ServiceNotification(this, profileName, "service-vpn")
 
-    private fun isAlwaysOnVpn(): Boolean =
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && runCatching { isAlwaysOn }.getOrDefault(false)
+    /** Android made the last start, for its always-on VPN; isAlwaysOn only says so once a tunnel is up. */
+    private var alwaysOnStart = false
 
     override fun onNoProfile() {
-        if (isAlwaysOnVpn()) PlatformNotifications.alwaysOnNoProfile(this)
+        if (alwaysOnStart) PlatformNotifications.alwaysOnNoProfile(this)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        alwaysOnStart = intent?.action == SERVICE_INTERFACE
         // The system starts an always-on VPN whatever the service mode says; the rest of the app follows the mode.
-        if (DataStore.serviceMode != Key.MODE_VPN && isAlwaysOnVpn()) {
+        if (alwaysOnStart && DataStore.serviceMode != Key.MODE_VPN) {
             val fromRoot = DataStore.rootMode
             DataStore.serviceMode = Key.MODE_VPN
             // Rules a Root mode stop kept behind the kill switch would hold the apps this VPN is to carry.
@@ -202,11 +208,6 @@ class VpnService : BaseVpnService(),
         }
         stopRunner()
         return Service.START_NOT_STICKY
-    }
-
-    inner class NullConnectionException : NullPointerException(),
-        BaseService.ExpectedException {
-        override fun getLocalizedMessage() = getString(R.string.reboot_required)
     }
 
     // The generated tun inbound is the only source of truth for the interface layout.
@@ -260,29 +261,13 @@ class VpnService : BaseVpnService(),
         // Without the mixed inbound the app's own proxied requests (subscriptions, downloads) count on the tun
         // carrying them, so the per-app lists never leave this app outside (HTTPRequestHelper RequestUsesMixedInbound).
         val keepSelf = DataStore.mixedInboundDisabled
-        val includePackage = options.getIncludePackage()
-        if (includePackage.hasNext()) {
-            val added = includePackage.toList().count {
-                try {
-                    builder.addAllowedApplication(it)
-                    true
-                } catch (_: PackageManager.NameNotFoundException) {
-                    false
-                }
-            }
+        val include = options.getIncludePackage().toList()
+        if (include.isNotEmpty()) {
+            val carries = builder.carryOnly(include)
             // None of the chosen apps is installed: an empty allow list would capture every app instead of none.
-            if (added == 0 || keepSelf) builder.addAllowedApplication(packageName)
+            if (!carries || keepSelf) builder.addAllowedApplication(packageName)
         }
-        val excludePackage = options.getExcludePackage()
-        if (excludePackage.hasNext()) {
-            excludePackage.toList().forEach {
-                if (keepSelf && it == packageName) return@forEach
-                try {
-                    builder.addDisallowedApplication(it)
-                } catch (_: PackageManager.NameNotFoundException) {
-                }
-            }
-        }
+        builder.leaveOut(options.getExcludePackage().toList().filter { !keepSelf || it != packageName })
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && options.isHTTPProxyEnabled()) {
             builder.setHttpProxy(
@@ -297,13 +282,20 @@ class VpnService : BaseVpnService(),
         // Apps may then bind sockets to the underlying network themselves; FCM does this for its push channel.
         if (DataStore.allowBypass) builder.allowBypass()
         updateUnderlyingNetwork(builder)
-        metered = DataStore.meteredNetwork
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) builder.setMetered(metered)
-        val connection = builder.establish() ?: throw NullConnectionException()
-        conn = connection
-        // The core's tunnel has replaced the kill switch's: nothing went out in between.
-        releaseBlock()
-        return connection.fd
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) builder.setMetered(DataStore.meteredNetwork)
+        // Changed since the config read the settings: this tunnel may carry something else than they say.
+        if (scope != scopeNow()) {
+            settleBlock()
+            scope = null
+        }
+        // Locked: a block that settles meanwhile would replace the core's tunnel and then be closed.
+        synchronized(blockLock) {
+            val connection = builder.establish() ?: error(getString(R.string.reboot_required))
+            conn = connection
+            // The core's tunnel has replaced the kill switch's.
+            releaseBlock()
+            return connection.fd
+        }
     }
 
     fun updateUnderlyingNetwork(builder: Builder? = null) {
@@ -317,6 +309,7 @@ class VpnService : BaseVpnService(),
     }
 
     override fun onRevoke() {
+        Logs.i("another VPN took over or the user disconnected this one")
         revoked = true
         if (data.paused) {
             endPause()

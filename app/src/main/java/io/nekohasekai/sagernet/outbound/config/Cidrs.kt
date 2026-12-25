@@ -1,8 +1,9 @@
 package io.nekohasekai.sagernet.outbound.config
 
 import io.nekohasekai.sagernet.outbound.link.Hosts
+import java.util.TreeSet
 
-/** The prefix arithmetic of generate.cpp:249-328 (prefixesOverlap, parsePrefix, prefixContains, subtractPrefix). */
+/** The prefix arithmetic of generate.cpp:249-328 (parsePrefix, prefixContains, subtractPrefix). */
 internal object Cidrs {
 
     /** 4 or 16 address bytes with the host bits cleared, and the prefix length. */
@@ -63,11 +64,33 @@ internal object Cidrs {
         return true
     }
 
-    /** prefixesOverlap (generate.cpp:249-256): same family and one contains the other; malformed input never overlaps. */
-    fun overlap(lhs: String, rhs: String): Boolean {
-        val a = parse(lhs) ?: return false
-        val b = parse(rhs) ?: return false
-        return if (a.bits <= b.bits) contains(a, b) else contains(b, a)
+    /**
+     * outermostSubnets and overlapsAny (generate_plan.cpp): of the ranges added only those outside every other are kept,
+     * so a range can overlap just its two neighbours. Malformed input is no range.
+     */
+    class PrefixSet {
+        private val outermost = TreeSet(ORDER)
+
+        fun add(range: String) {
+            val prefix = parse(range) ?: return
+            if (outermost.floor(prefix)?.let { contains(it, prefix) } == true) return
+            val next = outermost.tailSet(prefix).iterator()
+            while (next.hasNext() && contains(prefix, next.next())) next.remove()
+            outermost.add(prefix)
+        }
+
+        fun overlaps(range: String): Boolean {
+            val prefix = parse(range) ?: return false
+            return outermost.floor(prefix)?.let { contains(it, prefix) } == true ||
+                outermost.higher(prefix)?.let { contains(prefix, it) } == true
+        }
+    }
+
+    /** By family and address, the wider prefix first where two start alike. */
+    private val ORDER = Comparator<Prefix> { a, b ->
+        if (a.addr.size != b.addr.size) return@Comparator a.addr.size - b.addr.size
+        val i = a.addr.indices.firstOrNull { a.addr[it] != b.addr[it] } ?: return@Comparator a.bits - b.bits
+        (a.addr[i].toInt() and 0xFF) - (b.addr[i].toInt() and 0xFF)
     }
 
     /**

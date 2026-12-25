@@ -2,6 +2,8 @@ package io.nekohasekai.sagernet.outbound.types
 
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.outbound.BuildContext
+import io.nekohasekai.sagernet.outbound.common.OUTBOUND_NETWORKS
+import io.nekohasekai.sagernet.outbound.common.importOutboundNetwork
 import io.nekohasekai.sagernet.outbound.import.ClashProxy
 import io.nekohasekai.sagernet.outbound.BuildResult
 import io.nekohasekai.sagernet.outbound.Outbound
@@ -11,6 +13,7 @@ import io.nekohasekai.sagernet.outbound.SecurityLevel
 import io.nekohasekai.sagernet.outbound.json.JsonObject
 import io.nekohasekai.sagernet.outbound.link.LinkBuilder
 import io.nekohasekai.sagernet.outbound.link.LinkParser
+import io.nekohasekai.sagernet.outbound.link.linkSwitch
 import io.nekohasekai.sagernet.validation.Empty
 import io.nekohasekai.sagernet.validation.Issue
 import io.nekohasekai.sagernet.validation.ParseDiag
@@ -21,9 +24,6 @@ import io.nekohasekai.sagernet.validation.vtr
 
 /** snell.h snellV6Modes. */
 val snellV6Modes = listOf("", "default", "unshaped", "unsafe-raw")
-
-/** snell.h snellNetworks. */
-val snellNetworks = listOf("", "tcp", "udp")
 
 /** The Checks of snell.h. */
 object SnellChecks {
@@ -71,11 +71,8 @@ class Snell : Outbound("snell") {
         if (!supportedVersion(version)) return false
 
         if (q.has("userkey")) userkey = q.valueFully("userkey")
-        if (q.has("reuse")) {
-            val raw = q.valueFully("reuse")
-            reuse = raw.isEmpty() || (raw != "0" && !raw.equals("false", ignoreCase = true))
-        }
-        if (q.has("network")) network = importNetwork(q.valueFully("network"))
+        if (q.has("reuse")) reuse = linkSwitch(q.valueFully("reuse")) ?: true
+        if (q.has("network")) network = importOutboundNetwork(q.valueFully("network"))
         if (q.has("obfs")) obfs_mode = importObfsMode(q.valueFully("obfs"))
         if (q.has("obfs-host")) obfs_host = QtStrings.trimmed(q.valueFully("obfs-host"))
         if (q.has("mode")) mode = QtStrings.trimmed(q.valueFully("mode"))
@@ -102,11 +99,11 @@ class Snell : Outbound("snell") {
             return false
         }
         reuse = proxy.bool("reuse")
-        if (!proxy.bool("udp")) network = "tcp"
+        if (proxy.tcpOnly) network = "tcp"
         return true
     }
 
-    /** snell::ParseFromJson: `network` may be a list; an import normalises network, obfs_mode and mode. */
+    /** snell::ParseFromJson: an import normalises obfs_mode and mode. */
     override fun parseFromJson(obj: JsonObject): Boolean {
         if (obj.isEmpty() || obj.string("type") != "snell") return false
         super.parseFromJson(obj)
@@ -115,18 +112,11 @@ class Snell : Outbound("snell") {
         if (obj.contains("psk")) psk = obj.string("psk")
         if (obj.contains("userkey")) userkey = obj.string("userkey")
         if (obj.contains("reuse")) reuse = obj.bool("reuse")
-        if (obj.contains("network")) {
-            network = if (obj.isArray("network")) {
-                importNetwork(obj.array("network").strings().joinToString(","))
-            } else {
-                obj.string("network")
-            }
-        }
+        if (obj.contains("network")) network = importOutboundNetwork(obj["network"])
         if (obj.contains("obfs_mode")) obfs_mode = obj.string("obfs_mode")
         if (obj.contains("obfs_host")) obfs_host = obj.string("obfs_host")
         if (obj.contains("mode")) mode = obj.string("mode")
         if (ParseDiag.active()) {
-            network = importNetwork(network)
             obfs_mode = importObfsMode(obfs_mode)
             mode = mode.trim()
         }
@@ -160,6 +150,7 @@ class Snell : Outbound("snell") {
         val obj = JsonObject()
         obj["type"] = "snell"
         obj.merge(baseExportToJson())
+        obj["version"] = version
         writeFields(obj)
         return obj
     }
@@ -169,14 +160,14 @@ class Snell : Outbound("snell") {
         val obj = JsonObject()
         obj["type"] = "snell"
         obj.merge(baseBuild(ctx))
+        // v5 servers take the v4 client.
+        obj["version"] = if (version == 5) 4 else version
         writeFields(obj)
         return BuildResult(obj)
     }
 
     // The core unmarshals strictly: a key that belongs to the other version fails the whole outbound.
-    // v5 servers take the v4 client.
     private fun writeFields(obj: JsonObject) {
-        obj["version"] = if (version == 5) 4 else version
         if (psk.isNotEmpty()) obj["psk"] = psk
         if (userkey.isNotEmpty()) obj["userkey"] = userkey
         if (reuse) obj["reuse"] = true
@@ -203,7 +194,7 @@ class Snell : Outbound("snell") {
         super.validate(issues, ctx)
         issues.addIssue(Severity.Error, "psk", Validation.required(psk))
         issues.addIssue(Severity.Error, "userkey", SnellChecks.snellUserKey(userkey))
-        issues.addIssue(Severity.Error, "network", Validation.oneOf(network, snellNetworks), network)
+        issues.addIssue(Severity.Error, "network", Validation.oneOf(network, OUTBOUND_NETWORKS), network)
         if (version == 6) {
             issues.addIssue(Severity.Error, "mode", Validation.oneOf(mode, snellV6Modes), mode)
             if ((obfs_mode.isNotEmpty() && !obfs_mode.equals("none", ignoreCase = true)) || obfs_host.isNotEmpty()) {
@@ -242,16 +233,6 @@ class Snell : Outbound("snell") {
             if (mode in OBFS_MODES) return true
             ParseDiag.error("obfs", vtr(R.string.validation_snell_obfs_unsupported), mode)
             return false
-        }
-
-        /** snellImportNetwork: tcp, udp or a list of them; both means the empty default. */
-        private fun importNetwork(raw: String): String {
-            val items = Validation.items(raw.lowercase(), Validation.Split.Comma)
-            if (items.all { it == "tcp" || it == "udp" }) {
-                return if ("tcp" in items && "udp" in items) "" else items.firstOrNull() ?: ""
-            }
-            ParseDiag.warn("network", vtr(R.string.validation_snell_network_unknown), QtStrings.trimmed(raw))
-            return ""
         }
 
         /** snellImportObfsMode: the core reads obfuscation modes case-insensitively; the editor lists them in lower case. */

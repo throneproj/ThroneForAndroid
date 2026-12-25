@@ -13,14 +13,15 @@ object VpnAuthClient {
     /** Challenges a prompt has shown, so a screen of the app opens each one by itself only once. */
     private val prompted = HashSet<String>()
 
-    fun update(json: String?) {
-        mutableState.value = VpnAuthState.parse(json)
+    @Synchronized
+    fun update(state: VpnAuthState) {
+        // Request numbers start over with the service process.
+        prompted.retainAll(state.challenges.mapTo(HashSet()) { it.key })
+        mutableState.value = state
     }
 
     /** The service process went away. */
-    fun reset() {
-        mutableState.value = VpnAuthState.EMPTY
-    }
+    fun reset() = update(VpnAuthState.EMPTY)
 
     @Synchronized
     fun markPrompted(challenge: VpnAuthState.Challenge) {

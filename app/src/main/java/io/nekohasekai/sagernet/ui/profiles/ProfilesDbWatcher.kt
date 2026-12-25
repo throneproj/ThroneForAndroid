@@ -28,7 +28,7 @@ internal class ProfilesDbWatcher(
 ) {
 
     companion object {
-        private const val THROTTLE_MS = 400L
+        const val THROTTLE_MS = 400L
     }
 
     private val profiles = Channel<Unit>(Channel.CONFLATED)

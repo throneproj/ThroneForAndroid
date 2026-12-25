@@ -39,21 +39,22 @@ object CoreRuntime {
         val detached = synchronized(this) {
             (running?.instance === instance).also { if (it) running = null }
         }
+        logLevel = null
         if (detached) TestEngine.onRunningClosed()
     }
 
     /**
      * The sing-box level lines must reach to be written. The main box already drops its own lines above the config's
      * `log.level`, but probe boxes filter by their own config and Go std-log and Xray lines arrive at a fixed level, so
-     * the sink still applies the running config's `log.level` (unset = trace, like sing-box).
+     * the sink still applies the running config's `log.level` (unset = trace, like sing-box), and the stored one
+     * while nothing runs (null).
      */
     @Volatile
-    private var logLevel = Mobile.LogLevelTrace
+    private var logLevel: Int? = null
 
     fun setup(app: Application) {
         Seq.setContext(app)
         CoreLog.newSession()
-        logLevel = CoreLog.logLevel?.let(::levelOf) ?: Mobile.LogLevelWarn
         Mobile.setup(SetupOptions().apply {
             basePath = app.filesDir.absolutePath
             workingPath = File(app.filesDir, WORKING_DIR).absolutePath
@@ -120,7 +121,7 @@ object CoreRuntime {
 
     private object CoreLogSink : LogSink {
         override fun write(level: Int, message: String) {
-            if (level > logLevel) return
+            if (level > (logLevel ?: levelOf(CoreLog.logLevel ?: "warn"))) return
             CoreLog.write("[${levelName(level)}] $message")
         }
 

@@ -4,27 +4,20 @@ import android.os.Build
 import android.provider.Settings
 import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.SagerNet
+import io.nekohasekai.sagernet.bg.ProfileValidator
 import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.outbound.BuildContext
 import io.nekohasekai.sagernet.outbound.Outbound
-import io.nekohasekai.sagernet.outbound.OutboundChecks
 import io.nekohasekai.sagernet.outbound.OutboundFactory
-import io.nekohasekai.sagernet.outbound.common.upgradeXrayConfig
 import io.nekohasekai.sagernet.outbound.config.GeneratorSettings
 import io.nekohasekai.sagernet.outbound.config.MemberCheck
 import io.nekohasekai.sagernet.outbound.config.RoutingInput
 import io.nekohasekai.sagernet.outbound.config.SelectorGroup
 import io.nekohasekai.sagernet.outbound.config.SelectorMember
 import io.nekohasekai.sagernet.outbound.config.SelectorStore
-import io.nekohasekai.sagernet.outbound.json.JsonArray
-import io.nekohasekai.sagernet.outbound.json.jsonObjectOf
 import io.nekohasekai.sagernet.outbound.types.AutoSelector
-import io.nekohasekai.sagernet.outbound.types.Custom
 import io.nekohasekai.sagernet.route.RouteDns
 import io.nekohasekai.sagernet.route.RouteProfile
-import io.throneproj.mobile.Mobile
-import java.util.concurrent.Callable
-import java.util.concurrent.Executors
 
 /**
  * DataStore -> the config generator's settings and build-time globals, and RouteManager / the profile tables -> its
@@ -43,14 +36,14 @@ object SettingsMapper {
         profile,
         RouteManager.catalog(),
         selectorStore(),
-        if (SagerNet.application.isBgProcess) CoreMemberCheck else null,
+        memberCheck(),
     )
 
     /** GroupsRepo / ProfilesRepo for the auto-selector plan; each group is read once per store. */
     fun selectorStore(): SelectorStore = DatabaseSelectorStore()
 
     /** The core half of IsValid where the core is loaded (:bg), else null. */
-    fun memberCheck(): MemberCheck? = if (SagerNet.application.isBgProcess) CoreMemberCheck else null
+    fun memberCheck(): MemberCheck? = if (SagerNet.application.isBgProcess) ProfileValidator else null
 
     /** The outbound layer's lookups into the database (autoselector.cpp:9-15 DisplayAddress); once per process. */
     fun installOutboundHooks() {
@@ -231,69 +224,6 @@ object SettingsMapper {
             val front = group.frontProxyId.takeIf { it > 0 } ?: -1L
             fun outbound(id: Long): Outbound? = if (id > 0) SagerDatabase.proxyDao.getById(id)?.outbound else null
             return SelectorGroup(group.id, group.name, landing, front, outbound(landing), outbound(front), members)
-        }
-    }
-
-    /**
-     * IsValid (generate.cpp:2466-2525) on the loaded core, ten members at a time like invalidProfileIDs: a sing-box
-     * member alone in `outbounds` / `endpoints` with the log level, an Xray one alone in an Xray config, a custom Xray
-     * full config without its inbounds (a missing geo asset is left to fail at start, where it can be named).
-     */
-    private object CoreMemberCheck : MemberCheck {
-        override fun rejected(members: List<Pair<Long, Outbound>>, ctx: BuildContext): Map<Long, String> {
-            if (members.isEmpty()) return emptyMap()
-            val logLevel = DataStore.logLevel
-            val pool = Executors.newFixedThreadPool(minOf(10, members.size))
-            try {
-                val verdicts = members.map { (_, outbound) -> pool.submit(Callable { coreError(outbound, ctx, logLevel) }) }
-                val rejected = LinkedHashMap<Long, String>()
-                for ((index, verdict) in verdicts.withIndex()) verdict.get()?.let { rejected[members[index].first] = it }
-                return rejected
-            } finally {
-                pool.shutdown()
-            }
-        }
-
-        private fun coreError(outbound: Outbound, ctx: BuildContext, logLevel: String): String? = try {
-            when {
-                outbound.isXrayFullConfig() -> {
-                    val config = (outbound as Custom).configObject()
-                    config.remove("inbounds")
-                    upgradeXrayConfig(config)
-                    try {
-                        Mobile.checkXrayConfig(config.toCompact())
-                        null
-                    } catch (e: Exception) {
-                        val message = e.message.orEmpty()
-                        if (message.contains("geoip.dat") || message.contains("geosite.dat")) null else message
-                    }
-                }
-
-                outbound.isXray() -> {
-                    val built = outbound.buildXray(ctx)
-                    if (!built.ok) built.error else {
-                        Mobile.checkXrayConfig(jsonObjectOf("outbounds" to JsonArray.of(built.json)).toCompact())
-                        null
-                    }
-                }
-
-                else -> {
-                    val built = outbound.buildChecked(ctx)
-                    when {
-                        // A bad global fragment setting fails every fragmenting member alike: not the member's fault.
-                        !built.ok && built.error == OutboundChecks.fragmentSettingsError(ctx) -> null
-                        !built.ok -> built.error
-                        else -> {
-                            val key = if (outbound.isEndpoint()) "endpoints" else "outbounds"
-                            val config = jsonObjectOf(key to JsonArray.of(built.json), "log" to jsonObjectOf("level" to logLevel))
-                            Mobile.checkConfig(config.toCompact())
-                            null
-                        }
-                    }
-                }
-            }
-        } catch (e: Exception) {
-            e.message ?: e.toString()
         }
     }
 }

@@ -3,12 +3,11 @@ package io.nekohasekai.sagernet.ui.settings
 import androidx.lifecycle.lifecycleScope
 import androidx.preference.Preference
 import androidx.preference.SwitchPreference
-import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.bg.root.RootClient
 import io.nekohasekai.sagernet.bg.root.RootExtras
 import io.nekohasekai.sagernet.database.DataStore
-import io.nekohasekai.sagernet.ktx.needReload
+import io.nekohasekai.sagernet.database.SettingsRegistry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -36,11 +35,11 @@ class RootSettingsFragment : SettingsScreenFragment(R.xml.settings_root) {
         }
 
         val rootMode = DataStore.rootMode
-        for (key in ROOT_MODE_KEYS) pref<Preference>(key).isVisible = rootMode
-        val vpnRedirect = pref<SwitchPreference>(Key.ROOT_VPN_REDIRECT)
+        for (setting in ROOT_MODE_SETTINGS) pref<Preference>(setting.key).isVisible = rootMode
+        val vpnRedirect = pref<SwitchPreference>(SettingsRegistry.ROOT_VPN_REDIRECT.key)
         vpnRedirect.isVisible = !rootMode
         // VPN mode locks the ports only with VPN + root.
-        val portLock = pref<Preference>(Key.ROOT_PORT_LOCK)
+        val portLock = pref<Preference>(SettingsRegistry.ROOT_PORT_LOCK.key)
         portLock.isEnabled = rootMode || vpnRedirect.isChecked
         vpnRedirect.setOnPreferenceChangeListener { _, newValue ->
             if (newValue == true) {
@@ -48,31 +47,25 @@ class RootSettingsFragment : SettingsScreenFragment(R.xml.settings_root) {
                 return@setOnPreferenceChangeListener false
             }
             portLock.isEnabled = false
-            needReload()
             true
         }
 
-        reloadOn(
-            Key.ROOT_TPROXY, Key.ROOT_HIDE_INTERFACE, Key.ROOT_PORT_LOCK, Key.ROOT_DNS_ALL_APPS, Key.ROOT_OTHER_USERS,
-        )
-        checkText(Key.ROOT_INTERFACE_NAME, R.string.invalid_value) { INTERFACE_NAME.matches(it) && it != "." && it != ".." }
+        checkText(SettingsRegistry.ROOT_INTERFACE_NAME.key) { INTERFACE_NAME.matches(it) && it != "." && it != ".." }
 
         // Hotspot only captures no app, so the app options do not apply while it is on.
-        val tether = pref<SwitchPreference>(Key.ROOT_TETHER)
-        val hotspotOnly = pref<SwitchPreference>(Key.ROOT_HOTSPOT_ONLY)
-        val appOptions = listOf(pref<Preference>(Key.ROOT_DNS_ALL_APPS), pref<Preference>(Key.ROOT_OTHER_USERS))
+        val tether = pref<SwitchPreference>(SettingsRegistry.ROOT_TETHER.key)
+        val hotspotOnly = pref<SwitchPreference>(SettingsRegistry.ROOT_HOTSPOT_ONLY.key)
+        val appOptions = listOf(SettingsRegistry.ROOT_DNS_ALL_APPS, SettingsRegistry.ROOT_OTHER_USERS).map { pref<Preference>(it.key) }
         fun syncAppOptions(tetherOn: Boolean = tether.isChecked, hotspotOn: Boolean = hotspotOnly.isChecked) {
             for (option in appOptions) option.isEnabled = !(tetherOn && hotspotOn)
         }
         syncAppOptions()
         tether.setOnPreferenceChangeListener { _, newValue ->
             syncAppOptions(tetherOn = newValue as Boolean)
-            needReload()
             true
         }
         hotspotOnly.setOnPreferenceChangeListener { _, newValue ->
             syncAppOptions(hotspotOn = newValue as Boolean)
-            needReload()
             true
         }
 
@@ -93,7 +86,7 @@ class RootSettingsFragment : SettingsScreenFragment(R.xml.settings_root) {
             true
         }
 
-        pref<SwitchPreference>(Key.ROOT_HIDE_VPN_SERVICE).setOnPreferenceChangeListener { _, newValue ->
+        pref<SwitchPreference>(SettingsRegistry.ROOT_HIDE_VPN_SERVICE.key).setOnPreferenceChangeListener { _, newValue ->
             RootExtras.syncVpnServiceComponent(requireContext(), hide = newValue as Boolean)
             true
         }
@@ -132,7 +125,6 @@ class RootSettingsFragment : SettingsScreenFragment(R.xml.settings_root) {
             }
             vpnRedirect.isChecked = true
             portLock.isEnabled = true
-            needReload()
             refresh()
         }
     }
@@ -204,9 +196,10 @@ class RootSettingsFragment : SettingsScreenFragment(R.xml.settings_root) {
         const val KEY_BATTERY_EXEMPTIONS = "rootBatteryExemptions"
 
         /** Root mode's own options; VPN mode shows VPN + root instead. */
-        val ROOT_MODE_KEYS = listOf(
-            Key.ROOT_TPROXY, Key.ROOT_HIDE_INTERFACE, Key.ROOT_INTERFACE_NAME, Key.ROOT_DNS_ALL_APPS,
-            Key.ROOT_OTHER_USERS, Key.ROOT_TETHER, Key.ROOT_HOTSPOT_ONLY, Key.ROOT_HIDE_VPN_SERVICE,
+        val ROOT_MODE_SETTINGS = listOf(
+            SettingsRegistry.ROOT_TPROXY, SettingsRegistry.ROOT_HIDE_INTERFACE, SettingsRegistry.ROOT_INTERFACE_NAME,
+            SettingsRegistry.ROOT_DNS_ALL_APPS, SettingsRegistry.ROOT_OTHER_USERS, SettingsRegistry.ROOT_TETHER,
+            SettingsRegistry.ROOT_HOTSPOT_ONLY, SettingsRegistry.ROOT_HIDE_VPN_SERVICE,
         )
 
         /** The names RootTunOptions takes: at most IFNAMSIZ - 1 characters. */

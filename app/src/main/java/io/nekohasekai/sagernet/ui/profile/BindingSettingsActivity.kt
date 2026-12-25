@@ -48,7 +48,7 @@ abstract class BindingSettingsActivity<T : Outbound>(
             DataStore.profileCacheStore.putString(binding.cacheKey, ProfileJson.text(binding.get(this)))
         }
         writeUnboundToCache()
-        DataStore.profileCacheStore.putString(KEY_RAW_JSON, ProfileJson.text(this))
+        if (supportsRawJson) DataStore.profileCacheStore.putString(KEY_RAW_JSON, ProfileJson.text(this))
     }
 
     override fun T.serialize() {
@@ -74,7 +74,6 @@ abstract class BindingSettingsActivity<T : Outbound>(
         rootKey: String?,
     ) {
         addPreferencesFromResource(preferencesResource)
-        pbm.setPreferenceFragment(this)
         rawJsonPreference = findPreference<EditConfigPreference>(KEY_RAW_JSON)?.apply {
             setOnPreferenceClickListener {
                 openRawJsonEditor()

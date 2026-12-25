@@ -1,7 +1,5 @@
 package io.nekohasekai.sagernet.ui.profiles
 
-import android.content.Context
-import android.content.Intent
 import android.text.InputType
 import android.view.MenuItem
 import android.widget.FrameLayout
@@ -15,24 +13,22 @@ import com.google.android.material.textfield.TextInputLayout
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.bg.test.TestSpec
-import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.GroupRepo
 import io.nekohasekai.sagernet.database.ProfileManager
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.database.ProxyGroup
 import io.nekohasekai.sagernet.group.SubscriptionClient
-import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.confirmAction
 import io.nekohasekai.sagernet.ktx.dp2px
 import io.nekohasekai.sagernet.ktx.nameList
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
-import io.nekohasekai.sagernet.ktx.showAllowingStateLoss
 import io.nekohasekai.sagernet.ktx.snackbar
 import io.nekohasekai.sagernet.ui.ConfigurationFragment
 import io.nekohasekai.sagernet.ui.GroupSettingsActivity
-import io.nekohasekai.sagernet.ui.MainActivity
+import io.nekohasekai.sagernet.ui.confirmDeleteProfiles
+import io.nekohasekai.sagernet.ui.profileNames
 import io.nekohasekai.sagernet.validation.Validation
-import io.nekohasekai.sagernet.widget.QRCodeDialog
+import io.nekohasekai.sagernet.widget.showQr
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -113,10 +109,6 @@ class SelectionMode(private val host: ConfigurationFragment) {
         if (active && shownGroupId == groupId) return
         if (active) parked[groupId] = LinkedHashSet(checked)
         val restored = parked.remove(shownGroupId)
-        // the rows deleted meanwhile, when the list already knows its members
-        host.listFor(shownGroupId)?.adapter?.takeIf { it.loaded }?.memberIds?.let { members ->
-            restored?.retainAll(members.toHashSet())
-        }
         if (restored.isNullOrEmpty()) return finish()
         active = true
         groupId = shownGroupId
@@ -124,6 +116,15 @@ class SelectionMode(private val host: ConfigurationFragment) {
         checked.addAll(restored)
         dragStartedId = 0L
         host.onSelectionModeChanged(true)
+        refreshActions()
+    }
+
+    /** The list of [listGroupId] was read again: the profiles that left the group are no longer selected. */
+    fun onMembersChanged(listGroupId: Long, members: Set<Long>) {
+        parked[listGroupId]?.retainAll(members)
+        if (!active || listGroupId != groupId || !checked.retainAll(members)) return
+        if (checked.isEmpty()) return finish()
+        host.onSelectionChanged(null)
         refreshActions()
     }
 
@@ -193,9 +194,17 @@ class SelectionMode(private val host: ConfigurationFragment) {
             R.id.action_selection_invert -> invertSelection()
             R.id.action_selection_delete -> delete(ids)
             R.id.action_selection_pin -> pin(ids)
-            R.id.action_selection_clear_results -> clearResults(ids)
-            R.id.action_selection_resolve_domain -> resolve(ids)
-            R.id.action_selection_clear_traffic -> clearTraffic(ids)
+            R.id.action_selection_clear_results ->
+                confirmClear(ids, R.string.confirm_clear_test_results, GroupActions::clearResults)
+
+            R.id.action_selection_resolve_domain -> {
+                GroupActions.resolve(host, groupId, ids)
+                finish()
+            }
+
+            R.id.action_selection_clear_traffic ->
+                confirmClear(ids, R.string.confirm_clear_traffic, GroupActions::clearTraffic)
+
             R.id.action_selection_move -> moveToGroup(ids)
             R.id.action_selection_copy_links -> copyLinks(ids, throne = false)
             R.id.action_selection_copy_throne -> copyLinks(ids, throne = true)
@@ -213,72 +222,26 @@ class SelectionMode(private val host: ConfigurationFragment) {
         finish()
     }
 
-    /** on_menu_delete_triggered: asks unless skip_delete_confirmation; the running profile is stopped. */
+    /** on_menu_delete_triggered: the running profile is stopped. */
     private fun delete(ids: List<Long>) {
         if (ids.isEmpty()) return
-        val run = {
+        host.requireActivity().confirmDeleteProfiles(ids) {
             finish()
-            GroupActions.deleteProfiles(host, ids, stopRunning = true)
-        }
-        if (DataStore.skipDeleteConfirmation) {
-            run()
-            return
-        }
-        val title = host.resources.getQuantityString(R.plurals.confirm_remove_profiles, ids.size, ids.size)
-        confirm(ids, title, R.string.delete, deleting = true, run = run)
-    }
-
-    private fun clearResults(ids: List<Long>) {
-        val gid = groupId
-        confirm(ids, host.getString(R.string.confirm_clear_test_results), R.string.confirm_clear) {
-            finish()
-            host.launchIo {
-                ProfileManager.clearTestResults(ids)
-                GroupRepo.postReload(gid)
-            }
+            GroupActions.deleteProfiles(host, stopRunning = true) { ids }
         }
     }
 
-    private fun resolve(ids: List<Long>) {
-        if (ids.isEmpty()) return
+    /** Asks [title] above the names of [ids], then ends the selection and clears. */
+    private fun confirmClear(ids: List<Long>, @StringRes title: Int, clear: (ConfigurationFragment, Long, List<Long>) -> Unit) {
         val gid = groupId
-        finish()
+        val context = host.requireContext()
         host.launchIo {
-            val report = SubscriptionClient.resolveProfiles(gid, ids)
-            if (report.isNotBlank()) host.onUi { snackbar(report).show() }
-        }
-    }
-
-    private fun clearTraffic(ids: List<Long>) {
-        val gid = groupId
-        confirm(ids, host.getString(R.string.confirm_clear_traffic), R.string.confirm_clear) {
-            val service = (host.activity as? MainActivity)?.connection?.service
-            val adapter = host.listFor(gid)?.adapter
-            finish()
-            ids.forEach { adapter?.clearTraffic(it) }
-            host.launchIo {
-                val array = ids.toLongArray()
-                try {
-                    service?.resetTraffic(array)
-                } catch (e: Exception) {
-                    Logs.w(e)
-                }
-                ProfileManager.resetTraffic(array)
-            }
-        }
-    }
-
-    /** [title] above the names of [ids] in list order; [deleting] adds the groups that lose one as front/landing proxy. */
-    private fun confirm(ids: List<Long>, title: String, @StringRes action: Int, deleting: Boolean = false, run: () -> Unit) {
-        host.launchIo {
-            // only the names the dialog shows are parsed
-            val shown = ids.take(10)
-            val position = shown.withIndex().associate { it.value to it.index }
-            val names = ProfileManager.getProfiles(shown).sortedBy { position[it.id] }.map { it.displayName() }
-            val warning = if (deleting) GroupRepo.hopWarning(ids) else ""
+            val names = context.profileNames(ids)
             host.onUi {
-                val context = requireContext()
-                context.confirmAction(title, context.nameList(names, total = ids.size) + warning, action, run)
+                context.confirmAction(getString(title), names, R.string.confirm_clear) {
+                    this@SelectionMode.finish()
+                    clear(this, gid, ids)
+                }
             }
         }
     }
@@ -293,7 +256,7 @@ class SelectionMode(private val host: ConfigurationFragment) {
                 val refusal = outcome.refusal
                 if (refusal == null) {
                     this@SelectionMode.finish()
-                    if (created) SelectionMode.editGroup(requireContext(), target)
+                    if (created) GroupSettingsActivity.start(requireContext(), target.id)
                 }
                 snackbar(
                     if (refusal != null) SubscriptionClient.refusalText(refusal)
@@ -320,15 +283,8 @@ class SelectionMode(private val host: ConfigurationFragment) {
             val named = links(ids, throne)
             if (named.isEmpty()) return@launchIo
             val links = named.map { it.first }
-            val text = links.joinToString("\n")
-            val fits = QRCodeDialog.fits(text)
             host.onUi {
-                if (fits) {
-                    QRCodeDialog(text, requireContext().nameList(named.map { it.second }, limit = 3))
-                        .showAllowingStateLoss(parentFragmentManager)
-                } else {
-                    snackbar(R.string.qr_too_large).setAction(R.string.profiles_copy_links) { copy(links) }.show()
-                }
+                showQr(links.joinToString("\n"), requireContext().nameList(named.map { it.second }, limit = 3)) { copy(links) }
             }
         }
     }
@@ -401,13 +357,6 @@ class SelectionMode(private val host: ConfigurationFragment) {
                 .setNegativeButton(android.R.string.cancel, null)
                 .setOnDismissListener { if (!picked) watch.cancel() }
                 .show()
-        }
-
-        /** The editor of a group "New group" created, for what its name prompt does not ask (DialogEditGroup). */
-        fun editGroup(context: Context, group: ProxyGroup) {
-            context.startActivity(
-                Intent(context, GroupSettingsActivity::class.java).putExtra(GroupSettingsActivity.EXTRA_GROUP_ID, group.id)
-            )
         }
 
         /** DialogEditGroup's name for a new basic group; [onName] gets it trimmed, never blank. */

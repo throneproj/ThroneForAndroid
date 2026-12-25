@@ -20,16 +20,18 @@ import io.nekohasekai.sagernet.outbound.link.LinkCodec
 import io.nekohasekai.sagernet.outbound.link.LinkParser
 import io.nekohasekai.sagernet.outbound.link.LinkQuery
 import io.nekohasekai.sagernet.outbound.link.XrayOnlyLinkLayer
+import io.nekohasekai.sagernet.outbound.link.isLinkFlagOn
 import io.nekohasekai.sagernet.outbound.link.reportXrayOnlyLinkKeys
 import io.nekohasekai.sagernet.validation.Empty
 import io.nekohasekai.sagernet.validation.Issue
 import io.nekohasekai.sagernet.validation.ParseDiag
-import io.nekohasekai.sagernet.validation.Rule
 import io.nekohasekai.sagernet.validation.Severity
 import io.nekohasekai.sagernet.validation.Validation
-import io.nekohasekai.sagernet.validation.acceptOptional
 import io.nekohasekai.sagernet.validation.addIssue
+import io.nekohasekai.sagernet.validation.hostPrefixed
 import io.nekohasekai.sagernet.validation.jsonStringList
+import io.nekohasekai.sagernet.validation.keepOnImport
+import io.nekohasekai.sagernet.validation.readChecked
 import io.nekohasekai.sagernet.validation.vtr
 
 private val masqueHttpVersions = listOf("0", "2", "3")
@@ -40,16 +42,16 @@ private const val MASQUE_WARP_ENDPOINT = "162.159.198.2"
 /** WARP gives every device this IPv4 address. */
 private const val MASQUE_WARP_ADDRESS = "172.16.0.2/32"
 
+private const val MASQUE_MTU = 1280
+
+private fun masqueMtu(mtu: Int): Int = if (mtu > 0) mtu else MASQUE_MTU
+
 /** mihomo's h3-l4proxy default, an edge that only proxies TCP. */
 private const val MASQUE_L4PROXY_SNI = "consumer-masque-proxy.cloudflareclient.com"
 
 private val MASQUE_PEM_ARMOUR = Regex("-----(BEGIN|END)[^-]*-----")
 private val MASQUE_SPACE = Regex("\\s+")
 private val MASQUE_LIST_SEPARATORS = Regex("[,\\s]+")
-
-/** Without a diagnostics scope (DB loads, clones) a parse keeps every value as it always did. */
-private fun masqueKeep(field: String, value: String, rule: Rule): Boolean =
-    !ParseDiag.active() || acceptOptional(field, rule(value), value)
 
 /** masqueLinkParams: Hiddify reads link keys in any case and without '_' or '-', so the same key comes in several spellings. */
 private fun masqueLinkParams(query: LinkQuery): Map<String, String> {
@@ -97,7 +99,7 @@ class Masque : Outbound("masque") {
     @JvmField var private_key: String = ""
     @JvmField var peer_public_key: String = ""
     @JvmField var address: MutableList<String> = ArrayList()
-    @JvmField var mtu: Int = 1280
+    @JvmField var mtu: Int = MASQUE_MTU
     /** 0 = HTTP/3 falling back to HTTP/2, 2 = HTTP/2, 3 = HTTP/3 (masque.h:14-15). */
     @JvmField var http_version: Int = 0
     @JvmField var disable_version_fallback: Boolean = false
@@ -187,14 +189,12 @@ class Masque : Outbound("masque") {
             addresses.addAll(QtStrings.splitSkipEmpty(params[name].orEmpty(), ","))
         }
         address = hostPrefixed(addresses).distinct().toMutableList()
-        if (ParseDiag.active()) address = address.filterTo(ArrayList()) { acceptOptional("address", Validation.cidr(it), it) }
         if (address.isEmpty()) address.add(MASQUE_WARP_ADDRESS)
-        param("mtu").let { if (it.isNotEmpty() && masqueKeep("mtu", it, Validation.Rules.int(0, 65535))) mtu = QtStrings.toInt(it) }
+        param("mtu").let { if (it.isNotEmpty() && keepOnImport("mtu", it, Validation.Rules.int(0, 65535))) mtu = masqueMtu(QtStrings.toInt(it)) }
 
         // h2 or h3 alone pins that carrier, as the source apps do; anything else is HTTP/3 falling back to HTTP/2.
         var carrier = param("transport", "vhttp", "alpn").lowercase()
-        val h2 = param("h2")
-        if (carrier.isEmpty() && (h2 == "1" || h2.lowercase() == "true")) carrier = "h2"
+        if (carrier.isEmpty() && isLinkFlagOn(param("h2"))) carrier = "h2"
         val carriers = carrier.split(MASQUE_LIST_SEPARATORS).filter { it.isNotEmpty() }
         if ("h2" in carriers && "h3" !in carriers) {
             http_version = 2
@@ -209,7 +209,7 @@ class Masque : Outbound("masque") {
         tls.enabled = true
         tls.alpn.clear()
         tls.server_name = param("sni", "masquesni", "servername").ifEmpty { defaultSni }
-        param("masqueinsecure").let { if (it.isNotEmpty()) tls.insecure = it == "1" || it.lowercase() == "true" }
+        param("masqueinsecure").let { if (it.isNotEmpty()) tls.insecure = isLinkFlagOn(it) }
         // The peer key already pins the edge, and the core refuses a second pin beside it.
         val pins = param("pin", "pinnedpeerpublickeysha256", "certificatepublickeysha256")
         if (pins.isNotEmpty() && peer_public_key.isEmpty()) tls.certificate_public_key_sha256 = certificatePinsFromHex(QtStrings.splitSkipEmpty(pins, ","))
@@ -218,7 +218,7 @@ class Masque : Outbound("masque") {
         if (keepalive.isNotEmpty()) {
             // MahsaNG writes seconds.
             if (Validation.toInt(keepalive) != null) keepalive += "s"
-            if (masqueKeep("keepalive", keepalive, Validation.Rules.duration())) quic.keep_alive_period = keepalive
+            if (keepOnImport("keepalive", keepalive, Validation.Rules.duration())) quic.keep_alive_period = keepalive
         }
         // MahsaNG's Xray noise goes ahead of the QUIC handshake, as the opener's decoy does.
         val noise = param("wnoise").lowercase()
@@ -281,18 +281,13 @@ class Masque : Outbound("masque") {
     override fun parseFromJson(obj: JsonObject): Boolean {
         if (obj.isEmpty() || obj.string("type") != "masque") return false
         super.parseFromJson(obj)
+        if (serverPort == 0) serverPort = 443
         if (obj.contains("private_key")) private_key = obj.string("private_key")
         if (obj.contains("peer_public_key")) peer_public_key = obj.string("peer_public_key")
         // Listable: the core accepts a bare string as well as an array.
         if (obj.contains("address")) address = hostPrefixed(jsonStringList(obj["address"], "address"))
-        if (ParseDiag.active()) address = address.filterTo(ArrayList()) { acceptOptional("address", Validation.cidr(it), it) }
-        if (obj.contains("mtu")) mtu = obj.int("mtu")
-        if (obj.contains("http_version")) {
-            val version = obj.int("http_version")
-            if (!ParseDiag.active() || acceptOptional("http_version", Validation.oneOf(version.toString(), masqueHttpVersions), version.toString())) {
-                http_version = version
-            }
-        }
+        mtu = masqueMtu(obj.int("mtu"))
+        http_version = readChecked(obj, "http_version", http_version) { Validation.oneOf(it, masqueHttpVersions) }
         if (obj.contains("disable_version_fallback")) disable_version_fallback = obj.bool("disable_version_fallback")
         if (obj.contains("tls")) {
             val tlsObject = obj.obj("tls")
@@ -305,9 +300,6 @@ class Masque : Outbound("masque") {
         return true
     }
 
-    /** masque.cpp:66-69. */
-    override fun exportToLink(): String = ""
-
     /** masque.cpp:71-85. */
     override fun exportToJson(): JsonObject {
         val obj = JsonObject()
@@ -316,7 +308,7 @@ class Masque : Outbound("masque") {
         if (private_key.isNotEmpty()) obj["private_key"] = private_key
         if (peer_public_key.isNotEmpty()) obj["peer_public_key"] = peer_public_key
         if (address.isNotEmpty()) obj["address"] = JsonValues.stringArray(address)
-        if (mtu > 0) obj["mtu"] = mtu
+        obj["mtu"] = masqueMtu(mtu)
         if (http_version != 0) obj["http_version"] = http_version
         if (disable_version_fallback) obj["disable_version_fallback"] = true
         obj["tls"] = tls.exportToJson()
@@ -344,7 +336,7 @@ class Masque : Outbound("masque") {
         obj["private_key"] = private_key
         if (peer_public_key.isNotEmpty()) obj["peer_public_key"] = peer_public_key
         obj["address"] = JsonValues.stringArray(address)
-        if (mtu > 0) obj["mtu"] = mtu
+        obj["mtu"] = masqueMtu(mtu)
         if (http_version != 0) obj["http_version"] = http_version
         if (disable_version_fallback) obj["disable_version_fallback"] = true
         // REALITY, the only TLS build error, is dropped here.
@@ -366,18 +358,4 @@ class Masque : Outbound("masque") {
 
     /** masque.cpp:130-133. */
     override fun isEndpoint(): Boolean = true
-
-    companion object {
-        /** masque::HostPrefixed (masque.cpp): bare addresses get /32 or /128, the core needs a prefix; blanks are dropped. */
-        @JvmStatic
-        fun hostPrefixed(addresses: List<String>): MutableList<String> {
-            val result = ArrayList<String>()
-            for (raw in addresses) {
-                val address = raw.trim()
-                if (address.isEmpty()) continue
-                result.add(if (address.contains('/')) address else address + (if (address.contains(':')) "/128" else "/32"))
-            }
-            return result
-        }
-    }
 }

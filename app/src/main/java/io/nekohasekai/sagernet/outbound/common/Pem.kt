@@ -6,10 +6,10 @@ import io.nekohasekai.sagernet.outbound.link.Base64Strict
 /** Configs::Pem (Pem.cpp): certificates and private keys as PEM text, the only form the core reads. */
 object Pem {
 
-    enum class Kind { Certificate, PrivateKey }
+    enum class Kind { Certificate, PrivateKey, OpenVPNKey }
 
     /** A larger file counts as holding nothing. */
-    const val MAX_FILE_SIZE = 1024 * 1024
+    const val MAX_FILE_SIZE = 1024L * 1024
 
     private const val BEGIN = "-----BEGIN "
     private const val DASHES = "-----"
@@ -24,7 +24,7 @@ object Pem {
 
     private class DerElement(val tag: Int, val start: Int, val end: Int)
 
-    /** The PEM text a chosen PEM or DER file holds: every certificate, or the first private key; "" when there is none. */
+    /** The PEM text a chosen PEM or DER file holds: every certificate, or the first key; "" when there is none. */
     @JvmStatic
     fun fromFile(data: ByteArray, kind: Kind): String {
         if (data.isEmpty() || data.size > MAX_FILE_SIZE) return ""
@@ -33,6 +33,7 @@ object Pem {
         val type = when (kind) {
             Kind.Certificate -> if (isCertificate(data)) "CERTIFICATE" else ""
             Kind.PrivateKey -> privateKeyType(data)
+            Kind.OpenVPNKey -> ""
         }
         return if (type.isEmpty()) "" else wrap(type, data)
     }
@@ -74,7 +75,7 @@ object Pem {
                 if (line != "-----END $type$DASHES") continue
                 if (isWanted(type, kind)) {
                     kept.addAll(block)
-                    if (kind == Kind.PrivateKey) break
+                    if (kind != Kind.Certificate) break
                 }
                 block.clear()
             }
@@ -85,6 +86,7 @@ object Pem {
     private fun isWanted(type: String, kind: Kind): Boolean = when (kind) {
         Kind.Certificate -> type == "CERTIFICATE"
         Kind.PrivateKey -> type == "PRIVATE KEY" || type.endsWith(" PRIVATE KEY")
+        Kind.OpenVPNKey -> type.startsWith("OpenVPN ")
     }
 
     // Signing requests and revocation lists have the same outer shape, so the inner one decides.

@@ -9,10 +9,7 @@ import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.outbound.OutboundFactory
-import io.nekohasekai.sagernet.outbound.json.JsonArray
 import io.nekohasekai.sagernet.outbound.json.JsonInput
-import io.nekohasekai.sagernet.outbound.json.JsonObject
-import io.nekohasekai.sagernet.outbound.json.jsonObjectOf
 import io.nekohasekai.sagernet.scan.DefaultIpLists
 import io.nekohasekai.sagernet.scan.IpList
 import io.nekohasekai.sagernet.scan.IpListsRepo
@@ -29,33 +26,22 @@ import kotlinx.coroutines.launch
 /**
  * Scanner::ScanManager in :bg: owns every run, saved resolver scans under their id and WARP finder runs under ids
  * from -1 down, so scans outlive their screens. While any run is active the process is held in the foreground with
- * [ScanNotification]. Clients follow runs through [IScanCallback]: a state JSON on every change (progress at most every
- * 250 ms) and a results signal; see [stateJson] for the format.
+ * [ScanNotification]. Clients follow runs through [IScanCallback]: a [ScanRunState] on every change (progress at most
+ * every 250 ms) and a results signal.
  */
 object ScanEngine {
 
     private const val PROGRESS_INTERVAL_MS = 250L
 
-    private class RunInfo(val finder: Boolean, val profileId: Long, val label: String)
-
     private val lock = Any()
     private val runs = LinkedHashMap<Long, ScanRun>()
-    private val infos = HashMap<Long, RunInfo>()
+    private val labels = HashMap<Long, String>()
 
     // Ended finder runs keep their final state until forgotten.
     private val finders = HashMap<Long, ScanLiveState>()
-    private val deleting = HashSet<Long>()
 
     // Unique across :bg processes of one boot: clients keep ended finder states, which a restarted engine must not reuse.
     private var nextFinderId = -SystemClock.elapsedRealtime() - 1L
-    private var persistDisabled = false
-
-    // Status writes go out of [lock] (no run's hooks wait on them) but under this, against [restoreGeneration]: what a
-    // start or stopAll decided before a stopAll(false) never reaches the restored database.
-    private val writeLock = Any()
-
-    @Volatile
-    private var restoreGeneration = 0L
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val pendingProgress = HashSet<Long>()
@@ -87,11 +73,8 @@ object ScanEngine {
     /** ScanManager::Start. Blocking. */
     fun start(scanId: Long, mode: StartMode): StartResult {
         ensureStarted()
-        val generation: Long
         synchronized(lock) {
             if (scanId in runs) return StartResult(str(R.string.scan_error_already_running))
-            if (scanId in deleting) return StartResult(str(R.string.scan_error_gone))
-            generation = restoreGeneration
         }
         val scan = IpScansRepo.getIpScan(scanId)
         if (scan == null || scan.kind != IpScan.Kind.Resolver) return StartResult(str(R.string.scan_error_gone))
@@ -99,7 +82,7 @@ object ScanEngine {
         val profile = base.profile ?: return StartResult(base.error.ifEmpty { str(R.string.scan_error_profile_unusable) })
 
         var effective = mode
-        if (mode == StartMode.Resume && !rescanResumable(scan)) {
+        if (mode == StartMode.Resume && !scan.canResumeRescan()) {
             if (!scan.canResumeInitial()) {
                 effective = StartMode.FromInitial
             } else if (scan.specHash != scan.config.targetSpecHash(scan.baseListId)) {
@@ -119,26 +102,18 @@ object ScanEngine {
         val run: ResolverScanRun
         synchronized(lock) {
             if (scanId in runs) return StartResult(str(R.string.scan_error_already_running))
-            // The checks above ran unlocked: a delete or a backup restore may have finished meanwhile.
-            if (scanId in deleting || restoreGeneration != generation || IpScansRepo.getIpScan(scanId) == null) {
-                return StartResult(str(R.string.scan_error_gone))
-            }
-            persistDisabled = false
+            // The checks above ran unlocked: the scan may be gone by now.
+            if (IpScansRepo.getIpScan(scanId) == null) return StartResult(str(R.string.scan_error_gone))
             run = ResolverScanRun(scan, effective, profile, hooksFor(scanId))
             runs[scanId] = run
-            infos[scanId] = RunInfo(false, scan.config.resolverProfileId, scan.name)
+            labels[scanId] = scan.name
             onRunAddedLocked()
         }
-        synchronized(writeLock) {
-            if (restoreGeneration == generation) IpScansRepo.saveStatus(scanId, IpScan.Status.Running)
-        }
+        IpScansRepo.saveStatus(scanId, IpScan.Status.Running)
         publish(scanId)
         run.start()
         return StartResult()
     }
-
-    private fun rescanResumable(scan: IpScan): Boolean =
-        scan.mode == IpScan.Mode.RescanResult && scan.rescanSnapshotListId >= 0 && scan.rescanCursor < scan.rescanTotal
 
     private fun listHeader(listId: Long): IpList? {
         if (listId < 0) return null
@@ -160,59 +135,6 @@ object ScanEngine {
     fun pauseAll() {
         val ids = synchronized(lock) { runs.keys.toList() }
         ids.forEach(::pause)
-    }
-
-    /** ScanManager::StopAll: [persist] false (a backup restore) stops every database write of every run from here on. */
-    fun stopAll(persist: Boolean) {
-        if (!persist) synchronized(writeLock) { restoreGeneration++ }
-        val generation = restoreGeneration
-        val paused = ArrayList<Pair<Long, ScanRun>>()
-        val sessions = synchronized(lock) {
-            if (!persist) persistDisabled = true
-            // After a restore, a stopped run still in the map must not touch the restored rows.
-            val write = persist && !persistDisabled
-            for ((id, run) in runs) {
-                if (!persist) run.disablePersist()
-                run.requestStop()
-                if (write && id >= 0) paused.add(id to run)
-            }
-            runs.values.map { it.sessionId }
-        }
-        sessions.forEach(::sendStop)
-        if (paused.isNotEmpty()) synchronized(writeLock) {
-            if (restoreGeneration == generation) {
-                for ((id, run) in paused) if (!run.isFinalized) IpScansRepo.saveStatus(id, IpScan.Status.Paused)
-            }
-        }
-        synchronized(lock) { runs.keys.toList() }.forEach(::publish)
-    }
-
-    fun isRunning(id: Long): Boolean = synchronized(lock) { id in runs }
-
-    /** Saved scans only, never finder runs. */
-    fun runningScans(): List<Long> = synchronized(lock) { runs.keys.filter { it >= 0 } }
-
-    /** ScanManager::DeleteScan: "" or why not; [deleteResultList] false turns the result list into a user list. */
-    fun deleteScan(scanId: Long, deleteResultList: Boolean): String {
-        if (scanId < 0) return ""
-        ensureStarted()
-        synchronized(lock) {
-            if (scanId in runs) return str(R.string.scan_error_pause_first)
-            if (!deleting.add(scanId)) return ""
-        }
-        try {
-            IpScansRepo.deleteScan(scanId, deleteResultList)
-        } finally {
-            synchronized(lock) { deleting.remove(scanId) }
-        }
-        return ""
-    }
-
-    /** ScanManager::EnsureResultList: a running scan's run owns its row and makes the list itself. */
-    fun ensureResultList(scanId: Long): Long {
-        ensureStarted()
-        synchronized(lock) { runs[scanId]?.let { return it.liveState().resultListId } }
-        return IpScansRepo.ensureResultList(scanId)
     }
 
     // ------------------------------------------------------------------------------------------------ finder runs
@@ -258,7 +180,7 @@ object ScanEngine {
             run = WarpFinderRun(id, copy, seeds, hooksFor(id))
             run.setNodeFilter(nodeFilter)
             runs[id] = run
-            infos[id] = RunInfo(true, base.sourceId, copy.displayName())
+            labels[id] = copy.displayName()
             onRunAddedLocked()
         }
         publish(id)
@@ -278,7 +200,7 @@ object ScanEngine {
         if (id >= 0) return
         val run = synchronized(lock) {
             finders.remove(id)
-            infos.remove(id)
+            labels.remove(id)
             pendingProgress.remove(id)
             runs.remove(id)?.also { onRunRemovedLocked() }
         } ?: return
@@ -291,42 +213,27 @@ object ScanEngine {
 
     // ------------------------------------------------------------------------------------------------ state
 
-    /**
-     * The state of run [id] as JSON, or of saved scan [id] from its row when it does not run; null for an unknown
-     * finder. Keys: id, kind ("resolver" | "warp"), scanId (-1 for finders), profileId, label, running, stopping,
-     * status (IpScan.Status code; finders: Running, then Completed or Failed), stage, tested, total, found, removed,
-     * log (newest last), error, warpJunk, warpHttp2, hits ([{cidr, port, latencyMs, lossPct, node}], best first),
-     * probed, probePassed, urlTested, urlPassed, resultListId.
-     */
-    fun stateJson(id: Long): String? {
+    /** The state of run [id], or of saved scan [id] from its row when it does not run; null for an unknown finder. */
+    fun state(id: Long): ScanRunState? {
         ensureStarted()
-        return stateObject(id)?.toCompact()
-    }
-
-    /** Every run, ended finder runs included until forgotten. */
-    fun activeJson(): String {
-        ensureStarted()
-        val ids = synchronized(lock) { runs.keys.toList() + finders.keys.filter { it !in runs } }
-        val array = JsonArray()
-        for (id in ids) stateObject(id)?.let { array.add(it) }
-        return array.toCompact()
-    }
-
-    private fun stateObject(id: Long): JsonObject? {
         synchronized(lock) {
             val run = runs[id]
-            if (run != null) return toJson(id, run.liveState(), infos[id], IpScan.Status.Running)
-            if (id < 0) {
-                val state = finders[id] ?: return null
-                return toJson(id, state, infos[id], finderStatus(state))
-            }
+            if (run != null) return ScanRunState(id, run.liveState(), IpScan.Status.Running)
+            if (id < 0) return finders[id]?.let { ScanRunState(id, it, finderStatus(it)) }
         }
         val scan = IpScansRepo.getIpScan(id) ?: return null
         val state = ScanLiveState(
             tested = scan.activeCursor, total = scan.activeTotal, found = scan.found, removed = scan.removed,
-            error = scan.lastError, resultListId = scan.resultListId,
+            error = scan.lastError,
         )
-        return toJson(id, state, RunInfo(false, scan.config.resolverProfileId, scan.name), scan.status)
+        return ScanRunState(id, state, scan.status)
+    }
+
+    /** Every run, ended finder runs included until forgotten. */
+    fun states(): List<ScanRunState> {
+        ensureStarted()
+        val ids = synchronized(lock) { runs.keys.toList() + finders.keys.filter { it !in runs } }
+        return ids.mapNotNull(::state)
     }
 
     private fun finderStatus(state: ScanLiveState): IpScan.Status = when {
@@ -335,55 +242,15 @@ object ScanEngine {
         else -> IpScan.Status.Completed
     }
 
-    private fun toJson(id: Long, state: ScanLiveState, info: RunInfo?, status: IpScan.Status): JsonObject {
-        val log = JsonArray()
-        for (line in state.log) log.add(line)
-        val hits = JsonArray()
-        for (hit in state.hits) {
-            val entry = hit.entry
-            hits.add(
-                jsonObjectOf(
-                    "cidr" to entry.cidr, "port" to entry.port, "latencyMs" to entry.latencyMs, "lossPct" to entry.lossPct,
-                    "node" to hit.node,
-                )
-            )
-        }
-        return jsonObjectOf(
-            "id" to id,
-            "kind" to if (id < 0) "warp" else "resolver",
-            "scanId" to if (id < 0) -1L else id,
-            "profileId" to (info?.profileId ?: -1L),
-            "label" to info?.label.orEmpty(),
-            "running" to state.running,
-            "stopping" to state.stopping,
-            "status" to status.code,
-            "stage" to state.stage,
-            "tested" to state.tested,
-            "total" to state.total,
-            "found" to state.found,
-            "removed" to state.removed,
-            "log" to log,
-            "error" to state.error,
-            "warpJunk" to state.warpJunk,
-            "warpHttp2" to state.warpHttp2,
-            "hits" to hits,
-            "probed" to state.probed,
-            "probePassed" to state.probePassed,
-            "urlTested" to state.urlTested,
-            "urlPassed" to state.urlPassed,
-            "resultListId" to state.resultListId,
-        )
-    }
-
     // ------------------------------------------------------------------------------------------------ callbacks
 
-    /** Registers [callback] and sends it [activeJson] through onSync first, so a client that (re)connects is current. */
+    /** Registers [callback] and sends it [states] through onSync first, so a client that (re)connects is current. */
     fun register(callback: IScanCallback) {
         ensureStarted()
         synchronized(publishLock) {
             callbacks.register(callback)
             try {
-                callback.onSync(activeJson())
+                callback.onSync(states())
             } catch (_: Exception) {
             }
         }
@@ -410,8 +277,8 @@ object ScanEngine {
     private fun publish(id: Long) {
         synchronized(publishLock) {
             if (!tracked(id)) return
-            val json = stateJson(id) ?: return
-            broadcast { it.onState(id, json) }
+            val state = state(id) ?: return
+            broadcast { it.onState(state) }
         }
         ScanNotification.changed()
     }
@@ -429,7 +296,7 @@ object ScanEngine {
         synchronized(publishLock) {
             if (!tracked(id)) return
             // A finder's hits travel in its state, which must be there when the signal arrives.
-            if (id < 0) stateJson(id)?.let { json -> broadcast { it.onState(id, json) } }
+            if (id < 0) state(id)?.let { state -> broadcast { it.onState(state) } }
             broadcast { it.onResults(id) }
         }
     }
@@ -453,13 +320,11 @@ object ScanEngine {
     /** ScanManager::onWorkerFinished: the final state goes out, then the run is gone; a finder's stays until forgotten. */
     private fun onRunFinished(id: Long) {
         synchronized(publishLock) {
-            var info: RunInfo?
             val state = synchronized(lock) {
                 pendingProgress.remove(id)
                 // A finder forgotten meanwhile.
                 val run = runs.remove(id) ?: return
-                info = infos[id]
-                if (id >= 0) infos.remove(id)
+                labels.remove(id)
                 val state = run.liveState()
                 state.running = false
                 state.stopping = false
@@ -468,8 +333,7 @@ object ScanEngine {
                 state
             }
             val status = if (id < 0) finderStatus(state) else IpScansRepo.getIpScan(id)?.status ?: IpScan.Status.Idle
-            val json = toJson(id, state, info, status).toCompact()
-            broadcast { it.onState(id, json) }
+            broadcast { it.onState(ScanRunState(id, state, status)) }
         }
     }
 
@@ -487,7 +351,7 @@ object ScanEngine {
     private fun notificationItems(): List<ScanNotificationItem> = synchronized(lock) { notificationItemsLocked() }
 
     private fun notificationItemsLocked(): List<ScanNotificationItem> = runs.map { (id, run) ->
-        ScanNotificationItem(id < 0, infos[id]?.label.orEmpty(), run.liveState())
+        ScanNotificationItem(id < 0, labels[id].orEmpty(), run.liveState())
     }
 
     private fun sendStop(sessionId: String) {

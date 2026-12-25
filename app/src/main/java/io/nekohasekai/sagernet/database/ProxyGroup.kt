@@ -58,10 +58,7 @@ data class ProxyGroup(
     @ColumnInfo(name = "route_id", defaultValue = "-1") var routeId: Long = -1L,
     /** Subscription refreshes save the routing profile the subscription provides as this group's own (Group.h). */
     @ColumnInfo(name = "import_sub_route", defaultValue = "0") var importSubRoute: Boolean = false,
-    /**
-     * Group::pinned as its compact JSON array; read it through [pinned]. Written only by ProfileManager's pin edits,
-     * so [GroupRepo.save] keeps the stored value.
-     */
+    /** Group::pinned as its compact JSON array; read it through [pinned]. Written only by ProfileManager's pin edits. */
     @ColumnInfo(name = "pinned_json", defaultValue = "[]") var pinnedJson: String = "[]",
     /** Group::show_services: the rows show the service checks' results (1c4d920a). */
     @ColumnInfo(name = "show_services", defaultValue = "1") var showServices: Boolean = true,
@@ -69,10 +66,7 @@ data class ProxyGroup(
     @ColumnInfo(name = "endpoint_json", defaultValue = "{}") var endpointJson: String = "{}",
     /** Group::visible_columns, bits of [VisibleColumns]; change it with [updateVisibleColumns]. */
     @ColumnInfo(name = "visible_columns", defaultValue = "79") var visibleColumns: Int = VisibleColumns.DEFAULT,
-    /**
-     * Group::custom_order as its compact JSON array; read it through [customOrder]. Written only through
-     * [Dao.setCustomOrderJson], so [GroupRepo.save] keeps the stored value.
-     */
+    /** Group::custom_order as its compact JSON array; read it through [customOrder]. Written only through [Dao.setCustomOrderJson]. */
     @ColumnInfo(name = "custom_order_json", defaultValue = "[]") var customOrderJson: String = "[]",
 ) : Parcelable {
 
@@ -195,9 +189,6 @@ data class ProxyGroup(
         @Query("SELECT * FROM `groups` WHERE `id` = :groupId")
         fun getById(groupId: Long): ProxyGroup?
 
-        @Query("SELECT COUNT(*) FROM `groups`")
-        fun count(): Long
-
         /** GroupsRepo::AddGroup: MAX + 1, and 1 for the first group. */
         @Query("SELECT COALESCE(MAX(`display_order`), 0) + 1 FROM `groups`")
         fun nextDisplayOrder(): Long
@@ -214,9 +205,6 @@ data class ProxyGroup(
 
         @Insert
         fun insert(group: ProxyGroup): Long
-
-        @Insert
-        fun insert(groups: List<ProxyGroup>)
 
         @Update
         fun update(group: ProxyGroup): Int
@@ -275,8 +263,5 @@ data class ProxyGroup(
         /** The group's profiles go by the foreign key cascade. */
         @Query("DELETE FROM `groups` WHERE `id` = :groupId")
         fun deleteById(groupId: Long): Int
-
-        @Query("DELETE FROM `groups`")
-        fun reset()
     }
 }

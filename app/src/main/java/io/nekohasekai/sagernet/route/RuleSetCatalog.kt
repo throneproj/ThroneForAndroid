@@ -14,7 +14,8 @@ class RuleSetCatalog(entries: List<Pair<String, String>>) {
 
     val size: Int get() = map.size
 
-    fun urlOf(name: String): String? = map[name]
+    /** Knows the ad block set too, which srslist.h does not name. */
+    fun urlOf(name: String): String? = if (name == RuleSets.ADBLOCK_TAG) RuleSets.ADBLOCK_URL else map[name]
 
     fun names(): List<String> = nameList
 
@@ -40,14 +41,15 @@ class RuleSetCatalog(entries: List<Pair<String, String>>) {
         private val ENTRY = Pattern.compile("\\{\\s*\"([^\"]+)\"\\s*,\\s*\"([^\"]+)\"\\s*\\}")
 
         /**
-         * One matcher for the whole text: Regex.findAll makes a new matcher per match, and each one copies the
-         * whole text natively on Android, about a gigabyte for the ~2000 entries (fatal on 32-bit devices).
+         * Sorted by name, the first of two entries with the same name counts. One matcher for the whole text:
+         * Regex.findAll makes a new matcher per match, and each one copies the whole text natively on Android, about a
+         * gigabyte for the ~2000 entries (fatal on 32-bit devices).
          */
         fun parseSrsList(text: String): RuleSetCatalog {
             val matcher = ENTRY.matcher(text)
             val entries = ArrayList<Pair<String, String>>()
             while (matcher.find()) entries.add(matcher.group(1)!! to matcher.group(2)!!)
-            return RuleSetCatalog(entries)
+            return RuleSetCatalog(entries.sortedBy { it.first })
         }
     }
 }

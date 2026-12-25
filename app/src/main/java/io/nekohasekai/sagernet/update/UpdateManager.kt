@@ -7,10 +7,6 @@ import android.content.pm.PackageInstaller
 import android.os.Build
 import io.nekohasekai.sagernet.BuildConfig
 import io.nekohasekai.sagernet.R
-import io.nekohasekai.sagernet.bg.ProxyService
-import io.nekohasekai.sagernet.bg.RootTunService
-import io.nekohasekai.sagernet.bg.VpnService
-import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.USER_AGENT
 import io.nekohasekai.sagernet.ktx.app
@@ -69,8 +65,11 @@ object UpdateManager {
 
     /** Main-process start: leftovers of a finished or interrupted update. */
     fun onAppStart(context: Context) {
-        scope.launch { updateDir(context).deleteRecursively() }
-        if (BuildConfig.IN_APP_UPDATER) UpdateScheduler.schedule(keepExisting = true)
+        scope.launch {
+            updateDir(context).deleteRecursively()
+            UpdateNotifications.cancelLeftover(context)
+        }
+        if (BuildConfig.IN_APP_UPDATER) UpdateScheduler.schedule()
     }
 
     @Synchronized
@@ -98,8 +97,8 @@ object UpdateManager {
                 val file = fetch(offer)
                 _state.value = State.Verifying(offer)
                 UpdateVerifier.verify(app, file, offer)
+                ensureActive()
                 _state.value = State.Installing(offer)
-                if (isServiceRunning()) DataStore.resumeAfterUpdate = DataStore.selectedProxy
                 UpdateNotifications.cancelProgress(app)
                 UpdateInstaller.install(app, file)
             } catch (e: Exception) {
@@ -129,7 +128,6 @@ object UpdateManager {
     }
 
     private fun fail(offer: UpdateChecker.Offer?, message: String) {
-        DataStore.resumeAfterUpdate = 0
         _state.value = State.Failed(offer, message)
         if (uiVisible) UpdateNotifications.cancelProgress(app) else UpdateNotifications.failed(app, message)
     }
@@ -145,6 +143,8 @@ object UpdateManager {
         val request = Request.Builder().url(offer.apk!!.url).header("User-Agent", USER_AGENT).build()
         val httpCall = UpdateChecker.httpClient(timeoutSeconds = 60).newCall(request)
         call = httpCall
+        // Building the client may wait for :bg, and until then cancel() has no call to end.
+        coroutineContext.ensureActive()
         httpCall.execute().use { response ->
             if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
             val input = response.body?.byteStream() ?: throw IOException("empty response")
@@ -207,15 +207,5 @@ object UpdateManager {
         val info = ActivityManager.RunningAppProcessInfo()
         ActivityManager.getMyMemoryState(info)
         return info.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
-    }
-
-    // The main process may not be bound to the service (update started from a notification), so ask the system.
-    @Suppress("DEPRECATION")
-    private fun isServiceRunning(): Boolean {
-        val services = setOf(VpnService::class.java.name, ProxyService::class.java.name, RootTunService::class.java.name)
-        return runCatching {
-            app.getSystemService(ActivityManager::class.java).getRunningServices(Int.MAX_VALUE)
-                .any { it.service.className in services && it.started }
-        }.getOrDefault(false) || DataStore.serviceState.canStop
     }
 }

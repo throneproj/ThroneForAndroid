@@ -4,11 +4,8 @@ import android.app.Service
 import android.content.BroadcastReceiver
 import android.content.Intent
 import android.content.IntentFilter
-import android.net.ConnectivityManager
-import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
-import android.net.NetworkRequest
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.Process
@@ -65,11 +62,8 @@ class RootTunService : Service(), BaseService.Interface {
     }
 
     override val data = BaseService.Data(this)
-    override val tag = "SagerNetRootTunService"
     override fun createNotification(profileName: String) =
         ServiceNotification(this, profileName, "service-proxy", true)
-
-    override var upstreamInterfaceName: String? = null
 
     private val tunLock = Any()
     private var tunFd: ParcelFileDescriptor? = null
@@ -101,7 +95,6 @@ class RootTunService : Service(), BaseService.Interface {
     private var cleanups = 0
 
     private val networkKey = Any()
-    private var linkCallback: ConnectivityManager.NetworkCallback? = null
     private var tetherReceiver: BroadcastReceiver? = null
 
     @Volatile
@@ -161,7 +154,6 @@ class RootTunService : Service(), BaseService.Interface {
         }
         super.preInit()
         DefaultNetworkListener.start(networkKey) { scheduleUpdate() }
-        watchLinks()
         watchTethering()
     }
 
@@ -213,8 +205,8 @@ class RootTunService : Service(), BaseService.Interface {
         rootSupport.lockPorts(users, lockDns = !(tproxySession && dnsNat && !conntrack))
     }
 
-    override suspend fun killProcesses(): Throwable? {
-        var cleanupError = super.killProcesses()
+    override suspend fun killProcesses() {
+        super.killProcesses()
         stopWatching()
         synchronized(tunLock) {
             tunOptions = null
@@ -225,7 +217,7 @@ class RootTunService : Service(), BaseService.Interface {
         // A service mode change or kill switch off keeps nothing, also one during the stop.
         val keep = keepsBlock()
         val cleanupsBefore = cleanups
-        try {
+        stopStep("root tun") {
             withContext(Dispatchers.IO) {
                 rootSupport.unlockPorts()
                 RootClient.stopTun(keep)
@@ -233,9 +225,6 @@ class RootTunService : Service(), BaseService.Interface {
                 if (keep && !keepsBlock()) RootClient.cleanup()
             }
             if (!keep) rulesKept = false
-        } catch (e: Throwable) {
-            val first = cleanupError
-            if (first == null) cleanupError = e else first.addSuppressed(e)
         }
         if (keep && sessionOpen && cleanups == cleanupsBefore) rulesKept = true
         sessionOpen = false
@@ -244,14 +233,11 @@ class RootTunService : Service(), BaseService.Interface {
             runCatching { tunFd?.close() }
             tunFd = null
         }
-        return cleanupError
     }
 
     private suspend fun stopWatching() {
         RootClient.onServiceDied = null
         DefaultNetworkListener.stop(networkKey)
-        linkCallback?.let { runCatching { SagerNet.connectivity.unregisterNetworkCallback(it) } }
-        linkCallback = null
         tetherReceiver?.let { runCatching { unregisterReceiver(it) } }
         tetherReceiver = null
         tetherInterfaces = emptyList()
@@ -313,23 +299,6 @@ class RootTunService : Service(), BaseService.Interface {
     }
 
     private fun currentNetwork(): Network? = SagerNet.underlyingNetwork ?: SagerNet.connectivity.activeNetwork
-
-    // Source addresses follow the default network's addresses, which change without a capability change.
-    private fun watchLinks() {
-        val callback = object : ConnectivityManager.NetworkCallback() {
-            override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
-                if (network == SagerNet.underlyingNetwork) scheduleUpdate()
-            }
-        }
-        try {
-            SagerNet.connectivity.registerNetworkCallback(
-                NetworkRequest.Builder().addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).build(), callback,
-            )
-            linkCallback = callback
-        } catch (e: Exception) {
-            Logs.w(e)
-        }
-    }
 
     // The root helper reads TetheringManager on API 30+; this sticky broadcast is what the app can read on every API.
     private fun watchTethering() {

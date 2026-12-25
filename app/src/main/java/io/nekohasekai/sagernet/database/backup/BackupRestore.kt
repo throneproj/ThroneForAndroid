@@ -3,8 +3,8 @@ package io.nekohasekai.sagernet.database.backup
 import android.database.DatabaseErrorHandler
 import android.database.sqlite.SQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
-import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.bg.NetworkActions
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.GroupSort
@@ -14,6 +14,7 @@ import io.nekohasekai.sagernet.database.ProxyGroup
 import io.nekohasekai.sagernet.database.RouteManager
 import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.database.SettingsRegistry
+import io.nekohasekai.sagernet.database.SettingsRegistry.Scope
 import io.nekohasekai.sagernet.database.SortInput
 import io.nekohasekai.sagernet.database.backup.DesktopSchema.ENTITY_IDS
 import io.nekohasekai.sagernet.database.backup.DesktopSchema.GROUPS
@@ -28,6 +29,7 @@ import io.nekohasekai.sagernet.database.backup.DesktopSchema.ROUTE_RULES
 import io.nekohasekai.sagernet.database.backup.DesktopSchema.SETTINGS
 import io.nekohasekai.sagernet.group.RemoteRouteUpdater
 import io.nekohasekai.sagernet.group.SubscriptionScheduler
+import io.nekohasekai.sagernet.scan.EndpointSource
 import io.nekohasekai.sagernet.scan.EndpointSources
 import io.nekohasekai.sagernet.scan.IpListUpdater
 import io.nekohasekai.sagernet.scan.ScannerStartup
@@ -35,7 +37,9 @@ import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.outbound.json.JsonArray
 import io.nekohasekai.sagernet.outbound.json.JsonInput
 import io.nekohasekai.sagernet.outbound.json.JsonValues
+import io.nekohasekai.sagernet.route.OutboundIds
 import io.nekohasekai.sagernet.route.RouteProfile
+import io.nekohasekai.sagernet.route.RuleType
 import java.io.File
 import java.io.InputStream
 
@@ -46,11 +50,6 @@ import java.io.InputStream
  * and repairs the selection. Nothing changes when anything fails before the commit.
  */
 object BackupRestore {
-
-    /** The parts to restore. */
-    data class Choice(val profiles: Boolean, val routes: Boolean, val settings: Boolean, val ipLists: Boolean = false) {
-        fun any(): Boolean = profiles || routes || settings || ipLists
-    }
 
     class RestoreException(message: String) : Exception(message)
 
@@ -72,20 +71,24 @@ object BackupRestore {
     }
 
     /** The desktop's available parts: OTP, the desktop's tray icons and older Android icon packs are never restored here. */
-    fun available(contents: ThrBackup.Contents): Choice = Choice(
-        profiles = contents.parts.profiles,
-        routes = contents.parts.routes,
-        settings = contents.parts.settings,
-        ipLists = contents.parts.ipLists,
-    )
+    fun available(contents: ThrBackup.Contents): ThrBackup.Parts = contents.parts.copy(otp = false, icons = false)
 
-    /** Restores [choice] from [backup] and discards it; returns the warnings to show. */
-    fun restore(backup: Loaded, choice: Choice): List<String> {
+    /**
+     * Restores [choice] from [backup] and discards it; returns the warnings to show. The connection and the kill
+     * switch's block end after the reading, so a backup that cannot be read leaves them alone.
+     */
+    suspend fun restore(backup: Loaded, choice: ThrBackup.Parts): List<String> {
         try {
             val warnings = ArrayList<String>()
             if (choice.any()) {
-                val staged = stage(backup.database, choice, warnings)
-                commit(staged, choice, backup.contents.isAndroid, warnings)
+                val otherDevice = backup.contents.deviceId != DataStore.deviceId
+                openBackup(backup.database).use { bak ->
+                    val staged = stage(bak, choice, warnings)
+                    SagerNet.stopServiceAndWait()
+                    // A test, an update or a scan would go on writing to the ids it read before, now other rows.
+                    SagerNet.endBackgroundProcess()
+                    commit(staged, choice, backup.contents.isAndroid, bak.takeIf { otherDevice }, warnings)
+                }
                 if (choice.profiles || choice.settings) SubscriptionScheduler.schedule()
                 if (choice.settings) RemoteRouteUpdater.schedule()
                 if (choice.ipLists) {
@@ -119,38 +122,35 @@ object BackupRestore {
         val counters = HashMap<String, Long>()
     }
 
-    private fun stage(file: File, choice: Choice, warnings: MutableList<String>): Staged {
+    private fun openBackup(file: File): SQLiteDatabase = try {
+        SQLiteDatabase.openDatabase(
+            file.path, null, SQLiteDatabase.OPEN_READWRITE or SQLiteDatabase.NO_LOCALIZED_COLLATORS,
+            DatabaseErrorHandler { }
+        )
+    } catch (e: Exception) {
+        throw RestoreException(app.getString(R.string.backup_error_database, e.message.orEmpty()))
+    }
+
+    private fun stage(bak: SQLiteDatabase, choice: ThrBackup.Parts, warnings: MutableList<String>): Staged {
         // The desktop's snapshot is a WAL-mode file; this private copy is switched to a rollback journal.
-        val bak = try {
-            SQLiteDatabase.openDatabase(
-                file.path, null, SQLiteDatabase.OPEN_READWRITE or SQLiteDatabase.NO_LOCALIZED_COLLATORS,
-                DatabaseErrorHandler { }
-            )
-        } catch (e: Exception) {
-            throw RestoreException(app.getString(R.string.backup_error_database, e.message.orEmpty()))
-        }
-        try {
-            bak.disableWriteAheadLogging()
-            val main = SagerDatabase.instance.openHelper.writableDatabase
-            val staged = Staged()
-            if (choice.profiles) stageProfiles(bak, main, staged, warnings)
-            if (choice.routes) stageRoutes(bak, main, staged, warnings)
-            if (choice.settings) stageSettings(bak, main, staged, warnings)
-            if (choice.ipLists) stageIpLists(bak, main, staged, warnings)
-            if (bak.hasTable(ENTITY_IDS)) {
-                val columns = bak.tableColumns(ENTITY_IDS).mapTo(HashSet()) { it.name }
-                // Database.cpp restoreSelective: the three entity counters with either part, the IP ones with theirs.
-                val counters = (if (choice.profiles || choice.routes) COUNTERS else emptyList()) +
-                    (if (choice.ipLists) IP_COUNTERS else emptyList())
-                for ((table, column) in counters) {
-                    if (column !in columns) continue
-                    bak.longQuery("SELECT MAX(`$column`) FROM `$ENTITY_IDS`")?.let { staged.counters[table] = it }
-                }
+        bak.disableWriteAheadLogging()
+        val main = SagerDatabase.instance.openHelper.writableDatabase
+        val staged = Staged()
+        if (choice.profiles) stageProfiles(bak, main, staged, warnings)
+        if (choice.routes) stageRoutes(bak, main, staged, warnings)
+        if (choice.settings) stageSettings(bak, main, staged, warnings)
+        if (choice.ipLists) stageIpLists(bak, main, staged, warnings)
+        if (bak.hasTable(ENTITY_IDS)) {
+            val columns = bak.tableColumns(ENTITY_IDS).mapTo(HashSet()) { it.name }
+            // Database.cpp restoreSelective: the three entity counters with either part, the IP ones with theirs.
+            val counters = (if (choice.profiles || choice.routes) COUNTERS else emptyList()) +
+                (if (choice.ipLists) IP_COUNTERS else emptyList())
+            for ((table, column) in counters) {
+                if (column !in columns) continue
+                bak.longQuery("SELECT MAX(`$column`) FROM `$ENTITY_IDS`")?.let { staged.counters[table] = it }
             }
-            return staged
-        } finally {
-            bak.close()
         }
+        return staged
     }
 
     private fun require(bak: SQLiteDatabase, table: String) {
@@ -473,11 +473,27 @@ object BackupRestore {
 
     // ------------------------------------------------------------------------------------------------ phase B
 
-    private fun commit(staged: Staged, choice: Choice, fromAndroid: Boolean, warnings: MutableList<String>) {
+    /** [foreign]: the backup when it comes from another device, whose ids may name unrelated rows here. */
+    private fun commit(
+        staged: Staged,
+        choice: ThrBackup.Parts,
+        fromAndroid: Boolean,
+        foreign: SQLiteDatabase?,
+        warnings: MutableList<String>,
+    ) {
         val lanWasOn = DataStore.allowLanAccess
         SagerDatabase.instance.runInTransaction {
             val db = SagerDatabase.instance.openHelper.writableDatabase
             db.execSQL("PRAGMA defer_foreign_keys = ON")
+            if (choice.routes) {
+                db.execSQL("DELETE FROM `$ROUTE_RULES`")
+                db.execSQL("DELETE FROM `$ROUTE_PROFILES`")
+                insertRows(db, ROUTE_PROFILES, staged.routeProfiles!!)
+                insertRows(db, ROUTE_RULES, staged.routeRules!!)
+            }
+            // Before this phone's profiles go, which the backup's are compared with.
+            if (foreign != null && choice.profiles != choice.routes) resetRouteOutbounds(db, foreign, warnings)
+            if (foreign != null && choice.profiles != choice.ipLists) resetScanProfiles(db, foreign, staged.ipScans)
             if (choice.profiles) {
                 db.execSQL("DELETE FROM `$PROFILES`")
                 db.execSQL("DELETE FROM `$GROUPS`")
@@ -486,17 +502,12 @@ object BackupRestore {
                 db.execSQL("UPDATE `$GROUPS` SET `endpoint_json` = '{}' WHERE `endpoint_json` != '{}'")
                 insertRows(db, PROFILES, staged.profiles!!)
             }
-            if (choice.routes) {
-                db.execSQL("DELETE FROM `$ROUTE_RULES`")
-                db.execSQL("DELETE FROM `$ROUTE_PROFILES`")
-                insertRows(db, ROUTE_PROFILES, staged.routeProfiles!!)
-                insertRows(db, ROUTE_RULES, staged.routeRules!!)
-            }
             // Database.cpp:590-594: route_id and source_gid point across the two parts; restored apart, they would name unrelated rows.
             if (choice.profiles != choice.routes) {
                 db.execSQL("UPDATE `$GROUPS` SET `route_id` = -1")
                 db.execSQL("UPDATE `$ROUTE_PROFILES` SET `source_gid` = -1")
             }
+            if (foreign != null && choice.profiles != choice.ipLists) resetListSources(db, foreign, warnings)
             if (choice.ipLists) {
                 val tables = listOf(IP_LISTS to staged.ipLists, IP_SCANS to staged.ipScans, IP_LIST_ENTRIES to staged.ipListEntries)
                 for ((table, data) in tables.asReversed()) if (data != null) db.execSQL("DELETE FROM `$table`")
@@ -517,6 +528,100 @@ object BackupRestore {
                 if (c.moveToFirst()) throw RestoreException(app.getString(R.string.backup_error_foreign_key, c.getString(0)))
             }
         }
+    }
+
+    /**
+     * databaseResetRouteOutbounds: another device's ids name unrelated profiles here, except for [sameProfile].
+     * Raw routes do not run here and stay.
+     */
+    private fun resetRouteOutbounds(db: SupportSQLiteDatabase, bak: SQLiteDatabase, warnings: MutableList<String>) {
+        fun unrelated(id: Long) = id >= 0 && !sameProfile(db, bak, id)
+
+        val used = db.query("SELECT `outbound_id` FROM `$ROUTE_RULES` UNION SELECT `default_outbound_id` FROM `$ROUTE_PROFILES`")
+            .use { it.readTable(listOf("id")) }.rows.mapNotNull { sqlLong(it[0]) }
+        val reset = used.filter(::unrelated).joinToString(",")
+        db.execSQL("UPDATE `$ROUTE_PROFILES` SET `default_outbound_id` = ${OutboundIds.PROXY} WHERE `default_outbound_id` IN ($reset)")
+        // An endpoint's rule stays, because remote_rules counts places; its new id fits no profile.
+        db.execSQL(
+            "UPDATE `$ROUTE_RULES` SET `outbound_id` = CASE `type` WHEN ${RuleType.ENDPOINT_PREFERRED_BY.id} " +
+                "THEN ${DesktopSchema.INVALID_ID} ELSE ${OutboundIds.PROXY} END WHERE `outbound_id` IN ($reset)"
+        )
+        var changed = reset.isNotEmpty()
+        for (column in listOf("endpoint_profile_ids", "inner_hop_endpoint_ids")) {
+            val lists = db.query("SELECT `id`, `$column` FROM `$ROUTE_PROFILES`").use { it.readTable(listOf("id", column)) }
+            for ((route, text) in lists.rows) {
+                val ids = (JsonInput.parseValue(text.toString()) as? JsonArray ?: continue).map { JsonValues.toInteger(it) }
+                val kept = ids.filterNot(::unrelated)
+                if (kept.size == ids.size) continue
+                db.execSQL("UPDATE `$ROUTE_PROFILES` SET `$column` = ? WHERE `id` = ?", arrayOf(ProxyGroup.pinnedToJson(kept), route))
+                changed = true
+            }
+        }
+        if (changed) warnings.add(app.getString(R.string.backup_warn_route_outbounds))
+    }
+
+    /** Whether [id] is the same profile in the backup and on this phone, a chain with the same hops. */
+    private fun sameProfile(db: SupportSQLiteDatabase, bak: SQLiteDatabase, id: Long): Boolean {
+        val columns = listOf("type", "outbound_json")
+        val (type, json) = sameRow(db, bak, PROFILES, columns, id) ?: return false
+        return type != "chain" || JsonInput.parseObject(json.toString()).array("list").all { hop ->
+            sameRow(db, bak, PROFILES, columns, JsonValues.toInteger(hop)) != null
+        }
+    }
+
+    /** Another device's scans, [restored] or left on this phone, name unrelated profiles too; the next start removes one without. */
+    private fun resetScanProfiles(db: SupportSQLiteDatabase, bak: SQLiteDatabase, restored: SqlTable?) {
+        val scans = restored
+            ?: db.query("SELECT `id`, `config_json` FROM `$IP_SCANS`").use { it.readTable(listOf("id", "config_json")) }
+        val (id, config) = listOf(scans.index("id"), scans.index("config_json"))
+        for (row in scans.rows) {
+            val settings = JsonInput.parseObject(row[config].toString())
+            val resolver = settings.obj("resolver")
+            val profile = resolver.integer("profileId")
+            if (!resolver.contains("profileId") || profile < 0 || sameProfile(db, bak, profile)) continue
+            resolver["profileId"] = -1L
+            row[config] = settings.toCompact()
+            if (restored == null) db.execSQL("UPDATE `$IP_SCANS` SET `config_json` = ? WHERE `id` = ?", arrayOf(row[config], row[id]))
+        }
+    }
+
+    /** Another device's list ids name unrelated IP lists here, unless name and source agree: `{}` dials the own address. */
+    private fun resetListSources(db: SupportSQLiteDatabase, bak: SQLiteDatabase, warnings: MutableList<String>) {
+        val columns = listOf("name", "role", "source_kind", "source")
+        fun unrelated(id: Long) = sameRow(db, bak, IP_LISTS, columns, id) == null
+
+        val stored = db.query("SELECT DISTINCT `endpoint_json` FROM `$PROFILES`").use { it.readTable(listOf("json")) }.rows
+        val sources = stored.map { it[0].toString() }.filter { text ->
+            val source = EndpointSource.fromJsonText(text)
+            source.mode == EndpointSource.Mode.IpList && unrelated(source.ipListId)
+        }
+        for (text in sources) db.execSQL("UPDATE `$PROFILES` SET `endpoint_json` = '{}' WHERE `endpoint_json` = ?", arrayOf<Any?>(text))
+        var changed = sources.isNotEmpty()
+        // A DNS tunnel may take its resolvers from a list.
+        val tunnels = db.query(
+            "SELECT `id`, `outbound_json` FROM `$PROFILES` " +
+                "WHERE `outbound_json` LIKE '%\"resolver_list\"%' OR `outbound_json` LIKE '%\"xdnsResolverList\"%'"
+        ).use { it.readTable(listOf("id", "json")) }.rows
+        for ((id, text) in tunnels) {
+            val outbound = JsonInput.parseObject(text.toString())
+            val lists = listOf(outbound to "resolver_list", outbound.obj("streamSettings") to "xdnsResolverList")
+                .filter { (json, key) -> json.contains(key) && unrelated(json.integer(key)) }
+            if (lists.isEmpty()) continue
+            for ((json, key) in lists) json.remove(key)
+            db.execSQL("UPDATE `$PROFILES` SET `outbound_json` = ? WHERE `id` = ?", arrayOf(outbound.toCompact(), id))
+            changed = true
+        }
+        if (changed) warnings.add(app.getString(R.string.backup_warn_list_sources))
+    }
+
+    /** The [columns] of row [id] when the backup and this phone have it with the same values in them. */
+    private fun sameRow(
+        db: SupportSQLiteDatabase, bak: SQLiteDatabase, table: String, columns: List<String>, id: Long,
+    ): Array<Any?>? {
+        if (!bak.tableColumns(table).map { it.name }.containsAll(columns)) return null
+        val sql = "SELECT ${quoted(columns)} FROM `$table` WHERE `id` = $id"
+        val theirs = bak.rawQuery(sql, null).use { it.readTable(columns).rows.firstOrNull() } ?: return null
+        return db.query(sql).use { it.readTable(columns).rows.firstOrNull() }?.takeIf { it.contentEquals(theirs) }
     }
 
     private fun insertRows(db: SupportSQLiteDatabase, table: String, data: SqlTable) {
@@ -542,22 +647,21 @@ object BackupRestore {
     }
 
     /**
-     * R10 §8.3: every restore keeps this phone's device-local and [SettingsRegistry.RESTORE_KEPT_KEYS] rows and the
-     * selection ids of the tables it leaves ([keptSelection]). An Android backup replaces every other row; a desktop
-     * backup replaces the desktop rows but the Host ones and keeps this phone's Android-only rows (adopting only those
-     * the phone lacks). Unknown and desktop-only keys are stored as they are so they go back to the desktop, but
+     * R10 §8.3: the scope of a key says what a restore does with it ([Scope]), and the selection ids of the tables it
+     * leaves stay ([keptSelection]). Unknown and desktop-only keys are stored as they are so they go back to the desktop, but
      * exit_through migrates as on load ([DataStore.migrateLegacyExit]), the retired exit rows go, and the restored rows
      * and markers go through [DataStore.migrateSettings].
      */
     private fun applySettings(
         db: SupportSQLiteDatabase,
         staged: Staged,
-        choice: Choice,
+        choice: ThrBackup.Parts,
         fromAndroid: Boolean,
     ) {
-        val local = SettingsRegistry.DEVICE_LOCAL_KEYS + SettingsRegistry.RESTORE_KEPT_KEYS + keptSelection(choice) +
-            (if (fromAndroid) emptySet<String>() else SettingsRegistry.HOST_KEYS)
-        val kept = if (fromAndroid) local else local + SettingsRegistry.ANDROID_KEYS
+        val phone = if (fromAndroid) emptySet() else SettingsRegistry.keys(Scope.Phone)
+        val local = SettingsRegistry.keys(Scope.Device, Scope.Kept) + keptSelection(choice) +
+            (if (fromAndroid) emptySet() else SettingsRegistry.keys(Scope.Host))
+        val kept = local + phone
         db.execSQL(
             "DELETE FROM `$SETTINGS` WHERE `key` NOT IN (${kept.joinToString(",") { "?" }})",
             kept.toTypedArray<Any?>()
@@ -566,7 +670,7 @@ object BackupRestore {
             db.compileStatement("INSERT OR IGNORE INTO `$SETTINGS` (`key`, `value`) VALUES (?, ?)").use { ignore ->
                 for ((key, value) in staged.settings.orEmpty()) {
                     if (key in local) continue
-                    val statement = if (!fromAndroid && key in SettingsRegistry.ANDROID_KEYS) ignore else replace
+                    val statement = if (key in phone) ignore else replace
                     statement.clearBindings()
                     statement.bindString(1, key)
                     statement.bindString(2, value)
@@ -598,10 +702,10 @@ object BackupRestore {
     }
 
     /** Database.cpp:548-555: a selection whose table stays keeps this phone's id; the backup's would name an unrelated row. */
-    private fun keptSelection(choice: Choice): Set<String> = buildSet {
+    private fun keptSelection(choice: ThrBackup.Parts): Set<String> = buildSet {
         if (!choice.profiles) {
-            addAll(listOf(SettingsRegistry.CURRENT_GROUP.key, Key.PROFILE_ID, Key.PROFILE_CURRENT, REMEMBER_ID))
-            add(Key.NETWORK_ACTIONS)
+            addAll(listOf(SettingsRegistry.CURRENT_GROUP.key, SettingsRegistry.PROFILE_ID.key, REMEMBER_ID))
+            addAll(listOf(SettingsRegistry.PROFILE_CURRENT.key, SettingsRegistry.NETWORK_ACTIONS.key))
         }
         if (!choice.routes) add(SettingsRegistry.CURRENT_ROUTE_ID.key)
     }
@@ -616,7 +720,7 @@ object BackupRestore {
      */
     private fun fixSelection(
         db: SupportSQLiteDatabase,
-        choice: Choice,
+        choice: ThrBackup.Parts,
         staged: Staged,
         fromAndroid: Boolean,
         lanWasOn: Boolean,
@@ -640,16 +744,18 @@ object BackupRestore {
             val profiles = ids("SELECT `id` FROM `$PROFILES`").toHashSet()
             // A desktop backup keeps this phone's Android-only selection, which its profiles replace just the same.
             val staleProfile = stale || choice.profiles && !fromAndroid
-            for (selection in listOf(Key.PROFILE_ID, Key.PROFILE_CURRENT)) {
+            for (selection in listOf(SettingsRegistry.PROFILE_ID.key, SettingsRegistry.PROFILE_CURRENT.key)) {
                 val selected = id(selection) ?: continue
                 if (selected > 0L && (staleProfile || selected !in profiles)) writeSetting(db, selection, null)
             }
-            if (staleProfile) readSetting(db, Key.NETWORK_ACTIONS)?.let {
-                writeSetting(db, Key.NETWORK_ACTIONS, NetworkActions.withoutProfiles(it))
+            if (staleProfile) readSetting(db, SettingsRegistry.NETWORK_ACTIONS.key)?.let {
+                writeSetting(db, SettingsRegistry.NETWORK_ACTIONS.key, NetworkActions.withoutProfiles(it))
             }
             if (choice.profiles) {
-                val memory = listOf(Key.NETWORK_ACTIONS_OWN, Key.NETWORK_ACTIONS_SEEN, Key.NETWORK_ACTIONS_HOLD)
-                for (key in memory) writeSetting(db, key, null)
+                val memory = listOf(
+                    SettingsRegistry.NETWORK_ACTIONS_OWN, SettingsRegistry.NETWORK_ACTIONS_SEEN, SettingsRegistry.NETWORK_ACTIONS_HOLD,
+                )
+                for (setting in memory) writeSetting(db, setting.key, null)
             }
             val rememberId = id(REMEMBER_ID)
             if (rememberId != null && rememberId >= 0L && (stale || rememberId !in profiles)) {
@@ -659,8 +765,8 @@ object BackupRestore {
             if (choice.settings && choice.profiles && !fromAndroid) {
                 val remember = staged.settings?.get(REMEMBER_ID)?.trim()?.toLongOrNull()?.takeIf { it in profiles }
                 if (remember != null) {
-                    writeSetting(db, Key.PROFILE_ID, remember.toString())
-                    writeSetting(db, Key.PROFILE_CURRENT, remember.toString())
+                    writeSetting(db, SettingsRegistry.PROFILE_ID.key, remember.toString())
+                    writeSetting(db, SettingsRegistry.PROFILE_CURRENT.key, remember.toString())
                 }
             }
         }

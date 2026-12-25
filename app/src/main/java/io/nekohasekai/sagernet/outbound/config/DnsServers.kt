@@ -32,19 +32,6 @@ internal fun echResolverServer(tag: String, resolver: String, forTest: Boolean):
         it["domain_resolver"] = Tags.DNS_LOCAL
     }
 
-/** addEchResolverServers (generate_dns.cpp): for a DNS section written before the chains, the dns-ech servers it lacks. */
-internal fun addEchResolverServers(state: BuildState) {
-    if (state.echResolvers.isEmpty() || !state.coreConfig.contains("dns")) return
-    val dns = state.coreConfig.obj("dns")
-    val servers = dns.array("servers")
-    val present = servers.mapTo(HashSet<String>()) { (it as? JsonObject)?.string("tag").orEmpty() }
-    for ((tag, resolver) in state.echResolvers) {
-        if (tag !in present) servers.add(echResolverServer(tag, resolver, state.forTest))
-    }
-    dns["servers"] = servers
-    state.coreConfig["dns"] = dns
-}
-
 /** DnsAddress (generate.h): [port] 0 means the type's default; [iface] is empty for dhcp://auto. */
 class DnsAddress(
     @JvmField val type: String,

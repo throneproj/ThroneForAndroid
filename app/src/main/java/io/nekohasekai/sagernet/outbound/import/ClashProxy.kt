@@ -32,6 +32,9 @@ class ClashProxy @JvmOverloads constructor(@JvmField val node: JsonObject, priva
     /** The `type` field lower-cased (the desktop matches it verbatim; the Android importer is case-insensitive). */
     val type: String get() = string("type").lowercase()
 
+    /** The `network` field lower-cased; empty when the node names none, which mihomo and Xray take as plain tcp. */
+    val network: String get() = string("network").lowercase()
+
     /**
      * clashFind: the key as the document writes it, the exact one, else the first (in fkYAML's sorted order) that
      * differs only in what the decoder ignores; null when there is none.
@@ -62,13 +65,16 @@ class ClashProxy @JvmOverloads constructor(@JvmField val node: JsonObject, priva
     fun string(key: String): String = scalarText(value(key)) ?: ""
 
     /** load_opt<MyBool>. */
-    fun bool(key: String): Boolean {
-        val spelling = keyOf(key) ?: return false
+    fun bool(key: String): Boolean = optionalBool(key) ?: false
+
+    /** Null when absent, null or, with a report, mistyped. */
+    private fun optionalBool(key: String): Boolean? {
+        val spelling = keyOf(key) ?: return null
         val value = node[spelling]
-        if (value == null || value === JsonNull) return false
+        if (value == null || value === JsonNull) return null
         readBool(value)?.let { return it }
         if (ParseDiag.active()) ParseDiag.warn(spelling, vtr(R.string.validation_clash_expected_bool), nodeText(value))
-        return false
+        return null
     }
 
     /** load_opt<MyInt>. */
@@ -82,14 +88,10 @@ class ClashProxy @JvmOverloads constructor(@JvmField val node: JsonObject, priva
     }
 
     /**
-     * Proxies::has_udp: `udp` holds a valid value. mihomo's default, off, passes the proxy's UDP on to later rules,
-     * which sing-box cannot do, so only an explicit false turns UDP off.
+     * Proxies::TcpOnly: mihomo's default for `udp`, off, passes the proxy's UDP on to later rules, which sing-box cannot
+     * do, so only an explicit false turns UDP off.
      */
-    val hasUdp: Boolean
-        get() {
-            val value = value("udp")
-            return value != null && value !== JsonNull && readBool(value) != null
-        }
+    val tcpOnly: Boolean by lazy(LazyThreadSafetyMode.NONE) { optionalBool("udp") == false }
 
     /** A string or a sequence of strings (alpn, host-key, h2 host ...); scalars of other types are stringified. */
     fun strings(key: String): List<String> {
@@ -147,18 +149,18 @@ class ClashProxy @JvmOverloads constructor(@JvmField val node: JsonObject, priva
         return out
     }
 
-    /** clashTlsWrapper: mihomo wraps TLS only when one of [texts], or [number], is set; another non-null value fails its decode. */
-    private fun tlsWrapper(key: String, texts: List<String>, number: String? = null): Boolean {
+    /** clashTlsWrapper: mihomo wraps TLS only when a text of the block, or ShadowTLS's version, is set; another non-null value fails its decode. */
+    fun tlsWrapper(key: String): Boolean {
         val opts = value(key)
         if (opts == null || opts === JsonNull) return false
         if (opts !is JsonObject) return true
         val view = ClashProxy(opts, match)
-        for (field in texts) {
+        for (field in TLS_WRAPPER_TEXTS.getValue(key)) {
             val value = view.value(field)
             if (value != null && value !== JsonNull && (scalarText(value)?.isNotEmpty() != false)) return true
         }
-        if (number == null) return false
-        val value = view.value(number)
+        if (key != "shadow-tls-opts") return false
+        val value = view.value("version")
         return value != null && value !== JsonNull && readInt(value).let { it == null || it != 0 }
     }
 
@@ -168,7 +170,7 @@ class ClashProxy @JvmOverloads constructor(@JvmField val node: JsonObject, priva
      * [protocol] is the name shown in the message ("VLESS", "Trojan" ...).
      */
     fun reportTlsWrapper(protocol: String): Boolean {
-        if (tlsWrapper("shadow-tls-opts", SHADOW_TLS_TEXTS, "version")) {
+        if (tlsWrapper("shadow-tls-opts")) {
             ParseDiag.error("shadow-tls-opts", vtr(R.string.validation_clash_shadowtls_chain, protocol))
             return true
         }
@@ -176,29 +178,31 @@ class ClashProxy @JvmOverloads constructor(@JvmField val node: JsonObject, priva
             ParseDiag.error(field, vtr(R.string.validation_clash_tls_wrapper, protocol, wrapper))
             return true
         }
-        if (tlsWrapper("restls-opts", RESTLS_TEXTS)) return refuse("restls-opts", "Restls")
-        if (tlsWrapper("jls-opts", JLS_TEXTS)) return refuse("jls-opts", "JLS")
-        if (type == "vmess" && tlsWrapper("tlsmirror-opts", TLSMIRROR_TEXTS)) return refuse("tlsmirror-opts", "TLSMirror")
+        if (tlsWrapper("restls-opts")) return refuse("restls-opts", "Restls")
+        if (tlsWrapper("jls-opts")) return refuse("jls-opts", "JLS")
+        if (type == "vmess" && tlsWrapper("tlsmirror-opts")) return refuse("tlsmirror-opts", "TLSMirror")
         if (type == "trojan" && obj("ss-opts").bool("enabled")) return refuse("ss-opts", "Shadowsocks")
-        if (string("network") == "xhttp") {
+        if (network == "xhttp") {
             // mihomo reads a null download-settings as none.
             val opts = obj("xhttp-opts")
             if (opts.present("download-settings")) {
                 val download = opts.obj("download-settings")
                 val field = "xhttp-opts.download-settings"
-                if (download.tlsWrapper("shadow-tls-opts", SHADOW_TLS_TEXTS, "version")) return refuse(field, "ShadowTLS")
-                if (download.tlsWrapper("restls-opts", RESTLS_TEXTS)) return refuse(field, "Restls")
-                if (download.tlsWrapper("jls-opts", JLS_TEXTS)) return refuse(field, "JLS")
+                if (download.tlsWrapper("shadow-tls-opts")) return refuse(field, "ShadowTLS")
+                if (download.tlsWrapper("restls-opts")) return refuse(field, "Restls")
+                if (download.tlsWrapper("jls-opts")) return refuse(field, "JLS")
             }
         }
         return false
     }
 
     companion object {
-        private val SHADOW_TLS_TEXTS = listOf("password")
-        private val RESTLS_TEXTS = listOf("password", "version-hint", "restls-script")
-        private val JLS_TEXTS = listOf("username", "password")
-        private val TLSMIRROR_TEXTS = listOf("primary-key")
+        private val TLS_WRAPPER_TEXTS = mapOf(
+            "shadow-tls-opts" to listOf("password"),
+            "restls-opts" to listOf("password", "version-hint", "restls-script"),
+            "jls-opts" to listOf("username", "password"),
+            "tlsmirror-opts" to listOf("primary-key"),
+        )
 
         /** ProxyName (clash.cpp): a proxies entry's name as Proxies::name reads it; "" when there is none. */
         @JvmStatic

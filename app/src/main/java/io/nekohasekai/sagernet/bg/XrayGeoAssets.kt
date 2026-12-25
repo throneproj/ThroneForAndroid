@@ -7,11 +7,12 @@ import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.SettingsRegistry
 import io.nekohasekai.sagernet.ktx.Logs
+import io.nekohasekai.sagernet.ktx.RequestRoute
 import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.ktx.appHttpClient
-import io.nekohasekai.sagernet.ktx.appRequestsViaProxy
 import io.nekohasekai.sagernet.ktx.appUserAgent
 import io.nekohasekai.sagernet.ktx.readableMessage
+import io.nekohasekai.sagernet.ktx.requestRoute
 import io.nekohasekai.sagernet.ktx.serviceConnected
 import io.nekohasekai.sagernet.outbound.json.JsonArray
 import io.nekohasekai.sagernet.outbound.json.JsonInput
@@ -29,7 +30,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Request
-import okhttp3.Response
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -124,7 +124,9 @@ object XrayGeoAssets {
 
     fun isValidUrl(url: String): Boolean = url.toHttpUrlOrNull() != null
 
-    fun isGeoError(error: String): Boolean = error.contains(GEOIP) || error.contains(GEOSITE)
+    /** Whether the core refused [xrayConfig] with [error] because of a data file. */
+    fun isGeoError(error: String, xrayConfig: String): Boolean =
+        error.contains(GEOIP) || error.contains(GEOSITE) || missing(needed(listOf(xrayConfig))).any { error.contains(it) }
 
     /**
      * The data files [xrayConfigs] read: every string, and every object key (`dns.hosts`), that is a geodata rule
@@ -143,7 +145,8 @@ object XrayGeoAssets {
 
     private fun collect(value: Any?, files: MutableSet<String>) {
         when (value) {
-            is String -> assetOf(value)?.let(files::add)
+            // Xray's StringList also takes the rules as one text.
+            is String -> value.split(',').forEach { assetOf(it)?.let(files::add) }
             is JsonObject -> for ((key, child) in value) {
                 assetOf(key)?.let(files::add)
                 collect(child, files)
@@ -174,7 +177,7 @@ object XrayGeoAssets {
         for (name in files) {
             if (installed(name)) continue
             try {
-                download(name, force = false, abort = abort, onProgress = onProgress)
+                download(name, abort = abort, onProgress = onProgress)
             } catch (e: DownloadException) {
                 failures[name] = e.readableMessage
             }
@@ -184,13 +187,13 @@ object XrayGeoAssets {
 
     /**
      * Downloads [name] from its source into place (a temp file of this process, then a rename), unless another caller
-     * of this process fetched it meanwhile and [force] is off. Through the running profile when [viaProxy] (by default
-     * when a core runs connected and app requests use the proxy), direct otherwise. Throws [DownloadException].
+     * of this process fetched it meanwhile. A [manual] download fetches it anyway, through the running profile whatever
+     * Use proxy says: with an allow list this app is outside its own VPN, and direct is what failed. The others go
+     * direct while no profile runs, since a start waits for them. Throws [DownloadException].
      */
     suspend fun download(
         name: String,
-        force: Boolean = false,
-        viaProxy: Boolean = appRequestsViaProxy() && serviceConnected(),
+        manual: Boolean = false,
         abort: () -> Boolean = { false },
         onProgress: (suspend (Progress) -> Unit)? = null,
     ): Unit = withContext(Dispatchers.IO) {
@@ -198,11 +201,15 @@ object XrayGeoAssets {
             throw DownloadException(app.getString(R.string.xray_geo_not_downloadable, name), fetchable = false)
         }
         locks.computeIfAbsent(name) { Mutex() }.withLock {
-            if (!force && installed(name)) return@withContext
+            if (!manual && installed(name)) return@withContext
             val url = urlOf(name)
             Logs.i("Downloading Xray geo asset $name from $url")
             try {
-                fetch(name, url, viaProxy, abort, onProgress)
+                val connected = serviceConnected()
+                val route = if (manual || connected) requestRoute(useProxy = manual && connected) else RequestRoute.DIRECT
+                // The last core's tunnel would swallow it.
+                if (route == RequestRoute.DIRECT) KillSwitch.holder?.settleBlock()
+                fetch(name, url, route, abort, onProgress)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -218,7 +225,7 @@ object XrayGeoAssets {
     private suspend fun fetch(
         name: String,
         url: String,
-        viaProxy: Boolean,
+        route: RequestRoute,
         abort: () -> Boolean,
         onProgress: (suspend (Progress) -> Unit)?,
     ): Unit = coroutineScope {
@@ -226,7 +233,7 @@ object XrayGeoAssets {
         // Per process: the settings screen and :bg may fetch the same file at once, each renames a complete copy.
         val temp = File(target.parentFile, "$name.${Process.myPid()}.tmp")
         sweepStaleTemps(name, temp)
-        val client = appHttpClient(viaProxy = viaProxy, timeoutSeconds = TIMEOUT_SECONDS)
+        val client = appHttpClient(route, TIMEOUT_SECONDS)
         val call = client.newCall(Request.Builder().url(url).header("User-Agent", appUserAgent()).build())
         // A blocking read ignores coroutine cancellation; cancelling the call ends it.
         val watcher = launch(start = CoroutineStart.UNDISPATCHED) {
@@ -238,7 +245,6 @@ object XrayGeoAssets {
         }
         try {
             call.execute().use { response ->
-                if (downgraded(response)) throw IOException(app.getString(R.string.subs_insecure_redirect))
                 if (!response.isSuccessful) throw IOException(app.getString(R.string.xray_geo_http_status, response.code))
                 val body = response.body ?: throw IOException(app.getString(R.string.xray_geo_empty_response))
                 val total = body.contentLength()
@@ -268,16 +274,6 @@ object XrayGeoAssets {
         } finally {
             watcher.cancel()
             temp.delete()
-        }
-    }
-
-    /** NoLessSafeRedirectPolicy (HTTPRequestHelper.cpp:124): a redirect chain must never leave https for http. */
-    private fun downgraded(response: Response): Boolean {
-        var hop = response
-        while (true) {
-            val prior = hop.priorResponse ?: return false
-            if (prior.request.url.isHttps && !hop.request.url.isHttps) return true
-            hop = prior
         }
     }
 

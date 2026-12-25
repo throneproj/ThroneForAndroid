@@ -9,16 +9,16 @@ import io.nekohasekai.sagernet.outbound.QtStrings
 import io.nekohasekai.sagernet.outbound.common.Tls
 import io.nekohasekai.sagernet.outbound.json.JsonObject
 import io.nekohasekai.sagernet.outbound.json.JsonValues
-import io.nekohasekai.sagernet.outbound.link.Base64Strict
 import io.nekohasekai.sagernet.outbound.link.LinkBuilder
 import io.nekohasekai.sagernet.outbound.link.LinkCodec
 import io.nekohasekai.sagernet.outbound.link.LinkParser
+import io.nekohasekai.sagernet.outbound.link.readLinkSecurity
 import io.nekohasekai.sagernet.validation.Issue
 import io.nekohasekai.sagernet.validation.ParseDiag
 import io.nekohasekai.sagernet.validation.Severity
 import io.nekohasekai.sagernet.validation.Validation
-import io.nekohasekai.sagernet.validation.acceptOptional
 import io.nekohasekai.sagernet.validation.addIssue
+import io.nekohasekai.sagernet.validation.readChecked
 import io.nekohasekai.sagernet.validation.vtr
 
 /** The Checks of http.h. */
@@ -73,16 +73,9 @@ class Http : Outbound("http") {
         if (!url.isValid) return false
         val q = url.query
         super.parseFromLink(url)
-        username = url.userName
-        password = url.password
-        // v2rayN base64s "user:pass" into the username; a plain name like "user" is valid base64 too
-        if (password.isEmpty() && username.isNotEmpty()) {
-            val decoded = Base64Strict.decodeToString(username)
-            if (decoded.contains(':')) {
-                username = QtStrings.substrBefore(decoded, ":")
-                password = QtStrings.substrAfter(decoded, ":")
-            }
-        }
+        val (linkUser, linkPassword) = url.base64UserInfoPair()
+        username = linkUser
+        password = linkPassword
         // some providers set only the password (http://:token@host); the username must equal it
         if (username.isEmpty() && password.isNotEmpty()) username = password
         if (q.has("path")) path = q.valueFully("path")
@@ -95,7 +88,7 @@ class Http : Outbound("http") {
                 headers = ArrayList()
             }
         }
-        if (url.scheme == "https" || q.valueFully("security") == "tls") {
+        if (url.scheme == "https" || readLinkSecurity(q).enablesTls) {
             tls.parseFromLink(url)
             tls.enabled = true
         }
@@ -111,7 +104,7 @@ class Http : Outbound("http") {
         username = proxy.string("username")
         password = proxy.string("password")
         for ((key, value) in proxy.stringMap("headers")) headers.addAll(listOf(key, value))
-        tls.parseFromClash(node, clashTlsOn(proxy))
+        tls.parseFromClash(proxy, clashTlsOn(proxy))
         return true
     }
 
@@ -123,16 +116,10 @@ class Http : Outbound("http") {
         if (obj.contains("password")) password = obj.string("password")
         if (obj.contains("path")) path = obj.string("path")
         if (obj.contains("headers") && obj.isObject("headers")) headers = JsonValues.objectToPairList(obj.obj("headers"))
-        if (obj.contains("version")) {
-            val value = obj.int("version")
-            val text = value.toString()
-            if (!ParseDiag.active() || acceptOptional("version", Validation.oneOf(text, HttpChecks.VERSIONS), text)) version = value
-        }
+        version = readChecked(obj, "version", version) { Validation.oneOf(it, HttpChecks.VERSIONS) }
         if (obj.contains("disable_version_fallback")) disable_version_fallback = obj.bool("disable_version_fallback")
-        if (obj.contains("connection_rotation_interval")) {
-            val value = obj.string("connection_rotation_interval").trim()
-            val problem = HttpChecks.connectionRotationInterval(value, version)
-            if (!ParseDiag.active() || acceptOptional("connection_rotation_interval", problem, value)) connection_rotation_interval = value
+        connection_rotation_interval = readChecked(obj, "connection_rotation_interval", connection_rotation_interval) {
+            HttpChecks.connectionRotationInterval(it, version)
         }
         if (obj.contains("tls")) tls.parseFromJson(obj.obj("tls"))
         return true

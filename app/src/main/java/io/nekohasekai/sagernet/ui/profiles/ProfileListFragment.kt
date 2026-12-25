@@ -244,7 +244,7 @@ class ProfileListFragment : Fragment(R.layout.layout_profile_list) {
         if (first == savedScroll) return
         savedScroll = first
         val gid = groupId
-        runOnDefaultDispatcher { GroupFields.update(gid) { it.scrollLastProfile = first } }
+        runOnDefaultDispatcher { GroupRepo.edit(gid) { it.scrollLastProfile = first } }
     }
 
     fun focusList() {

@@ -67,129 +67,7 @@
     </PreferenceCategory>
 
     <PreferenceCategory
-        app:key="tlsCategory"
-        app:title="@string/security_settings">
-        <EditTextPreference
-            app:icon="@drawable/ic_action_copyright"
-            app:key="tls.server_name"
-            app:title="@string/sni"
-            app:useSimpleSummaryProvider="true" />
-        <SwitchPreference
-            app:icon="@drawable/ic_baseline_fingerprint_24"
-            app:key="tls.disable_sni"
-            app:title="@string/tuic_disable_sni" />
-        <EditTextPreference
-            app:icon="@drawable/ic_baseline_legend_toggle_24"
-            app:key="tls.alpn"
-            app:title="@string/alpn"
-            app:dialogMessage="@string/one_per_line"
-            app:useSimpleSummaryProvider="true" />
-        <EditTextPreference
-            app:icon="@drawable/ic_baseline_timelapse_24"
-            app:key="tls.handshake_timeout"
-            app:title="@string/tls_handshake_timeout"
-            app:useSimpleSummaryProvider="true" />
-        <SwitchPreference
-            app:icon="@drawable/ic_notification_enhanced_encryption"
-            app:key="tls.insecure"
-            app:title="@string/allow_insecure"
-            app:summary="@string/allow_insecure_sum" />
-        <EditTextPreference
-            app:icon="@drawable/ic_baseline_vpn_key_24"
-            app:key="tls.certificate"
-            app:title="@string/certificates"
-            app:dialogMessage="@string/certificate_pem_hint"
-            app:useSimpleSummaryProvider="true" />
-        <EditTextPreference
-            app:icon="@drawable/ic_baseline_push_pin_24"
-            app:key="tls.certificate_sha256"
-            app:title="@string/certificate_sha256"
-            app:dialogMessage="@string/certificate_sha256_hint"
-            app:useSimpleSummaryProvider="true" />
-        <EditTextPreference
-            app:icon="@drawable/ic_baseline_push_pin_24"
-            app:key="tls.certificate_public_key_sha256"
-            app:title="@string/certificate_public_key_sha256"
-            app:dialogMessage="@string/one_per_line"
-            app:useSimpleSummaryProvider="true" />
-        <moe.matsuri.nb4a.ui.SimpleMenuPreference
-            app:icon="@drawable/ic_baseline_shuffle_24"
-            app:key="tls.fragment"
-            app:title="@string/tls_fragment"
-            app:entries="@array/tls_fragment_state_entries"
-            app:entryValues="@array/tls_fragment_state_values"
-            app:defaultValue="default"
-            app:useSimpleSummaryProvider="true" />
-        <EditTextPreference
-            app:icon="@drawable/ic_baseline_timelapse_24"
-            app:key="tls.fragment_fallback_delay"
-            app:title="@string/tls_fragment_fallback_delay"
-            app:useSimpleSummaryProvider="true" />
-        <moe.matsuri.nb4a.ui.SimpleMenuPreference
-            app:icon="@drawable/ic_baseline_tune_24"
-            app:key="tls.tls_tricks"
-            app:title="@string/tls_tricks"
-            app:entries="@array/tri_state_entry"
-            app:entryValues="@array/int_array_3"
-            app:defaultValue="0"
-            app:useSimpleSummaryProvider="true" />
-    </PreferenceCategory>
-
-    <PreferenceCategory
-        app:key="tlsCamouflageCategory"
-        app:title="@string/tls_camouflage_settings">
-        <moe.matsuri.nb4a.ui.SimpleMenuPreference
-            app:icon="@drawable/ic_baseline_fingerprint_24"
-            app:key="tls.utls.fingerPrint"
-            app:title="@string/utls_fingerprint"
-            app:entries="@array/utls_fingerprint_preset_entries"
-            app:entryValues="@array/utls_fingerprint_entry"
-            app:defaultValue=""
-            app:useSimpleSummaryProvider="true" />
-        <EditTextPreference
-            app:icon="@drawable/ic_baseline_lock_24"
-            app:key="tls.cipher_suites"
-            app:title="@string/cipher_suites"
-            app:dialogMessage="@string/cipher_suites_hint"
-            app:useSimpleSummaryProvider="true" />
-        <SwitchPreference
-            app:icon="@drawable/ic_baseline_security_24"
-            app:key="tls.reality.enabled"
-            app:title="@string/enable_reality" />
-        <EditTextPreference
-            app:icon="@drawable/ic_baseline_vpn_key_24"
-            app:key="tls.reality.public_key"
-            app:title="@string/reality_public_key"
-            app:useSimpleSummaryProvider="true" />
-        <EditTextPreference
-            app:icon="@drawable/ic_baseline_texture_24"
-            app:key="tls.reality.short_id"
-            app:title="@string/reality_short_id"
-            app:useSimpleSummaryProvider="true" />
-    </PreferenceCategory>
-
-    <PreferenceCategory
-        app:key="tlsEchCategory"
-        app:title="@string/ech_settings">
-        <SwitchPreference
-            app:icon="@drawable/ic_baseline_security_24"
-            app:key="tls.ech.enabled"
-            app:title="@string/enable_ech" />
-        <EditTextPreference
-            app:icon="@drawable/ic_baseline_nfc_24"
-            app:key="tls.ech.config"
-            app:title="@string/ech_config"
-            app:dialogMessage="@string/one_per_line"
-            app:useSimpleSummaryProvider="true" />
-        <EditTextPreference
-            app:icon="@drawable/ic_baseline_domain_24"
-            app:key="tls.ech.queryTarget"
-            app:title="@string/ech_query_server_name"
-            app:dialogMessage="@string/ech_query_target_hint"
-            app:useSimpleSummaryProvider="true" />
-    </PreferenceCategory>
-
-    <PreferenceCategory
+        app:order="100"
         app:title="@string/cag_advanced">
         <EditTextPreference
             app:icon="@drawable/baseline_public_24"
@@ -208,6 +86,7 @@
     </PreferenceCategory>
 
     <PreferenceCategory
+        app:order="101"
         app:title="@string/sstp_inner_tls">
         <EditTextPreference
             app:icon="@drawable/ic_action_copyright"
@@ -229,6 +108,7 @@
     <moe.matsuri.nb4a.ui.EditConfigPreference
         app:icon="@drawable/ic_baseline_layers_24"
         app:key="serverRawJson"
+        app:order="102"
         app:summary="@string/raw_json_summary"
         app:title="@string/raw_json" />
 

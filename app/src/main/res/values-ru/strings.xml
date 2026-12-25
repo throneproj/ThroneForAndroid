@@ -39,7 +39,6 @@
 <string name="auto_connect_summary">Включить прокси при запуске/обновлении приложения, если он был запущен до этого</string>
 <string name="auto_select_proxy_apps">Автоматический выбор прокси-приложений</string>
 <string name="auto_select_proxy_apps_message">Автоматический выбор прокси-приложений приведет к очистке текущего выбора.</string>
-<string name="backup">Бэкап</string>
 <string name="bypass_apps">Обход</string>
 <string name="cag_misc">Прочие настройки</string>
 <string name="cag_ws">Настройки WebSocket</string>
@@ -104,7 +103,6 @@
 <string name="hysteria_obfs">Обфускация пароля</string>
 <string name="hysteria_stream_receive_window">Окно приема потока QUIC</string>
 <string name="hysteria_upload_mbps">Максимальная скорость загрузки (в Мбит / с)</string>
-<string name="invalid_server">Неверное имя сервера</string>
 <string name="invert_selections">Инвертировать выбранное</string>
 <string name="license">Лицензия</string>
 <string name="lines">%d строк</string>
@@ -135,7 +133,6 @@
  
 Если придётся использовать данную функцию, попробуйте N=2, чтобы проверить, решит ли это проблему. Настоятельно не рекомендуется использовать более 4 соединений.</string>
 <string name="need_reload">Перезагрузите прокси-сервис, чтобы применить изменения</string>
-<string name="need_restart">Перезапустите приложение для применения изменений</string>
 <string name="network">Сеть</string>
 <string name="network_change_reset_connections">Сбросить исходящие соединения при изменении сети</string>
 <string name="night_mode">Ночной режим</string>
@@ -468,7 +465,6 @@
     <string name="autosel_list_separator">", "</string>
     <string name="autosel_max_rtt">Максимальная задержка</string>
     <string name="autosel_max_rtt_tip">Более медленные профили используются, только когда не работает ни один более быстрый.</string>
-    <string name="autosel_ms">%d мс</string>
     <string name="autosel_name_empty">Имя не может быть пустым.</string>
     <string name="autosel_name_filter">Только совпадающие имена</string>
     <string name="autosel_name_filter_empty">Все профили в группе</string>
@@ -539,6 +535,7 @@
     <string name="autosel_skip_tailscale">профиль Tailscale</string>
     <string name="autosel_skip_unsupported">тип, недоступный в этой сборке</string>
     <string name="autosel_skip_xray_chained">полную конфигурацию Xray нельзя сочетать с прокси группы</string>
+    <string name="autosel_skip_direct_chained">профиль прямого соединения за другим прокси</string>
     <string name="autosel_state_cooldown">Пауза</string>
     <string name="autosel_state_dead">Отказ</string>
     <string name="autosel_state_degraded">Нестабильно</string>
@@ -609,6 +606,8 @@
     <string name="backup_warn_orphan_rules">Пропущено %d правил отсутствующих маршрутизирующих профилей.</string>
     <string name="backup_warn_orphan_tabs">Удалено %d позиций вкладок без группы.</string>
     <string name="backup_warn_raw_routes">%d необработанных маршрутизирующих профилей из Throne desktop сохранены только для чтения; Android не может их использовать.</string>
+    <string name="backup_warn_route_outbounds">Резервная копия с другого устройства: правила маршрутизации, указывавшие на профили, которые на двух устройствах не совпадают, теперь используют прокси, а такие конечные точки удалены.</string>
+    <string name="backup_warn_list_sources">Профили, список IP которых на двух устройствах не совпадает, больше его не используют.</string>
     <string name="backup_warn_rows_skipped">Пропущено %1$d недопустимых строк из %2$s.</string>
     <string name="backup_warn_unlisted_profiles">%d профилей, отсутствовавших в списке группы, добавлены в конец.</string>
     <string name="backup_warn_untabbed_groups">%d групп без позиции вкладки добавлены в конец.</string>
@@ -657,6 +656,7 @@
     <string name="choose_file">Выбрать файл</string>
     <string name="pem_no_certificate">В этом файле нет сертификата.</string>
     <string name="pem_no_private_key">В этом файле нет закрытого ключа.</string>
+    <string name="pem_no_openvpn_key">В этом файле нет ключа OpenVPN.</string>
     <string name="certificate_public_key_sha256">Открытый ключ сертификата SHA256</string>
     <string name="channel_warnings">Предупреждения</string>
     <string name="clash_api_secret">Секрет</string>
@@ -752,7 +752,6 @@
     <string name="grp_allow_stopping_active_profile_tip">Иначе обновление никогда не удаляет запущенный профиль</string>
     <string name="grp_auto_clear_unavailable">Автоочистка недоступных профилей</string>
     <string name="grp_auto_update">Автообновление</string>
-    <string name="grp_change_of">Изменения: %1$s</string>
     <string name="grp_clear_profiles">Очистить профили</string>
     <string name="grp_common">Общие</string>
     <string name="grp_copied">Скопировано</string>
@@ -768,7 +767,6 @@
     <string name="grp_how_to_update">%1$s\nКак обновить?</string>
     <string name="grp_hwid">HWID</string>
     <string name="grp_import_http_proxy">Импорт профиля HTTP-прокси</string>
-    <string name="grp_imported_count">Импортировано профилей: %1$d</string>
     <string name="grp_keep_default_state">Оставить по умолчанию (%1$s)</string>
     <string name="grp_keep_working">Сохранять рабочие профили</string>
     <string name="grp_keep_working_tip">Профили с успешным последним тестом сохраняются, даже если подписка их больше не содержит.</string>
@@ -789,10 +787,8 @@
     <string name="grp_name">Имя</string>
     <string name="grp_new_group">Новая группа</string>
     <string name="grp_no_auto_selector">Автовыбор сам переключает серверы, поэтому не может занимать фиксированную фронтовую/посадочную позицию.</string>
-    <string name="grp_no_subscription_url">В ссылке не оказалось URL подписки.</string>
     <string name="grp_none">Нет</string>
     <string name="grp_not_available">Н/Д</string>
-    <string name="grp_nothing">Ничего</string>
     <string name="grp_os">ОС</string>
     <string name="grp_os_version">Версия ОС</string>
     <string name="grp_remove_duplicates">Удалить дублирующиеся профили</string>
@@ -801,7 +797,6 @@
     <string name="grp_remove_invalid_tip">Профили, отклонённые ядром. Пропускаются, когда ядро недоступно.</string>
     <string name="grp_remove_unavailable">Удалить недоступные профили</string>
     <string name="grp_request">Запрос</string>
-    <string name="grp_running_kept">Работающий профиль сохранён.</string>
     <string name="grp_send_hwid">Отправлять HWID</string>
     <string name="grp_settings_subscription">Подписка</string>
     <string name="grp_settings_user_agent">UserAgent</string>
@@ -966,6 +961,7 @@
     <string name="openconnect_flavor">Вариант</string>
     <string name="openconnect_server_path">Путь сервера</string>
     <string name="openvpn_ca_certificate">Сертификат CA</string>
+    <string name="openvpn_control_wrap_key">Ключ обёртки управляющего канала</string>
     <string name="openvpn_static_challenge">Статический запрос</string>
     <string name="outbound_domain_strategy">Стратегия доменов по умолчанию</string>
     <string name="picker_add_package">Добавить имя пакета…</string>
@@ -997,8 +993,7 @@
     <string name="profile_row_ip">IP %s</string>
     <string name="profile_row_traffic">Отдано %1$s, получено %2$s</string>
     <string name="profile_row_upload">Отправка %s</string>
-    <string name="profiles_copy_links">Копировать ссылки</string>
-    <string name="qr_too_large">Ссылки не помещаются в один QR-код.</string>
+    <string name="qr_too_large">Слишком длинно для одного QR-кода.</string>
     <string name="profiles_delete_failed">Не удалось удалить профили.</string>
     <string name="profiles_empty">В этой группе нет профилей</string>
     <string name="profiles_empty_hint">Используйте кнопку «Добавить профиль» на панели инструментов, чтобы импортировать из буфера обмена, файла или QR-кода либо создать новый. Скопированный URL подписки тоже можно добавить как подписку.</string>
@@ -1123,7 +1118,7 @@
     <string name="route_options">Другие параметры</string>
     <string name="route_profile_add_rule">Добавить правило</string>
     <string name="route_profile_auto_update">Автообновление</string>
-    <string name="route_profile_auto_update_sum">При автообновлении удалённых профилей снова загружать этот профиль по URL. Локальные правки перезаписываются при каждом обновлении.</string>
+    <string name="route_profile_auto_update_sum">При автообновлении удалённых профилей снова загружать этот профиль по URL.</string>
     <string name="route_profile_current">Текущий маршрутизирующий профиль</string>
     <string name="route_profile_default_outbound">Исходящий по умолчанию</string>
     <string name="route_profile_fetch">Загрузить сейчас</string>
@@ -1176,7 +1171,6 @@
     <string name="route_rule_domain_suffix_hint">По одному суффиксу в строке; google.com совпадает с google.com и его поддоменами</string>
     <string name="route_rule_inbound">Входящий</string>
     <string name="route_rule_inbound_hint">По одному тегу входящего в строке</string>
-    <string name="route_rule_invalid_title">Недопустимое правило</string>
     <string name="route_rule_invert">Инвертировать</string>
     <string name="route_rule_invert_sum">Совпадать с соединениями, которым условия не соответствуют</string>
     <string name="route_rule_ip_cidr">IP CIDR</string>
@@ -1220,7 +1214,6 @@
     <string name="route_rule_source_port_range">Диапазон портов источника</string>
     <string name="route_rule_strategy">Стратегия разрешения</string>
     <string name="route_rule_title">Маршрутное правило</string>
-    <string name="route_rule_unknown_rule_sets">Неизвестные наборы правил: %s\n\nВыберите имена из списка наборов правил или укажите URL файла .srs или .json.</string>
     <string name="route_rule_unset">Не задано</string>
     <string name="route_rule_wifi_bssid">Wi-Fi BSSID</string>
     <string name="route_rule_gateway_mac">MAC шлюза</string>
@@ -1321,7 +1314,6 @@
     <string name="resolve_domain_failed">Не удалось разрешить %1$s: %2$s</string>
     <string name="resolve_domains_failed">Не удалось разрешить домены: %1$s</string>
     <string name="subs_response_too_large">Ответ больше %1$d МБ</string>
-    <string name="subs_running_kept">Работающий профиль сохранён.</string>
     <string name="subs_running_replaced">%1$s заменён при обновлении; подключение к профилю с тем же именем.</string>
     <string name="subs_running_removed">%1$s удалён при обновлении и остаётся остановленным: нет единственного профиля с тем же именем, который бы его заменил.</string>
     <string name="subs_sort_skipped">Сортировка %1$s пропущена: уже идёт другая.</string>
@@ -1337,7 +1329,6 @@
     <string name="test_stalls_hint">Проходит тест, но зависает при передаче данных.</string>
     <string name="test_engine_fg_busy">Работаем в фоне…</string>
     <string name="test_engine_fg_subscriptions">Обновление подписок…</string>
-    <string name="test_engine_ip_current_unsupported">IP-тест текущего соединения не поддерживается</string>
     <string name="test_engine_kind_ip">Тест выходного IP</string>
     <string name="test_engine_kind_speed">Тест скорости</string>
     <string name="test_engine_kind_url">URL-тест</string>
@@ -1392,8 +1383,6 @@
     <string name="test_panel_progress">%1$d / %2$d</string>
     <string name="test_panel_checking_stalls">Проверка на зависание</string>
     <string name="test_panel_progress_description">Готово %1$d из %2$d: работает %3$d, неудачно %4$d</string>
-    <string name="test_panel_removed">Удалено профилей: %d</string>
-    <string name="test_panel_removed_kept">Удалено %1$d, работающий сохранён</string>
     <string name="test_panel_scope_current">Текущее соединение</string>
     <string name="test_panel_scope_selected">Выбрано профилей: %d</string>
     <string name="test_panel_seconds">%d с</string>
@@ -1543,6 +1532,11 @@
     <string name="network_actions_blocked_proxy">Режим «Только прокси» не приостанавливается.</string>
     <string name="network_start_failed_title">Throne не подключён</string>
     <string name="network_start_failed_text">Не удалось подключиться после смены сети. Нажмите, чтобы узнать причину.</string>
+    <string name="database_damaged_title">База данных была повреждена</string>
+    <string name="database_damaged_text">Throne сохранил повреждённый файл и начал с пустой базы данных. Восстановите резервную копию, если она есть.</string>
+    <string name="database_open_failed">Не удаётся открыть базу данных</string>
+    <string name="database_open_failed_text">%s\n\nНичего не удалено. Если память заполнена, освободите место и повторите попытку. Если это не поможет, начните заново: старый файл сохранится, и можно будет восстановить резервную копию.</string>
+    <string name="database_start_empty">Начать заново</string>
     <string name="warp_api_hosts">Домены регистрации</string>
     <string name="warp_api_hosts_message">По одному домену в строке. Перебираются по порядку, используется первый принявший регистрацию. Пусто — используется %s.</string>
     <string name="warp_core_unreachable">Не удалось связаться с ядром.</string>
@@ -1570,7 +1564,6 @@
     <string name="warp_peer_public_key">Открытый ключ пары</string>
     <string name="warp_peer_public_key_message">Base64 DER открытого ключа сервера. При задании закрепляет сертификат сервера.</string>
     <string name="warp_private_key">Приватный ключ</string>
-    <string name="warp_proxy_not_started">Запрос с прокси, но профиль не запущен.</string>
     <string name="warp_public_key">Открытый ключ</string>
     <string name="warp_registration">Регистрация</string>
     <string name="warp_reserved">Зарезервировано</string>
@@ -1756,25 +1749,25 @@
         <item quantity="other">и ещё %d</item>
     </plurals>
     <plurals name="confirm_remove_duplicates">
-        <item quantity="one">Удалить дублирующийся профиль?</item>
+        <item quantity="one">Удалить %d дублирующийся профиль?</item>
         <item quantity="few">Удалить %d дублирующихся профиля?</item>
         <item quantity="many">Удалить %d дублирующихся профилей?</item>
         <item quantity="other">Удалить %d дублирующихся профилей?</item>
     </plurals>
     <plurals name="confirm_remove_insecure">
-        <item quantity="one">Удалить небезопасный профиль?</item>
+        <item quantity="one">Удалить %d небезопасный профиль?</item>
         <item quantity="few">Удалить %d небезопасных профиля?</item>
         <item quantity="many">Удалить %d небезопасных профилей?</item>
         <item quantity="other">Удалить %d небезопасных профилей?</item>
     </plurals>
     <plurals name="confirm_remove_profiles">
-        <item quantity="one">Удалить профиль?</item>
+        <item quantity="one">Удалить %d профиль?</item>
         <item quantity="few">Удалить %d профиля?</item>
         <item quantity="many">Удалить %d профилей?</item>
         <item quantity="other">Удалить %d профилей?</item>
     </plurals>
     <plurals name="confirm_remove_unavailable">
-        <item quantity="one">Удалить недоступный профиль?</item>
+        <item quantity="one">Удалить %d недоступный профиль?</item>
         <item quantity="few">Удалить %d недоступных профиля?</item>
         <item quantity="many">Удалить %d недоступных профилей?</item>
         <item quantity="other">Удалить %d недоступных профилей?</item>
@@ -1822,7 +1815,7 @@
         <item quantity="other">Выбрано %d</item>
     </plurals>
     <plurals name="removed">
-        <item quantity="one">Удалён</item>
+        <item quantity="one">Удалён %d элемент</item>
         <item quantity="few">Удалено %d элемента</item>
         <item quantity="many">Удалено %d элементов</item>
         <item quantity="other">Удалено %d элементов</item>
@@ -1923,7 +1916,7 @@
     <string name="xray_geo_some_category">некая категория</string>
     <string name="xray_geo_missing_category">Конфигурации Xray «%1$s» требуется «%2$s», но в установленном файле %3$s этого нет. Повторная загрузка из того же источника не поможет: выберите в Настройки › Маршрутизация › Геоданные Xray источник, в котором это есть.</string>
     <string name="xray_geo_missing_file">Конфигурации Xray «%1$s» нужен файл %2$s, который не установлен. Загрузите его в Настройки › Маршрутизация › Геоданные Xray.</string>
-    <string name="xray_geo_test_warning_title">Конфигурации Xray остались непроверенными</string>
+    <string name="test_warning_title">Часть профилей осталась непроверенной</string>
     <string name="route_summary_metered">лимитная сеть</string>
     <string name="route_rule_unknown_apps">Неизвестные приложения</string>
     <string name="route_rule_unknown_apps_desc">Соединения, приложение которых определить не удаётся</string>
@@ -2157,7 +2150,6 @@
     <string name="validation_json_list_type">Ожидался текст или список текстов, поэтому значение проигнорировано.</string>
     <string name="validation_json_list_items">Элементы списка, не являющиеся текстом, проигнорированы.</string>
     <string name="validation_header_pipe">Не должно содержать «|», который разделяет заголовки в ссылках для обмена.</string>
-    <string name="validation_header_pairs">Записывайте пары Имя=значение через пробел, а значения с пробелами берите в кавычки, например User-Agent=\"Mozilla/5.0\" X-Token=abc.</string>
     <string name="validation_sni_port">Введите только доменное имя, без порта.</string>
     <string name="validation_fragment_size_zero">Наибольший фрагмент должен быть не менее 1 байта, например 10-100.</string>
     <string name="validation_fragment_size_large">Фрагменты больше 400 байт могут нарушить соединение, если ClientHello очень велик; максимум 400 или меньше всегда безопасен.</string>
@@ -2272,12 +2264,6 @@
     <string name="validation_import_web_page">Сервер вернул веб-страницу вместо подписки.</string>
     <string name="validation_import_none">Профили не найдены.</string>
     <string name="validation_import_problems">Проблемы:</string>
-    <plurals name="validation_import_not_saved">
-        <item quantity="one">%1$d профиль не удалось сохранить в базе данных.</item>
-        <item quantity="few">%1$d профиля не удалось сохранить в базе данных.</item>
-        <item quantity="many">%1$d профилей не удалось сохранить в базе данных.</item>
-        <item quantity="other">%1$d профиля не удалось сохранить в базе данных.</item>
-    </plurals>
     <string name="validation_dns_empty">Адрес DNS пуст.</string>
     <string name="validation_dns_dhcp_interface">Укажите интерфейс после dhcp:// или используйте dhcp://auto.</string>
     <string name="validation_dns_bad_interface">«%1$s» — недопустимое имя интерфейса.</string>
@@ -2308,10 +2294,7 @@
     <string name="validation_tls_reality_spoof">REALITY нельзя сочетать с подменой TLS. Установите «Подмена TLS» в «Выкл.».</string>
     <string name="validation_tls_pins_with_certificate">Пользовательский сертификат нельзя сочетать с пинами сертификатов; оставьте что-то одно.</string>
     <string name="validation_tls_client_pair">Задайте сертификат клиента и ключ клиента вместе.</string>
-    <string name="validation_tls_spoof_needs_sni">Подмене TLS нужен SNI. Выключите «Отключить SNI» или установите «Подмена TLS» в «Выкл.».</string>
-    <string name="validation_tls_spoof_needs_domain">Подмене TLS нужно доменное имя в качестве SNI. Укажите его в поле SNI или установите «Подмена TLS» в «Выкл.».</string>
     <string name="validation_tls_fragment_both">Фрагментацию TLS и фрагментацию записей нельзя включить одновременно, поэтому фрагментация записей проигнорирована.</string>
-    <string name="validation_tls_spoof_same_sni">SNI для подмены должен отличаться от настоящего SNI.</string>
     <string name="validation_tls_reality_pqv">sing-box не может проверить ключ REALITY ML-DSA-65, а его игнорирование ослабило бы проверку сервера. Поддерживают его только профили VLESS на Xray.</string>
     <string name="validation_tls_reality_short_id_build">Недопустимый короткий ID REALITY: не более 16 шестнадцатеричных символов, причём чётное число.</string>
     <string name="validation_transport_headers_pairs">Заголовки должны чередовать имена и значения, разделённые знаком |, например User-Agent|curl, поэтому они проигнорированы.</string>
@@ -2329,7 +2312,6 @@
     <string name="validation_xray_download_network">Ветка загрузки тоже должна использовать XHTTP: запишите \"network\": \"xhttp\".</string>
     <string name="validation_xray_download_address">Добавьте адрес сервера загрузки, например \"address\": \"dl.example.com\".</string>
     <string name="validation_xray_download_port">Должен быть номер порта от 1 до 65535, записанный без кавычек, например \"port\": 443.</string>
-    <string name="validation_xray_headers_pairs">Заголовки должны чередовать имена и значения, разделённые знаком |, например User-Agent|curl, поэтому они проигнорированы.</string>
     <string name="validation_xray_extra_invalid">Значение extra не является допустимым объектом JSON, поэтому оно проигнорировано.</string>
     <string name="validation_xray_extra_top_level_ignored">Рядом с extra Xray читает только host, path и mode, поэтому эти ключи проигнорированы.</string>
     <string name="validation_xray_finalmask_json">Значение finalmask не является допустимым JSON (%1$s), поэтому оно проигнорировано.</string>
@@ -2344,6 +2326,7 @@
     <string name="validation_xray_pinned_sha256">Должен быть SHA-256 в шестнадцатеричном виде (64 символа, двоеточия допускаются).</string>
     <string name="validation_xray_ech_config">Должен быть ECHConfigList в base64 или domain+https://dns/dns-query для получения его по DNS.</string>
     <string name="validation_xray_ech_domain">Для получения ECH по DNS нужен доменный SNI; иначе запишите его как domain+https://dns/dns-query.</string>
+    <string name="validation_xray_ech_link_on">Xray нужна конфигурация ECH или DNS-сервер, чтобы ее запросить, поэтому ECH оставлен выключенным.</string>
     <string name="validation_xray_spiderx">Должно начинаться с /, например /search?q=1.</string>
     <string name="validation_xray_headers_host">Удалите заголовок Host и укажите хост в поле Host.</string>
     <string name="validation_xray_padding_bounds">Обе границы должны быть больше 0, например 100-1000.</string>
@@ -2364,7 +2347,7 @@
     <string name="validation_xray_vless_padding_format">Каждая часть padding должна состоять из трёх чисел через дефис, например 100-111-1111.</string>
     <string name="validation_xray_vless_padding_first">Первая часть padding должна иметь вероятность не меньше 100 и длины не меньше 35, например 100-111-1111.</string>
     <string name="validation_xray_vless_padding_total">Сумма длин padding может превысить 65553 байта.</string>
-    <string name="validation_xray_vless_vision">XTLS Vision требует сеть raw с TLS или REALITY либо шифрование VLESS: измените сеть или защиту, либо очистите flow.</string>
+    <string name="validation_xray_vless_vision">XTLS Vision требует сеть raw без HTTP-заголовка с TLS или REALITY либо шифрование VLESS: измените сеть или защиту, либо очистите flow.</string>
     <string name="validation_xray_xdrive_no_link">У XDRIVE нет формата ссылки для обмена. Вместо этого импортируйте JSON-конфигурацию сервера.</string>
     <string name="validation_xray_xdrive_service">Должно быть google-drive, s3, template или local.</string>
     <string name="validation_xray_xdrive_folder_local">Укажите каталог, общий для обеих сторон.</string>
@@ -2483,9 +2466,6 @@
     <string name="validation_oc_csd_wrapper_removed">Путь к обёртке CSD удалён из импортированного профиля; задайте его снова в Исходном JSON, если доверяете ей.</string>
     <string name="validation_oc_hip_wrapper_removed">Путь к обёртке HIP удалён из импортированного профиля; задайте его снова в Исходном JSON, если доверяете ей.</string>
     <string name="validation_oc_tncc_wrapper_removed">Путь к обёртке TNCC удалён из импортированного профиля; задайте его снова в Исходном JSON, если доверяете ей.</string>
-    <string name="validation_oc_profile_empty">Пустой профиль OpenConnect.</string>
-    <string name="validation_oc_anyconnect_no_usable_host">В профиле AnyConnect нет записи хоста, которую может использовать эта конечная точка.</string>
-    <string name="validation_oc_no_options">Параметры OpenConnect не найдены.</string>
     <string name="validation_oc_no_server">Адрес сервера OpenConnect не найден.</string>
     <string name="validation_oc_protocol_unsupported">Протокол OpenConnect «%1$s» не поддерживается; используйте anyconnect, nc, gp, pulse, f5 или fortinet.</string>
     <string name="validation_oc_compression_unknown">Неизвестный режим сжатия, игнорируется: %1$s</string>
@@ -2583,7 +2563,6 @@
     <string name="validation_ovpn_note_unknown_transport">Неизвестный транспорт: proto %1$s</string>
     <string name="validation_ovpn_note_ipv6_address">Проигнорирован нечитаемый адрес интерфейса IPv6: %1$s</string>
     <string name="validation_ovpn_note_credentials_file">Учётные данные находятся в %1$s; введите их в редакторе профиля.</string>
-    <string name="validation_ovpn_note_crl_dir">CRL в виде каталога хэшей не поддерживается; укажите в `crl-verify` файл PEM или DER.</string>
     <string name="validation_ovpn_note_route_symbolic">Проигнорирована символьная цель маршрута: route %1$s</string>
     <string name="validation_ovpn_note_route_unreadable">Проигнорирован нечитаемый маршрут: %1$s</string>
     <string name="validation_ovpn_note_redirect_flag">У флага redirect-gateway нет эквивалента в sing-box: %1$s</string>
@@ -2699,8 +2678,6 @@
     <string name="validation_route_domain_lowercase">Ядро сравнивает имена хостов в нижнем регистре, поэтому правило никогда не совпадёт; пишите в нижнем регистре.</string>
     <string name="validation_route_override_address_brackets">Записывайте адрес IPv6 как 2001:db8::1 или [2001:db8::1]; порт указывается в override_port.</string>
     <string name="validation_route_override_address_port">Укажите порт в override_port, а здесь только адрес, например 1.2.3.4 или example.com.</string>
-    <string name="validation_route_spoof_ip">IP-адрес не передаёт имя сервера; используйте имя хоста вроде www.example.com.</string>
-    <string name="validation_route_spoof_port">Пишите только имя хоста, без порта.</string>
     <string name="validation_route_outbound_invalid">Недопустимый исходящий; выберите другой.</string>
     <string name="validation_route_outbound_missing">Профиль исходящего больше не существует; выберите другой.</string>
     <string name="validation_route_outbound_unroutable">Правила маршрутизации не могут использовать «%1$s»: профили с дополнительным ядром и полные конфигурации не поддерживаются. Выберите другой исходящий.</string>
@@ -2733,8 +2710,6 @@
     <string name="validation_route_rule_single_value">Правило «%1$s»: %2$s принимает одно значение, поэтому сохранено только «%3$s».</string>
     <string name="validation_route_default_outbound">Исходящий по умолчанию «%1$s» неизвестен, поэтому используется proxy.</string>
     <string name="validation_route_rule_not_object">Правило №%1$s не является объектом JSON и пропущено.</string>
-    <string name="validation_route_simple_prefix">Начните строку с domain:, suffix:, keyword:, regex:, ruleset:, ip:, processName: или processPath:.</string>
-    <string name="validation_route_simple_value">Добавьте значение после «%1$s:».</string>
     <string name="validation_form_title">Недопустимый ввод</string>
     <string name="validation_form_fix">Исправьте это перед сохранением:</string>
     <string name="validation_form_warnings">Предупреждения:</string>
@@ -2756,6 +2731,7 @@
     <string name="validation_chain_xray_full_configs">В цепочке может быть только одна пользовательская конфигурация Xray.</string>
     <string name="validation_chain_xray_full_config_mixed">Пользовательская конфигурация Xray не может находиться в одной цепочке с другими профилями Xray.</string>
     <string name="validation_chain_xray_full_config_last">Пользовательская конфигурация Xray может быть только последним звеном; переместите её наверх списка.</string>
+    <string name="validation_chain_direct_last">Профиль прямого соединения может быть только последним звеном; переместите его наверх списка.</string>
     <string name="validation_chain_transitions">Цепочка слишком часто переключается между sing-box и Xray; держите звенья Xray вместе, между звеньями sing-box.</string>
     <string name="validation_chain_disorder_hop">Звено %1$d использует фрагментацию TLS «Перестановка», которая работает только на верхнем звене.</string>
     <plurals name="validation_chain_dropped">
@@ -2908,7 +2884,6 @@
     <string name="chain_step_no_answer">Ядро не ответило на проверку</string>
     <string name="chain_step_no_hops">В цепочке нет звеньев</string>
     <string name="chain_step_hop_missing">Одно из звеньев цепочки больше не существует</string>
-    <string name="chain_step_group_proxy_missing">Фронтовый или посадочный прокси группы больше не существует</string>
     <string name="chain_step_group_proxy_invalid">Фронтовый или посадочный прокси группы недействителен; подробности в журнале</string>
     <string name="chain_step_untestable">Цепочки со звеном с пользовательской конфигурацией Xray нельзя проверить</string>
     <string name="route_tester">Поиск маршрута</string>
@@ -3004,15 +2979,24 @@
     <string name="service_category_social">Соцсети</string>
     <string name="service_category_reputation">Репутация IP</string>
     <string name="service_category_other">Другое</string>
+    <string name="validation_hop_chain">Цепочка не может быть звеном другой цепочки, а также фронтовым или посадочным прокси группы.</string>
+    <string name="validation_hop_unsupported">Приложение не может использовать профиль этого типа.</string>
+    <string name="validation_group_proxy">Фронтовый или посадочный прокси группы «%1$s» здесь использовать нельзя: %2$s</string>
+    <string name="validation_group_front_proxy">Группа «%1$s» не может использовать «%2$s» как фронтовый прокси; выберите другой в настройках группы.</string>
+    <string name="validation_group_landing_proxy">Группа «%1$s» не может использовать «%2$s» как посадочный прокси; выберите другой в настройках группы.</string>
+    <string name="validation_group_proxy_missing">Фронтовый или посадочный прокси группы «%1$s» больше не существует.</string>
+    <string name="validation_group_path">«%1$s» не работает с фронтовым или посадочным прокси своей группы «%2$s»: %3$s</string>
+    <string name="validation_group_behind_front">К «%1$s» можно подключиться только напрямую, поэтому он не может работать за фронтовым прокси своей группы «%2$s».</string>
+    <string name="validation_route_outbound_group_proxy">Правила маршрутизации не могут использовать «%1$s»: фронтовый или посадочный прокси его группы «%2$s» отсутствует, является цепочкой, автовыбором или полной конфигурацией.</string>
+    <string name="autosel_skip_group_proxy">за фронтовым или посадочным прокси группы, который нельзя использовать</string>
+    <string name="autosel_skip_around">профиль, через который автовыбор уже работает</string>
     <string name="validation_chain_selector_twice">В цепочке может быть только один автовыбор.</string>
     <string name="validation_chain_selector_custom">Автовыбор не может находиться в одной цепочке с пользовательской конфигурацией.</string>
-    <string name="validation_selector_group_custom">Группа автовыбора не может использовать профиль с доп. ядром или пользовательскую конфигурацию как фронтовый или посадочный прокси.</string>
     <string name="chain_step_selector">Цепочки с автовыбором нельзя проверить по звеньям; проверьте вместо этого его участников</string>
     <string name="autosel_status_paused_upstream">Автовыбор на паузе — нет сетевого соединения или звенья цепочки перед ним не работают (удерживается %d проф.)</string>
     <string name="autosel_notice_exhausted_upstream">Все запущенные профили перестали работать через звенья перед ним — пересборка со следующими кандидатами.</string>
     <string name="validation_route_outbound_selector">Профили автовыбора нельзя использовать как outbound правила маршрутизации. Они по своей природе слишком тяжелые для вспомогательных outbound.</string>
     <string name="validation_route_outbound_chain_selector">Правила маршрутизации не могут использовать цепочку «%1$s»: в ней есть автовыбор, поэтому её можно только запустить. Выберите другой исходящий.</string>
-    <string name="route_outbound_chain_selector">Профиль маршрутизации направляет трафик в %1$s, где есть автовыбор; такую цепочку можно только запустить, но не использовать в правилах маршрутизации</string>
     <string name="xray_full_config_tag_clash">Пользовательская конфигурация Xray использует тег «%1$s», который Throne также создаёт для другого профиля Xray; переименуйте его в пользовательской конфигурации</string>
     <string name="xray_full_config_selector_clash">Селектор «%1$s» пользовательской конфигурации Xray также совпадает с «%2$s», который Throne создаёт для другого профиля Xray; уточните селектор в пользовательской конфигурации</string>
     <string name="grp_filter_countries">Страны</string>
@@ -3138,7 +3122,6 @@
     <string name="scan_error_choose_list">Выберите список IP для сканирования</string>
     <string name="scan_error_list_empty">Список IP для сканирования пуст</string>
     <string name="scan_error_result_list_empty">Список результатов пуст</string>
-    <string name="scan_error_pause_first">Сначала приостановите сканирование</string>
     <string name="scan_error_profile_invalid">Профиль некорректен; подробности в журнале</string>
     <string name="scan_error_cannot_point">Профиль нельзя перенаправить на сканируемые адреса</string>
     <string name="scan_error_unexpected">Сканирование остановлено из-за непредвиденной ошибки</string>
@@ -3617,6 +3600,7 @@
     <string name="validation_import_wrapped_link">Эта ссылка добавляет подписку в другом приложении; здесь она не добавлена.</string>
     <string name="validation_import_wrapped_encrypted">Эта ссылка %1$s:// зашифрована для того приложения, поэтому Throne не может ее прочитать. Попросите у провайдера обычный URL подписки.</string>
     <string name="validation_import_wrapped_no_url">Эта ссылка %1$s:// не содержит URL подписки http или https.</string>
+    <string name="validation_import_web_address">Это похоже на адрес подписки, поэтому профиль из него не создан.</string>
     <string name="validation_hwid_required">Подписка %1$s отдает профили только приложениям, которые отправляют идентификатор устройства (HWID), поэтому группа оставлена без изменений. Throne отправляет его только для разрешенных вами подписок.</string>
     <string name="validation_hwid_send_action">Отправлять HWID для этой подписки</string>
     <string name="validation_hwid_limit">Подписка %1$s отклонила это устройство: достигнут лимит устройств, поэтому группа оставлена без изменений. Удалите одно из устройств в панели или боте провайдера, затем обновите группу.</string>
@@ -3651,10 +3635,12 @@
     <string name="validation_masque_uri">Throne всегда открывает туннель по адресу https://cloudflareaccess.com, поэтому сервер, которому нужен этот адрес, отклонит подключение.</string>
     <string name="validation_masque_client_path_slash">Должен начинаться с /.</string>
     <string name="validation_masque_client_path_chars">Используйте печатаемые символы ASCII без пробелов.</string>
-    <string name="validation_masque_client_path_expression">Закройте каждое {выражение}, укажите в нём имя переменной и не используйте операторы + # . / и ;.</string>
+    <string name="validation_masque_client_path_expression">Неподдерживаемое выражение шаблона %1$s; используйте простые, например {target}.</string>
     <string name="validation_masque_client_auth_header">Имя пользователя и пароль заменяют этот заголовок Authorization.</string>
     <string name="validation_masque_client_utls_quic">HTTP/3 не может использовать отпечаток uTLS, поэтому он игнорируется; чтобы использовать его, выберите HTTP/2 или HTTP/1.1.</string>
     <string name="validation_masque_client_dropped">Не импортировано: Throne запускает туннель на собственном стеке и не объявляет маршруты.</string>
+    <string name="validation_masque_client_alpn">Неизвестный ALPN, поэтому используется HTTP/3 с откатом на HTTP/2.</string>
+    <string name="validation_masque_client_reality">MASQUE не работает поверх REALITY, поэтому настройки REALITY проигнорированы.</string>
     <string name="validation_http_version_tls">Для HTTP/3 нужен TLS.</string>
     <string name="validation_http2_version_tls">HTTP/2 без отката требует TLS.</string>
     <string name="validation_http_version_path">Путь и заголовок Host отправляет только HTTP/1.1; выберите «Авто» или HTTP/1.1.</string>
@@ -3715,7 +3701,6 @@
     <string name="validation_snell_clash_mode">Режим используется только в Snell v6; установите версию 6 или уберите режим.</string>
     <string name="validation_ssh_link_private_key">Закрытый ключ не является ни блоком PEM, ни его base64, поэтому проигнорирован.</string>
     <string name="outbound_network">Трафик</string>
-    <string name="validation_reality_pqv_singbox">sing-box не может проверить ключ REALITY ML-DSA-65, а его игнорирование ослабило бы проверку сервера. Throne запускает %1$s только на sing-box.</string>
     <string name="validation_trusttunnel_tls_profile">Неизвестный профиль TLS.</string>
     <string name="validation_trusttunnel_tls_profile_openssl">В Throne нет отпечатка OpenSSL, поэтому используется отпечаток по умолчанию.</string>
     <string name="validation_trusttunnel_subscription_only">Эта ссылка содержит только адрес подписки; добавьте этот адрес как подписку или попросите у провайдера полную ссылку.</string>
@@ -3744,6 +3729,7 @@
     <string name="validation_xray_xdns_domain_key_unknown">Xray не знает этот параметр домена xdns, поэтому игнорирует его.</string>
     <string name="validation_xray_xdns_alphabet">Должно быть 32 разных буквы или цифры, как на сервере; не указывайте, чтобы использовать значение по умолчанию.</string>
     <string name="validation_xray_clash_ech_config">Добавьте сюда конфигурацию ECH сервера в base64: Xray не умеет запрашивать ее так, как mihomo.</string>
+    <string name="validation_xray_client_cert">Xray не может отправить сертификат клиента, поэтому сервер, которому он нужен, отклонит подключение.</string>
     <string name="validation_xray_xhttp_mux">Большинство серверов Xray отклоняют TCP, отправленный через мультиплексирование поверх XHTTP, а XHTTP и так сам управляет пулом соединений.</string>
     <string name="xray_allow_insecure_sum">Пропускать проверку сертификата; закреплённый сертификат или имя по-прежнему действуют.</string>
     <string name="root_settings">Root</string>

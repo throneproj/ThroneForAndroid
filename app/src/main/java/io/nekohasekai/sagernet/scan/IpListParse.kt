@@ -614,19 +614,6 @@ object IpListParse {
         return cidr.substring(slash + 1) == (if (cidr.substring(0, slash).contains(':')) "128" else "32")
     }
 
-    /** AddressCount: saturates at 2^63; 0 for an empty or malformed CIDR. */
-    @JvmStatic
-    fun addressCount(cidr: String): ULong {
-        if (cidr.isEmpty()) return 0uL
-        val slash = cidr.indexOf('/')
-        if (slash < 0) return 1uL
-        val bits = if (cidr.substring(0, slash).contains(':')) 128 else 32
-        val prefix = decimal(cidr.substring(slash + 1), 3)
-        if (prefix < 0 || prefix > bits) return 0uL
-        val hostBits = bits - prefix
-        return if (hostBits >= 63) 1uL shl 63 else 1uL shl hostBits
-    }
-
     /** EntriesFromCidrs: the valid ones, canonical and deduplicated, each with [defaultPort]. */
     @JvmStatic
     fun entriesFromCidrs(cidrs: List<String>, defaultPort: Int): List<IpListEntry> {

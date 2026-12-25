@@ -15,32 +15,18 @@ import io.nekohasekai.sagernet.outbound.link.Hosts
 import io.nekohasekai.sagernet.outbound.link.LinkParser
 import io.nekohasekai.sagernet.validation.CommonChecks
 import io.nekohasekai.sagernet.validation.Issue
-import io.nekohasekai.sagernet.validation.ParseDiag
 import io.nekohasekai.sagernet.validation.Rule
 import io.nekohasekai.sagernet.validation.Severity
 import io.nekohasekai.sagernet.validation.Validation
-import io.nekohasekai.sagernet.validation.acceptOptional
 import io.nekohasekai.sagernet.validation.addIssue
+import io.nekohasekai.sagernet.validation.jsonLines
+import io.nekohasekai.sagernet.validation.readChecked
 import io.nekohasekai.sagernet.validation.vtr
 import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserException
 import org.xmlpull.v1.XmlPullParserFactory
 import java.io.IOException
 import java.io.StringReader
-
-/** Import only: an optional value the core would refuse is dropped with a warning; DB loads and clones keep it. */
-private fun ocReadChecked(obj: JsonObject, key: String, current: String, rule: Rule): String {
-    if (!obj.contains(key)) return current
-    val value = QtStrings.trimmed(obj.string(key))
-    return if (!ParseDiag.active() || acceptOptional(key, rule(value), value)) value else current
-}
-
-private fun ocReadCheckedInt(obj: JsonObject, key: String, current: Int, rule: Rule): Int {
-    if (!obj.contains(key)) return current
-    val value = obj.int(key)
-    val text = value.toString()
-    return if (!ParseDiag.active() || acceptOptional(key, rule(text), text)) value else current
-}
 
 /** The Checks of openconnect.h, shared by the OpenConnect editor and [OpenConnect.validate]. */
 object OpenConnectChecks {
@@ -198,7 +184,7 @@ object OpenConnectChecks {
  * openconnect (include/configs/outbounds/openconnect.h, src/configs/outbounds/openconnect.cpp): a sing-box
  * endpoint. The core takes a single HTTPS URL, which is stored split into [server], [serverPort] and
  * [server_path] ([setServerUrl]) and rebuilt by [composeServer]. The share "link" is an openconnect command line,
- * an openconnect config file or an AnyConnect XML profile ([parseOpenConnectProfile]).
+ * an openconnect config file ([parseArguments]) or an AnyConnect XML profile ([parseAnyConnectXml]).
  */
 class OpenConnect : Outbound("openconnect") {
 
@@ -238,9 +224,6 @@ class OpenConnect : Outbound("openconnect") {
             if (counter > 0) obj["counter"] = counter
             return obj
         }
-
-        /** OpenConnectToken::Build. */
-        fun build(ctx: BuildContext): JsonObject = exportToJson()
     }
 
     /** OpenConnectMobile (openconnect.h). */
@@ -267,9 +250,6 @@ class OpenConnect : Outbound("openconnect") {
             obj["device_unique_id"] = device_unique_id
             return obj
         }
-
-        /** OpenConnectMobile::Build. */
-        fun build(ctx: BuildContext): JsonObject = exportToJson()
     }
 
     /** OpenConnectWrapper (openconnect.h): the shared shape of the `csd` and `hip` objects. */
@@ -289,9 +269,6 @@ class OpenConnect : Outbound("openconnect") {
             if (wrapper_path.isNotEmpty()) obj["wrapper_path"] = wrapper_path
             return obj
         }
-
-        /** OpenConnectWrapper::Build. */
-        fun build(ctx: BuildContext): JsonObject = exportToJson()
     }
 
     /** OpenConnectTNCCCertificate (openconnect.h). */
@@ -302,7 +279,7 @@ class OpenConnect : Outbound("openconnect") {
         /** OpenConnectTNCCCertificate::ParseFromJson. */
         fun parseFromJson(obj: JsonObject): Boolean {
             if (obj.isEmpty()) return false
-            if (obj.contains("certificate")) certificate = VpnFileImport.listable(obj, "certificate")
+            if (obj.contains("certificate")) certificate = jsonLines(obj["certificate"], "tncc.certificates.certificate")
             if (obj.contains("certificate_path")) certificate_path = obj.string("certificate_path")
             return true
         }
@@ -314,9 +291,6 @@ class OpenConnect : Outbound("openconnect") {
             if (certificate_path.isNotEmpty()) obj["certificate_path"] = certificate_path
             return obj
         }
-
-        /** OpenConnectTNCCCertificate::Build. */
-        fun build(ctx: BuildContext): JsonObject = exportToJson()
     }
 
     /** OpenConnectTNCC (openconnect.h). */
@@ -362,9 +336,6 @@ class OpenConnect : Outbound("openconnect") {
             }
             return obj
         }
-
-        /** OpenConnectTNCC::Build. */
-        fun build(ctx: BuildContext): JsonObject = exportToJson()
     }
 
     /** OpenConnectFortinetHostCheck (openconnect.h). */
@@ -388,9 +359,6 @@ class OpenConnect : Outbound("openconnect") {
             if (check_virtual_desktop.isNotEmpty()) obj["check_virtual_desktop"] = check_virtual_desktop
             return obj
         }
-
-        /** OpenConnectFortinetHostCheck::Build. */
-        fun build(ctx: BuildContext): JsonObject = exportToJson()
     }
 
     /** OpenConnectFormEntry (openconnect.h). */
@@ -423,9 +391,6 @@ class OpenConnect : Outbound("openconnect") {
             if (promote) obj["promote"] = true
             return obj
         }
-
-        /** OpenConnectFormEntry::Build. */
-        fun build(ctx: BuildContext): JsonObject = exportToJson()
     }
 
     /** OpenConnectTLS (openconnect.h); not the sing-box TLS block, so [hasTls] stays false. */
@@ -449,23 +414,30 @@ class OpenConnect : Outbound("openconnect") {
         @JvmField var mca_key_path: String = ""
         @JvmField var mca_key_password: String = ""
 
+        /** A pasted value takes the place of its file; the core refuses both. */
+        fun dropReplacedPaths() {
+            if (certificate_authority.isNotEmpty()) certificate_authority_path = ""
+            if (client_certificate.isNotEmpty()) client_certificate_path = ""
+            if (client_key.isNotEmpty()) client_key_path = ""
+        }
+
         /** OpenConnectTLS::ParseFromJson. */
         fun parseFromJson(obj: JsonObject): Boolean {
             if (obj.isEmpty()) return false
             if (obj.contains("insecure")) insecure = obj.bool("insecure")
             if (obj.contains("server_name")) server_name = obj.string("server_name")
-            if (obj.contains("peer_fingerprint")) peer_fingerprint = VpnFileImport.listable(obj, "peer_fingerprint")
+            if (obj.contains("peer_fingerprint")) peer_fingerprint = jsonLines(obj["peer_fingerprint"], "tls.peer_fingerprint")
             if (obj.contains("system_trust_disabled")) system_trust_disabled = obj.bool("system_trust_disabled")
-            if (obj.contains("certificate_authority")) certificate_authority = VpnFileImport.listable(obj, "certificate_authority")
+            if (obj.contains("certificate_authority")) certificate_authority = jsonLines(obj["certificate_authority"], "tls.certificate_authority")
             if (obj.contains("certificate_authority_path")) certificate_authority_path = obj.string("certificate_authority_path")
-            if (obj.contains("client_certificate")) client_certificate = VpnFileImport.listable(obj, "client_certificate")
+            if (obj.contains("client_certificate")) client_certificate = jsonLines(obj["client_certificate"], "tls.client_certificate")
             if (obj.contains("client_certificate_path")) client_certificate_path = obj.string("client_certificate_path")
-            if (obj.contains("client_key")) client_key = VpnFileImport.listable(obj, "client_key")
+            if (obj.contains("client_key")) client_key = jsonLines(obj["client_key"], "tls.client_key")
             if (obj.contains("client_key_path")) client_key_path = obj.string("client_key_path")
             if (obj.contains("client_key_password")) client_key_password = obj.string("client_key_password")
-            if (obj.contains("mca_certificate")) mca_certificate = VpnFileImport.listable(obj, "mca_certificate")
+            if (obj.contains("mca_certificate")) mca_certificate = jsonLines(obj["mca_certificate"], "tls.mca_certificate")
             if (obj.contains("mca_certificate_path")) mca_certificate_path = obj.string("mca_certificate_path")
-            if (obj.contains("mca_key")) mca_key = VpnFileImport.listable(obj, "mca_key")
+            if (obj.contains("mca_key")) mca_key = jsonLines(obj["mca_key"], "tls.mca_key")
             if (obj.contains("mca_key_path")) mca_key_path = obj.string("mca_key_path")
             if (obj.contains("mca_key_password")) mca_key_password = obj.string("mca_key_password")
             return true
@@ -557,9 +529,6 @@ class OpenConnect : Outbound("openconnect") {
     @JvmField var udp_filtering: String = ""
     @JvmField var udp_nat_max: Int = 0
 
-    /** openconnect::ParseFromLink: the "link" is an openconnect command line, config file or AnyConnect profile. */
-    override fun parseFromLink(link: String): Boolean = parseOpenConnectProfile(link, null)
-
     /** openconnect::ParseFromJson: the DB loader too, so only an import drops values. */
     override fun parseFromJson(obj: JsonObject): Boolean {
         if (obj.isEmpty() || obj.string("type") != "openconnect") return false
@@ -573,7 +542,7 @@ class OpenConnect : Outbound("openconnect") {
         if (obj.contains("auth_group")) auth_group = obj.string("auth_group")
         if (obj.contains("cookie")) cookie = obj.string("cookie")
         if (obj.contains("token")) token.parseFromJson(obj.obj("token"))
-        reported_os = ocReadChecked(obj, "reported_os", reported_os) { OpenConnectChecks.openConnectReportedOs(flavor, it) }
+        reported_os = readChecked(obj, "reported_os", reported_os) { OpenConnectChecks.openConnectReportedOs(flavor, it) }
         if (obj.contains("user_agent")) user_agent = obj.string("user_agent")
         if (obj.contains("version")) version = obj.string("version")
         if (obj.contains("local_hostname")) local_hostname = obj.string("local_hostname")
@@ -583,9 +552,9 @@ class OpenConnect : Outbound("openconnect") {
         if (obj.contains("tncc")) tncc.parseFromJson(obj.obj("tncc"))
         if (obj.contains("fortinet_host_check")) fortinet_host_check.parseFromJson(obj.obj("fortinet_host_check"))
         if (obj.contains("no_udp")) no_udp = obj.bool("no_udp")
-        dtls_local_port = ocReadCheckedInt(obj, "dtls_local_port", dtls_local_port) { if (it == "0") "" else Validation.port(it) }
+        dtls_local_port = readChecked(obj, "dtls_local_port", dtls_local_port) { if (it == "0") "" else Validation.port(it) }
         if (obj.contains("compression_disabled")) compression_disabled = obj.bool("compression_disabled")
-        compression_mode = ocReadChecked(obj, "compression_mode", compression_mode) {
+        compression_mode = readChecked(obj, "compression_mode", compression_mode) {
             Validation.oneOf(it, OpenConnectChecks.COMPRESSION_MODES)
         }
         if (obj.contains("ipv6_disabled")) ipv6_disabled = obj.bool("ipv6_disabled")
@@ -596,12 +565,12 @@ class OpenConnect : Outbound("openconnect") {
         if (obj.contains("tcp_keep_alive_enabled")) tcp_keep_alive_enabled = obj.bool("tcp_keep_alive_enabled")
         if (obj.contains("pfs")) pfs = obj.bool("pfs")
         val mtuRule: Rule = { Validation.int(it, 0, 65535) }
-        mtu = ocReadCheckedInt(obj, "mtu", mtu, mtuRule)
-        base_mtu = ocReadCheckedInt(obj, "base_mtu", base_mtu, mtuRule)
+        mtu = readChecked(obj, "mtu", mtu, rule = mtuRule)
+        base_mtu = readChecked(obj, "base_mtu", base_mtu, rule = mtuRule)
         val durationRule: Rule = { Validation.duration(it) }
-        dpd_interval = ocReadChecked(obj, "dpd_interval", dpd_interval, durationRule)
-        reconnect_timeout = ocReadChecked(obj, "reconnect_timeout", reconnect_timeout, durationRule)
-        trojan_interval = ocReadChecked(obj, "trojan_interval", trojan_interval, durationRule)
+        dpd_interval = readChecked(obj, "dpd_interval", dpd_interval, rule = durationRule)
+        reconnect_timeout = readChecked(obj, "reconnect_timeout", reconnect_timeout, rule = durationRule)
+        trojan_interval = readChecked(obj, "trojan_interval", trojan_interval, rule = durationRule)
         if (obj.contains("queue_length")) queue_length = obj.int("queue_length")
         if (obj.contains("allow_insecure_crypto")) allow_insecure_crypto = obj.bool("allow_insecure_crypto")
         if (obj.contains("tls")) tls.parseFromJson(obj.obj("tls"))
@@ -614,7 +583,7 @@ class OpenConnect : Outbound("openconnect") {
         }
         if (obj.contains("system")) system = obj.bool("system")
         if (obj.contains("name")) interface_name = obj.string("name")
-        udp_timeout = ocReadChecked(obj, "udp_timeout", udp_timeout, durationRule)
+        udp_timeout = readChecked(obj, "udp_timeout", udp_timeout, rule = durationRule)
         if (obj.contains("udp_mapping")) udp_mapping = obj.string("udp_mapping")
         if (obj.contains("udp_filtering")) udp_filtering = obj.string("udp_filtering")
         if (obj.contains("udp_nat_max")) udp_nat_max = obj.int("udp_nat_max")
@@ -700,15 +669,22 @@ class OpenConnect : Outbound("openconnect") {
         }
         // Android-only: build drops the flag.
         if (system) report("system", vtr(R.string.validation_system_interface_android), severity = Severity.Warning)
+        // Android-only: the file stayed on the computer the config was written for.
+        val paths = listOf(
+            "tls.certificate_authority" to tls.certificate_authority_path,
+            "tls.client_certificate" to tls.client_certificate_path,
+            "tls.client_key" to tls.client_key_path,
+            "tls.mca_certificate" to tls.mca_certificate_path,
+            "tls.mca_key" to tls.mca_key_path,
+            "token.secret" to token.secret_path,
+        )
+        for ((field, path) in paths) if (path.isNotEmpty()) report(field, vtr(R.string.validation_ikev2_file_paths), path, Severity.Warning)
     }
 
-    /** openconnect::ExportToJson. */
-    override fun exportToJson(): JsonObject {
+    /** openconnect::Fields: what the stored form and the core's form share. */
+    private fun fields(): JsonObject {
         val obj = JsonObject()
         obj["type"] = "openconnect"
-        obj.merge(baseExportToJson())
-        if (server_path.isNotEmpty()) obj["server_path"] = server_path
-
         if (flavor.isNotEmpty()) obj["flavor"] = flavor
         if (username.isNotEmpty()) obj["username"] = username
         if (password.isNotEmpty()) obj["password"] = password
@@ -748,8 +724,6 @@ class OpenConnect : Outbound("openconnect") {
         if (trojan_interval.isNotEmpty()) obj["trojan_interval"] = trojan_interval
         if (queue_length > 0) obj["queue_length"] = queue_length
         if (allow_insecure_crypto) obj["allow_insecure_crypto"] = true
-        val tlsObj = tls.exportToJson()
-        if (tlsObj.isNotEmpty()) obj["tls"] = tlsObj
         if (form_entries.isNotEmpty()) {
             val entries = JsonArray()
             for (entry in form_entries) {
@@ -758,12 +732,22 @@ class OpenConnect : Outbound("openconnect") {
             }
             if (entries.isNotEmpty()) obj["form_entries"] = entries
         }
-        if (system) obj["system"] = true
         if (interface_name.isNotEmpty()) obj["name"] = interface_name
         if (udp_timeout.isNotEmpty()) obj["udp_timeout"] = udp_timeout
         if (udp_mapping.isNotEmpty()) obj["udp_mapping"] = udp_mapping
         if (udp_filtering.isNotEmpty()) obj["udp_filtering"] = udp_filtering
         if (udp_nat_max > 0) obj["udp_nat_max"] = udp_nat_max
+        return obj
+    }
+
+    /** openconnect::ExportToJson. */
+    override fun exportToJson(): JsonObject {
+        val obj = fields()
+        obj.merge(baseExportToJson())
+        if (server_path.isNotEmpty()) obj["server_path"] = server_path
+        val tlsObj = tls.exportToJson()
+        if (tlsObj.isNotEmpty()) obj["tls"] = tlsObj
+        if (system) obj["system"] = true
 
         if (otp_profile_id >= 0) obj["otp_profile_id"] = otp_profile_id
         obj["only_advertised_routes"] = only_advertised_routes
@@ -773,78 +757,21 @@ class OpenConnect : Outbound("openconnect") {
 
     /** openconnect::Build. */
     override fun build(ctx: BuildContext): BuildResult {
-        val obj = JsonObject()
-        obj["type"] = "openconnect"
+        // No `system` on Android: the app cannot open a system TUN, so the core runs the endpoint on its userspace stack.
+        val obj = fields()
         if (name.isNotEmpty()) obj["tag"] = name
         obj.merge(dial.build(ctx))
         val url = composeServer()
         if (url.isNotEmpty()) obj["server"] = url
-
-        // Android has no OTP store: otp_profile_id only round-trips and the stored credentials reach the core as they are.
-        if (username.isNotEmpty()) obj["username"] = username
-        if (password.isNotEmpty()) obj["password"] = password
-
-        if (flavor.isNotEmpty()) obj["flavor"] = flavor
-        if (auth_group.isNotEmpty()) obj["auth_group"] = auth_group
-        if (cookie.isNotEmpty()) obj["cookie"] = cookie
-        val tokenObj = token.build(ctx)
-        if (tokenObj.isNotEmpty()) obj["token"] = tokenObj
-        if (reported_os.isNotEmpty()) obj["reported_os"] = reported_os
-        if (user_agent.isNotEmpty()) obj["user_agent"] = user_agent
-        if (version.isNotEmpty()) obj["version"] = version
-        if (local_hostname.isNotEmpty()) obj["local_hostname"] = local_hostname
-        val mobileObj = mobile.build(ctx)
-        if (mobileObj.isNotEmpty()) obj["mobile"] = mobileObj
-        val csdObj = csd.build(ctx)
-        if (csdObj.isNotEmpty()) obj["csd"] = csdObj
-        val hipObj = hip.build(ctx)
-        if (hipObj.isNotEmpty()) obj["hip"] = hipObj
-        val tnccObj = tncc.build(ctx)
-        if (tnccObj.isNotEmpty()) obj["tncc"] = tnccObj
-        val fortinetObj = fortinet_host_check.build(ctx)
-        if (fortinetObj.isNotEmpty()) obj["fortinet_host_check"] = fortinetObj
-        if (no_udp) obj["no_udp"] = true
-        if (dtls_local_port > 0) obj["dtls_local_port"] = dtls_local_port
-        if (compression_disabled) obj["compression_disabled"] = true
-        if (compression_mode.isNotEmpty()) obj["compression_mode"] = compression_mode
-        if (ipv6_disabled) obj["ipv6_disabled"] = true
-        if (http_keepalive_disabled) obj["http_keepalive_disabled"] = true
-        if (xml_post_disabled) obj["xml_post_disabled"] = true
-        if (external_auth_disabled) obj["external_auth_disabled"] = true
-        if (password_authentication_disabled) obj["password_authentication_disabled"] = true
-        if (tcp_keep_alive_enabled) obj["tcp_keep_alive_enabled"] = true
-        if (pfs) obj["pfs"] = true
-        if (mtu > 0) obj["mtu"] = mtu
-        if (base_mtu > 0) obj["base_mtu"] = base_mtu
-        if (dpd_interval.isNotEmpty()) obj["dpd_interval"] = dpd_interval
-        if (reconnect_timeout.isNotEmpty()) obj["reconnect_timeout"] = reconnect_timeout
-        if (trojan_interval.isNotEmpty()) obj["trojan_interval"] = trojan_interval
-        if (queue_length > 0) obj["queue_length"] = queue_length
-        if (allow_insecure_crypto) obj["allow_insecure_crypto"] = true
         val tlsObj = tls.build(ctx)
         if (tlsObj.isNotEmpty()) obj["tls"] = tlsObj
-        if (form_entries.isNotEmpty()) {
-            val entries = JsonArray()
-            for (entry in form_entries) {
-                val item = entry.build(ctx)
-                if (item.isEmpty()) continue
-                entries.add(item)
-            }
-            if (entries.isNotEmpty()) obj["form_entries"] = entries
-        }
-        // No `system` on Android: the app cannot open a system TUN, so the core runs the endpoint on its userspace stack.
-        if (interface_name.isNotEmpty()) obj["name"] = interface_name
-        if (udp_timeout.isNotEmpty()) obj["udp_timeout"] = udp_timeout
-        if (udp_mapping.isNotEmpty()) obj["udp_mapping"] = udp_mapping
-        if (udp_filtering.isNotEmpty()) obj["udp_filtering"] = udp_filtering
-        if (udp_nat_max > 0) obj["udp_nat_max"] = udp_nat_max
         return BuildResult(obj)
     }
 
     /** openconnect::ComposeServer: `host[:port unless 443][/path]`. */
     fun composeServer(): String {
         if (server.isEmpty()) return ""
-        var url = OcImport.wrapIpv6Host(server)
+        var url = Hosts.wrapIpv6(server)
         if (serverPort > 0 && serverPort != OcImport.DEFAULT_PORT) url += ":$serverPort"
         if (server_path.isNotEmpty()) {
             url += if (server_path.startsWith("/")) server_path else "/$server_path"
@@ -858,7 +785,7 @@ class OpenConnect : Outbound("openconnect") {
         if (text.isEmpty()) return
         if (!text.contains("://")) {
             // A bare IPv6 literal has to be bracketed before QUrl will parse it.
-            text = "https://" + OcImport.wrapIpv6Host(text)
+            text = "https://" + Hosts.wrapIpv6(text)
         }
         val parsed = LinkParser.parse(text)
         if (!parsed.isValid || parsed.host.isEmpty()) return
@@ -887,35 +814,6 @@ class OpenConnect : Outbound("openconnect") {
     /** composeServer leaves the port out, which means the HTTPS default, 443. */
     override fun serverPortOptional(): Boolean = true
 
-    /** openconnect::SupportsCredentialStrip. */
-    override fun supportsCredentialStrip(): Boolean = true
-
-    /** openconnect::StripCredentials. */
-    override fun stripCredentials() {
-        username = ""
-        password = ""
-        cookie = ""
-        otp_profile_id = -1
-        // Every field of the soft-token object is secret-bearing, so drop the whole object.
-        token = Token()
-        tls.client_key.clear()
-        tls.client_key_path = ""
-        tls.client_key_password = ""
-        tls.mca_key.clear()
-        tls.mca_key_path = ""
-        tls.mca_key_password = ""
-        for (entry in form_entries) entry.value = ""
-        // Absolute local paths: meaningless on another machine and they carry the OS user name.
-        tls.certificate_authority_path = ""
-        tls.client_certificate_path = ""
-        tls.mca_certificate_path = ""
-        token.secret_path = ""
-        csd.wrapper_path = ""
-        hip.wrapper_path = ""
-        tncc.wrapper_path = ""
-        for (cert in tncc.certificates) cert.certificate_path = ""
-    }
-
     /** openconnect::StripForeignState: the authenticator binding belongs to another installation, and each wrapper is an executable the core starts during authentication. */
     override fun stripForeignState(issues: MutableList<Issue>) {
         super.stripForeignState(issues)
@@ -938,97 +836,28 @@ class OpenConnect : Outbound("openconnect") {
     }
 
     /**
-     * ParseOpenConnectProfile (vpnFileImport.cpp) applied to this profile: an AnyConnect XML profile (first usable
-     * host entry), an `openconnect ...` command line, or a config file of `option[=value]` lines. Every note the
-     * desktop would show is appended to [problems]; a fatal problem appends its reason last.
+     * ParseOpenConnectProfile (vpnFileImport.cpp) applied to this profile: the [arguments] of an `openconnect` command or
+     * a config file ([find]). Every note the desktop would show is appended to [notes]; a fatal problem appends its
+     * reason last.
      */
-    @JvmOverloads
-    fun parseOpenConnectProfile(text: String, problems: MutableList<String>? = null): Boolean {
-        val notes = ArrayList<String>()
-        fun flush() {
-            problems?.addAll(notes)
-        }
-        val body = VpnFileImport.trimmed(text)
-        if (body.isEmpty()) {
-            notes.add(vtr(R.string.validation_oc_profile_empty))
-            flush()
-            return false
-        }
-
-        if (OcImport.looksLikeXml(body)) {
-            val entries = ArrayList<OcImport.HostEntry>()
-            if (!OcImport.readAnyConnectHosts(body, entries, notes)) {
-                flush()
-                return false
-            }
-            for (entry in entries) {
-                if (!OcImport.applyHostEntry(entry, this, notes)) continue
-                flush()
-                return true
-            }
-            notes.add(vtr(R.string.validation_oc_anyconnect_no_usable_host))
-            flush()
-            return false
-        }
-
+    fun parseArguments(arguments: List<String>, notes: MutableList<String>): Boolean {
         tls.peer_fingerprint.clear()
         form_entries.clear()
 
-        val argv = ArrayList<String>()
-        if (OcImport.isCommandLine(body)) {
-            val joined = StringBuilder()
-            for (line in body.split('\n')) {
-                var item = VpnFileImport.trimmed(line).replace("\r", "")
-                if (item.endsWith('\\')) item = item.dropLast(1)
-                joined.append(item)
-                joined.append(' ')
-            }
-            argv.addAll(VpnFileImport.tokenize(joined.toString()))
-        } else {
-            for (line in body.split('\n')) {
-                if (VpnFileImport.tokenize(line).isEmpty()) continue
-                // OpenConnect's next_option(): the name ends at whitespace or '=', then whitespace and one '=' are skipped.
-                val text = VpnFileImport.trimmed(line)
-                var from = 0
-                while (from < text.length && !VpnFileImport.isSpace(text[from]) && text[from] != '=') from++
-                val name = text.substring(0, from)
-                var equals = false
-                while (from < text.length && (VpnFileImport.isSpace(text[from]) || (text[from] == '=' && !equals))) {
-                    if (text[from] == '=') equals = true
-                    from++
-                }
-                val value = VpnFileImport.tokenize(text.substring(from)).joinToString(" ")
-                if (equals || value.isNotEmpty()) argv.add("--$name=$value")
-                // An empty argument keeps the walk from taking the next line as the value.
-                else if (name in OcImport.OPTION_HAS_VALUE) argv.add("--$name=")
-                else if (name in OcImport.FLAGS || name in OcImport.IGNORED) argv.add("--$name")
-                // A lone word that names no option is the bare server address.
-                else argv.add(name)
-            }
-        }
-        if (argv.isEmpty()) {
-            notes.add(vtr(R.string.validation_oc_no_options))
-            flush()
-            return false
-        }
-        val fatal = OcImport.walkArgs(argv, this, notes)
+        val unread = ArrayList<String>()
+        val fatal = OcImport.walkArgs(arguments, this, notes, unread)
+        unread.mapTo(notes) { vtr(R.string.validation_oc_option_unknown, it) }
         if (fatal.isNotEmpty()) {
             notes.add(fatal)
-            flush()
             return false
         }
 
         if (server.isEmpty()) {
             notes.add(vtr(R.string.validation_oc_no_server))
-            flush()
             return false
         }
         if (name.isEmpty()) name = server
-        if (tls.client_certificate.isNotEmpty()) tls.client_certificate_path = ""
-        if (tls.client_key.isNotEmpty()) tls.client_key_path = ""
-        if (tls.certificate_authority.isNotEmpty()) tls.certificate_authority_path = ""
         if (token.secret.isNotEmpty()) token.secret_path = ""
-        flush()
         return true
     }
 
@@ -1038,20 +867,62 @@ class OpenConnect : Outbound("openconnect") {
          * entry; one profile per usable entry is appended to [out]. True when at least one was produced.
          */
         @JvmStatic
-        @JvmOverloads
-        fun parseAnyConnectXml(xml: String, out: MutableList<OpenConnect>, problems: MutableList<String>? = null): Boolean {
-            val notes = ArrayList<String>()
+        fun parseAnyConnectXml(xml: String, out: MutableList<OpenConnect>, notes: MutableList<String>): Boolean {
             val entries = ArrayList<OcImport.HostEntry>()
-            if (!OcImport.readAnyConnectHosts(xml, entries, notes)) {
-                problems?.addAll(notes)
-                return false
-            }
+            if (!OcImport.readAnyConnectHosts(xml, entries, notes)) return false
             for (entry in entries) {
                 val host = OpenConnect()
                 if (OcImport.applyHostEntry(entry, host, notes)) out.add(host)
             }
-            problems?.addAll(notes)
             return out.isNotEmpty()
+        }
+
+        /** A piece of a text: one openconnect profile as its [arguments], or [text] that holds something else. */
+        class Piece(val arguments: List<String>?, val text: String = "")
+
+        /**
+         * The openconnect commands or the config file in [text] with what stands between them; null when it has neither.
+         * [isLink] tells the share links, which belong to no command.
+         */
+        fun find(text: String, isLink: (String) -> Boolean): List<Piece>? {
+            if (!text.contains("openconnect") && !text.contains("protocol")) return null
+            val lines = text.split('\n').map { OcImport.Line(it, isLink) }
+            fun rest(lines: List<OcImport.Line>) = Piece(null, lines.joinToString("\n") { it.source })
+            fun around(piece: Piece, isRead: (OcImport.Line) -> Boolean): List<Piece> {
+                val at = lines.indexOfFirst(isRead)
+                return listOf(rest(lines.take(at)), piece, rest(lines.drop(at).filterNot(isRead)))
+            }
+            val own = lines.filter { it.isOwn }
+            val alone = own.size == 1 && lines.none { it.isLink }
+
+            // A mail or a page breaks a command at any blank: the text is one command when it names the program once and no word is left over.
+            val isOne = own.firstOrNull()?.isCommand == true && own.drop(1).none { "openconnect " in it.text }
+            val whole = if (isOne) OcImport.argumentsIn(own, alone) else null
+            if (whole != null && OcImport.isComplete(whole)) return around(Piece(whole)) { it.isOwn }
+
+            if (own.any { it.isFile }) {
+                val arguments = OcImport.split(own, alone).flatMap { (command, between) -> command ?: between.map { OcImport.fileArgument(it.text) } }
+                return around(Piece(arguments)) { it.isOwn }
+            }
+
+            val blocks = OcImport.split(lines, alone)
+            val (labelled, plain) = blocks.mapNotNull { it.first }.partition(OcImport::isLabelled)
+            val servers = plain.mapNotNullTo(HashSet(), OcImport::serverIn)
+            if (isOne && servers.isEmpty() && lines.none { it.isLink || '{' in it.text }) {
+                // One that names its server in its own line takes nothing but options from the mail around it.
+                val namesServer = labelled.any { OcImport.serverIn(it) != null }
+                fun isRead(line: OcImport.Line) = if (namesServer) line === own[0] || line.holdsOptions else line.isOwn
+                val note = OcImport.noteIn(own.filter(::isRead))
+                if (note != null) return around(Piece(note)) { isRead(it) || it.isPage }
+            }
+            if (blocks.any { it.first != null }) {
+                // "openconnect server: vpn.example.com" says nothing new beside a command for that server.
+                return blocks.filterNot { (command) -> command != null && OcImport.isLabelled(command) && OcImport.serverIn(command) in servers }
+                    .map { (command, between) -> if (command != null) Piece(command) else rest(between.filterNot { it.isPage }) }
+            }
+            // Only to say why it cannot be read.
+            val unread = own.firstOrNull { it.namesProtocol } ?: return null
+            return around(Piece(listOf(OcImport.fileArgument(unread.text)))) { it === unread }
         }
     }
 }
@@ -1068,10 +939,6 @@ private object OcImport {
         @JvmField var protocol: String = ""
         @JvmField var fingerprints: MutableList<String> = ArrayList()
     }
-
-    /** WrapIPV6Host (Utils.hpp). */
-    fun wrapIpv6Host(host: String): String =
-        if (!Hosts.isIpv6Address(host)) host else "[" + host.replace("[", "").replace("]", "") + "]"
 
     /** vpnfiOcOptionHasValue. */
     val OPTION_HAS_VALUE: Set<String> = setOf(
@@ -1127,6 +994,13 @@ private object OcImport {
         else -> ""
     }
 
+    /** `--usergroup` outranks the URL path whichever came first. */
+    private fun setServer(out: OpenConnect, url: String) {
+        val group = out.server_path
+        out.setServerUrl(url)
+        if (group.isNotEmpty()) out.server_path = group
+    }
+
     /**
      * vpnfiApplyOcOption: a value the endpoint would refuse is dropped with a note ([VpnFileImport.accept]). Returns
      * the reason the profile cannot be imported, or "".
@@ -1140,7 +1014,7 @@ private object OcImport {
                 else return vtr(R.string.validation_oc_protocol_unsupported, value)
             }
             "juniper" -> out.flavor = "nc"
-            "server" -> out.setServerUrl(value)
+            "server" -> setServer(out, value)
             "user" -> out.username = value
             "authgroup" -> out.auth_group = value
             "usergroup" -> out.server_path = value
@@ -1228,19 +1102,19 @@ private object OcImport {
         return ""
     }
 
-    /** vpnfiWalkOcArgs: GNU long options, bundled short options and the positional server; returns the last fatal reason or "". */
-    fun walkArgs(argv: List<String>, out: OpenConnect, notes: MutableList<String>): String {
+    /**
+     * vpnfiWalkOcArgs: GNU long options, bundled short options and the positional server; returns the last fatal reason or
+     * "". [unread] gets the words that belong to nothing.
+     */
+    fun walkArgs(argv: List<String>, out: OpenConnect, notes: MutableList<String>, unread: MutableList<String>): String {
         var fatal = ""
         fun apply(name: String, value: String, hasValue: Boolean) {
             applyOption(out, name, value, hasValue, notes).let { if (it.isNotEmpty()) fatal = it }
         }
+        val lastAddress = argv.indexOfLast(::isAddress)
         var i = 0
         while (i < argv.size) {
             val token = argv[i]
-            if (i == 0 && (token == "openconnect" || token.endsWith("/openconnect") || token.endsWith("openconnect.exe"))) {
-                i++
-                continue
-            }
             if (token.startsWith("--")) {
                 var name = token.substring(2)
                 var value = ""
@@ -1253,7 +1127,9 @@ private object OcImport {
                 } else if (name in OPTION_HAS_VALUE && i + 1 < argv.size) {
                     value = argv[++i]
                     hasValue = true
-                } else if (name !in FLAGS && name !in IGNORED && i + 2 < argv.size && !argv[i + 1].startsWith('-')) {
+                } else if (name !in FLAGS && name !in IGNORED && i + 2 < argv.size && !argv[i + 1].startsWith('-') &&
+                    (!isAddress(argv[i + 1]) || lastAddress >= i + 2)
+                ) {
                     // Swallow a detached value only while a trailing positional is left.
                     value = argv[++i]
                     hasValue = true
@@ -1284,27 +1160,241 @@ private object OcImport {
                 i++
                 continue
             }
-            // `--usergroup` outranks the URL path whichever came first.
-            val group = out.server_path
-            out.setServerUrl(token)
-            if (group.isNotEmpty()) out.server_path = group
-            i++
+            // The shell's `< file` and `2>&1` are no arguments.
+            if (REDIRECTION.matches(token)) i += if (token.last() in "<>") 2 else 1
+            else unread.add(argv[i++])
+        }
+        // OpenConnect takes one server; the other words belong to an unknown option or to a sentence around the command.
+        val server = unread.firstOrNull(::isAddress) ?: unread.singleOrNull()?.takeIf { word -> word.all { it.code < 128 } }
+        if (server != null && out.server.isEmpty()) {
+            setServer(out, server)
+            if (out.server.isNotEmpty()) unread.remove(server)
         }
         return fatal
     }
 
-    /** vpnfiLooksLikeXml. */
-    fun looksLikeXml(text: String): Boolean =
-        text.startsWith("<?xml") || text.contains("<AnyConnectProfile") || text.contains("<ServerList")
+    private fun read(arguments: List<String>, unread: MutableList<String> = ArrayList()): OpenConnect =
+        OpenConnect().also { walkArgs(arguments, it, ArrayList(), unread) }
 
-    /** vpnfiIsOcCommandLine. */
-    fun isCommandLine(text: String): Boolean {
-        for (line in text.split('\n')) {
-            val item = VpnFileImport.trimmed(line)
-            if (item.isEmpty() || item.startsWith('#')) continue
-            return item.startsWith("openconnect") || item.startsWith('-')
+    /** The server that the [arguments] name. */
+    fun serverIn(arguments: List<String>): Pair<String, Int>? =
+        read(arguments).run { if (server.isEmpty()) null else server to if (serverPort > 0) serverPort else DEFAULT_PORT }
+
+    /** Whether the first of the [arguments] that belongs to no option is an address. */
+    private fun startsWithServer(arguments: List<String>): Boolean {
+        val words = ArrayList<String>()
+        // With a server set every word is left.
+        walkArgs(arguments, OpenConnect().also { it.server = "any" }, ArrayList(), words)
+        return if (words.isEmpty()) serverIn(arguments) != null else isAddress(words[0])
+    }
+
+    /** Whether the [arguments] name a server and leave no word over. */
+    fun isComplete(arguments: List<String>): Boolean {
+        val unread = ArrayList<String>()
+        return read(arguments, unread).server.isNotEmpty() && unread.isEmpty()
+    }
+
+    // PCRE2's ASCII \s and \b spelled out: Android's ICU engine reads them as Unicode.
+    private val CLI_PROTOCOL = Regex("""(?:^|[ \t\u000B\f\r])(?:--|—|––?)protocol[= ](?:anyconnect|nc|gp|pulse|f5|fortinet|array)(?![A-Za-z0-9_])""")
+    private val FILE_PROTOCOL = Regex("""protocol(?:[ \t]*=[ \t]*|[ \t]+)(?:anyconnect|nc|gp|pulse|f5|fortinet|array)""")
+    private val OPTION = Regex("""(?:--?|—|––?)[A-Za-z].*""")
+    /** What messengers make of the two dashes, and word processors of the one in front of a letter. */
+    private val LONG_DASH = Regex("""^(?:—|––?)(?=[A-Za-z])""")
+    private val WEB = Regex("""https?://\S+""", RegexOption.IGNORE_CASE)
+    private val PAGE = Regex("""https?://[^/]+/[^/]+/.*""", RegexOption.IGNORE_CASE)
+    private val PORT_LAST = Regex(""":\d+/?$""")
+    private val VERSION = Regex("""v?\d+(\.\d+){1,2}(-\d(.*\d)?)?""")
+    private val VARIABLE = Regex("""[A-Za-z_][A-Za-z0-9_]*=.*""")
+    private val PROMPT = Regex("""[$%]|[^\s@]*@.*[$#%>]""")
+    /** An item of a list without a blank behind its dash, as "-user: alice"; `-vv` and `-bq` are options. */
+    private val ITEM = Regex("""-(?![bhlqSVv]+(?:[ \t]|$))[A-Za-z]{2,}.*""")
+    /** One that says something other than the server; its value would be taken for it. */
+    private val FIELD = Regex("""-[A-Za-z]{2,}:[ \t]+[^.:]*""")
+    private val LIST_MARK = Regex("""[-*+•]|\d+[.)]""")
+    private val REDIRECTION = Regex("""[0-9&]?[<>]{1,3}[^<>]*""")
+    private val RUNNERS = setOf("sudo", "doas", "nohup", "env", "exec")
+    private val NO_CONNECTION = setOf("-h", "--help", "-V", "--version")
+    /** What pages and messengers leave at the edge of a word without showing it. */
+    private val INVISIBLE = "[\u200B-\u200F\u2060-\u206F\uFEFF]+".let { Regex("""(?<!\S)$it|$it(?!\S)""") }
+
+    /** A line of a text; [text] is what openconnect may read of it: no quote mark of a mail, and nothing of a line that is a comment. */
+    class Line(val source: String, isLink: (String) -> Boolean) {
+        val text = VpnFileImport.trimmed(source.replace(INVISIBLE, "")).trimStart('>', ' ')
+            .takeUnless { it.startsWith('#') || it.startsWith(';') || it.startsWith("//") }.orEmpty()
+        val isLink = isLink(text)
+        val isWeb = WEB.matches(text)
+
+        /** Whether openconnect can have a use for it; a web address with a user name can be an HTTP proxy, but the server as well. */
+        val isOwn get() = text.isNotEmpty() && (isWeb || !isLink)
+
+        /** A web page rather than an HTTP proxy, which has its port at the end. */
+        val isPage get() = !isLink && text.substringBefore(' ').let { WEB.matches(it) && !PORT_LAST.containsMatchIn(it) }
+
+        /** Whether a command can start here; the options alone are one too. */
+        val isCommand get() = !isLink && (text.contains("openconnect") || isOption)
+        val isOption get() = OPTION.matches(text)
+        /** Also behind a label, as in "Options: --protocol=gp". */
+        val holdsOptions get() = isOption || text.substringAfter(": ", "").trimStart().startsWith("--")
+
+        /** Whether it can only come from a config file. */
+        val isFile get() = FILE_PROTOCOL.matches(text)
+        val namesProtocol get() = CLI_PROTOCOL.containsMatchIn(text)
+
+        /** Whether it ends with the sign of a Unix, Windows or PowerShell shell for a command that goes on below. */
+        val goesOn get() = text.endsWith('\\') || text.endsWith(" ^") || text.endsWith(" `")
+    }
+
+    /** The commands of [lines] as their arguments, and null with the lines that stand between them. */
+    fun split(lines: List<Line>, alone: Boolean): List<Pair<List<String>?, List<Line>>> {
+        val blocks = ArrayList<Pair<List<String>?, List<Line>>>()
+        var between = ArrayList<Line>()
+        var i = 0
+        while (i < lines.size) {
+            val from = i++
+            var arguments: List<String>? = null
+            if (lines[from].isCommand) {
+                while (i < lines.size && goesOn(lines.subList(from, i), lines[i])) i++
+                arguments = argumentsIn(lines.subList(from, i), alone)
+                // The options can stand below a heading.
+                if (arguments == null && i > from + 1) arguments = argumentsIn(lines.subList(from + 1, i), alone)?.also { between.add(lines[from]) }
+            }
+            if (arguments == null) {
+                between.addAll(lines.subList(from, i))
+                continue
+            }
+            if (between.isNotEmpty()) blocks.add(null to between)
+            blocks.add(arguments to emptyList())
+            between = ArrayList()
         }
-        return false
+        if (between.isNotEmpty()) blocks.add(null to between)
+        return blocks
+    }
+
+    /**
+     * Whether [next] belongs to the [command] above it. Options may stand there without a sign, and so may the server when
+     * the command, or its options below a heading, names none or a mere word. What looks like a list item is an option only
+     * as long as no server is named.
+     */
+    private fun goesOn(command: List<Line>, next: Line): Boolean {
+        if (!next.isOwn) return false
+        if (command.last().goesOn || next.isOption && !ITEM.matches(next.text)) return true
+        // Each further line reads the command anew, and no list of options is that long.
+        if (!next.isOption && !isAddress(next.text) || isAddress(command.last().text) || command.size > 50) return false
+        val server = read(argumentsIn(command, false) ?: argumentsIn(command.drop(1), false) ?: return false).server
+        return server.isEmpty() || !next.isOption && !next.isPage && !isAddress(server)
+    }
+
+    /**
+     * What the [lines] of one command hand to openconnect to connect; null where they only name it, as `apt install openconnect`,
+     * `openconnect --version` and "openconnect asks for a password" do. [alone] when the text has no other line.
+     */
+    fun argumentsIn(lines: List<Line>, alone: Boolean): List<String>? {
+        val command = lines.filterNot { FIELD.matches(it.text) }.joinToString(" ") { if (it.goesOn) it.text.dropLast(1) else it.text }
+        val words = VpnFileImport.tokenize(command, shell = true)
+        // No command names the program over and over.
+        for (at in words.indices.filter { isProgram(words[it]) }.take(20)) {
+            val own = argumentsOf(words, at + 1)
+            val next = own.firstOrNull() ?: continue
+            if (next in NO_CONNECTION) continue
+            val before = words.subList(0, at)
+            val front = withoutRunner(before)
+            val isRun = front.size < at
+            val hasOption = own.any(OPTION::matches)
+            // In a list or a sentence not just any word is the server, nor is a page about the program.
+            fun isClear(page: Boolean) = startsWithServer(own) && (page || own.none(PAGE::matches))
+            val connects = when {
+                isLabelled(own) -> at == 0 && isNote(own) && labelsServer(own)
+                OPTION.matches(next) || isAddress(next) || own.size > 1 && OPTION.matches(own[1]) ->
+                    isRun || startsCommand(before) || isItem(before) && (isClear(hasOption) || serverIn(own) == null) || hasOption && isClear(false)
+                // A word without a dot or a port can be a server too, but also any other word.
+                front.isEmpty() -> isRun || alone || isAddress(next.substringAfterLast('@'))
+                else -> PROMPT.matches(front.joinToString(" "))
+            }
+            if (connects) return own
+        }
+        return if (OPTION.matches(command) && CLI_PROTOCOL.containsMatchIn(command)) argumentsOf(words, 0) else null
+    }
+
+    /** Whether the [arguments] start with words for the reader, as "server: vpn.example.com" and "Germany vpn.example.com". */
+    fun isLabelled(arguments: List<String>): Boolean =
+        !OPTION.matches(arguments[0]) && !isAddress(arguments[0]) && arguments.size > 1 && !OPTION.matches(arguments[1]) && !REDIRECTION.matches(arguments[1])
+
+    /** Whether the words in front of the one address among the [arguments] are a label and no sentence. */
+    private fun labelsServer(arguments: List<String>): Boolean {
+        val at = arguments.indexOfFirst(::isAddress)
+        val host = arguments[at]
+        // A price behind a colon can look like an address in the digits of another script.
+        if (arguments[at - 1].endsWith(':')) return host.any(Char::isLetter) || host.all { it.code < 128 }
+        val isNamed = at == 1 || arguments[at - 1].none(Char::isLetter) || arguments.take(at).none { it.firstOrNull()?.isLowerCase() == true }
+        val isLast = at == arguments.lastIndex || OPTION.matches(arguments[at + 1])
+        return if (PORT_LAST.containsMatchIn(host)) isNamed || isLast else isNamed && isLast
+    }
+
+    /** The arguments in a note such as "openconnect --protocol=gp", "Server: vpn.example.com": its one address is the server. */
+    fun noteIn(lines: List<Line>): List<String>? {
+        val read = lines.filterNot { line -> ITEM.matches(line.text) && VpnFileImport.tokenize(line.text, shell = true).none(::isAddress) }
+        val words = VpnFileImport.tokenize(read.joinToString(" ") { it.text }, shell = true)
+        if (words.firstOrNull() != "openconnect") return null
+        return argumentsOf(words, 1).takeIf { isNote(it) && it[0] !in NO_CONNECTION }
+    }
+
+    /** Whether the one address among the [arguments] can only be the server. */
+    private fun isNote(arguments: List<String>) = arguments.count(::isAddress) == 1 && arguments.none(PAGE::matches)
+
+    /** The [words] of a command [from] its first argument on; a bare `--` says nothing, nor does the sign of a sentence behind an address. */
+    private fun argumentsOf(words: List<String>, from: Int): List<String> = words.subList(from, words.size)
+        .takeWhile { it != VpnFileImport.COMMAND_END }.filter { it != "--" }
+        .map { word -> word.replace(LONG_DASH, if (word.length == 2) "-" else "--").let { it.trimEnd(',', ':', '.').takeIf(::isAddress) ?: it } }
+
+    /** The program's name, also with its path. */
+    private fun isProgram(word: String): Boolean =
+        word == "openconnect" || word.endsWith("openconnect.exe") || word.endsWith("/openconnect") && word[0] in "/.~"
+
+    /** Whether a word can only be a server: a URL, an IP address, a host name with a dot or a port. */
+    private fun isAddress(word: String): Boolean {
+        val host = word.substringBefore('/')
+        return WEB.matches(word) || ('.' in host.dropLast(1) || ':' in host) && !VERSION.matches(host) && Validation.hostPort(host, false).isEmpty()
+    }
+
+    /** The words in front of `sudo` and the like when only their options and variables follow. */
+    private tailrec fun withoutRunner(words: List<String>): List<String> {
+        val runner = words.indexOfLast { it in RUNNERS }
+        val rest = words.drop(runner + 1)
+        val runs = runner >= 0 && rest.indices.all { '=' in rest[it] || rest[it].startsWith('-') || it > 0 && rest[it - 1].startsWith('-') }
+        return if (runs) withoutRunner(words.take(runner)) else words
+    }
+
+    /** Whether a program can stand behind [before]: at the start of a line, behind a prompt, an operator or variables. */
+    private fun startsCommand(before: List<String>): Boolean {
+        val last = before.dropLastWhile(VARIABLE::matches).lastOrNull() ?: return true
+        return last == VpnFileImport.COMMAND_END || last == "%" || last.isNotEmpty() && last.last() in "$#>~"
+    }
+
+    /** Whether [before] is a list mark or ends with a label. */
+    private fun isItem(before: List<String>): Boolean = before.last().endsWith(':') || before.size == 1 && LIST_MARK.matches(before[0])
+
+    /** The argument a [line] of a config file stands for: an option, or a word alone, which can only be the server. */
+    fun fileArgument(line: String): String {
+        val word = line.takeWhile { !VpnFileImport.isSpace(it) }
+        if (WEB.matches(word) && VpnFileImport.tokenize(line).size == 1) return word
+        // OpenConnect's next_option(): the name ends at whitespace or '=', then whitespace and one '=' are skipped.
+        val name = line.takeWhile { !VpnFileImport.isSpace(it) && it != '=' }
+        var from = name.length
+        var equals = false
+        while (from < line.length && (VpnFileImport.isSpace(line[from]) || (line[from] == '=' && !equals))) {
+            if (line[from] == '=') equals = true
+            from++
+        }
+        var value = line.substring(from)
+        // OpenConnect takes a value as it is written, but no server holds quotes or a comment.
+        if (name == "server" || isAddress(name)) value = VpnFileImport.tokenize(value).joinToString(" ")
+        return when {
+            equals || value.isNotEmpty() -> "--$name=$value"
+            // An empty argument keeps the walk from taking the next line as the value.
+            name in OPTION_HAS_VALUE -> "--$name="
+            name in FLAGS || name in IGNORED -> "--$name"
+            else -> name
+        }
     }
 
     /** QXmlStreamReader::readElementText(IncludeChildElements): every character run below the current element. */
@@ -1398,7 +1488,8 @@ private object OcImport {
             notes.add(vtr(R.string.validation_oc_host_no_address))
             return false
         }
-        if (entry.protocol.equals("IPsec", ignoreCase = true)) {
+        // The element's own children follow its name.
+        if (entry.protocol.startsWith("IPsec", ignoreCase = true)) {
             notes.add(vtr(R.string.validation_oc_host_ipsec, address))
             return false
         }

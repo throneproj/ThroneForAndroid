@@ -376,8 +376,6 @@ class RootBridgeService : Service() {
 
         override fun listUsers(): String = forward { it.listUsers() }
 
-        override fun tetherInterfaces(): String = forward { it.tetherInterfaces() }
-
         override fun isTetherOffloadDisabled(): Boolean = forward { it.isTetherOffloadDisabled() }
 
         override fun setTetherOffloadDisabled(disabled: Boolean) = forward { it.setTetherOffloadDisabled(disabled) }

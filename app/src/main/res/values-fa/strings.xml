@@ -99,7 +99,6 @@
     <string name="service_vpn">VPN سراسری</string>
     <string name="service_proxy">پراکسی</string>
     <string name="forward_success">پراکسی راه‌اندازی شد.</string>
-    <string name="invalid_server">نام سرور نادرست است</string>
     <string name="service_failed">ناموفق: </string>
     <string name="local_dns_failed">اتصال برقرار نشد: DNS شبکه (%1$s) پاسخی نداد. یک DNS مستقیم کارآمد تنظیم کنید.</string>
     <string name="local_dns_failed_system">اتصال برقرار نشد: DNS سیستم پاسخی نداد. یک DNS مستقیم کارآمد تنظیم کنید.</string>
@@ -143,7 +142,7 @@
     <string name="add_profile_methods_scan_qr_code">اسکن از کد QR</string>
     <string name="add_profile_methods_manual_settings">تنظیمات دستی</string>
     <plurals name="removed">
-        <item quantity="one">حذف شد</item>
+        <item quantity="one">%d حذف شد</item>
         <item quantity="other">%d حذف شدند</item>
     </plurals>
     <string name="undo">برگشت</string>
@@ -226,7 +225,6 @@
     <string name="naive_insecure_concurrency">همزمانی ناامن</string>
     <string name="naive_insecure_concurrency_summary">از N اتصال تونل همزمان برای قوی‌تر بودن در شرایط بد شبکه استفاده کنید. اتصالات بیشتر، اتصال به تونل را آسان‌تر و ایمن‌تر می کند. این پروژه برای افزایش امنیت در برابر شنود ترافیک تلاش می‌کند. استفاده ناامن، هدف پروژه نیست. \n\nاگر می‌خواهید از این استفاده کنید، ابتدا N=2 را امتحان کنید تا ببینید آیا مشکلات شما حل می‌شود یا خیر. اکیداً توصیه می‌شود از بیش از 4 اتصال در اینجا استفاده نکنید.</string>
 
-    <string name="backup">پشتیبان‌گیری</string>
 
     <string name="packet_encoding">رمزگذاری بسته</string>
     <string name="action_switch">سوییچ</string>
@@ -244,7 +242,6 @@
     <string name="enable_clash_api">فعال کردن Clash API</string>
     <string name="log_level">سطح ثبت آمار</string>
     <string name="xtls_flow">Flow (VLESS دستورالعمل فرعی)</string>
-    <string name="need_restart">برای اجرای تغییرات، برنامه را دوباره راه‌اندازی کنید</string>
     <string name="protocol_version">نسخه پروتکل</string>
     <string name="show_group_in_notification">نمایش نام گروه در نوار اعلان</string>
     <string name="reset_connections">بازنشانی اتصالات</string>
@@ -491,7 +488,6 @@
     <string name="autosel_list_separator">"، "</string>
     <string name="autosel_max_rtt">حداکثر تأخیر</string>
     <string name="autosel_max_rtt_tip">پروفایل‌های کندتر از این فقط زمانی استفاده می‌شوند که هیچ پروفایل سریع‌تری کار نکند.</string>
-    <string name="autosel_ms">%d ms</string>
     <string name="autosel_name_empty">نام نمی‌تواند خالی باشد.</string>
     <string name="autosel_name_filter">فقط نام‌های منطبق</string>
     <string name="autosel_name_filter_empty">هر پروفایل در گروه</string>
@@ -560,6 +556,7 @@
     <string name="autosel_skip_tailscale">پروفایل Tailscale</string>
     <string name="autosel_skip_unsupported">نوعی که این بیلد نمی‌تواند استفاده کند</string>
     <string name="autosel_skip_xray_chained">پیکربندی کامل Xray را نمی‌توان با پراکسی‌های گروه ترکیب کرد</string>
+    <string name="autosel_skip_direct_chained">پروفایل مستقیم پشت پراکسی دیگر</string>
     <string name="autosel_state_cooldown">متوقف</string>
     <string name="autosel_state_dead">در حال شکست</string>
     <string name="autosel_state_degraded">نامتعادل</string>
@@ -629,6 +626,8 @@
     <string name="backup_warn_orphan_rules">%d قانون از پروفایل‌های مسیریابی مفقود رد شد.</string>
     <string name="backup_warn_orphan_tabs">%d موقعیت تب بدون گروه حذف شد.</string>
     <string name="backup_warn_raw_routes">%d پروفایل مسیریابی خام از دسکتاپ Throne فقط‌خواندنی نگه داشته شد؛ اندروید نمی‌تواند از آن‌ها استفاده کند.</string>
+    <string name="backup_warn_route_outbounds">پشتیبان از دستگاه دیگری است: قوانین مسیریابی که به پروفایلی اشاره می‌کردند که در هر دو دستگاه یکسان نیست، حالا از پروکسی استفاده می‌کنند و این‌گونه نقطه‌های پایانی حذف شدند.</string>
+    <string name="backup_warn_list_sources">پروفایل‌هایی که فهرست IP آن‌ها در هر دو دستگاه یکسان نیست، دیگر از آن استفاده نمی‌کنند.</string>
     <string name="backup_warn_rows_skipped">%1$d سطر نامعتبر از %2$s رد شد.</string>
     <string name="backup_warn_unlisted_profiles">%d پروفایل که در فهرست گروهشان نبود در انتهای آن اضافه شد.</string>
     <string name="backup_warn_untabbed_groups">%d گروه بدون موقعیت تب در انتها اضافه شد.</string>
@@ -677,6 +676,7 @@
     <string name="choose_file">انتخاب فایل</string>
     <string name="pem_no_certificate">این فایل گواهی ندارد.</string>
     <string name="pem_no_private_key">این فایل کلید خصوصی ندارد.</string>
+    <string name="pem_no_openvpn_key">این فایل کلید OpenVPN ندارد.</string>
     <string name="certificate_public_key_sha256">SHA256 کلید عمومی گواهی</string>
     <string name="channel_warnings">هشدارها</string>
     <string name="clash_api_secret">رمز</string>
@@ -772,7 +772,6 @@
     <string name="grp_allow_stopping_active_profile_tip">در غیر این صورت به‌روزرسانی هرگز پروفایل در حال اجرا را حذف نمی‌کند</string>
     <string name="grp_auto_clear_unavailable">پاک‌سازی خودکار پروفایل‌های در دسترس نبوده</string>
     <string name="grp_auto_update">به‌روزرسانی خودکار</string>
-    <string name="grp_change_of">تغییر %1$s</string>
     <string name="grp_clear_profiles">پاک‌کردن پروفایل‌ها</string>
     <string name="grp_common">مشترک</string>
     <string name="grp_copied">کپی شد</string>
@@ -788,7 +787,6 @@
     <string name="grp_how_to_update">%1$s\nچگونه به‌روزرسانی شود؟</string>
     <string name="grp_hwid">شناسه سخت‌افزار</string>
     <string name="grp_import_http_proxy">درون‌ریزی پروفایل پراکسی HTTP</string>
-    <string name="grp_imported_count">%1$d پروفایل درون‌ریزی شد</string>
     <string name="grp_keep_default_state">حفظ پیش‌فرض (%1$s)</string>
     <string name="grp_keep_working">نگه‌داشتن پروفایل‌های کارکردی</string>
     <string name="grp_keep_working_tip">پروفایل‌هایی که آخرین آزمایش‌شان موفق بوده هنگامی که اشتراک دیگر آن‌ها را فهرست نمی‌کند نگه داشته می‌شوند.</string>
@@ -809,10 +807,8 @@
     <string name="grp_name">نام</string>
     <string name="grp_new_group">گروه جدید</string>
     <string name="grp_no_auto_selector">انتخابگر خودکار خودش سرور را جابه‌جا می‌کند، بنابراین نمی‌تواند جای ثابت جلویی/فرود داشته باشد.</string>
-    <string name="grp_no_subscription_url">پیوند حاوی URL اشتراک نبود.</string>
     <string name="grp_none">هیچ‌کدام</string>
     <string name="grp_not_available">ناموجود</string>
-    <string name="grp_nothing">هیچ‌چیز</string>
     <string name="grp_os">سیستم‌عامل</string>
     <string name="grp_os_version">نسخه سیستم‌عامل</string>
     <string name="grp_remove_duplicates">حذف پروفایل‌های تکراری</string>
@@ -821,7 +817,6 @@
     <string name="grp_remove_invalid_tip">پروفایل‌هایی که هسته رد می‌کند. در حالی که هسته در دسترس نیست رد می‌شوند.</string>
     <string name="grp_remove_unavailable">حذف پروفایل‌های در دسترس نبوده</string>
     <string name="grp_request">درخواست</string>
-    <string name="grp_running_kept">پروفایل در حال اجرا نگه داشته شد.</string>
     <string name="grp_send_hwid">ارسال شناسه سخت‌افزار</string>
     <string name="grp_settings_subscription">اشتراک</string>
     <string name="grp_settings_user_agent">عامل کاربر</string>
@@ -986,6 +981,7 @@
     <string name="openconnect_flavor">نوع</string>
     <string name="openconnect_server_path">مسیر سرور</string>
     <string name="openvpn_ca_certificate">گواهی CA</string>
+    <string name="openvpn_control_wrap_key">کلید wrap کانال کنترل</string>
     <string name="openvpn_static_challenge">چالش ایستا</string>
     <string name="outbound_domain_strategy">استراتژی دامنه پیش‌فرض</string>
     <string name="picker_add_package">افزودن نام بسته…</string>
@@ -1017,8 +1013,7 @@
     <string name="profile_row_ip">IP %s</string>
     <string name="profile_row_traffic">بارگذاری %1$s، دانلود %2$s</string>
     <string name="profile_row_upload">بارگذاری %s</string>
-    <string name="profiles_copy_links">کپی پیوندها</string>
-    <string name="qr_too_large">پیوندها در یک کد QR جا نمی‌شوند.</string>
+    <string name="qr_too_large">برای یک کد QR خیلی طولانی است.</string>
     <string name="profiles_delete_failed">حذف پروفایل‌ها ممکن نشد.</string>
     <string name="profiles_empty">پروفایلی در این گروه نیست</string>
     <string name="profiles_empty_hint">از دکمه «افزودن پروفایل» در نوار ابزار برای درون‌ریزی از حافظه، فایل یا کد QR، یا ایجاد استفاده کنید. URL اشتراک کپی‌شده نیز می‌تواند به‌عنوان اشتراک اضافه شود.</string>
@@ -1143,7 +1138,7 @@
     <string name="route_options">گزینه‌های بیشتر</string>
     <string name="route_profile_add_rule">افزودن قانون</string>
     <string name="route_profile_auto_update">به‌روزرسانی خودکار</string>
-    <string name="route_profile_auto_update_sum">هنگام به‌روزرسانی خودکار پروفایل‌های راه دور، این پروفایل را از URL دوباره واکشی کن. ویرایش‌های محلی شما در هر به‌روزرسانی بازنویسی می‌شوند.</string>
+    <string name="route_profile_auto_update_sum">هنگام به‌روزرسانی خودکار پروفایل‌های راه دور، این پروفایل را از URL دوباره واکشی کن.</string>
     <string name="route_profile_current">پروفایل مسیریابی فعلی</string>
     <string name="route_profile_default_outbound">خروجی پیش‌فرض</string>
     <string name="route_profile_fetch">اکنون واکشی کن</string>
@@ -1196,7 +1191,6 @@
     <string name="route_rule_domain_suffix_hint">یک پسوند در هر خط؛ google.com با google.com و زیردامنه‌های آن مطابقت می‌یابد</string>
     <string name="route_rule_inbound">ورودی</string>
     <string name="route_rule_inbound_hint">یک برچسب ورودی در هر خط</string>
-    <string name="route_rule_invalid_title">قانون نامعتبر</string>
     <string name="route_rule_invert">وارونه</string>
     <string name="route_rule_invert_sum">با اتصالاتی که شرط‌ها با آن‌ها مطابقت ندارند مطابقت کن</string>
     <string name="route_rule_ip_cidr">IP CIDR</string>
@@ -1240,7 +1234,6 @@
     <string name="route_rule_source_port_range">محدوده پورت مبدأ</string>
     <string name="route_rule_strategy">استراتژی حل</string>
     <string name="route_rule_title">قانون مسیریابی</string>
-    <string name="route_rule_unknown_rule_sets">مجموعه قوانین ناشناخته: %s\n\nنام‌ها را از فهرست مجموعه قوانین انتخاب کنید، یا از URL یک فایل .srs یا .json استفاده کنید.</string>
     <string name="route_rule_unset">تنظیم نشده</string>
     <string name="route_rule_wifi_bssid">Wi-Fi BSSID</string>
     <string name="route_rule_gateway_mac">MAC دروازه</string>
@@ -1341,7 +1334,6 @@
     <string name="resolve_domain_failed">حل کردن %1$s ناموفق بود: %2$s</string>
     <string name="resolve_domains_failed">حل کردن دامنه‌ها ناموفق بود: %1$s</string>
     <string name="subs_response_too_large">پاسخ بزرگ‌تر از %1$d مگابایت</string>
-    <string name="subs_running_kept">پروفایل در حال اجرا نگه داشته شد.</string>
     <string name="subs_running_replaced">%1$s با به‌روزرسانی جایگزین شد؛ در حال اتصال به پروفایل هم‌نام.</string>
     <string name="subs_running_removed">%1$s با به‌روزرسانی حذف شد و متوقف می‌ماند: هیچ پروفایل یکتایی با همین نام جایگزین آن نیست.</string>
     <string name="subs_sort_skipped">مرتب‌سازی %1$s رد شد: مرتب‌سازی دیگری در حال انجام است.</string>
@@ -1357,7 +1349,6 @@
     <string name="test_stalls_hint">آزمایش را می‌گذراند، اما با شروع انتقال داده گیر می‌کند.</string>
     <string name="test_engine_fg_busy">در حال کار در پس‌زمینه…</string>
     <string name="test_engine_fg_subscriptions">در حال به‌روزرسانی اشتراک‌ها…</string>
-    <string name="test_engine_ip_current_unsupported">آزمایش IP اتصال در حال اجرا پشتیبانی نمی‌شود</string>
     <string name="test_engine_kind_ip">آزمایش IP خروجی</string>
     <string name="test_engine_kind_speed">آزمایش سرعت</string>
     <string name="test_engine_kind_url">آزمایش URL</string>
@@ -1412,8 +1403,6 @@
     <string name="test_panel_progress">%1$d / %2$d</string>
     <string name="test_panel_checking_stalls">در حال بررسی گیر کردن سرورها</string>
     <string name="test_panel_progress_description">%1$d از %2$d انجام شد: %3$d کار می‌کند، %4$d شکست</string>
-    <string name="test_panel_removed">%d پروفایل حذف شد</string>
-    <string name="test_panel_removed_kept">%1$d پروفایل حذف شد، در حال اجرا نگه داشته شد</string>
     <string name="test_panel_scope_current">اتصال فعلی</string>
     <string name="test_panel_scope_selected">%d پروفایل انتخاب‌شده</string>
     <string name="test_panel_seconds">%d ثانیه</string>
@@ -1563,6 +1552,11 @@
     <string name="network_actions_blocked_proxy">حالت «فقط پراکسی» موقتاً متوقف نمی‌شود.</string>
     <string name="network_start_failed_title">Throne متصل نیست</string>
     <string name="network_start_failed_text">اتصال پس از تغییر شبکه ناموفق بود. برای دیدن علت ضربه بزنید.</string>
+    <string name="database_damaged_title">پایگاه داده آسیب دیده بود</string>
+    <string name="database_damaged_text">Throne فایل آسیب‌دیده را نگه داشت و با پایگاه داده‌ای خالی شروع کرد. اگر پشتیبان دارید، آن را بازیابی کنید.</string>
+    <string name="database_open_failed">پایگاه داده باز نمی‌شود</string>
+    <string name="database_open_failed_text">%s\n\nچیزی حذف نشده است. اگر حافظه پر است، کمی فضا آزاد کنید و دوباره تلاش کنید. اگر کمک نکرد، از نو شروع کنید: فایل قبلی نگه داشته می‌شود و می‌توانید پشتیبان را بازیابی کنید.</string>
+    <string name="database_start_empty">شروع از نو</string>
     <string name="warp_api_hosts">دامنه‌های ثبت</string>
     <string name="warp_api_hosts_message">یک دامنه در هر خط. به ترتیب امتحان می‌شوند و اولین موردی که ثبت را بپذیرد استفاده می‌شود. برای استفاده از %s خالی بگذارید.</string>
     <string name="warp_core_unreachable">دسترسی به هسته ممکن نشد.</string>
@@ -1589,7 +1583,6 @@
     <string name="warp_not_generated">WARP فعال است اما پیکربندی آن ایجاد نشده. آن را در تنظیمات › مسیریابی › WARP ایجاد کنید.</string>
     <string name="warp_peer_public_key">کلید عمومی همتا</string>
     <string name="warp_peer_public_key_message">Base64 DER از کلید عمومی سرور. هنگام تنظیم، گواهی سرور را pin می‌کند.</string>
-    <string name="warp_proxy_not_started">درخواست با پراکسی اما بدون پروفایل شروع شد.</string>
     <string name="warp_registration">ثبت</string>
     <string name="warp_reserved">رزروشده</string>
     <string name="warp_tos_message"><![CDATA[ایجاد هویت WARP یک دستگاه جدید در Cloudflare ثبت می‌کند.<br><br>آیا <a href="%1$s">شرایط خدمات Cloudflare WARP</a> را می‌پذیرید؟]]></string>
@@ -1895,7 +1888,7 @@
     <string name="xray_geo_some_category">یک دسته</string>
     <string name="xray_geo_missing_category">پیکربندی Xray «%1$s» به «%2$s» نیاز دارد، اما %3$s نصب‌شده آن را ندارد. دانلود دوباره از همان منبع کمکی نمی‌کند: در تنظیمات › مسیریابی › داده‌های جغرافیایی Xray منبعی را انتخاب کنید که آن را ارائه می‌دهد.</string>
     <string name="xray_geo_missing_file">پیکربندی Xray «%1$s» به %2$s نیاز دارد که نصب نشده است. آن را در تنظیمات › مسیریابی › داده‌های جغرافیایی Xray دانلود کنید.</string>
-    <string name="xray_geo_test_warning_title">پیکربندی‌های Xray آزمایش نشدند</string>
+    <string name="test_warning_title">برخی پروفایل‌ها آزمایش نشدند</string>
     <string name="route_summary_metered">شبکه اندازه‌گیری‌شده</string>
     <string name="route_rule_unknown_apps">برنامه‌های ناشناخته</string>
     <string name="route_rule_unknown_apps_desc">اتصال‌هایی که برنامه‌شان قابل شناسایی نیست</string>
@@ -2127,7 +2120,6 @@
     <string name="validation_json_list_type">متن یا فهرستی از متن انتظار می‌رفت، بنابراین مقدار نادیده گرفته شد.</string>
     <string name="validation_json_list_items">موارد فهرست که متن نیستند نادیده گرفته شدند.</string>
     <string name="validation_header_pipe">نباید شامل \"|\" باشد، که در پیوندهای اشتراک‌گذاری سرآیندها را از هم جدا می‌کند.</string>
-    <string name="validation_header_pairs">جفت‌های Name=value را با فاصله از هم جدا کنید و مقدارهایی که فاصله دارند را داخل نقل‌قول بگذارید، مثلاً User-Agent=\"Mozilla/5.0\" X-Token=abc.</string>
     <string name="validation_sni_port">فقط نام دامنه را وارد کنید، بدون پورت.</string>
     <string name="validation_fragment_size_zero">بزرگ‌ترین قطعه باید حداقل 1 بایت باشد، مثلاً 10-100.</string>
     <string name="validation_fragment_size_large">قطعه‌های بزرگ‌تر از 400 بایت ممکن است وقتی ClientHello بسیار بزرگ است اتصال را ناموفق کنند؛ حداکثر 400 یا کمتر همیشه ایمن است.</string>
@@ -2230,10 +2222,6 @@
     <string name="validation_import_web_page">سرور به‌جای اشتراک یک صفحه وب برگرداند.</string>
     <string name="validation_import_none">هیچ پروفایلی یافت نشد.</string>
     <string name="validation_import_problems">مشکلات:</string>
-    <plurals name="validation_import_not_saved">
-        <item quantity="one">%1$d پروفایل در پایگاه داده ذخیره نشد.</item>
-        <item quantity="other">%1$d پروفایل در پایگاه داده ذخیره نشد.</item>
-    </plurals>
     <string name="validation_dns_empty">آدرس DNS خالی است.</string>
     <string name="validation_dns_dhcp_interface">بعد از dhcp:// نام یک واسط را بنویسید، یا از dhcp://auto استفاده کنید.</string>
     <string name="validation_dns_bad_interface">\"%1$s\" نام واسط معتبری نیست.</string>
@@ -2264,10 +2252,7 @@
     <string name="validation_tls_reality_spoof">REALITY را نمی‌توان با TLS spoof ترکیب کرد. TLS Spoof را روی خاموش بگذارید.</string>
     <string name="validation_tls_pins_with_certificate">گواهی سفارشی را نمی‌توان با pinهای گواهی ترکیب کرد؛ فقط یکی از آن‌ها را نگه دارید.</string>
     <string name="validation_tls_client_pair">گواهی کلاینت و کلید کلاینت را با هم تنظیم کنید.</string>
-    <string name="validation_tls_spoof_needs_sni">TLS spoof به SNI نیاز دارد. «غیرفعال کردن SNI» را خاموش کنید، یا TLS Spoof را روی خاموش بگذارید.</string>
-    <string name="validation_tls_spoof_needs_domain">TLS spoof به یک نام دامنه به‌عنوان SNI نیاز دارد. یکی در SNI وارد کنید، یا TLS Spoof را روی خاموش بگذارید.</string>
     <string name="validation_tls_fragment_both">قطعه‌بندی TLS و قطعه‌بندی رکورد نمی‌توانند هم‌زمان روشن باشند، بنابراین قطعه‌بندی رکورد نادیده گرفته شد.</string>
-    <string name="validation_tls_spoof_same_sni">SNI جعلی باید با SNI واقعی متفاوت باشد.</string>
     <string name="validation_tls_reality_pqv">sing-box نمی‌تواند کلید REALITY ML-DSA-65 را تأیید کند و نادیده گرفتن آن بررسی سرور را ضعیف می‌کند. فقط پروفایل‌های VLESS که روی Xray اجرا می‌شوند از آن پشتیبانی می‌کنند.</string>
     <string name="validation_tls_reality_short_id_build">شناسه کوتاه REALITY نامعتبر است: باید حداکثر 16 کاراکتر هگزادسیمال و تعدادشان زوج باشد.</string>
     <string name="validation_transport_headers_pairs">سرآیندها باید به‌صورت متناوب نام و مقدار باشند که با | از هم جدا می‌شوند، مثلاً User-Agent|curl، بنابراین نادیده گرفته شدند.</string>
@@ -2285,7 +2270,6 @@
     <string name="validation_xray_download_network">بخش دانلود هم باید از XHTTP استفاده کند: \"network\": \"xhttp\" را بنویسید.</string>
     <string name="validation_xray_download_address">آدرس سرور دانلود را اضافه کنید، مثلاً \"address\": \"dl.example.com\".</string>
     <string name="validation_xray_download_port">باید یک شماره پورت از 1 تا 65535 باشد که بدون نقل‌قول نوشته می‌شود، مثلاً \"port\": 443.</string>
-    <string name="validation_xray_headers_pairs">سرآیندها باید به‌صورت متناوب نام و مقدار باشند که با | از هم جدا می‌شوند، مثلاً User-Agent|curl، بنابراین نادیده گرفته شدند.</string>
     <string name="validation_xray_extra_invalid">مقدار extra یک شیء JSON معتبر نیست، بنابراین نادیده گرفته شد.</string>
     <string name="validation_xray_extra_top_level_ignored">Xray در کنار extra فقط host، path و mode را می‌خواند، بنابراین این کلیدها نادیده گرفته شدند.</string>
     <string name="validation_xray_finalmask_json">مقدار finalmask یک JSON معتبر نیست (%1$s)، بنابراین نادیده گرفته شد.</string>
@@ -2300,6 +2284,7 @@
     <string name="validation_xray_pinned_sha256">باید یک SHA-256 به‌صورت هگزادسیمال باشد (64 کاراکتر، دونقطه مجاز است).</string>
     <string name="validation_xray_ech_config">باید یک ECHConfigList به‌صورت base64 باشد، یا domain+https://dns/dns-query برای واکشی آن از طریق DNS.</string>
     <string name="validation_xray_ech_domain">واکشی ECH از طریق DNS به SNI از نوع دامنه نیاز دارد؛ در غیر این صورت آن را به‌صورت domain+https://dns/dns-query بنویسید.</string>
+    <string name="validation_xray_ech_link_on">Xray به پیکربندی ECH یا یک سرور DNS برای پیدا کردن آن نیاز دارد، بنابراین ECH خاموش ماند.</string>
     <string name="validation_xray_spiderx">باید با / شروع شود، مثلاً /search?q=1.</string>
     <string name="validation_xray_headers_host">سرآیند Host را حذف کنید و به‌جای آن میزبان را در فیلد Host بگذارید.</string>
     <string name="validation_xray_padding_bounds">هر دو کران باید بزرگ‌تر از 0 باشند، مثلاً 100-1000.</string>
@@ -2320,7 +2305,7 @@
     <string name="validation_xray_vless_padding_format">هر بخش padding باید سه عدد باشد که با خط تیره به هم وصل شده‌اند، مانند 100-111-1111.</string>
     <string name="validation_xray_vless_padding_first">بخش نخست padding باید احتمالی دست‌کم 100 و طول‌هایی دست‌کم 35 داشته باشد، مانند 100-111-1111.</string>
     <string name="validation_xray_vless_padding_total">مجموع طول‌های padding می‌تواند از 65553 بایت بیشتر شود.</string>
-    <string name="validation_xray_vless_vision">XTLS Vision به شبکه raw همراه با TLS یا REALITY، یا رمزنگاری VLESS نیاز دارد: شبکه یا امنیت را تغییر دهید، یا flow را پاک کنید.</string>
+    <string name="validation_xray_vless_vision">XTLS Vision به شبکه raw بدون سرآیند HTTP همراه با TLS یا REALITY، یا رمزنگاری VLESS نیاز دارد: شبکه یا امنیت را تغییر دهید، یا flow را پاک کنید.</string>
     <string name="validation_xray_xdrive_no_link">XDRIVE قالب پیوند اشتراک‌گذاری ندارد. به‌جای آن پیکربندی JSON سرور را وارد کنید.</string>
     <string name="validation_xray_xdrive_service">باید google-drive، s3، template یا local باشد.</string>
     <string name="validation_xray_xdrive_folder_local">دایرکتوری‌ای را که هر دو طرف به اشتراک می‌گذارند وارد کنید.</string>
@@ -2437,9 +2422,6 @@
     <string name="validation_oc_csd_wrapper_removed">مسیر CSD wrapper از پروفایل درون‌ریزی‌شده حذف شد؛ اگر به آن اعتماد دارید، آن را دوباره در JSON خام تنظیم کنید.</string>
     <string name="validation_oc_hip_wrapper_removed">مسیر HIP wrapper از پروفایل درون‌ریزی‌شده حذف شد؛ اگر به آن اعتماد دارید، آن را دوباره در JSON خام تنظیم کنید.</string>
     <string name="validation_oc_tncc_wrapper_removed">مسیر TNCC wrapper از پروفایل درون‌ریزی‌شده حذف شد؛ اگر به آن اعتماد دارید، آن را دوباره در JSON خام تنظیم کنید.</string>
-    <string name="validation_oc_profile_empty">پروفایل OpenConnect خالی.</string>
-    <string name="validation_oc_anyconnect_no_usable_host">پروفایل AnyConnect هیچ ورودی میزبانی ندارد که این نقطه پایانی بتواند استفاده کند.</string>
-    <string name="validation_oc_no_options">هیچ گزینه OpenConnect یافت نشد.</string>
     <string name="validation_oc_no_server">هیچ آدرس سرور OpenConnect یافت نشد.</string>
     <string name="validation_oc_protocol_unsupported">پروتکل OpenConnect «%1$s» پشتیبانی نمی‌شود؛ از anyconnect، nc، gp، pulse، f5 یا fortinet استفاده کنید.</string>
     <string name="validation_oc_compression_unknown">حالت فشرده‌سازی ناشناخته، نادیده گرفته شد: %1$s</string>
@@ -2537,7 +2519,6 @@
     <string name="validation_ovpn_note_unknown_transport">انتقال ناشناخته: proto %1$s</string>
     <string name="validation_ovpn_note_ipv6_address">آدرس ناخوانای واسط IPv6 نادیده گرفته شد: %1$s</string>
     <string name="validation_ovpn_note_credentials_file">اعتبارنامه‌ها در %1$s هستند؛ آن‌ها را در ویرایشگر پروفایل وارد کنید.</string>
-    <string name="validation_ovpn_note_crl_dir">CRL از نوع hash-directory پشتیبانی نمی‌شود؛ `crl-verify` را به یک فایل PEM یا DER اشاره دهید.</string>
     <string name="validation_ovpn_note_route_symbolic">مقصد مسیر نمادین نادیده گرفته شد: route %1$s</string>
     <string name="validation_ovpn_note_route_unreadable">مسیر ناخوانا نادیده گرفته شد: %1$s</string>
     <string name="validation_ovpn_note_redirect_flag">پرچم redirect-gateway معادلی در sing-box ندارد: %1$s</string>
@@ -2653,8 +2634,6 @@
     <string name="validation_route_domain_lowercase">هسته نام‌های میزبان با حروف کوچک را مقایسه می‌کند، بنابراین هرگز مطابقت نمی‌یابد؛ آن را با حروف کوچک بنویسید.</string>
     <string name="validation_route_override_address_brackets">آدرس IPv6 را به‌صورت 2001:db8::1 یا [2001:db8::1] بنویسید؛ پورت در override_port قرار می‌گیرد.</string>
     <string name="validation_route_override_address_port">پورت را در override_port بگذارید و اینجا فقط آدرس بنویسید، مانند 1.2.3.4 یا example.com.</string>
-    <string name="validation_route_spoof_ip">آدرس IP نام سرور نمی‌فرستد؛ از یک نام میزبان مانند www.example.com استفاده کنید.</string>
-    <string name="validation_route_spoof_port">فقط نام میزبان را بنویسید، بدون پورت.</string>
     <string name="validation_route_outbound_invalid">خروجی معتبر نیست؛ یکی دیگر انتخاب کنید.</string>
     <string name="validation_route_outbound_missing">پروفایل خروجی دیگر وجود ندارد؛ یکی دیگر انتخاب کنید.</string>
     <string name="validation_route_outbound_unroutable">قوانین مسیریابی نمی‌توانند از \"%1$s\" استفاده کنند: پروفایل‌های Extra Core و پیکربندی‌های کامل پشتیبانی نمی‌شوند. خروجی دیگری انتخاب کنید.</string>
@@ -2687,8 +2666,6 @@
     <string name="validation_route_rule_single_value">قانون \"%1$s\": %2$s فقط یک مقدار می‌پذیرد، بنابراین فقط \"%3$s\" نگه داشته شد.</string>
     <string name="validation_route_default_outbound">خروجی پیش‌فرض \"%1$s\" ناشناخته است، بنابراین proxy استفاده می‌شود.</string>
     <string name="validation_route_rule_not_object">قانون #%1$s یک شیء JSON نیست و رد شد.</string>
-    <string name="validation_route_simple_prefix">خط را با domain:، suffix:، keyword:، regex:، ruleset:، ip:، processName: یا processPath: شروع کنید.</string>
-    <string name="validation_route_simple_value">بعد از \"%1$s:\" یک مقدار اضافه کنید.</string>
     <string name="validation_form_title">ورودی نامعتبر</string>
     <string name="validation_form_fix">پیش از ذخیره این موارد را اصلاح کنید:</string>
     <string name="validation_form_warnings">هشدارها:</string>
@@ -2708,6 +2685,7 @@
     <string name="validation_chain_xray_full_configs">در یک زنجیره فقط یک پیکربندی سفارشی Xray می‌تواند باشد.</string>
     <string name="validation_chain_xray_full_config_mixed">پیکربندی سفارشی Xray نمی‌تواند با پروفایل‌های دیگر Xray در یک زنجیره باشد.</string>
     <string name="validation_chain_xray_full_config_last">پیکربندی سفارشی Xray فقط می‌تواند آخرین گام باشد؛ آن را به بالای فهرست ببرید.</string>
+    <string name="validation_chain_direct_last">پروفایل مستقیم فقط می‌تواند آخرین گام باشد؛ آن را به بالای فهرست ببرید.</string>
     <string name="validation_chain_transitions">زنجیره بیش از حد بین sing-box و Xray جابه‌جا می‌شود؛ گام‌های Xray را کنار هم و بین گام‌های sing-box نگه دارید.</string>
     <string name="validation_chain_disorder_hop">گام %1$d از قطعه‌بندی TLS «خارج از ترتیب» استفاده می‌کند که فقط در بالاترین گام کار می‌کند.</string>
     <plurals name="validation_chain_dropped">
@@ -2862,7 +2840,6 @@
     <string name="chain_step_no_answer">هسته به آزمایش پاسخ نداد</string>
     <string name="chain_step_no_hops">زنجیره هیچ گامی ندارد</string>
     <string name="chain_step_hop_missing">یکی از گام‌های زنجیره دیگر وجود ندارد</string>
-    <string name="chain_step_group_proxy_missing">پراکسی جلویی یا فرود گروه دیگر وجود ندارد</string>
     <string name="chain_step_group_proxy_invalid">پراکسی جلویی یا فرود گروه معتبر نیست؛ جزئیات در گزارش آمده است</string>
     <string name="chain_step_untestable">زنجیره‌هایی که گامی با پیکربندی سفارشی Xray دارند قابل آزمایش نیستند</string>
     <!-- Auto selector: priority tiers, failback and passive scoring -->
@@ -2952,15 +2929,24 @@
     <string name="service_category_social">شبکه‌های اجتماعی</string>
     <string name="service_category_reputation">اعتبار IP</string>
     <string name="service_category_other">سایر</string>
+    <string name="validation_hop_chain">زنجیره نمی‌تواند گامی از زنجیره‌ای دیگر یا پراکسی جلویی یا فرود یک گروه باشد.</string>
+    <string name="validation_hop_unsupported">این برنامه نمی‌تواند از پروفایلی با این نوع استفاده کند.</string>
+    <string name="validation_group_proxy">پراکسی جلویی یا فرود گروه \"%1$s\" اینجا قابل استفاده نیست: %2$s</string>
+    <string name="validation_group_front_proxy">گروه \"%1$s\" نمی‌تواند از \"%2$s\" به‌عنوان پراکسی جلویی استفاده کند؛ در تنظیمات گروه یکی دیگر انتخاب کنید.</string>
+    <string name="validation_group_landing_proxy">گروه \"%1$s\" نمی‌تواند از \"%2$s\" به‌عنوان پراکسی فرود استفاده کند؛ در تنظیمات گروه یکی دیگر انتخاب کنید.</string>
+    <string name="validation_group_proxy_missing">پراکسی جلویی یا فرود گروه \"%1$s\" دیگر وجود ندارد.</string>
+    <string name="validation_group_path">\"%1$s\" با پراکسی جلویی یا فرود گروه خود \"%2$s\" کار نمی‌کند: %3$s</string>
+    <string name="validation_group_behind_front">\"%1$s\" فقط مستقیم قابل اتصال است، پس نمی‌تواند پشت پراکسی جلویی گروه خود \"%2$s\" اجرا شود.</string>
+    <string name="validation_route_outbound_group_proxy">قوانین مسیریابی نمی‌توانند از \"%1$s\" استفاده کنند: پراکسی جلویی یا فرود گروه آن \"%2$s\" وجود ندارد، یا زنجیره، انتخابگر خودکار یا پیکربندی کامل است.</string>
+    <string name="autosel_skip_group_proxy">پشت پراکسی جلویی یا فرود گروهی که قابل استفاده نیست</string>
+    <string name="autosel_skip_around">پروفایلی که انتخابگر از قبل از آن عبور می‌کند</string>
     <string name="validation_chain_selector_twice">یک زنجیره فقط می‌تواند یک انتخابگر خودکار داشته باشد.</string>
     <string name="validation_chain_selector_custom">انتخابگر خودکار نمی‌تواند با پیکربندی سفارشی در یک زنجیره باشد.</string>
-    <string name="validation_selector_group_custom">گروه انتخابگر خودکار نمی‌تواند از نمایهٔ هستهٔ اضافی یا پیکربندی سفارشی به‌عنوان پراکسی جلویی یا پراکسی فرود استفاده کند.</string>
     <string name="chain_step_selector">زنجیره‌های دارای انتخابگر خودکار را نمی‌توان گام به گام آزمایش کرد؛ به‌جای آن اعضای آن را آزمایش کنید</string>
     <string name="autosel_status_paused_upstream">انتخابگر خودکار متوقف — بدون اتصال شبکه، یا گام‌های زنجیره در جلوی آن از کار افتاده‌اند (%d پروفایل نگه داشته شد)</string>
     <string name="autosel_notice_exhausted_upstream">همه پروفایل‌های در حال اجرا از طریق گام‌های جلوی آن از کار افتادند — بازسازی با نامزدهای بعدی.</string>
     <string name="validation_route_outbound_selector">پروفایل‌های انتخابگر خودکار را نمی‌توان به‌عنوان خروجی قانون مسیریابی استفاده کرد. این پروفایل‌ها ذاتاً سنگین‌تر از آن هستند که به‌عنوان خروجی کمکی استفاده شوند.</string>
     <string name="validation_route_outbound_chain_selector">قوانین مسیریابی نمی‌توانند از زنجیره \"%1$s\" استفاده کنند: این زنجیره یک انتخابگر خودکار دارد، پس فقط قابل اجراست. خروجی دیگری انتخاب کنید.</string>
-    <string name="route_outbound_chain_selector">پروفایل مسیریابی ترافیک را به %1$s می‌فرستد که یک انتخابگر خودکار دارد؛ چنین زنجیره‌ای فقط قابل اجراست و نمی‌توان آن را در قوانین مسیریابی به کار برد</string>
     <string name="xray_full_config_tag_clash">پیکربندی سفارشی Xray از برچسب «%1$s» استفاده می‌کند که Throne آن را برای یک پروفایل Xray دیگر هم می‌سازد؛ نام آن را در پیکربندی سفارشی تغییر دهید</string>
     <string name="xray_full_config_selector_clash">انتخابگر «%1$s» در پیکربندی سفارشی Xray با «%2$s» هم تطبیق دارد که Throne آن را برای یک پروفایل Xray دیگر می‌سازد؛ انتخابگر را در پیکربندی سفارشی دقیق‌تر کنید</string>
     <string name="grp_filter_countries">کشورها</string>
@@ -3078,7 +3064,6 @@
     <string name="scan_error_choose_list">فهرست IP موردنظر برای اسکن را انتخاب کنید</string>
     <string name="scan_error_list_empty">فهرست IP موردنظر برای اسکن خالی است</string>
     <string name="scan_error_result_list_empty">فهرست نتایج خالی است</string>
-    <string name="scan_error_pause_first">ابتدا اسکن را موقتاً متوقف کنید</string>
     <string name="scan_error_profile_invalid">پروفایل معتبر نیست؛ جزئیات در گزارش آمده است</string>
     <string name="scan_error_cannot_point">پروفایل را نمی‌توان روی آدرس‌های اسکن‌شده تنظیم کرد</string>
     <string name="scan_error_unexpected">اسکن به دلیل خطایی غیرمنتظره متوقف شد</string>
@@ -3485,6 +3470,7 @@
     <string name="validation_import_wrapped_link">این پیوند در برنامهٔ دیگری اشتراک اضافه می‌کند؛ اینجا اضافه نشد.</string>
     <string name="validation_import_wrapped_encrypted">این پیوند %1$s:// برای همان برنامه رمزگذاری شده است، بنابراین Throne نمی‌تواند آن را بخواند. نشانی سادهٔ اشتراک را از ارائه‌دهنده‌تان بخواهید.</string>
     <string name="validation_import_wrapped_no_url">این پیوند %1$s:// هیچ نشانی اشتراک http یا https ندارد.</string>
+    <string name="validation_import_web_address">این شبیه نشانی اشتراک است، بنابراین به‌عنوان پروفایل اضافه نشد.</string>
     <string name="validation_hwid_required">%1$s نمایه‌هایش را فقط به برنامه‌هایی می‌دهد که شناسهٔ این دستگاه (HWID) را بفرستند، بنابراین گروه بدون تغییر ماند. Throne آن را فقط برای اشتراک‌هایی می‌فرستد که شما اجازه داده‌اید.</string>
     <string name="validation_hwid_send_action">ارسال HWID برای این اشتراک</string>
     <string name="validation_hwid_limit">%1$s این دستگاه را رد کرد، چون سقف تعداد دستگاه‌های اشتراک پر شده است؛ بنابراین گروه بدون تغییر ماند. یک دستگاه را در پنل یا ربات ارائه‌دهنده حذف کنید، سپس گروه را به‌روزرسانی کنید.</string>
@@ -3517,10 +3503,12 @@
     <string name="validation_masque_uri">Throne همیشه تونل را در https://cloudflareaccess.com باز می‌کند، بنابراین سروری که به این نشانی نیاز دارد اتصال را رد می‌کند.</string>
     <string name="validation_masque_client_path_slash">باید با / شروع شود.</string>
     <string name="validation_masque_client_path_chars">فقط از نویسه‌های ASCII قابل چاپ و بدون فاصله استفاده کنید.</string>
-    <string name="validation_masque_client_path_expression">هر {عبارت} را ببندید، نام یک متغیر را در آن بیاورید و از عملگرهای + # . / یا ; استفاده نکنید.</string>
+    <string name="validation_masque_client_path_expression">عبارت الگوی %1$s پشتیبانی نمی‌شود؛ از عبارت‌های ساده مانند {target} استفاده کنید.</string>
     <string name="validation_masque_client_auth_header">نام کاربری و رمز عبور جایگزین این سرآیند Authorization می‌شوند.</string>
     <string name="validation_masque_client_utls_quic">HTTP/3 نمی‌تواند از اثر انگشت uTLS استفاده کند، پس نادیده گرفته می‌شود؛ برای استفاده از آن HTTP/2 یا HTTP/1.1 را انتخاب کنید.</string>
     <string name="validation_masque_client_dropped">وارد نشد؛ Throne تونل را روی پشته خودش اجرا می‌کند و هیچ مسیری اعلام نمی‌کند.</string>
+    <string name="validation_masque_client_alpn">ALPN ناشناخته است، پس HTTP/3 با بازگشت به HTTP/2 به کار می‌رود.</string>
+    <string name="validation_masque_client_reality">MASQUE روی REALITY کار نمی‌کند، پس تنظیمات آن نادیده گرفته شد.</string>
     <string name="validation_http_version_tls">HTTP/3 به TLS نیاز دارد.</string>
     <string name="validation_http2_version_tls">HTTP/2 بدون بازگشت به TLS نیاز دارد.</string>
     <string name="validation_http_version_path">فقط HTTP/1.1 مسیر یا سرآیند Host را می‌فرستد؛ «خودکار» یا HTTP/1.1 را انتخاب کنید.</string>
@@ -3577,7 +3565,6 @@
     <string name="validation_snell_clash_mode">این حالت فقط در Snell v6 استفاده می‌شود؛ نسخه را روی 6 بگذارید یا حالت را حذف کنید.</string>
     <string name="validation_ssh_link_private_key">کلید خصوصی نه یک بلوک PEM است و نه base64 آن، بنابراین نادیده گرفته شد.</string>
     <string name="outbound_network">ترافیک</string>
-    <string name="validation_reality_pqv_singbox">sing-box نمی‌تواند کلید REALITY ML-DSA-65 را تأیید کند و نادیده گرفتن آن بررسی سرور را ضعیف می‌کند. Throne پروتکل %1$s را فقط روی sing-box اجرا می‌کند.</string>
     <string name="validation_trusttunnel_tls_profile">پروفایل TLS ناشناخته است.</string>
     <string name="validation_trusttunnel_tls_profile_openssl">Throne اثر انگشت OpenSSL ندارد، بنابراین از اثر انگشت پیش‌فرض استفاده می‌شود.</string>
     <string name="validation_trusttunnel_subscription_only">این پیوند فقط نشانی اشتراک را دارد؛ آن نشانی را به‌عنوان اشتراک اضافه کنید یا پیوند کامل را از ارائه‌دهنده‌تان بخواهید.</string>
@@ -3606,6 +3593,7 @@
     <string name="validation_xray_xdns_domain_key_unknown">Xray این تنظیم دامنهٔ xdns را نمی‌شناسد، بنابراین آن را نادیده می‌گیرد.</string>
     <string name="validation_xray_xdns_alphabet">باید 32 حرف یا رقم متفاوت و همانند سرور باشد؛ برای مقدار پیش‌فرض آن را حذف کنید.</string>
     <string name="validation_xray_clash_ech_config">پیکربندی ECH سرور را به‌صورت base64 اینجا اضافه کنید: Xray نمی‌تواند مانند mihomo آن را پیدا کند.</string>
+    <string name="validation_xray_client_cert">Xray نمی‌تواند گواهی کلاینت بفرستد، بنابراین سروری که به آن نیاز دارد اتصال را رد می‌کند.</string>
     <string name="validation_xray_xhttp_mux">بیشتر سرورهای Xray ترافیک TCP فرستاده‌شده از طریق چندگانه‌سازی روی XHTTP را رد می‌کنند؛ XHTTP خودش اتصال‌ها را تجمیع می‌کند.</string>
     <string name="xray_allow_insecure_sum">بررسی گواهی را رد می‌کند؛ گواهی یا نام پین‌شده همچنان اعمال می‌شود.</string>
     <string name="root_settings">روت</string>

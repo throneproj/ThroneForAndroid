@@ -20,17 +20,11 @@ class SettingEntry(
     @androidx.room.Dao
     interface Dao {
 
-        @Query("SELECT * FROM `settings` ORDER BY `key`")
-        fun all(): List<SettingEntry>
-
         @Query("SELECT `value` FROM `settings` WHERE `key` = :key")
         operator fun get(key: String): String?
 
         @Insert(onConflict = OnConflictStrategy.REPLACE)
         fun put(entry: SettingEntry)
-
-        @Insert(onConflict = OnConflictStrategy.REPLACE)
-        fun putAll(entries: List<SettingEntry>)
 
         @Query("DELETE FROM `settings` WHERE `key` = :key")
         fun delete(key: String): Int

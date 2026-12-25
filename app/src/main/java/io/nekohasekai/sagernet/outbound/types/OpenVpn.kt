@@ -20,14 +20,17 @@ import io.nekohasekai.sagernet.validation.ParseDiag
 import io.nekohasekai.sagernet.validation.Rule
 import io.nekohasekai.sagernet.validation.Severity
 import io.nekohasekai.sagernet.validation.Validation
-import io.nekohasekai.sagernet.validation.acceptOptional
 import io.nekohasekai.sagernet.validation.addIssue
+import io.nekohasekai.sagernet.validation.jsonLines
+import io.nekohasekai.sagernet.validation.keepItemsOnImport
+import io.nekohasekai.sagernet.validation.readChecked
 import io.nekohasekai.sagernet.validation.vtr
 
 /** kTunnelDns* (Outbound.h): ignore the pushed resolvers, use them for the names they claim, or also for every remote query. */
 const val TUNNEL_DNS_NONE = "none"
 const val TUNNEL_DNS_PREFER = "prefer"
 const val TUNNEL_DNS_STRICT = "strict"
+val TUNNEL_DNS_MODES = listOf(TUNNEL_DNS_NONE, TUNNEL_DNS_PREFER, TUNNEL_DNS_STRICT)
 
 /** openvpnNetworks (openvpn.h): the editor's network choices; "" lets the core pick. */
 val OPENVPN_NETWORKS: List<String> = listOf("", "udp", "udp4", "udp6", "tcp", "tcp4", "tcp6")
@@ -35,7 +38,7 @@ val OPENVPN_NETWORKS: List<String> = listOf("", "udp", "udp4", "udp6", "tcp", "t
 /**
  * The shared toolkit of src/configs/sub/vpnFileImport.cpp (its anonymous namespace, `vpnfi*`): the .ovpn tokenizer
  * and directive reader, duration/prefix/fingerprint normalisers, and the QHostAddress::parseSubnet port. Used by
- * [OpenVpn.parseOvpnConfig] and [OpenConnect.parseOpenConnectProfile].
+ * [OpenVpn.parseOvpnConfig] and [OpenConnect.parseArguments].
  */
 internal object VpnFileImport {
     const val OVPN_DEFAULT_PORT = 1194
@@ -105,26 +108,34 @@ internal object VpnFileImport {
         return if (v > 0xFFFFFFFFL) null else v
     }
 
-    /** sing-box listables accept a bare string as well as an array of lines (ovpnListable in openvpn.cpp, ocListable in openconnect.cpp). */
-    fun listable(obj: JsonObject, key: String): MutableList<String> =
-        if (obj.isString(key)) QtStrings.splitSkipEmpty(obj.string(key), "\n") else obj.array(key).strings()
+    /** The quotes that word processors and web pages make of `"` and `'`: what opens one, and what closes it. */
+    private val PRINTED_QUOTES = listOf("“”„«»" to "“”«»″\"", "‘’‚‹›" to "‘’‹›′'")
+    /** What stands behind a printed quote that closes, as in "« Terminal », then". */
+    private const val PUNCTUATION = ",.;:!?)-…،؛，。、；：！？）"
 
-    /** vpnfiTokenize (vpnFileImport.cpp): parse_line treats `#`/`;` as a comment only where a parameter would start. */
-    fun tokenize(line: String): MutableList<String> {
+    /** Stands among the words of a shell line where an operator ends a command. */
+    const val COMMAND_END = "\n"
+
+    /**
+     * vpnfiTokenize (vpnFileImport.cpp): parse_line treats `#`/`;` as a comment only where a parameter would start. In a
+     * line for a [shell] a `;`, `|` or `&` in front of a blank, another one or the end is [COMMAND_END], and printed quotes count.
+     */
+    fun tokenize(line: String, shell: Boolean = false): MutableList<String> {
         val tokens = ArrayList<String>()
         val token = StringBuilder()
-        var quote: Char? = null
+        // What closes the open quote.
+        var quote = ""
         var inToken = false
         var i = 0
         while (i < line.length) {
             val ch = line[i]
-            if (quote != null) {
-                if (ch == quote) {
-                    quote = null
+            if (quote.isNotEmpty()) {
+                if (ch in quote) {
+                    quote = ""
                     i++
                     continue
                 }
-                if (ch == '\\' && quote == '"' && i + 1 < line.length && (line[i + 1] == '"' || line[i + 1] == '\\')) {
+                if (ch == '\\' && quote == "\"" && i + 1 < line.length && (line[i + 1] == '"' || line[i + 1] == '\\')) {
                     token.append(line[++i])
                     i++
                     continue
@@ -133,19 +144,29 @@ internal object VpnFileImport {
                 i++
                 continue
             }
-            if (isSpace(ch)) {
+            val operator = shell && ch in ";|&" && (i + 1 == line.length || isSpace(line[i + 1]) || line[i + 1] in ";|&")
+            if (isSpace(ch) || operator) {
                 if (inToken) {
                     tokens.add(token.toString())
                     token.setLength(0)
                     inToken = false
                 }
+                if (operator) tokens.add(COMMAND_END)
                 i++
                 continue
             }
-            if (!inToken && (ch == '#' || ch == ';')) break
+            // In the sentence in front of a command "#1" is no comment, and the apostrophe of "Here's" no quote.
+            if (!inToken && (ch == ';' || ch == '#' && !(shell && line.getOrNull(i + 1)?.isDigit() == true))) break
+            quote = when {
+                shell && ch == '\'' && token.length in 1..30 && token[0].isLetter() && token.all { it.isLetterOrDigit() || it in "'-" } -> ""
+                ch == '"' || ch == '\'' -> ch.toString()
+                shell && (!inToken || line[i - 1] == '=') && i + 1 < line.length && !isSpace(line[i + 1]) &&
+                    (line[i + 1] !in PUNCTUATION || line.startsWith("--", i + 1)) ->
+                    PRINTED_QUOTES.firstOrNull { ch in it.first }?.second.orEmpty()
+                else -> ""
+            }
             inToken = true
-            if (ch == '"' || ch == '\'') {
-                quote = ch
+            if (quote.isNotEmpty()) {
                 i++
                 continue
             }
@@ -415,10 +436,10 @@ internal object VpnFileImport {
 
     /** vpnfiOvpnUnsupported (vpnFileImport.cpp): recognised, but nothing in the endpoint carries them. */
     val OVPN_UNSUPPORTED: Set<String> = setOf(
-        "askpass", "capath", "cryptoapicert", "engine", "extra-certs",
+        "askpass", "capath", "crl-verify", "cryptoapicert", "engine", "extra-certs",
         "inactive", "link-mtu", "management", "management-hold", "management-query-passwords", "no-replay",
         "ping-exit", "pkcs11-id", "pkcs11-providers", "providers", "tls-ciphersuites",
-        "tls-crypt-v2-verify", "tls-export-cert", "x509-track", "x509-username-field",
+        "tls-crypt-v2-verify", "tls-export-cert", "verify-hash", "x509-track", "x509-username-field",
     )
 
     /** vpnfiOvpnServerOnly (vpnFileImport.cpp). */
@@ -443,7 +464,7 @@ class OpenVpn : Outbound("openvpn") {
         /** OpenVPNRemote::ParseFromJson (openvpn.cpp). */
         fun parseFromJson(obj: JsonObject): Boolean {
             if (obj.isEmpty()) return false
-            if (obj.contains("server")) server = obj.string("server")
+            if (obj.contains("server")) server = Hosts.toAceHost(obj.string("server"))
             if (obj.contains("server_port")) server_port = obj.int("server_port")
             if (obj.contains("network")) network = QtStrings.trimmed(obj.string("network"))
             return true
@@ -457,9 +478,6 @@ class OpenVpn : Outbound("openvpn") {
             if (network.isNotEmpty()) obj["network"] = network
             return obj
         }
-
-        /** OpenVPNRemote::Build (openvpn.cpp). */
-        fun build(ctx: BuildContext): JsonObject = exportToJson()
     }
 
     /** OpenVPNPullFilter (openvpn.h). */
@@ -483,9 +501,6 @@ class OpenVpn : Outbound("openvpn") {
             obj["text"] = text
             return obj
         }
-
-        /** OpenVPNPullFilter::Build (openvpn.cpp). */
-        fun build(ctx: BuildContext): JsonObject = exportToJson()
     }
 
     /** OpenVPNControlWrap (openvpn.h): tls-auth / tls-crypt / tls-crypt-v2 control channel wrapping. */
@@ -500,7 +515,7 @@ class OpenVpn : Outbound("openvpn") {
         fun parseFromJson(obj: JsonObject): Boolean {
             if (obj.isEmpty()) return false
             if (obj.contains("type")) type = QtStrings.trimmed(obj.string("type"))
-            if (obj.contains("key")) key = VpnFileImport.listable(obj, "key")
+            if (obj.contains("key")) key = jsonLines(obj["key"], "tls.control_wrap.key")
             if (obj.contains("key_path")) key_path = obj.string("key_path")
             if (obj.contains("direction")) direction = QtStrings.trimmed(obj.string("direction"))
             return true
@@ -516,9 +531,6 @@ class OpenVpn : Outbound("openvpn") {
             if (direction.isNotEmpty()) obj["direction"] = direction
             return obj
         }
-
-        /** OpenVPNControlWrap::Build (openvpn.cpp). */
-        fun build(ctx: BuildContext): JsonObject = exportToJson()
     }
 
     /** OpenVPNTLS (openvpn.h); not the sing-box TLS block, so [hasTls] stays false. */
@@ -551,15 +563,15 @@ class OpenVpn : Outbound("openvpn") {
             if (obj.isEmpty()) return false
             if (obj.contains("server_name")) server_name = obj.string("server_name")
             if (obj.contains("server_name_type")) server_name_type = QtStrings.trimmed(obj.string("server_name_type"))
-            if (obj.contains("certificate")) certificate = VpnFileImport.listable(obj, "certificate")
+            if (obj.contains("certificate")) certificate = jsonLines(obj["certificate"], "tls.certificate")
             if (obj.contains("certificate_path")) certificate_path = obj.string("certificate_path")
-            if (obj.contains("client_certificate")) client_certificate = VpnFileImport.listable(obj, "client_certificate")
+            if (obj.contains("client_certificate")) client_certificate = jsonLines(obj["client_certificate"], "tls.client_certificate")
             if (obj.contains("client_certificate_path")) client_certificate_path = obj.string("client_certificate_path")
-            if (obj.contains("client_key")) client_key = VpnFileImport.listable(obj, "client_key")
+            if (obj.contains("client_key")) client_key = jsonLines(obj["client_key"], "tls.client_key")
             if (obj.contains("client_key_path")) client_key_path = obj.string("client_key_path")
-            if (obj.contains("peer_fingerprint")) peer_fingerprint = VpnFileImport.listable(obj, "peer_fingerprint")
+            if (obj.contains("peer_fingerprint")) peer_fingerprint = jsonLines(obj["peer_fingerprint"], "tls.peer_fingerprint")
             if (obj.contains("crl_path")) crl_path = obj.string("crl_path")
-            if (obj.contains("remote_certificate_ku")) remote_certificate_ku = VpnFileImport.listable(obj, "remote_certificate_ku")
+            if (obj.contains("remote_certificate_ku")) remote_certificate_ku = jsonLines(obj["remote_certificate_ku"], "tls.remote_certificate_ku")
             if (obj.contains("remote_certificate_eku")) remote_certificate_eku = obj.string("remote_certificate_eku")
             if (obj.contains("remote_certificate_tls")) remote_certificate_tls = QtStrings.trimmed(obj.string("remote_certificate_tls"))
             if (obj.contains("certificate_profile")) certificate_profile = QtStrings.trimmed(obj.string("certificate_profile"))
@@ -567,8 +579,8 @@ class OpenVpn : Outbound("openvpn") {
             if (obj.contains("version_min")) version_min = QtStrings.trimmed(obj.string("version_min"))
             if (obj.contains("version_max")) version_max = QtStrings.trimmed(obj.string("version_max"))
             // Without them the core's default suites and groups apply.
-            cipher = ovpnReadChecked(obj, "cipher", "tls.cipher", cipher) { OpenVpnChecks.openVpnTlsCipher(it) }
-            groups = ovpnReadChecked(obj, "groups", "tls.groups", groups) { OpenVpnChecks.openVpnTlsGroups(it) }
+            cipher = readChecked(obj, "cipher", cipher, "tls.") { OpenVpnChecks.openVpnTlsCipher(it) }
+            groups = readChecked(obj, "groups", groups, "tls.") { OpenVpnChecks.openVpnTlsGroups(it) }
             if (obj.contains("control_wrap")) control_wrap.parseFromJson(obj.obj("control_wrap"))
             return true
         }
@@ -610,6 +622,14 @@ class OpenVpn : Outbound("openvpn") {
             if (cipher.isNotEmpty()) obj["cipher"] = OpenVpnChecks.openVpnNormalizeTlsCipher(cipher)
             if (groups.isNotEmpty()) obj["groups"] = QtStrings.trimmed(groups).uppercase()
             return obj
+        }
+
+        /** A pasted value takes the place of its file; the core refuses both. */
+        fun dropReplacedPaths() {
+            if (certificate.isNotEmpty()) certificate_path = ""
+            if (client_certificate.isNotEmpty()) client_certificate_path = ""
+            if (client_key.isNotEmpty()) client_key_path = ""
+            if (control_wrap.key.isNotEmpty()) control_wrap.key_path = ""
         }
     }
 
@@ -675,9 +695,6 @@ class OpenVpn : Outbound("openvpn") {
     @JvmField var udp_mapping: String = ""
     @JvmField var udp_filtering: String = ""
     @JvmField var udp_nat_max: Int = 0
-
-    /** openvpn::ParseFromLink (openvpn.cpp): the "link" is the text of an .ovpn file. */
-    override fun parseFromLink(link: String): Boolean = parseOvpnConfig(link, null)
 
     /** openvpn::ParseFromClash: mihomo's openvpn options are .ovpn directives, so they go through the .ovpn importer. */
     override fun parseFromClash(node: JsonObject): Boolean {
@@ -746,7 +763,7 @@ class OpenVpn : Outbound("openvpn") {
             }
         }
         if (obj.contains("remote_random")) remote_random = obj.bool("remote_random")
-        if (obj.contains("address")) address = VpnFileImport.listable(obj, "address")
+        if (obj.contains("address")) address = jsonLines(obj["address"], "address")
         if (obj.contains("peer_address")) peer_address = obj.string("peer_address")
         if (obj.contains("peer_address_ipv6")) peer_address_ipv6 = obj.string("peer_address_ipv6")
         if (obj.contains("topology")) topology = QtStrings.trimmed(obj.string("topology"))
@@ -755,33 +772,23 @@ class OpenVpn : Outbound("openvpn") {
         if (obj.contains("auth_retry")) auth_retry = QtStrings.trimmed(obj.string("auth_retry"))
         if (obj.contains("static_challenge")) static_challenge = obj.string("static_challenge")
         if (obj.contains("static_challenge_echo")) static_challenge_echo = obj.bool("static_challenge_echo")
-        if (obj.contains("static_key")) static_key = VpnFileImport.listable(obj, "static_key")
+        if (obj.contains("static_key")) static_key = jsonLines(obj["static_key"], "static_key")
         if (obj.contains("static_key_path")) static_key_path = obj.string("static_key_path")
         if (obj.contains("key_direction")) key_direction = QtStrings.trimmed(obj.string("key_direction"))
         if (obj.contains("tls")) tls.parseFromJson(obj.obj("tls"))
         if (obj.contains("cipher")) cipher = obj.string("cipher")
         // Unsupported offers drop out of the negotiation; the static key cipher and auth have no such fallback.
         if (obj.contains("data_ciphers")) {
-            data_ciphers = ovpnKeepItems("data_ciphers", VpnFileImport.listable(obj, "data_ciphers")) { OpenVpnChecks.openVpnCipherName(it) }
+            data_ciphers = keepItemsOnImport("data_ciphers", jsonLines(obj["data_ciphers"], "data_ciphers")) { OpenVpnChecks.openVpnCipherName(it) }
         }
-        data_ciphers_fallback = ovpnReadChecked(obj, "data_ciphers_fallback", "data_ciphers_fallback", data_ciphers_fallback) {
-            OpenVpnChecks.openVpnCipherName(it)
-        }
+        data_ciphers_fallback = readChecked(obj, "data_ciphers_fallback", data_ciphers_fallback) { OpenVpnChecks.openVpnCipherName(it) }
         if (obj.contains("auth")) auth = obj.string("auth")
         if (obj.contains("mss_fix")) mss_fix = obj.int("mss_fix")
         if (obj.contains("mss_fix_disabled")) mss_fix_disabled = obj.bool("mss_fix_disabled")
         if (obj.contains("mss_fix_mode")) mss_fix_mode = QtStrings.trimmed(obj.string("mss_fix_mode"))
-        if (obj.contains("fragment")) {
-            val value = obj.int("fragment")
-            if (ovpnKeep("fragment", OpenVpnChecks.openVpnFragment(value.toString()), value.toString())) fragment = value
-        }
-        if (obj.contains("replay_window")) {
-            val value = obj.int("replay_window")
-            if (ovpnKeep("replay_window", OpenVpnChecks.openVpnReplayWindow(value.toString()), value.toString())) replay_window = value
-        }
-        replay_window_time = ovpnReadChecked(obj, "replay_window_time", "replay_window_time", replay_window_time) {
-            OpenVpnChecks.openVpnReplayWindowTime(it)
-        }
+        fragment = readChecked(obj, "fragment", fragment) { OpenVpnChecks.openVpnFragment(it) }
+        replay_window = readChecked(obj, "replay_window", replay_window) { OpenVpnChecks.openVpnReplayWindow(it) }
+        replay_window_time = readChecked(obj, "replay_window_time", replay_window_time) { OpenVpnChecks.openVpnReplayWindowTime(it) }
         if (obj.contains("compression")) compression = obj.string("compression")
         if (obj.contains("compression_lzo")) compression_lzo = obj.string("compression_lzo")
         if (obj.contains("allow_compression")) allow_compression = obj.string("allow_compression")
@@ -793,26 +800,22 @@ class OpenVpn : Outbound("openvpn") {
                 if (filter.parseFromJson(item as? JsonObject ?: JsonObject())) pull_filters.add(filter)
             }
         }
-        if (obj.contains("routes")) routes = ovpnKeepItems("routes", VpnFileImport.listable(obj, "routes")) { Validation.cidr(it) }
-        route_gateway = ovpnReadChecked(obj, "route_gateway", "route_gateway", route_gateway) {
-            Validation.ip(it, Family.Any, Empty.Allowed)
-        }
+        if (obj.contains("routes")) routes = keepItemsOnImport("routes", jsonLines(obj["routes"], "routes")) { Validation.cidr(it) }
+        route_gateway = readChecked(obj, "route_gateway", route_gateway) { Validation.ip(it, Family.Any, Empty.Allowed) }
         if (obj.contains("route_metric")) route_metric = obj.int("route_metric")
         if (obj.contains("redirect_gateway")) redirect_gateway = obj.bool("redirect_gateway")
-        if (obj.contains("redirect_gateway_flags")) redirect_gateway_flags = VpnFileImport.listable(obj, "redirect_gateway_flags")
+        if (obj.contains("redirect_gateway_flags")) redirect_gateway_flags = jsonLines(obj["redirect_gateway_flags"], "redirect_gateway_flags")
         if (obj.contains("redirect_private")) redirect_private = obj.bool("redirect_private")
         if (obj.contains("block_ipv6")) block_ipv6 = obj.bool("block_ipv6")
-        ping_interval = ovpnReadChecked(obj, "ping_interval", "ping_interval", ping_interval) { OpenVpnChecks.openVpnPingInterval(it) }
-        ping_restart = ovpnReadChecked(obj, "ping_restart", "ping_restart", ping_restart) { OpenVpnChecks.openVpnPingInterval(it) }
+        ping_interval = readChecked(obj, "ping_interval", ping_interval) { OpenVpnChecks.openVpnPingInterval(it) }
+        ping_restart = readChecked(obj, "ping_restart", ping_restart) { OpenVpnChecks.openVpnPingInterval(it) }
         if (obj.contains("ping_restart_disabled")) ping_restart_disabled = obj.bool("ping_restart_disabled")
-        renegotiate_interval = ovpnReadChecked(obj, "renegotiate_interval", "renegotiate_interval", renegotiate_interval) {
-            OpenVpnChecks.openVpnInterval(it)
-        }
+        renegotiate_interval = readChecked(obj, "renegotiate_interval", renegotiate_interval) { OpenVpnChecks.openVpnInterval(it) }
         if (obj.contains("renegotiate_disabled")) renegotiate_disabled = obj.bool("renegotiate_disabled")
         if (obj.contains("renegotiate_bytes")) renegotiate_bytes = obj.integer("renegotiate_bytes")
         if (obj.contains("renegotiate_packets")) renegotiate_packets = obj.integer("renegotiate_packets")
-        tls_timeout = ovpnReadChecked(obj, "tls_timeout", "tls_timeout", tls_timeout) { OpenVpnChecks.openVpnInterval(it) }
-        handshake_window = ovpnReadChecked(obj, "handshake_window", "handshake_window", handshake_window) { OpenVpnChecks.openVpnInterval(it) }
+        tls_timeout = readChecked(obj, "tls_timeout", tls_timeout) { OpenVpnChecks.openVpnInterval(it) }
+        handshake_window = readChecked(obj, "handshake_window", handshake_window) { OpenVpnChecks.openVpnInterval(it) }
         if (obj.contains("explicit_exit_notify")) explicit_exit_notify = obj.int("explicit_exit_notify")
         if (obj.contains("system")) system = obj.bool("system")
         if (obj.contains("name")) interface_name = obj.string("name")
@@ -822,7 +825,7 @@ class OpenVpn : Outbound("openvpn") {
             if (obj.isNumber("udp_timeout") && obj.integer("udp_timeout") > 0) {
                 udp_timeout = obj.integer("udp_timeout").toString() + "s"
             } else {
-                udp_timeout = ovpnReadChecked(obj, "udp_timeout", "udp_timeout", udp_timeout) { Validation.duration(it) }
+                udp_timeout = readChecked(obj, "udp_timeout", udp_timeout) { Validation.duration(it) }
             }
         }
         if (obj.contains("udp_mapping")) udp_mapping = obj.string("udp_mapping")
@@ -838,12 +841,9 @@ class OpenVpn : Outbound("openvpn") {
         return true
     }
 
-    /** openvpn::ExportToJson (openvpn.cpp). */
-    override fun exportToJson(): JsonObject {
+    /** openvpn::Fields (openvpn.cpp): what the stored form and the core's form share. */
+    private fun fields(): JsonObject {
         val obj = JsonObject()
-        obj["type"] = "openvpn"
-        obj.merge(baseExportToJson())
-
         if (mode.isNotEmpty()) obj["mode"] = mode
         if (network.isNotEmpty()) obj["network"] = network
         if (servers.isNotEmpty()) {
@@ -854,7 +854,6 @@ class OpenVpn : Outbound("openvpn") {
             }
             if (remotes.isNotEmpty()) obj["servers"] = remotes
         }
-        if (remote_random) obj["remote_random"] = true
         if (address.isNotEmpty()) obj["address"] = JsonValues.stringArray(address)
         if (peer_address.isNotEmpty()) obj["peer_address"] = peer_address
         if (peer_address_ipv6.isNotEmpty()) obj["peer_address_ipv6"] = peer_address_ipv6
@@ -867,12 +866,6 @@ class OpenVpn : Outbound("openvpn") {
         if (static_key.isNotEmpty()) obj["static_key"] = JsonValues.stringArray(static_key)
         if (static_key_path.isNotEmpty()) obj["static_key_path"] = static_key_path
         if (key_direction.isNotEmpty()) obj["key_direction"] = key_direction
-        val tlsObj = tls.exportToJson()
-        if (tlsObj.isNotEmpty()) obj["tls"] = tlsObj
-        if (cipher.isNotEmpty()) obj["cipher"] = cipher
-        if (data_ciphers.isNotEmpty()) obj["data_ciphers"] = JsonValues.stringArray(data_ciphers)
-        if (data_ciphers_fallback.isNotEmpty()) obj["data_ciphers_fallback"] = data_ciphers_fallback
-        if (auth.isNotEmpty()) obj["auth"] = auth
         if (mss_fix > 0) obj["mss_fix"] = mss_fix
         if (mss_fix_disabled) obj["mss_fix_disabled"] = true
         if (mss_fix_mode.isNotEmpty()) obj["mss_fix_mode"] = mss_fix_mode
@@ -908,13 +901,28 @@ class OpenVpn : Outbound("openvpn") {
         if (tls_timeout.isNotEmpty()) obj["tls_timeout"] = tls_timeout
         if (handshake_window.isNotEmpty()) obj["handshake_window"] = handshake_window
         if (explicit_exit_notify > 0) obj["explicit_exit_notify"] = explicit_exit_notify
-        if (system) obj["system"] = true
         if (interface_name.isNotEmpty()) obj["name"] = interface_name
         if (mtu > 0) obj["mtu"] = mtu
         if (udp_timeout.isNotEmpty()) obj["udp_timeout"] = udp_timeout
         if (udp_mapping.isNotEmpty()) obj["udp_mapping"] = udp_mapping
         if (udp_filtering.isNotEmpty()) obj["udp_filtering"] = udp_filtering
         if (udp_nat_max > 0) obj["udp_nat_max"] = udp_nat_max
+        return obj
+    }
+
+    /** openvpn::ExportToJson (openvpn.cpp). */
+    override fun exportToJson(): JsonObject {
+        val obj = fields()
+        obj["type"] = "openvpn"
+        obj.merge(baseExportToJson())
+        if (remote_random) obj["remote_random"] = true
+        val tlsObj = tls.exportToJson()
+        if (tlsObj.isNotEmpty()) obj["tls"] = tlsObj
+        if (cipher.isNotEmpty()) obj["cipher"] = cipher
+        if (data_ciphers.isNotEmpty()) obj["data_ciphers"] = JsonValues.stringArray(data_ciphers)
+        if (data_ciphers_fallback.isNotEmpty()) obj["data_ciphers_fallback"] = data_ciphers_fallback
+        if (auth.isNotEmpty()) obj["auth"] = auth
+        if (system) obj["system"] = true
 
         if (otp_profile_id >= 0) obj["otp_profile_id"] = otp_profile_id
         obj["only_advertised_routes"] = only_advertised_routes
@@ -924,41 +932,18 @@ class OpenVpn : Outbound("openvpn") {
 
     /** openvpn::Build (openvpn.cpp). */
     override fun build(ctx: BuildContext): BuildResult {
-        val obj = JsonObject()
+        // No `system` on Android: the app cannot open a system TUN, so the core runs the endpoint on its userspace stack.
+        val obj = fields()
         obj["type"] = "openvpn-client"
         if (name.isNotEmpty()) obj["tag"] = name
         obj.merge(dial.build(ctx))
-
         // `server`/`server_port` and `servers` are mutually exclusive.
         if (servers.isEmpty()) {
             if (server.isNotEmpty()) obj["server"] = server
             if (serverPort > 0) obj["server_port"] = serverPort
-        } else {
-            val remotes = JsonArray()
-            for (remote in servers) {
-                val item = remote.build(ctx)
-                if (item.isNotEmpty()) remotes.add(item)
-            }
-            obj["servers"] = remotes
-            if (remote_random) obj["remote_random"] = true
+        } else if (remote_random) {
+            obj["remote_random"] = true
         }
-
-        // Android has no OTP store: otp_profile_id only round-trips and the stored credentials reach the core as they are.
-        if (username.isNotEmpty()) obj["username"] = username
-        if (password.isNotEmpty()) obj["password"] = password
-        if (static_challenge.isNotEmpty()) obj["static_challenge"] = static_challenge
-        if (static_challenge_echo) obj["static_challenge_echo"] = true
-
-        if (mode.isNotEmpty()) obj["mode"] = mode
-        if (network.isNotEmpty()) obj["network"] = network
-        if (address.isNotEmpty()) obj["address"] = JsonValues.stringArray(address)
-        if (peer_address.isNotEmpty()) obj["peer_address"] = peer_address
-        if (peer_address_ipv6.isNotEmpty()) obj["peer_address_ipv6"] = peer_address_ipv6
-        if (topology.isNotEmpty()) obj["topology"] = topology
-        if (auth_retry.isNotEmpty()) obj["auth_retry"] = auth_retry
-        if (static_key.isNotEmpty()) obj["static_key"] = JsonValues.stringArray(static_key)
-        if (static_key_path.isNotEmpty()) obj["static_key_path"] = static_key_path
-        if (key_direction.isNotEmpty()) obj["key_direction"] = key_direction
         val tlsObj = tls.build(ctx)
         if (tlsObj.isNotEmpty()) obj["tls"] = tlsObj
         // The core matches the canonical upper-case names only; .ovpn files often spell them in lower case.
@@ -966,53 +951,15 @@ class OpenVpn : Outbound("openvpn") {
         if (data_ciphers.isNotEmpty()) obj["data_ciphers"] = JsonValues.stringArray(data_ciphers.map { QtStrings.trimmed(it).uppercase() })
         if (data_ciphers_fallback.isNotEmpty()) obj["data_ciphers_fallback"] = QtStrings.trimmed(data_ciphers_fallback).uppercase()
         if (auth.isNotEmpty()) obj["auth"] = QtStrings.trimmed(auth).uppercase()
-        if (mss_fix > 0) obj["mss_fix"] = mss_fix
-        if (mss_fix_disabled) obj["mss_fix_disabled"] = true
-        if (mss_fix_mode.isNotEmpty()) obj["mss_fix_mode"] = mss_fix_mode
-        if (fragment > 0) obj["fragment"] = fragment
-        if (replay_window > 0) obj["replay_window"] = replay_window
-        if (replay_window_time.isNotEmpty()) obj["replay_window_time"] = replay_window_time
-        if (compression.isNotEmpty()) obj["compression"] = compression
-        if (compression_lzo.isNotEmpty()) obj["compression_lzo"] = compression_lzo
-        if (allow_compression.isNotEmpty()) obj["allow_compression"] = allow_compression
-        if (route_no_pull) obj["route_no_pull"] = true
-        if (pull_filters.isNotEmpty()) {
-            val filters = JsonArray()
-            for (filter in pull_filters) {
-                val item = filter.build(ctx)
-                if (item.isNotEmpty()) filters.add(item)
-            }
-            if (filters.isNotEmpty()) obj["pull_filters"] = filters
-        }
-        if (routes.isNotEmpty()) obj["routes"] = JsonValues.stringArray(routes)
-        if (route_gateway.isNotEmpty()) obj["route_gateway"] = route_gateway
-        if (route_metric > 0) obj["route_metric"] = route_metric
-        if (redirect_gateway) obj["redirect_gateway"] = true
-        if (redirect_gateway_flags.isNotEmpty()) obj["redirect_gateway_flags"] = JsonValues.stringArray(redirect_gateway_flags)
-        if (redirect_private) obj["redirect_private"] = true
-        if (block_ipv6) obj["block_ipv6"] = true
-        if (ping_interval.isNotEmpty()) obj["ping_interval"] = ping_interval
-        if (ping_restart.isNotEmpty()) obj["ping_restart"] = ping_restart
-        if (ping_restart_disabled) obj["ping_restart_disabled"] = true
-        if (renegotiate_interval.isNotEmpty()) obj["renegotiate_interval"] = renegotiate_interval
-        if (renegotiate_disabled) obj["renegotiate_disabled"] = true
-        if (renegotiate_bytes > 0) obj["renegotiate_bytes"] = renegotiate_bytes
-        if (renegotiate_packets > 0) obj["renegotiate_packets"] = renegotiate_packets
-        if (tls_timeout.isNotEmpty()) obj["tls_timeout"] = tls_timeout
-        if (handshake_window.isNotEmpty()) obj["handshake_window"] = handshake_window
-        if (explicit_exit_notify > 0) obj["explicit_exit_notify"] = explicit_exit_notify
-        // No `system` on Android: the app cannot open a system TUN, so the core runs the endpoint on its userspace stack.
-        if (interface_name.isNotEmpty()) obj["name"] = interface_name
-        if (mtu > 0) obj["mtu"] = mtu
-        if (udp_timeout.isNotEmpty()) obj["udp_timeout"] = udp_timeout
-        if (udp_mapping.isNotEmpty()) obj["udp_mapping"] = udp_mapping
-        if (udp_filtering.isNotEmpty()) obj["udp_filtering"] = udp_filtering
-        if (udp_nat_max > 0) obj["udp_nat_max"] = udp_nat_max
         return BuildResult(obj)
     }
 
     /** openvpn::DisplayType (openvpn.cpp). */
     override fun displayType(): String = "OpenVPN"
+
+    /** With several servers the profile has none of its own. */
+    override fun displayAddress(): String =
+        servers.firstOrNull()?.let { Hosts.displayAddress(it.server, it.server_port) } ?: super.displayAddress()
 
     /** openvpn::GetSecurity (openvpn.cpp). */
     override fun security(): SecurityInfo {
@@ -1024,26 +971,6 @@ class OpenVpn : Outbound("openvpn") {
 
     /** openvpn::IsEndpoint (openvpn.cpp). */
     override fun isEndpoint(): Boolean = true
-
-    /** openvpn::SupportsCredentialStrip (openvpn.cpp). */
-    override fun supportsCredentialStrip(): Boolean = true
-
-    /** openvpn::StripCredentials (openvpn.cpp). */
-    override fun stripCredentials() {
-        username = ""
-        password = ""
-        static_key.clear()
-        static_key_path = ""
-        otp_profile_id = -1
-        tls.client_key.clear()
-        tls.client_key_path = ""
-        tls.control_wrap.key.clear()
-        tls.control_wrap.key_path = ""
-        // Absolute local paths: meaningless on another machine and they carry the OS user name.
-        tls.certificate_path = ""
-        tls.client_certificate_path = ""
-        tls.crl_path = ""
-    }
 
     /** A non-empty Advanced server list replaces the profile's own server and port (openvpn.h). */
     override fun serverPortOptional(): Boolean = servers.isNotEmpty()
@@ -1141,7 +1068,9 @@ class OpenVpn : Outbound("openvpn") {
         report("tls.client_certificate", TlsChecks.pemCertificates(tls.client_certificate))
         report("tls.client_key", TlsChecks.pemPrivateKey(tls.client_key))
         report("tls.control_wrap.key", OpenVpnChecks.vpnMaterialConflict(tls.control_wrap.key, tls.control_wrap.key_path))
-        report("tls.control_wrap.type", OpenVpnChecks.openVpnControlWrapKey(this), tls.control_wrap.type)
+        // The editor has a row for the key, none for the type.
+        report("tls.control_wrap.type", OpenVpnChecks.openVpnControlWrapType(this), tls.control_wrap.type)
+        report("tls.control_wrap.key", OpenVpnChecks.openVpnControlWrapKey(this))
         report("tls.control_wrap.direction", OpenVpnChecks.openVpnControlWrapDirection(this), tls.control_wrap.direction)
         report("tls.remote_certificate_eku", OpenVpnChecks.openVpnRemoteCertificate(this))
         report("tls.version_max", OpenVpnChecks.openVpnTlsVersions(this), tls.version_max)
@@ -1150,22 +1079,25 @@ class OpenVpn : Outbound("openvpn") {
         report("renegotiate_interval", OpenVpnChecks.openVpnRenegotiate(this))
         // Android-only: build drops the flag.
         if (system) issues.addIssue(Severity.Warning, "system", vtr(R.string.validation_system_interface_android))
+        // Android-only: the file stayed on the computer the config was written for.
+        val paths = listOf(
+            "static_key" to static_key_path,
+            "tls.certificate" to tls.certificate_path,
+            "tls.client_certificate" to tls.client_certificate_path,
+            "tls.client_key" to tls.client_key_path,
+            "tls.control_wrap.key" to tls.control_wrap.key_path,
+        )
+        for ((field, path) in paths) if (path.isNotEmpty()) issues.addIssue(Severity.Warning, field, vtr(R.string.validation_ikev2_file_paths), path)
     }
 
     /**
      * ParseOvpnConfig (vpnFileImport.cpp) applied to this profile. Every note the desktop would show is
-     * appended to [problems]; a fatal problem appends its reason too, then returns false.
+     * appended to [notes]; a fatal problem appends its reason too, then returns false.
      */
-    @JvmOverloads
-    fun parseOvpnConfig(body: String, problems: MutableList<String>? = null): Boolean {
-        val notes = ArrayList<String>()
+    fun parseOvpnConfig(body: String, notes: MutableList<String>): Boolean {
         val directives = VpnFileImport.readOvpnDirectives(body)
-        fun flush() {
-            problems?.addAll(notes)
-        }
         if (directives.isEmpty()) {
             notes.add(vtr(R.string.validation_ovpn_note_empty))
-            flush()
             return false
         }
 
@@ -1350,18 +1282,12 @@ class OpenVpn : Outbound("openvpn") {
                 continue
             }
 
-            if (key == "ca" || key == "cert" || key == "key" || key == "crl-verify") {
+            if (key == "ca" || key == "cert" || key == "key") {
                 if (value.isEmpty() || value == "[inline]") continue
                 when (key) {
                     "ca" -> tls.certificate_path = value
                     "cert" -> tls.client_certificate_path = value
-                    "key" -> tls.client_key_path = value
-                    else -> {
-                        tls.crl_path = value
-                        if (args.size > 2 && args[2] == "dir") {
-                            notes.add(vtr(R.string.validation_ovpn_note_crl_dir))
-                        }
-                    }
+                    else -> tls.client_key_path = value
                 }
                 continue
             }
@@ -1371,7 +1297,7 @@ class OpenVpn : Outbound("openvpn") {
                 if (key == "tls-auth" && args.size > 2) keyDirection = VpnFileImport.keyDirection(args[2])
                 continue
             }
-            if (key == "peer-fingerprint" || key == "verify-hash") {
+            if (key == "peer-fingerprint") {
                 val hex = VpnFileImport.fingerprint(value)
                 if (hex.isNotEmpty()) tls.peer_fingerprint.add(hex)
                 else notes.add(vtr(R.string.validation_ovpn_note_fingerprint, value))
@@ -1628,7 +1554,6 @@ class OpenVpn : Outbound("openvpn") {
 
         if (fatal.isNotEmpty()) {
             notes.add(fatal)
-            flush()
             return false
         }
 
@@ -1651,7 +1576,6 @@ class OpenVpn : Outbound("openvpn") {
                 if (hasClientCert) vtr(R.string.validation_ovpn_note_cert_without_key)
                 else vtr(R.string.validation_ovpn_note_key_without_cert)
             )
-            flush()
             return false
         }
 
@@ -1660,12 +1584,11 @@ class OpenVpn : Outbound("openvpn") {
         }
         if (remotes.isEmpty()) {
             notes.add(vtr(R.string.validation_ovpn_note_no_remote))
-            flush()
             return false
         }
-        // `server`/`server_port` and `servers` conflict in the core.
+        // `server`/`server_port` and `servers` conflict in the core. Go's resolver does no IDNA mapping.
         if (remotes.size == 1) {
-            server = remotes[0].host
+            server = Hosts.toAceHost(remotes[0].host)
             serverPort = remotes[0].port
             if (remotes[0].network.isNotEmpty()) network = remotes[0].network
         } else {
@@ -1673,7 +1596,7 @@ class OpenVpn : Outbound("openvpn") {
             serverPort = 0
             for (remote in remotes) {
                 val entry = Remote()
-                entry.server = remote.host
+                entry.server = Hosts.toAceHost(remote.host)
                 entry.server_port = remote.port
                 entry.network = remote.network
                 servers.add(entry)
@@ -1714,36 +1637,11 @@ class OpenVpn : Outbound("openvpn") {
         // A redirect-gateway config is a full tunnel, not a management network.
         if (redirect_gateway && !route_no_pull) only_advertised_routes = false
 
-        // Every inline value conflicts with its own *_path in the core.
-        if (tls.certificate.isNotEmpty()) tls.certificate_path = ""
-        if (tls.client_certificate.isNotEmpty()) tls.client_certificate_path = ""
-        if (tls.client_key.isNotEmpty()) tls.client_key_path = ""
-        if (tls.control_wrap.key.isNotEmpty()) tls.control_wrap.key_path = ""
+        tls.dropReplacedPaths()
         if (static_key.isNotEmpty()) static_key_path = ""
 
-        flush()
         return true
     }
-}
-
-/** ovpnKeep (openvpn.cpp): only an import drops an optional value the core would refuse, with a warning; DB loads and clones keep it. */
-private fun ovpnKeep(field: String, message: String, value: String): Boolean = !ParseDiag.active() || acceptOptional(field, message, value)
-
-/** ovpnReadChecked (openvpn.cpp): the trimmed string at [key], or [current] when it is absent or the import drops it. */
-private fun ovpnReadChecked(obj: JsonObject, key: String, field: String, current: String, rule: Rule): String {
-    if (!obj.contains(key)) return current
-    val value = QtStrings.trimmed(obj.string(key))
-    return if (ovpnKeep(field, rule(value), value)) value else current
-}
-
-/** ovpnKeepItems (openvpn.cpp): the trimmed, non-empty items the import keeps. */
-private fun ovpnKeepItems(field: String, items: List<String>, rule: Rule): MutableList<String> {
-    val kept = ArrayList<String>()
-    for (raw in items) {
-        val item = QtStrings.trimmed(raw)
-        if (item.isNotEmpty() && ovpnKeep(field, rule(item), item)) kept.add(item)
-    }
-    return kept
 }
 
 /** The Checks of openvpn.h: per-field rules for the OpenVPN editors and the import check; profile checks read the saved fields. */
@@ -2054,18 +1952,24 @@ object OpenVpnChecks {
         return vtr(R.string.validation_ovpn_material_conflict)
     }
 
+    private fun hasControlWrapKey(profile: OpenVpn): Boolean {
+        val wrap = profile.tls.control_wrap
+        return wrap.key.isNotEmpty() || QtStrings.trimmed(wrap.key_path).isNotEmpty()
+    }
+
+    @JvmStatic
+    fun openVpnControlWrapType(profile: OpenVpn): String {
+        val type = profile.tls.control_wrap.type
+        if (type.isNotEmpty()) return Validation.oneOf(type, WRAP_TYPES)
+        if (!hasControlWrapKey(profile)) return ""
+        if (staticMode(profile)) return vtr(R.string.validation_ovpn_wrap_static)
+        return vtr(R.string.validation_ovpn_wrap_type_missing)
+    }
+
     @JvmStatic
     fun openVpnControlWrapKey(profile: OpenVpn): String {
-        val wrap = profile.tls.control_wrap
-        val key = wrap.key.isNotEmpty() || QtStrings.trimmed(wrap.key_path).isNotEmpty()
-        if (wrap.type.isEmpty()) {
-            if (!key) return ""
-            if (staticMode(profile)) return vtr(R.string.validation_ovpn_wrap_static)
-            return vtr(R.string.validation_ovpn_wrap_type_missing)
-        }
-        Validation.oneOf(wrap.type, WRAP_TYPES).let { if (it.isNotEmpty()) return it }
-        if (!key) return vtr(R.string.validation_ovpn_wrap_key_missing)
-        return ""
+        if (profile.tls.control_wrap.type.isEmpty() || hasControlWrapKey(profile)) return ""
+        return vtr(R.string.validation_ovpn_wrap_key_missing)
     }
 
     @JvmStatic

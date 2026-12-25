@@ -137,7 +137,7 @@ class NetworkActionsFragment : SettingsScreenFragment(R.xml.settings_network_act
     private fun blockedBy(): Int? = when {
         DataStore.serviceMode == Key.MODE_PROXY -> R.string.network_actions_blocked_proxy
         DataStore.killSwitch -> R.string.network_actions_blocked_kill_switch
-        !DataStore.rootMode && AlwaysOnVpn.state() == AlwaysOnVpn.State.LOCKDOWN -> R.string.network_actions_blocked_lockdown
+        !DataStore.rootMode && AlwaysOnVpn.blocksOthers(requireContext()) -> R.string.network_actions_blocked_lockdown
         else -> null
     }
 
@@ -158,7 +158,6 @@ class NetworkActionsFragment : SettingsScreenFragment(R.xml.settings_network_act
         picking = key
         val selected = NetworkActions.rows().firstOrNull { it.key == key }?.let { ProfileManager.getProfile(it.profile) }
         pickProfile.launch(Intent(requireContext(), ProfileSelectActivity::class.java).apply {
-            putExtra(ProfileSelectActivity.EXTRA_ALLOW_AUTO_SELECTORS, true)
             selected?.let { putExtra(ProfileSelectActivity.EXTRA_SELECTED, it) }
         })
     }

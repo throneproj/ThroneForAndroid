@@ -7,7 +7,6 @@ import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.outbound.types.Hysteria
 import io.nekohasekai.sagernet.outbound.types.hysteriaObfsTypes
 import io.nekohasekai.sagernet.ui.ValidationForm
-import io.nekohasekai.sagernet.ui.json.ProfileJson
 import io.nekohasekai.sagernet.validation.Validation
 import io.nekohasekai.sagernet.validation.vtr
 
@@ -26,10 +25,10 @@ class HysteriaSettingsActivity : BindingSettingsActivity<Hysteria>() {
         pbm.text("hop_interval")
         pbm.text("hop_interval_max")
         pbm.text("auth_type")
-        pbm.text("auth")
-        pbm.text("password")
+        pbm.text("auth", raw = true)
+        pbm.text("password", raw = true)
         pbm.text("obfs_type")
-        pbm.text("obfs")
+        pbm.text("obfs", raw = true)
         pbm.int("up_mbps")
         pbm.int("down_mbps")
         pbm.int("min_packet_size")
@@ -38,7 +37,7 @@ class HysteriaSettingsActivity : BindingSettingsActivity<Hysteria>() {
         pbm.bool("disable_chrome_parrot")
         pbm.bool("realm_enabled")
         pbm.text("realm_server_url")
-        pbm.text("realm_token")
+        pbm.text("realm_token", raw = true)
         pbm.text("realm_id")
         pbm.text("realm_stun_servers")
         pbm.int("realm_ip_version")
@@ -50,7 +49,6 @@ class HysteriaSettingsActivity : BindingSettingsActivity<Hysteria>() {
         DialBlock.bindQuicOpener(pbm)
     }
 
-    private val v1Only = arrayOf("auth_type", "auth")
     private val v2Only = arrayOf("password", "obfs_type", "hop_interval_max", "bbr_profile", "disable_chrome_parrot")
     private val realmFields = arrayOf(
         "realm_server_url", "realm_token", "realm_id", "realm_stun_servers", "realm_ip_version", "realm_port_mapping",
@@ -70,25 +68,25 @@ class HysteriaSettingsActivity : BindingSettingsActivity<Hysteria>() {
             setVisible(!v2 || type.isNotEmpty(), "obfs")
             setVisible(v2 && type == "gecko", "min_packet_size", "max_packet_size")
         }
+        fun applyAuth(version: String, type: String) = setVisible(version != "2" && type.isNotEmpty(), "auth")
         fun applyVersion(version: String) {
             val v2 = version == "2"
-            setVisible(!v2, *v1Only)
+            setVisible(!v2, "auth_type")
             setVisible(v2, *v2Only)
             realm?.isVisible = v2
+            applyAuth(version, cached("auth_type"))
             applyObfs(version, cached("obfs_type"))
         }
         onMenu("protocol_version") { applyVersion(it) }
         onMenu("obfs_type") { applyObfs(cached("protocol_version"), it) }
-        onMenu("auth_type") { setVisible(it.isNotEmpty(), "auth") }
+        onMenu("auth_type") { applyAuth(cached("protocol_version"), it) }
         onSwitch("realm_enabled") { setVisible(it, *realmFields) }
 
-        TlsBlock.setup(this, mustTls = true)
+        TlsBlock.setup(this, mustTls = true, without = TlsBlock.TCP_ROWS)
         QuicBlock.setup(this)
     }
 
-    override fun Hysteria.init() {
-        pbm.writeToCacheAll(this)
-        DataStore.profileCacheStore.putString(KEY_RAW_JSON, ProfileJson.text(this))
+    override fun Hysteria.writeUnboundToCache() {
         // edit_hysteria.cpp: without a password no obfs reaches the core, so that opens as None too; otherwise the
         // type is matched ignoring case and an unknown one shows the first type
         val obfsType = obfs_type.trim()

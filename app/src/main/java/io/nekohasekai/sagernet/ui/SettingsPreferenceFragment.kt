@@ -7,8 +7,10 @@ import androidx.preference.PreferenceFragmentCompat
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.ktx.FixedLinearLayoutManager
+import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.ktx.confirmAction
 import io.nekohasekai.sagernet.ktx.triggerFullRestart
+import io.nekohasekai.sagernet.utils.AppLocale
 
 /**
  * The settings root: one entry per sub-screen (io.nekohasekai.sagernet.ui.settings and the backup page, opened by
@@ -32,8 +34,10 @@ class SettingsPreferenceFragment : PreferenceFragmentCompat() {
                 getString(R.string.reset_settings_message),
                 R.string.confirm_restore,
             ) {
+                // As in a restore: Android 13+ keeps the language that no activity resets.
+                if (DataStore.appLanguage.isNotEmpty()) AppLocale.apply("")
                 DataStore.configurationStore.reset()
-                triggerFullRestart(requireContext())
+                triggerFullRestart(app)
             }
             true
         }

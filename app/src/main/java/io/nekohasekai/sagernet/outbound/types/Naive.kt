@@ -9,9 +9,8 @@ import io.nekohasekai.sagernet.outbound.SecurityInfo
 import io.nekohasekai.sagernet.outbound.common.TLS_FRAGMENT_SEGMENT
 import io.nekohasekai.sagernet.outbound.common.Tls
 import io.nekohasekai.sagernet.outbound.common.memoryBytesJson
-import io.nekohasekai.sagernet.outbound.common.memoryBytesText
-import io.nekohasekai.sagernet.outbound.json.JsonArray
-import io.nekohasekai.sagernet.outbound.json.JsonNull
+import io.nekohasekai.sagernet.outbound.common.readMemoryBytes
+import io.nekohasekai.sagernet.outbound.common.tlsLinkPem
 import io.nekohasekai.sagernet.outbound.json.JsonObject
 import io.nekohasekai.sagernet.outbound.json.JsonValues
 import io.nekohasekai.sagernet.outbound.json.jsonObjectOf
@@ -19,16 +18,18 @@ import io.nekohasekai.sagernet.outbound.link.LinkBuilder
 import io.nekohasekai.sagernet.outbound.link.LinkCodec
 import io.nekohasekai.sagernet.outbound.link.LinkParser
 import io.nekohasekai.sagernet.outbound.link.LinkQuery
+import io.nekohasekai.sagernet.outbound.link.isLinkFlagOn
+import io.nekohasekai.sagernet.outbound.link.readLinkUdpOverTcp
 import io.nekohasekai.sagernet.validation.CommonChecks
 import io.nekohasekai.sagernet.validation.Empty
 import io.nekohasekai.sagernet.validation.Issue
 import io.nekohasekai.sagernet.validation.ParseDiag
-import io.nekohasekai.sagernet.validation.Rule
 import io.nekohasekai.sagernet.validation.Severity
 import io.nekohasekai.sagernet.validation.Validation
-import io.nekohasekai.sagernet.validation.acceptOptional
 import io.nekohasekai.sagernet.validation.addIssue
+import io.nekohasekai.sagernet.validation.keepOnImport
 import io.nekohasekai.sagernet.validation.legacyComboValue
+import io.nekohasekai.sagernet.validation.readChecked
 import io.nekohasekai.sagernet.validation.vtr
 
 /** naive.h naiveCongestionControls. */
@@ -92,10 +93,10 @@ class Naive : Outbound("naive") {
         username = url.userName
         password = url.password
         if (serverPort == 0) serverPort = 443
-        if (q.has("uot")) uot = q.valueFully("uot") == "true" || QtStrings.toInt(q.valueFully("uot")) > 0
+        uot = readLinkUdpOverTcp(q, uot)
         if (q.has("insecure-concurrency")) {
             val value = QtStrings.trimmed(q.valueFully("insecure-concurrency"))
-            if (keep("insecure-concurrency", value, Validation.Rules.int(0, Int.MAX_VALUE.toLong()))) {
+            if (keepOnImport("insecure-concurrency", value, Validation.Rules.int(0, Int.MAX_VALUE.toLong()))) {
                 insecure_concurrency = maxOf(0, QtStrings.toInt(value))
             }
         }
@@ -104,16 +105,16 @@ class Naive : Outbound("naive") {
             quic = true
             if (q.has("congestion_control")) {
                 val value = legacyComboValue(q.valueFully("congestion_control"), naiveCongestionControls)
-                if (keep("congestion_control", value, Validation.Rules.oneOf(naiveCongestionControls))) congestion_control = value
+                if (keepOnImport("congestion_control", value, Validation.Rules.oneOf(naiveCongestionControls))) congestion_control = value
             }
         }
         tls.enabled = true
         if (q.has("sni")) tls.server_name = QtStrings.trimmed(q.valueFully("sni"))
-        if (q.has("tls_certificate")) tls.certificate = QtStrings.splitSkipEmpty(q.valueFully("tls_certificate"), ",")
+        if (q.has("tls_certificate")) tls.certificate = tlsLinkPem(q.valueFully("tls_certificate"))
         if (q.has("tls_certificate_path")) tls.certificate_path = q.valueFully("tls_certificate_path")
         if (q.has("tls_fragment")) {
             val value = q.valueFully("tls_fragment")
-            tls.fragment_method = if (value == "true" || value == TLS_FRAGMENT_SEGMENT) TLS_FRAGMENT_SEGMENT else ""
+            tls.fragment_method = if (isLinkFlagOn(value) || value == TLS_FRAGMENT_SEGMENT) TLS_FRAGMENT_SEGMENT else ""
             tls.fragment_unspecified = false
         }
         tls.ech.parseFromLink(url)
@@ -127,35 +128,23 @@ class Naive : Outbound("naive") {
         if (obj.contains("username")) username = obj.string("username")
         if (obj.contains("password")) password = obj.string("password")
         if (obj.contains("insecure_concurrency")) insecure_concurrency = maxOf(0, obj.int("insecure_concurrency"))
-        if (obj.isObject("extra_headers")) {
-            extra_headers = ArrayList()
-            val headers = obj.obj("extra_headers")
-            for (key in headers.sortedKeys()) {
-                var value = headers[key]
-                if (value is JsonArray) value = if (value.isEmpty()) JsonNull else value[0]
-                extra_headers.add(key)
-                extra_headers.add(JsonValues.toStringValue(value))
-            }
-        }
+        if (obj.isObject("extra_headers")) extra_headers = JsonValues.objectToPairList(obj.obj("extra_headers"))
         if (obj.contains("udp_over_tcp")) {
             if (obj.isBool("udp_over_tcp")) uot = obj.bool("udp_over_tcp")
             if (obj.isObject("udp_over_tcp")) uot = obj.obj("udp_over_tcp").bool("enabled")
         }
         if (obj.contains("quic")) quic = obj.bool("quic")
-        if (obj.contains("stream_receive_window")) stream_receive_window = memoryField(obj, "stream_receive_window", stream_receive_window)
+        stream_receive_window = readMemoryBytes(obj, "stream_receive_window", stream_receive_window)
         if (obj.contains("connection_receive_window")) {
-            connection_receive_window = memoryField(obj, "connection_receive_window", connection_receive_window)
+            connection_receive_window = readMemoryBytes(obj, "connection_receive_window", connection_receive_window)
         } else if (obj.contains("quic_session_receive_window") && obj.bool("quic")) {
             // The deprecated QUIC-only key, as the core still reads it (protocol/naive/outbound.go).
-            connection_receive_window = memoryField(obj, "quic_session_receive_window", connection_receive_window)
+            connection_receive_window = readMemoryBytes(obj, "quic_session_receive_window", connection_receive_window)
         }
-        if (obj.contains("connection_rotation_interval")) {
-            val value = obj.string("connection_rotation_interval").trim()
-            if (keep("connection_rotation_interval", value, Validation.Rules.duration())) connection_rotation_interval = value
-        }
+        connection_rotation_interval = readChecked(obj, "connection_rotation_interval", connection_rotation_interval) { Validation.duration(it) }
         if (obj.contains("quic_congestion_control")) {
             val value = legacyComboValue(obj.string("quic_congestion_control"), naiveCongestionControls)
-            if (keep("quic_congestion_control", value, Validation.Rules.oneOf(naiveCongestionControls))) congestion_control = value
+            if (keepOnImport("quic_congestion_control", value, Validation.Rules.oneOf(naiveCongestionControls))) congestion_control = value
         }
         if (obj.contains("tls")) tls.parseFromJson(naiveTls(obj.obj("tls"), keepFragment = true))
         return true
@@ -248,16 +237,6 @@ class Naive : Outbound("naive") {
     override fun security(): SecurityInfo = securityFromTls(if (quic) "QUIC" else "")
 
     companion object {
-        /** naiveKeep: without a diagnostics scope (DB loads, clones) a parse keeps every value as it always did. */
-        private fun keep(field: String, value: String, rule: Rule): Boolean =
-            !ParseDiag.active() || acceptOptional(field, rule(value), value)
-
-        /** QUICFields' receive-window reading: a JSON number becomes its digits, a malformed size is dropped on import. */
-        private fun memoryField(obj: JsonObject, key: String, current: String): String {
-            val value = memoryBytesText(obj, key)
-            return if (keep(key, value, Validation.Rules.memoryBytes(true))) value else current
-        }
-
         /**
          * naiveTLS: the core's naive outbound reads only these keys and refuses to start on most other TLS
          * options; `fragment` is kept in the persisted form only, for the dialer-level ("custom") fragment of baseBuild.

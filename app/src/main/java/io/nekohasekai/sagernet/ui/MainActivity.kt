@@ -25,8 +25,8 @@ import androidx.preference.PreferenceDataStore
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.navigation.NavigationView
 import com.google.android.material.snackbar.Snackbar
+import com.jakewharton.processphoenix.ProcessPhoenix
 import io.nekohasekai.sagernet.BuildConfig
-import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.aidl.ISagerNetService
@@ -37,8 +37,10 @@ import io.nekohasekai.sagernet.bg.SagerConnection
 import io.nekohasekai.sagernet.bg.VpnAuthClient
 import io.nekohasekai.sagernet.bg.test.TestSpec
 import io.nekohasekai.sagernet.database.DataStore
+import io.nekohasekai.sagernet.database.GroupRepo
 import io.nekohasekai.sagernet.database.SettingsRegistry
 import io.nekohasekai.sagernet.database.ProfileManager
+import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.database.preference.OnPreferenceDataStoreChangeListener
 import io.nekohasekai.sagernet.database.backup.BackupEntry
 import io.nekohasekai.sagernet.databinding.LayoutMainBinding
@@ -56,6 +58,7 @@ import io.nekohasekai.sagernet.ui.settings.XrayGeoSettingsFragment
 import io.nekohasekai.sagernet.ui.test.TestSessionClient
 import io.nekohasekai.sagernet.ktx.readableMessage
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
+import io.nekohasekai.sagernet.ktx.triggerFullRestart
 import io.nekohasekai.sagernet.ui.MessageStore
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.database.RouteManager
@@ -177,13 +180,30 @@ class MainActivity : ThemedActivity(),
         if (!animateInitialControls) {
             syncMainControls(showWhenConnected = false, animate = false)
         }
+        // Until the service tells its state, the one known before a rotation holds.
         changeState(
-            BaseService.State.Idle,
+            if (savedInstanceState == null) BaseService.State.Idle else DataStore.serviceState,
             animate = false,
             animateControls = animateInitialControls,
         )
         connection.connect(this, this)
         DataStore.configurationStore.registerChangeListener(this)
+
+        SagerDatabase.openFailure?.let { failure ->
+            MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.database_open_failed)
+                .setMessage(getString(R.string.database_open_failed_text, failure.readableMessage))
+                .setCancelable(false)
+                // A connection goes on: the :bg process has the file open already.
+                .setPositiveButton(R.string.dashboard_retry) { _, _ ->
+                    ProcessPhoenix.triggerRebirth(this, Intent(this, MainActivity::class.java))
+                }
+                .setNeutralButton(R.string.database_start_empty) { _, _ ->
+                    triggerFullRestart(this) { SagerDatabase.setFileAside() }
+                }
+                .show()
+            return
+        }
 
         if (savedInstanceState == null) intent?.let(::handleImportIntent)
         SubscriptionReportDialog.observe(this)
@@ -211,6 +231,8 @@ class MainActivity : ThemedActivity(),
     override fun onResume() {
         super.onResume()
         MessageStore.setCurrentActivity(this)
+        // No editor lies above this window any more; one that the launcher icon closed has not said so.
+        if (DataStore.editedProfile != 0L) DataStore.editedProfile = 0L
         DataStore.serviceError.takeIf { it.isNotEmpty() }?.let(::showServiceError)
 
         if (DataStore.hideFromRecentApps) {
@@ -218,6 +240,8 @@ class MainActivity : ThemedActivity(),
         }
         // Core settings may have been changed over this screen (SettingsScreenActivity).
         refreshNavMenu(DataStore.apiDashboardEnabled)
+        // Recreated behind an open sign-in, this screen is paused again before the posted call.
+        binding.root.post(::cbVpnAuthUpdate)
     }
 
     override fun onPostResume() {
@@ -245,6 +269,8 @@ class MainActivity : ThemedActivity(),
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        // An import would go into the database in memory and be lost with it.
+        if (SagerDatabase.openFailure != null) return
 
         if (intent.getBooleanExtra(PlatformNotifications.EXTRA_WIFI_PERMISSION, false)) {
             wifiFlow.run()
@@ -292,14 +318,15 @@ class MainActivity : ThemedActivity(),
         if (!wrapped.none || scheme == "clash" || scheme == "throne" && !uri.host.equals("add", ignoreCase = true)) {
             SubscribeFlows.importText(this, link)
         } else {
-            runOnDefaultDispatcher { importProfile(uri) }
+            lifecycleScope.launch(Dispatchers.Default) { importProfile(uri) }
         }
     }
 
     private fun openFile(uri: Uri) {
         // Sniffing the backup magic may read a cloud file over the network.
         runOnDefaultDispatcher {
-            if (!BackupEntry.open(this@MainActivity, uri)) SubscribeFlows.importUris(this@MainActivity, listOf(uri))
+            val gid = GroupRepo.currentId()
+            if (!BackupEntry.open(this@MainActivity, uri)) SubscribeFlows.importUris(this@MainActivity, listOf(uri), gid)
         }
     }
 
@@ -321,7 +348,7 @@ class MainActivity : ThemedActivity(),
     }
 
     /** A profile link opened from outside: confirmed, then imported into the current group. */
-    suspend fun importProfile(uri: Uri) {
+    private suspend fun importProfile(uri: Uri) {
         val link = uri.toString()
         val result = try {
             ProfileImport.parse(link, SettingsMapper.xrayVlessPreference(), SettingsMapper.buildContext())
@@ -450,6 +477,7 @@ class MainActivity : ThemedActivity(),
         animateControls: Boolean = animate,
     ) {
         DataStore.serviceState = state
+        ReloadHint.serviceIs(state)
         refreshConfigurationProfileState()
         when (val fragment = currentMainFragment ?: supportFragmentManager.findFragmentById(R.id.fragment_holder)) {
             is RouteFragment -> fragment.onServiceStateChanged()
@@ -457,7 +485,7 @@ class MainActivity : ThemedActivity(),
         }
 
         // A pause repeats Stopped, which the button already shows.
-        if (state != shownState || !animate) binding.fab.changeState(state, DataStore.serviceState, animate)
+        if (state != shownState || !animate) binding.fab.changeState(state, shownState ?: state, animate)
         shownState = state
         binding.stats.changeState(state, pausedOn(state))
         syncMainControls(showWhenConnected = true, animate = animateControls)
@@ -482,26 +510,22 @@ class MainActivity : ThemedActivity(),
         if (errorBar?.isShownOrQueued == true && errorShown == message) return
         errorShown = message
         val bar = snackbar(message).setDuration(Snackbar.LENGTH_INDEFINITE)
-        if (DataStore.serviceErrorDns) {
-            bar.setAction(R.string.settings_dns) {
+        when (DataStore.serviceErrorKind) {
+            BaseService.Failure.DNS.name -> bar.setAction(R.string.settings_dns) {
                 openSettingsScreen(DnsSettingsFragment::class.java.name, getString(R.string.settings_dns))
             }
-        } else if (DataStore.serviceErrorGeo) {
-            bar.setAction(R.string.xray_geo_assets_action) {
+
+            BaseService.Failure.GEO.name -> bar.setAction(R.string.xray_geo_assets_action) {
                 openSettingsScreen(XrayGeoSettingsFragment::class.java.name, getString(R.string.xray_geo_assets))
             }
-        } else if (DataStore.serviceErrorRuleSets) {
-            bar.setAction(R.string.rule_set_deferred_action) { confirmStartWithoutRuleSets() }
-        } else {
-            bar.setAction(R.string.menu_log) { displayFragmentWithId(R.id.nav_logcat) }
+
+            BaseService.Failure.RULE_SETS.name -> bar.setAction(R.string.rule_set_deferred_action) { confirmStartWithoutRuleSets() }
+            else -> bar.setAction(R.string.menu_log) { displayFragmentWithId(R.id.nav_logcat) }
         }
         errorBar = bar.addCallback(object : Snackbar.Callback() {
             override fun onDismissed(transientBottomBar: Snackbar, event: Int) {
                 if (event == DISMISS_EVENT_SWIPE || event == DISMISS_EVENT_ACTION) {
                     DataStore.serviceError = ""
-                    DataStore.serviceErrorDns = false
-                    DataStore.serviceErrorGeo = false
-                    DataStore.serviceErrorRuleSets = false
                 }
             }
         }).also { it.show() }
@@ -572,14 +596,7 @@ class MainActivity : ThemedActivity(),
     }
 
     val connection = SagerConnection(SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND, true)
-    override fun onServiceConnected(service: ISagerNetService) = changeState(
-        try {
-            BaseService.State.values()[service.state]
-        } catch (_: RemoteException) {
-            BaseService.State.Idle
-        }
-    )
-
+    override fun onServiceConnected(service: ISagerNetService) = changeState(DataStore.serviceState)
     override fun onServiceDisconnected() = changeState(BaseService.State.Idle)
     override fun onBinderDied() {
         connection.disconnect(this)
@@ -640,44 +657,31 @@ class MainActivity : ThemedActivity(),
         ProfileManager.postUpdate(data.items)
     }
 
+    /**
+     * A sign-in an endpoint of the running profile waits for opens over the app by itself; the notification covers the rest.
+     * An open prompt comes back as it is, and the next sign-in waits its turn.
+     */
     override fun cbVpnAuthUpdate() {
-        if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) promptVpnSignIn()
-    }
-
-    /** A sign-in an endpoint of the running profile waits for opens over the app by itself; the notification covers the rest. */
-    private fun promptVpnSignIn() {
-        val challenge = VpnAuthClient.unprompted() ?: return
-        VpnAuthClient.markPrompted(challenge)
-        startActivity(VpnAuthActivity.intent(this, challenge.tag))
+        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
+        val state = VpnAuthClient.state.value ?: return
+        val open = VpnAuthActivity.openTag?.takeIf { state.challenge(it)?.expired() == false || state.failure(it) != null }
+        val tag = open ?: VpnAuthClient.unprompted()?.tag ?: return
+        startActivity(VpnAuthActivity.intent(this, tag))
     }
 
     override fun cbSelectorUpdate(id: Long) {
         // The service stored the selection already: a late update written here would undo a newer pick.
-        DataStore.configurationStore.changedElsewhere(Key.PROFILE_ID)
-        DataStore.currentProfile = id
-        refreshConfigurationProfileState()
-        runOnDefaultDispatcher { ProfileManager.postUpdate(id, true) }
+        DataStore.configurationStore.changedElsewhere(SettingsRegistry.PROFILE_ID.key)
     }
 
     override fun onPreferenceDataStoreChanged(store: PreferenceDataStore, key: String) {
-        when (key) {
-            Key.SERVICE_MODE -> onBinderDied()
-            // The JSON editors of custom_inbound and dns_object write here from their own activity.
-            Key.PROXY_APPS, Key.BYPASS_MODE, Key.INDIVIDUAL, Key.BLOCK_EXCLUDED_APPS,
-            SettingsRegistry.CUSTOM_INBOUND.key, SettingsRegistry.DNS_OBJECT.key -> {
-                if (DataStore.serviceState.canStop) {
-                    snackbar(getString(R.string.need_reload)).setAction(R.string.apply) {
-                        SagerNet.reloadService()
-                    }.show()
-                }
-            }
-        }
+        if (key == SettingsRegistry.SERVICE_MODE.key) onBinderDied()
     }
 
     override fun onStart() {
         connection.updateConnectionId(SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND)
+        if (connection.outdated) onBinderDied()
         super.onStart()
-        promptVpnSignIn()
     }
 
     override fun onStop() {

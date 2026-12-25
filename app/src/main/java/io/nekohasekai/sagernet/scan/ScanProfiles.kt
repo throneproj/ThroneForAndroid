@@ -9,21 +9,20 @@ import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.outbound.BuildContext
 import io.nekohasekai.sagernet.outbound.BuildResult
 import io.nekohasekai.sagernet.outbound.Outbound
-import io.nekohasekai.sagernet.outbound.OutboundFactory
 import io.nekohasekai.sagernet.outbound.common.DnsTunnels
 import io.nekohasekai.sagernet.outbound.common.ResolverFlavor
 import io.nekohasekai.sagernet.outbound.common.ResolverSource
 import io.nekohasekai.sagernet.outbound.common.ResolverSources
 import io.nekohasekai.sagernet.outbound.common.upgradeXrayFinalmask
 import io.nekohasekai.sagernet.outbound.json.JsonObject
-import io.nekohasekai.sagernet.outbound.link.Hosts
+import io.nekohasekai.sagernet.outbound.types.AMNEZIA_OPTIONS
 import io.nekohasekai.sagernet.outbound.types.Dnstt
 import io.nekohasekai.sagernet.outbound.types.Masque
 import io.nekohasekai.sagernet.outbound.types.MasterDns
 import io.nekohasekai.sagernet.outbound.types.WireGuard
 
-/** A scan's base profile: a deep copy with id -1, never the stored row; [sourceId] is the original's id. */
-class ScanBase(@JvmField val profile: ProxyEntity?, @JvmField val sourceId: Long, @JvmField val error: String) {
+/** A scan's base profile: a deep copy with id -1, never the stored row; null with an [error]. */
+class ScanBase(@JvmField val profile: ProxyEntity?, @JvmField val error: String) {
     val ok: Boolean get() = profile != null
 }
 
@@ -76,33 +75,13 @@ object ScanProfiles {
     /** ApplyWarpJunk: the AmneziaWG junk WARP accepts ([WarpPresets]), with the rest of the AmneziaWG set cleared. */
     @JvmStatic
     fun applyWarpJunk(outbound: WireGuard) {
+        // Leftover AmneziaWG fields would change the wire format Cloudflare expects.
+        val unset = WireGuard()
+        for (option in AMNEZIA_OPTIONS) option[outbound] = option[unset]
         outbound.enable_amnezia = true
         outbound.jc = WarpPresets.JUNK_COUNT
         outbound.jmin = WarpPresets.JUNK_MIN
         outbound.jmax = WarpPresets.JUNK_MAX
-        // Leftover AmneziaWG fields would change the wire format Cloudflare expects.
-        outbound.s1 = 0
-        outbound.s2 = 0
-        outbound.s3 = 0
-        outbound.s4 = 0
-        outbound.h1 = ""
-        outbound.h2 = ""
-        outbound.h3 = ""
-        outbound.h4 = ""
-        outbound.i1 = ""
-        outbound.i2 = ""
-        outbound.i3 = ""
-        outbound.i4 = ""
-        outbound.i5 = ""
-        outbound.header_protection_key = ""
-        outbound.content_padding_addition = ""
-        outbound.rekey_after_time = ""
-        outbound.rekey_timeout = ""
-        outbound.reject_after_time = ""
-        outbound.keepalive_timeout = ""
-        outbound.max_handshake_attempts = ""
-        outbound.random_trailers = false
-        outbound.disable_cookies = false
     }
 
     /**
@@ -117,14 +96,7 @@ object ScanProfiles {
         if (!isWarpScanProfile(out)) return false
         val canonical = IpListParse.normalizeCidr(entry.cidr.trim())
         if (canonical.isEmpty() || !IpListParse.isHostCidr(canonical)) return false
-        val previous = out.getAddress().trim().replace("[", "").replace("]", "")
-        // The run probed with the old host name as SNI, as cloneWithServer keeps it.
-        if (previous.isNotEmpty() && !Hosts.isIpAddress(previous) && out.hasTls()) {
-            val tls = out.getTls()
-            if (tls.server_name.isEmpty()) tls.server_name = previous
-        }
-        out.setAddress(canonical.substringBefore('/'))
-        if (entry.port in 1..65535) out.setPort(entry.port)
+        EndpointSources.replaceServer(out, canonical.substringBefore('/'), entry.port.takeIf { it <= 65535 } ?: 0)
         if (out is WireGuard && junk && !out.enable_amnezia) applyWarpJunk(out)
         if (out is Masque && http2 && out.http_version != 2) {
             out.http_version = 0
@@ -156,12 +128,9 @@ object ScanProfiles {
         return built
     }
 
-    private fun clone(source: ProxyEntity): ProxyEntity? {
-        val outbound = OutboundFactory.newByType(source.type)
-        if (outbound.invalid) return null
-        if (!outbound.parseFromJson(source.outbound.exportToJson().copy())) return null
-        return ProxyEntity(id = -1L, groupId = source.groupId).putOutbound(outbound)
-    }
+    /** A deep copy of [source] with id -1; null when it cannot be made. */
+    fun clone(source: ProxyEntity): ProxyEntity? =
+        EndpointSources.deepClone(source.type, source.outbound)?.let { ProxyEntity(id = -1L, groupId = source.groupId).putOutbound(it) }
 
     /** ResolveScanBase: a resolver scan's DNS tunnel profile, as a deep copy. */
     @JvmStatic
@@ -175,23 +144,22 @@ object ScanProfiles {
                 null
             }
         } else null
-        if (live == null || live.outbound.invalid) return ScanBase(null, profileId, app.getString(R.string.scan_base_choose_tunnel))
-        if (!isDnsTunnelBase(live.outbound)) return ScanBase(null, profileId, app.getString(R.string.scan_base_not_tunnel))
-        val copy = clone(live) ?: return ScanBase(null, profileId, app.getString(R.string.scan_base_copy_failed))
-        return ScanBase(copy, profileId, "")
+        if (live == null || live.outbound.invalid) return ScanBase(null, app.getString(R.string.scan_base_choose_tunnel))
+        if (!isDnsTunnelBase(live.outbound)) return ScanBase(null, app.getString(R.string.scan_base_not_tunnel))
+        val copy = clone(live) ?: return ScanBase(null, app.getString(R.string.scan_base_copy_failed))
+        return ScanBase(copy, "")
     }
 
     /** CloneWarpScanBase: a deep copy of a WARP profile, an editor's unsaved draft too. */
     @JvmStatic
     fun cloneWarpScanBase(profile: ProxyEntity?): ScanBase {
-        val sourceId = profile?.id ?: -1L
-        if (profile == null || !isWarpScanProfile(profile.outbound)) return ScanBase(null, sourceId, app.getString(R.string.scan_base_not_warp))
-        val copy = clone(profile) ?: return ScanBase(null, sourceId, app.getString(R.string.scan_base_copy_failed))
-        return ScanBase(copy, sourceId, "")
+        if (profile == null || !isWarpScanProfile(profile.outbound)) return ScanBase(null, app.getString(R.string.scan_base_not_warp))
+        val copy = clone(profile) ?: return ScanBase(null, app.getString(R.string.scan_base_copy_failed))
+        return ScanBase(copy, "")
     }
 
-    // Single addresses only, in order; ranges and anything unparsable are dropped.
-    private fun hostEntries(lines: List<String>): List<IpListEntry> {
+    /** Single addresses only, in order; ranges and anything unparsable are dropped. */
+    fun hostEntries(lines: List<String>): List<IpListEntry> {
         if (lines.isEmpty()) return emptyList()
         return IpListParse.parseIpListText(lines.joinToString("\n")).entries.filter { IpListParse.isHostCidr(it.cidr) }
     }

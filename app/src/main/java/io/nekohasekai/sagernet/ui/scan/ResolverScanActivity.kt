@@ -5,18 +5,12 @@ import android.content.Intent
 import android.content.res.ColorStateList
 import android.net.Uri
 import android.os.Bundle
-import android.text.InputType
 import android.view.LayoutInflater
 import android.view.ViewGroup
-import android.view.WindowManager
 import android.widget.ArrayAdapter
-import android.widget.FrameLayout
-import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.viewModels
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.widget.PopupMenu
-import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
 import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.Lifecycle
@@ -28,12 +22,10 @@ import androidx.lifecycle.viewModelScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.room.InvalidationTracker
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
-import com.google.android.material.textfield.TextInputEditText
-import com.google.android.material.textfield.TextInputLayout
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.SagerNet
+import io.nekohasekai.sagernet.bg.scan.ScanRunState
 import io.nekohasekai.sagernet.bg.scan.StartMode
 import io.nekohasekai.sagernet.database.IpListSchema
 import io.nekohasekai.sagernet.database.ProfileManager
@@ -41,8 +33,9 @@ import io.nekohasekai.sagernet.databinding.LayoutResolverScanBinding
 import io.nekohasekai.sagernet.databinding.LayoutScanEntryRowBinding
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.app
-import io.nekohasekai.sagernet.ktx.dp2px
 import io.nekohasekai.sagernet.ktx.getColorAttr
+import io.nekohasekai.sagernet.ktx.needReload
+import io.nekohasekai.sagernet.ktx.openForWrite
 import io.nekohasekai.sagernet.ktx.runOnIoDispatcher
 import io.nekohasekai.sagernet.ktx.startFilesForResult
 import io.nekohasekai.sagernet.outbound.common.DnsTunnels
@@ -56,6 +49,7 @@ import io.nekohasekai.sagernet.scan.IpScansRepo
 import io.nekohasekai.sagernet.scan.ScanConfig
 import io.nekohasekai.sagernet.ui.SaveDocument
 import io.nekohasekai.sagernet.ui.ThemedActivity
+import io.nekohasekai.sagernet.ui.iplist.IpListTexts
 import io.nekohasekai.sagernet.ui.iplist.IpListsActivity
 import io.nekohasekai.sagernet.widget.applyInsetPadding
 import kotlinx.coroutines.CoroutineScope
@@ -69,8 +63,6 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import java.io.IOException
-import java.io.OutputStream
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
@@ -442,7 +434,7 @@ class ResolverScanActivity : ThemedActivity() {
             val failed = withContext(Dispatchers.IO) {
                 try {
                     val entries = allSorted(listId, sorting)
-                    openForWrite(uri).bufferedWriter().use { writer ->
+                    uri.openForWrite().bufferedWriter().use { writer ->
                         for (entry in entries) {
                             writer.write(IpListParse.formatEntry(entry))
                             writer.write("\n")
@@ -458,16 +450,6 @@ class ResolverScanActivity : ThemedActivity() {
                 val title = app.getString(R.string.scan_resolver_export)
                 events.send(Event.Notice(title, app.getString(R.string.scan_resolver_export_failed, uri.lastPathSegment ?: uri.toString())))
             }
-        }
-
-        // "t" truncates a file picked to be overwritten; not every provider takes it.
-        private fun openForWrite(uri: Uri): OutputStream {
-            val truncating = try {
-                app.contentResolver.openOutputStream(uri, "wt")
-            } catch (e: Exception) {
-                null
-            }
-            return truncating ?: app.contentResolver.openOutputStream(uri) ?: throw IOException(uri.toString())
         }
 
         fun remove(listId: Long, entries: List<IpListEntry>) = task {
@@ -505,8 +487,10 @@ class ResolverScanActivity : ThemedActivity() {
                     source.ipListId = listId.toInt()
                     try {
                         val used = ProfileManager.runningUses(profileId)
-                        ProfileManager.updateProfile(profile.putOutbound(profile.outbound))
-                        if (used) ProfileManager.noteRestartNeeded(profile.groupId)
+                        if (!ProfileManager.updateOutbound(profile.putOutbound(profile.outbound))) {
+                            return@withContext app.getString(R.string.scan_resolver_profile_gone)
+                        }
+                        if (used) needReload()
                     } catch (e: Exception) {
                         Logs.w(e)
                         return@withContext app.getString(R.string.scan_resolver_profile_store_failed)
@@ -523,14 +507,13 @@ class ResolverScanActivity : ThemedActivity() {
     private lateinit var binding: LayoutResolverScanBinding
     private var scanId = -1L
     private var fromEditor = false
-    private var run: ScanClient.RunState? = null
+    private var run: ScanRunState? = null
     private var logLines: List<String> = emptyList()
     private var listChoices: List<Pair<Long, String>> = emptyList()
     private var acting = false
     private var closing = false
     private val adapter = ResultsAdapter()
     private lateinit var statusColors: ColorStateList
-    private var highlightColor = 0
 
     private val exportFile = registerForActivityResult(SaveDocument("text/plain")) { uri ->
         if (uri != null) exportTo(uri)
@@ -756,7 +739,7 @@ class ResolverScanActivity : ThemedActivity() {
     }
 
     /** The run's first state after a start, so the buttons do not come back in between. */
-    private suspend fun awaitRun(before: ScanClient.RunState?) {
+    private suspend fun awaitRun(before: ScanRunState?) {
         if (run?.running == true) return
         withTimeoutOrNull(RUN_WAIT_MS) { ScanClient.observe(scanId).first { it?.running == true || (it != null && it != before) } }
     }
@@ -810,7 +793,7 @@ class ResolverScanActivity : ThemedActivity() {
         model.reloadRow()
     }
 
-    private fun onRun(state: ScanClient.RunState?) {
+    private fun onRun(state: ScanRunState?) {
         val previous = run
         run = state
         val running = state?.running == true
@@ -931,33 +914,12 @@ class ResolverScanActivity : ThemedActivity() {
         val scan = model.row.value ?: return
         val count = model.results.value?.count ?: 0
         if (scan.resultListId < 0 || count == 0 || model.busy.value) return
-        promptName(getString(R.string.scan_resolver_results_name, scan.name)) { name ->
+        IpListTexts.prompt(
+            this, getString(R.string.scan_resolver_save_as), getString(R.string.scan_resolver_save_as_name),
+            getString(R.string.scan_resolver_results_name, scan.name),
+        ) { name ->
             if (name.isNotEmpty() && !model.busy.value) model.saveAsList(scan.resultListId, name, count)
         }
-    }
-
-    private fun promptName(text: String, onDone: (String) -> Unit) {
-        val layout = TextInputLayout(this).apply { hint = getString(R.string.scan_resolver_save_as_name) }
-        val input = TextInputEditText(layout.context).apply {
-            inputType = InputType.TYPE_CLASS_TEXT
-            isSingleLine = true
-            setText(text)
-            setSelection(text.length)
-        }
-        layout.addView(input)
-        val container = FrameLayout(this).apply {
-            setPadding(dp2px(20), dp2px(12), dp2px(20), 0)
-            addView(layout)
-        }
-        val dialog: AlertDialog = MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.scan_resolver_save_as)
-            .setView(container)
-            .setPositiveButton(android.R.string.ok) { _, _ -> onDone(input.text?.toString()?.trim().orEmpty()) }
-            .setNegativeButton(android.R.string.cancel, null)
-            .create()
-        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
-        dialog.show()
-        input.requestFocus()
     }
 
     private fun copyResults() {
@@ -997,14 +959,6 @@ class ResolverScanActivity : ThemedActivity() {
         model.remove(scan.resultListId, entries)
     }
 
-    private fun highlight(): Int {
-        if (highlightColor == 0) {
-            val accent = getColorAttr(R.attr.colorAccent)
-            highlightColor = ColorUtils.compositeColors(ColorUtils.setAlphaComponent(accent, 48), getColorAttr(R.attr.colorSurface))
-        }
-        return highlightColor
-    }
-
     private class EntryHolder(val binding: LayoutScanEntryRowBinding) : RecyclerView.ViewHolder(binding.root)
 
     private inner class ResultsAdapter : RecyclerView.Adapter<EntryHolder>() {
@@ -1042,7 +996,7 @@ class ResolverScanActivity : ThemedActivity() {
             row.port.text = if (entry.port > 0) entry.port.toString() else ""
             row.first.text = if (entry.lossPct >= 0) getString(R.string.scan_value_percent, entry.lossPct) else ""
             row.second.text = if (entry.latencyMs > 0) getString(R.string.scan_value_ms, entry.latencyMs) else ""
-            holder.itemView.setBackgroundColor(if (key(entry) in model.selection) highlight() else 0)
+            holder.itemView.setBackgroundColor(if (key(entry) in model.selection) ScannerUi.selectedRow(holder.itemView.context) else 0)
         }
     }
 }

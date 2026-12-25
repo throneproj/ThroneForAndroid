@@ -10,6 +10,7 @@ import io.nekohasekai.sagernet.outbound.json.JsonValues
 import io.nekohasekai.sagernet.outbound.json.jsonObjectOf
 import io.nekohasekai.sagernet.outbound.link.Hosts
 import io.nekohasekai.sagernet.outbound.link.LinkCodec
+import io.nekohasekai.sagernet.outbound.link.linkSwitch
 import io.nekohasekai.sagernet.scan.IpListEntry
 import io.nekohasekai.sagernet.scan.IpListsRepo
 import io.nekohasekai.sagernet.validation.Empty
@@ -30,8 +31,6 @@ data class ResolverSource(
 ) {
     /** Only blank and # lines, and no IP list. */
     fun isEmpty(): Boolean = ipListId < 0 && lines.all { raw -> QtStrings.trimmed(raw).let { it.isEmpty() || it.startsWith('#') } }
-
-    fun hasIpList(): Boolean = ipListId >= 0
 }
 
 enum class ResolverFlavor {
@@ -194,9 +193,9 @@ object ResolverSources {
                     if (line.serverName.startsWith('[')) line.serverName = line.serverName.substring(1, line.serverName.length - 1)
                 }
                 "insecure" -> {
-                    val flag = value.lowercase()
-                    if (flag == "1" || flag == "true") line.insecure = true
-                    else if (flag.isNotEmpty() && flag != "0" && flag != "false") return vtr(R.string.validation_use_true_false)
+                    val flag = linkSwitch(value)
+                    if (flag == null && value.isNotEmpty()) return vtr(R.string.validation_use_true_false)
+                    line.insecure = flag == true
                 }
                 "fp" -> {
                     if (!usableFingerprint(value.lowercase())) return vtr(R.string.validation_tls_fingerprint_unknown, value)

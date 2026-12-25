@@ -21,17 +21,22 @@ import io.nekohasekai.sagernet.outbound.link.LinkParser
 import io.nekohasekai.sagernet.outbound.link.LinkQuery
 import io.nekohasekai.sagernet.outbound.link.ParsedLink
 import io.nekohasekai.sagernet.outbound.link.XrayOnlyLinkLayer
+import io.nekohasekai.sagernet.outbound.link.isLinkFlagOn
+import io.nekohasekai.sagernet.outbound.link.readQueryFlag
 import io.nekohasekai.sagernet.outbound.link.reportXrayOnlyLinkKeys
 import io.nekohasekai.sagernet.validation.Empty
 import io.nekohasekai.sagernet.validation.Issue
 import io.nekohasekai.sagernet.validation.ParseDiag
-import io.nekohasekai.sagernet.validation.Rule
 import io.nekohasekai.sagernet.validation.Severity
 import io.nekohasekai.sagernet.validation.Validation
 import io.nekohasekai.sagernet.validation.acceptOptional
 import io.nekohasekai.sagernet.validation.addIssue
+import io.nekohasekai.sagernet.validation.hostPrefixed
 import io.nekohasekai.sagernet.validation.jsonStringList
+import io.nekohasekai.sagernet.validation.keepOnImport
+import io.nekohasekai.sagernet.validation.readChecked
 import io.nekohasekai.sagernet.validation.vtr
+import kotlin.reflect.KMutableProperty1
 
 private const val WIREGUARD_INT_MAX = 2147483647L
 private const val WIREGUARD_UINT32_MAX = 4294967295L
@@ -41,37 +46,12 @@ private const val WIREGUARD_WARP_PEER_KEY = "bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51
 private const val WIREGUARD_WARP_ENDPOINT = "engage.cloudflareclient.com"
 private const val WIREGUARD_WARP_PORT = 2408
 
-/** The AmneziaWG settings by their link and JSON names. */
-private val WIREGUARD_AMNEZIA_KEYS = listOf(
-    "jc", "jmin", "jmax", "s1", "s2", "s3", "s4", "h1", "h2", "h3", "h4", "i1", "i2", "i3", "i4", "i5",
-    "header_protection_key", "content_padding_addition", "rekey_after_time", "rekey_timeout",
-    "reject_after_time", "keepalive_timeout", "max_handshake_attempts", "random_trailers", "disable_cookies",
-)
-
 private val WIREGUARD_COUNTER_TAG = Regex("<\\s*c\\s*>", RegexOption.IGNORE_CASE)
 private val WIREGUARD_OBFS_NUMBERS = Regex("^\\d+(,\\d+){0,8}$")
 private val WIREGUARD_OBFS_LISTED = listOf("jc", "jmin", "jmax", "s1", "s2", "h1", "h2", "h3", "h4")
 
 /** Hiddify's noise presets that mimic a protocol, which junk packets do not. */
 private val WIREGUARD_NOISE_MIMICS = listOf("quic", "dns", "dns-google", "dns-cloudflare", "dns-www-cloudflare", "quic-mimic", "sip", "stun")
-
-/** Without a diagnostics scope (DB loads, clones) a parse keeps every value as it always did. */
-private fun wireguardKeep(field: String, value: String, rule: Rule): Boolean =
-    !ParseDiag.active() || acceptOptional(field, rule(value), value)
-
-/** S1-S4 must match the server's, so a bad one refuses the profile; Jc, Jmin and Jmax only shape what this side sends. */
-private fun wireguardAmneziaInt(field: String, value: String, max: Long, mustMatchServer: Boolean): Int {
-    val message = Validation.int(value, 0, max)
-    if (message.isEmpty()) return QtStrings.toInt(QtStrings.trimmed(value))
-    if (mustMatchServer) ParseDiag.error(field, message, value) else acceptOptional(field, message, value)
-    return 0
-}
-
-/** Call after fixAddress(): what is left without a valid prefix the core cannot decode. */
-private fun wireguardDropBadAddresses(addresses: MutableList<String>): MutableList<String> {
-    if (!ParseDiag.active()) return addresses
-    return addresses.filterTo(ArrayList()) { acceptOptional("address", Validation.cidr(it), it) }
-}
 
 /** wireguardFullTunnel (wireguard.cpp): full tunnels also come as halves (0.0.0.0/1 + 128.0.0.0/1) or as "everything but the LAN" lists. */
 private fun wireguardFullTunnel(allowedIps: List<String>): Boolean {
@@ -157,8 +137,7 @@ private fun wireguardObfsParam(query: LinkQuery): LinkQuery? {
         return LinkQuery(items)
     }
     for (key in values.sortedKeys()) {
-        val folded = key.lowercase().replace("_", "").replace("-", "")
-        val name = WIREGUARD_AMNEZIA_KEYS.firstOrNull { it.replace("_", "") == folded }
+        val name = findAmneziaOption(key)?.key
         if (name == null) {
             ParseDiag.warn("$paramKey.$key", vtr(R.string.validation_wg_unknown_setting))
             continue
@@ -227,10 +206,6 @@ private fun wireguardNoiseRange(text: String, defaultLow: Long, defaultHigh: Lon
 
 /** The Checks of wireguard.h, shared by the WireGuard editors (field text) and [WireGuard.validate] (profile fields). */
 object WireGuardChecks {
-
-    /** S1-S4 caps of sing-wireguard (amnezia/amnezia.go): each padded message stays within 1692 bytes. */
-    @JvmField
-    val AMNEZIA_PADDING_MAX: List<Long> = listOf(1544L, 1600L, 1628L, 1660L)
 
     private val RESERVED_SEPARATORS = Regex("[\\s,;-]+")
 
@@ -351,6 +326,87 @@ object WireGuardChecks {
     }
 }
 
+/**
+ * AmneziaOption (wireguard.h): an amnezia_wg option; links and .conf files may leave the underscores out of its [key]. A
+ * Range is "n" or "lo-hi", a Key a base64 32-byte key. A bad value that must match the server's refuses the profile.
+ */
+class AmneziaOption(
+    @JvmField val key: String,
+    @JvmField val kind: Kind,
+    private val member: KMutableProperty1<WireGuard, out Any>,
+    @JvmField val max: Long = 0,
+    private val matchesServer: Boolean = false,
+) {
+    enum class Kind { Integer, Flag, Range, Signature, Key }
+
+    operator fun get(bean: WireGuard): Any = member.get(bean)
+
+    @Suppress("UNCHECKED_CAST")
+    operator fun set(bean: WireGuard, value: Any) = (member as KMutableProperty1<WireGuard, Any>).set(bean, value)
+
+    fun check(value: String): String = when (kind) {
+        Kind.Integer -> Validation.int(value, 0, max)
+        Kind.Flag -> ""
+        Kind.Range -> WireGuardChecks.amneziaRange(value)
+        Kind.Signature -> WireGuardChecks.amneziaSignature(value)
+        Kind.Key -> Validation.base64Key(value, 32, empty = Empty.Allowed)
+    }
+
+    /** SetAmneziaOption (wireguard.cpp): [value] comes from a link, a .conf line or a Clash node, which calls it [field]. */
+    fun read(bean: WireGuard, field: String, value: String) {
+        bean.enable_amnezia = true
+        this[bean] = when (kind) {
+            Kind.Integer -> {
+                val message = check(value)
+                if (message.isEmpty()) QtStrings.toInt(QtStrings.trimmed(value))
+                else 0.also { if (matchesServer) ParseDiag.error(field, message, value) else acceptOptional(field, message, value) }
+            }
+
+            Kind.Flag -> isLinkFlagOn(value)
+            Kind.Range -> QtStrings.trimmed(value)
+            Kind.Signature -> value
+            Kind.Key -> wireguardHeaderKey(QtStrings.trimmed(value))
+        }
+    }
+}
+
+/** AmneziaOptions (wireguard.cpp); S1-S4 as sing-wireguard caps them (amnezia/amnezia.go): each padded message stays within 1692 bytes. */
+val AMNEZIA_OPTIONS: List<AmneziaOption> = listOf(
+    AmneziaOption("jc", AmneziaOption.Kind.Integer, WireGuard::jc, WIREGUARD_INT_MAX),
+    AmneziaOption("jmin", AmneziaOption.Kind.Integer, WireGuard::jmin, WIREGUARD_INT_MAX),
+    AmneziaOption("jmax", AmneziaOption.Kind.Integer, WireGuard::jmax, WIREGUARD_INT_MAX),
+    AmneziaOption("s1", AmneziaOption.Kind.Integer, WireGuard::s1, 1544, true),
+    AmneziaOption("s2", AmneziaOption.Kind.Integer, WireGuard::s2, 1600, true),
+    AmneziaOption("s3", AmneziaOption.Kind.Integer, WireGuard::s3, 1628, true),
+    AmneziaOption("s4", AmneziaOption.Kind.Integer, WireGuard::s4, 1660, true),
+    AmneziaOption("h1", AmneziaOption.Kind.Range, WireGuard::h1),
+    AmneziaOption("h2", AmneziaOption.Kind.Range, WireGuard::h2),
+    AmneziaOption("h3", AmneziaOption.Kind.Range, WireGuard::h3),
+    AmneziaOption("h4", AmneziaOption.Kind.Range, WireGuard::h4),
+    AmneziaOption("i1", AmneziaOption.Kind.Signature, WireGuard::i1),
+    AmneziaOption("i2", AmneziaOption.Kind.Signature, WireGuard::i2),
+    AmneziaOption("i3", AmneziaOption.Kind.Signature, WireGuard::i3),
+    AmneziaOption("i4", AmneziaOption.Kind.Signature, WireGuard::i4),
+    AmneziaOption("i5", AmneziaOption.Kind.Signature, WireGuard::i5),
+    AmneziaOption("header_protection_key", AmneziaOption.Kind.Key, WireGuard::header_protection_key),
+    AmneziaOption("content_padding_addition", AmneziaOption.Kind.Range, WireGuard::content_padding_addition),
+    AmneziaOption("rekey_after_time", AmneziaOption.Kind.Range, WireGuard::rekey_after_time),
+    AmneziaOption("rekey_timeout", AmneziaOption.Kind.Range, WireGuard::rekey_timeout),
+    AmneziaOption("reject_after_time", AmneziaOption.Kind.Range, WireGuard::reject_after_time),
+    AmneziaOption("keepalive_timeout", AmneziaOption.Kind.Range, WireGuard::keepalive_timeout),
+    AmneziaOption("max_handshake_attempts", AmneziaOption.Kind.Range, WireGuard::max_handshake_attempts),
+    AmneziaOption("random_trailers", AmneziaOption.Kind.Flag, WireGuard::random_trailers),
+    AmneziaOption("disable_cookies", AmneziaOption.Kind.Flag, WireGuard::disable_cookies),
+)
+
+private val AMNEZIA_SIGNATURES = AMNEZIA_OPTIONS.filter { it.kind == AmneziaOption.Kind.Signature }
+
+/** FindAmneziaOption (wireguard.cpp): ignores case, underscores and hyphens. */
+private fun findAmneziaOption(name: String): AmneziaOption? {
+    val folded = name.lowercase().replace("_", "").replace("-", "")
+    return AMNEZIA_OPTIONS.firstOrNull { it.key.replace("_", "") == folded }
+}
+
 /** Peer (wireguard.h, wireguard.cpp): the single peer of a wireguard endpoint. */
 class WireGuardPeer {
     @JvmField var address: String = ""
@@ -361,8 +417,6 @@ class WireGuardPeer {
 
     /** Seconds, or an AmneziaWG 3.0 range such as "22-30". */
     @JvmField var persistent_keepalive: String = ""
-
-    fun parseFromLink(link: String): Boolean = parseFromLink(LinkParser.parse(link))
 
     /** Peer::ParseFromLink; values are FullyDecoded because PrettyDecoded keeps %2F/%2B/%2C and corrupts base64 keys. */
     fun parseFromLink(url: ParsedLink): Boolean {
@@ -385,7 +439,7 @@ class WireGuardPeer {
         for (key in KEEPALIVE_KEYS) {
             if (!q.has(key)) continue
             val value = QtStrings.trimmed(q.valueFully(key))
-            if (wireguardKeep(key, value) { WireGuardChecks.wireguardKeepalive(it) }) persistent_keepalive = value
+            if (keepOnImport(key, value, WireGuardChecks::wireguardKeepalive)) persistent_keepalive = value
             break
         }
         return true
@@ -394,7 +448,7 @@ class WireGuardPeer {
     /** Peer::ParseFromJson: the keepalive accepts a number or a range string, reserved a base64 string or a byte list. */
     fun parseFromJson(obj: JsonObject): Boolean {
         if (obj.isEmpty()) return false
-        if (obj.contains("address")) address = obj.string("address")
+        if (obj.contains("address")) address = Hosts.toAceHost(obj.string("address"))
         if (obj.contains("port")) port = obj.int("port")
         if (obj.contains("public_key")) public_key = QtStrings.trimmed(obj.string("public_key"))
         if (obj.contains("pre_shared_key")) pre_shared_key = QtStrings.trimmed(obj.string("pre_shared_key"))
@@ -418,9 +472,7 @@ class WireGuardPeer {
         if (obj.contains("persistent_keepalive_interval")) {
             val text = if (obj.isString("persistent_keepalive_interval")) obj.string("persistent_keepalive_interval")
             else obj.int("persistent_keepalive_interval").toString()
-            if (wireguardKeep("persistent_keepalive_interval", text) { WireGuardChecks.wireguardKeepalive(it) }) {
-                persistent_keepalive = text
-            }
+            if (keepOnImport("persistent_keepalive_interval", text, WireGuardChecks::wireguardKeepalive)) persistent_keepalive = text
         }
         return true
     }
@@ -435,7 +487,7 @@ class WireGuardPeer {
         return q
     }
 
-    /** Peer::ExportToJson. */
+    /** Peer::ExportToJson and Peer::Build: without allowed_ips, which sing-box deprecated, the core routes everything to the first peer. */
     fun exportToJson(): JsonObject {
         val obj = JsonObject()
         if (address.isNotEmpty()) obj["address"] = address
@@ -446,9 +498,6 @@ class WireGuardPeer {
         writeKeepalive(obj)
         return obj
     }
-
-    /** Peer::Build: without allowed_ips, which sing-box deprecated, the core routes everything to the first peer. */
-    fun build(ctx: BuildContext): JsonObject = exportToJson()
 
     private fun reservedArray(): JsonArray {
         val arr = JsonArray()
@@ -475,6 +524,9 @@ class WireGuardPeer {
         private val PRE_SHARED_KEY_KEYS = listOf("pre_shared_key", "preshared_key", "presharedkey", "presharedKey", "psk")
     }
 }
+
+/** The core and mihomo use 1408 when the MTU is left out. */
+private fun wireguardMtu(mtu: Int): Int = if (mtu > 0) mtu else 1408
 
 /**
  * wireguard / AmneziaWG (include/configs/outbounds/wireguard.h, src/configs/outbounds/wireguard.cpp): a sing-box
@@ -567,64 +619,29 @@ class WireGuard : Outbound("wireguard") {
 
         if (q.has("mtu")) {
             val value = QtStrings.trimmed(q.valueFully("mtu"))
-            if (wireguardKeep("mtu", value, Validation.Rules.int(0, WIREGUARD_INT_MAX))) mtu = QtStrings.toInt(value)
+            if (keepOnImport("mtu", value, Validation.Rules.int(0, WIREGUARD_INT_MAX))) mtu = wireguardMtu(QtStrings.toInt(value))
         }
         if (q.has("workers")) {
             val value = QtStrings.trimmed(q.valueFully("workers"))
-            if (wireguardKeep("workers", value, Validation.Rules.int(0, WIREGUARD_INT_MAX))) worker_count = QtStrings.toInt(value)
+            if (keepOnImport("workers", value, Validation.Rules.int(0, WIREGUARD_INT_MAX))) worker_count = QtStrings.toInt(value)
         }
-        if (q.has("use_system_interface")) system = q.valueFully("use_system_interface") == "true"
+        system = readQueryFlag(q, "use_system_interface", system)
         if (q.has("udp_timeout")) {
             val value = QtStrings.trimmed(q.valueFully("udp_timeout"))
-            if (wireguardKeep("udp_timeout", value, Validation.Rules.duration())) udp_timeout = value
+            if (keepOnImport("udp_timeout", value, Validation.Rules.duration())) udp_timeout = value
         }
 
-        if (q.valueFully("enable_amnezia") == "true") enable_amnezia = true
-        fun intKey(key: String, max: Long, mustMatchServer: Boolean, set: (Int) -> Unit) {
-            if (!q.has(key)) return
-            set(wireguardAmneziaInt(key, q.valueFully(key), max, mustMatchServer))
-            enable_amnezia = true
+        if (isLinkFlagOn(q.valueFully("enable_amnezia"))) enable_amnezia = true
+        for (option in AMNEZIA_OPTIONS) {
+            // Panels' amneziawg:// links spell these without underscores, as the INI keys are.
+            val key = if (q.has(option.key)) option.key else option.key.replace("_", "")
+            if (!q.has(key)) continue
+            val value = q.valueFully(key)
+            // Form encoders write the space inside <b 0x...> as '+', which no tag uses itself.
+            option.read(this, key, if (option.kind == AmneziaOption.Kind.Signature) value.replace('+', ' ') else value)
         }
-        fun strKey(key: String, set: (String) -> Unit): Boolean {
-            if (!q.has(key)) return false
-            set(q.valueFully(key))
-            enable_amnezia = true
-            return true
-        }
-        intKey("jc", WIREGUARD_INT_MAX, false) { jc = it }
-        intKey("jmin", WIREGUARD_INT_MAX, false) { jmin = it }
-        intKey("jmax", WIREGUARD_INT_MAX, false) { jmax = it }
-        intKey("s1", WireGuardChecks.AMNEZIA_PADDING_MAX[0], true) { s1 = it }
-        intKey("s2", WireGuardChecks.AMNEZIA_PADDING_MAX[1], true) { s2 = it }
-        intKey("s3", WireGuardChecks.AMNEZIA_PADDING_MAX[2], true) { s3 = it }
-        intKey("s4", WireGuardChecks.AMNEZIA_PADDING_MAX[3], true) { s4 = it }
-        strKey("h1") { h1 = QtStrings.trimmed(it) }
-        strKey("h2") { h2 = QtStrings.trimmed(it) }
-        strKey("h3") { h3 = QtStrings.trimmed(it) }
-        strKey("h4") { h4 = QtStrings.trimmed(it) }
-        // Form encoders write the space inside <b 0x...> as '+', which no tag uses itself.
-        strKey("i1") { i1 = it.replace('+', ' ') }
-        strKey("i2") { i2 = it.replace('+', ' ') }
-        strKey("i3") { i3 = it.replace('+', ' ') }
-        strKey("i4") { i4 = it.replace('+', ' ') }
-        strKey("i5") { i5 = it.replace('+', ' ') }
-        // Panels' amneziawg:// links spell these without underscores, as the INI keys are.
-        fun aliasKey(key: String, set: (String) -> Unit) {
-            strKey(if (q.has(key)) key else key.replace("_", ""), set)
-        }
-        aliasKey("header_protection_key") { header_protection_key = QtStrings.trimmed(it) }
-        aliasKey("content_padding_addition") { content_padding_addition = QtStrings.trimmed(it) }
-        aliasKey("rekey_after_time") { rekey_after_time = QtStrings.trimmed(it) }
-        aliasKey("rekey_timeout") { rekey_timeout = QtStrings.trimmed(it) }
-        aliasKey("reject_after_time") { reject_after_time = QtStrings.trimmed(it) }
-        aliasKey("keepalive_timeout") { keepalive_timeout = QtStrings.trimmed(it) }
-        aliasKey("max_handshake_attempts") { max_handshake_attempts = QtStrings.trimmed(it) }
-        aliasKey("random_trailers") { random_trailers = parseAmneziaBool(it) }
-        aliasKey("disable_cookies") { disable_cookies = parseAmneziaBool(it) }
 
-        fixAddress()
-        address = wireguardDropBadAddresses(address)
-        header_protection_key = wireguardHeaderKey(header_protection_key)
+        address = hostPrefixed(address)
         val allowedIps = ArrayList<String>()
         for ((key, value) in q.items) {
             if (LinkCodec.decodeComponent(key).lowercase().replace("_", "") != "allowedips") continue
@@ -644,26 +661,15 @@ class WireGuard : Outbound("wireguard") {
         return masksOk && !(private_key.isEmpty() || peer.public_key.isEmpty() || server.isEmpty())
     }
 
-    private fun signatures(): MutableList<String> = mutableListOf(i1, i2, i3, i4, i5)
-
-    private fun setSignatures(list: List<String>) {
-        i1 = list[0]
-        i2 = list[1]
-        i3 = list[2]
-        i4 = list[3]
-        i5 = list[4]
-    }
-
     /** wireguardCounterTags: AmneziaWG 1.5's <c> packet counter is unknown to the core; I-packets are decoys the server never reads. */
     private fun counterTags(prefix: String) {
         if (!ParseDiag.active()) return
-        val list = signatures()
-        for (i in list.indices) {
-            if (!WIREGUARD_COUNTER_TAG.containsMatchIn(list[i])) continue
-            list[i] = list[i].replace(WIREGUARD_COUNTER_TAG, "<r 4>")
-            ParseDiag.warn("${prefix}i${i + 1}", vtr(R.string.validation_wg_counter_tag))
+        for (option in AMNEZIA_SIGNATURES) {
+            val signature = option[this].toString()
+            if (!WIREGUARD_COUNTER_TAG.containsMatchIn(signature)) continue
+            option[this] = signature.replace(WIREGUARD_COUNTER_TAG, "<r 4>")
+            ParseDiag.warn(prefix + option.key, vtr(R.string.validation_wg_counter_tag))
         }
-        setSignatures(list)
     }
 
     /** wireguardXrayNoise: GFW-knocker Xray noise datagrams precede each handshake, as AmneziaWG junk packets do; explicit junk settings win. */
@@ -693,8 +699,7 @@ class WireGuard : Outbound("wireguard") {
             ParseDiag.warn(modeField, vtr(R.string.validation_wg_noise_mode), mode)
         }
 
-        val list = signatures()
-        val free = list.indices.filterTo(ArrayList()) { list[it].isEmpty() }
+        val free = AMNEZIA_SIGNATURES.filterTo(ArrayList()) { it[this] == "" }
         var overflow = false
         for (packet in packets) {
             val text = QtStrings.trimmed(packet)
@@ -706,10 +711,9 @@ class WireGuard : Outbound("wireguard") {
                 overflow = true
                 continue
             }
-            list[free.removeAt(0)] = text
+            free.removeAt(0)[this] = text
             enable_amnezia = true
         }
-        setSignatures(list)
         if (overflow) ParseDiag.warn(packetsField, vtr(R.string.validation_wg_noise_packets))
 
         // Without both a count and a size, Hiddify sends no junk either.
@@ -752,14 +756,14 @@ class WireGuard : Outbound("wireguard") {
                 "privatekey" -> private_key = value
                 // wg-quick allows the key to repeat, e.g. one line per address family.
                 "address" -> address.addAll(QtStrings.splitSkipEmpty(value.replace(" ", ""), ","))
-                "mtu" -> if (wireguardKeep(rawKey, value, Validation.Rules.int(0, WIREGUARD_INT_MAX))) {
-                    mtu = QtStrings.toInt(value)
+                "mtu" -> if (keepOnImport(rawKey, value, Validation.Rules.int(0, WIREGUARD_INT_MAX))) {
+                    mtu = wireguardMtu(QtStrings.toInt(value))
                     mtuSet = true
                 }
                 "publickey" -> current().peer.public_key = value
                 "presharedkey", "preshared_key", "psk" -> current().peer.pre_shared_key = value
                 "persistentkeepalive", "persistent_keepalive" ->
-                    if (wireguardKeep(rawKey, value) { WireGuardChecks.wireguardKeepalive(it) }) current().peer.persistent_keepalive = value
+                    if (keepOnImport(rawKey, value, WireGuardChecks::wireguardKeepalive)) current().peer.persistent_keepalive = value
                 "endpoint" -> {
                     val lastColon = value.lastIndexOf(':')
                     if (lastColon != -1) {
@@ -779,35 +783,11 @@ class WireGuard : Outbound("wireguard") {
                 }
                 // Not wg-quick's, but WARP generators write the client id here.
                 "reserved" -> wireguardReadReserved(rawKey, value, current().peer.reserved)
-                "jc" -> { jc = wireguardAmneziaInt(rawKey, value, WIREGUARD_INT_MAX, false); enable_amnezia = true }
-                "jmin" -> { jmin = wireguardAmneziaInt(rawKey, value, WIREGUARD_INT_MAX, false); enable_amnezia = true }
-                "jmax" -> { jmax = wireguardAmneziaInt(rawKey, value, WIREGUARD_INT_MAX, false); enable_amnezia = true }
-                "s1" -> { s1 = wireguardAmneziaInt(rawKey, value, WireGuardChecks.AMNEZIA_PADDING_MAX[0], true); enable_amnezia = true }
-                "s2" -> { s2 = wireguardAmneziaInt(rawKey, value, WireGuardChecks.AMNEZIA_PADDING_MAX[1], true); enable_amnezia = true }
-                "s3" -> { s3 = wireguardAmneziaInt(rawKey, value, WireGuardChecks.AMNEZIA_PADDING_MAX[2], true); enable_amnezia = true }
-                "s4" -> { s4 = wireguardAmneziaInt(rawKey, value, WireGuardChecks.AMNEZIA_PADDING_MAX[3], true); enable_amnezia = true }
-                "h1" -> { h1 = value; enable_amnezia = true }
-                "h2" -> { h2 = value; enable_amnezia = true }
-                "h3" -> { h3 = value; enable_amnezia = true }
-                "h4" -> { h4 = value; enable_amnezia = true }
-                "i1" -> { i1 = value; enable_amnezia = true }
-                "i2" -> { i2 = value; enable_amnezia = true }
-                "i3" -> { i3 = value; enable_amnezia = true }
-                "i4" -> { i4 = value; enable_amnezia = true }
-                "i5" -> { i5 = value; enable_amnezia = true }
-                "headerprotectionkey", "header_protection_key" -> { header_protection_key = value; enable_amnezia = true }
-                "contentpaddingaddition", "content_padding_addition" -> { content_padding_addition = value; enable_amnezia = true }
-                "rekeyaftertime", "rekey_after_time" -> { rekey_after_time = value; enable_amnezia = true }
-                "rekeytimeout", "rekey_timeout" -> { rekey_timeout = value; enable_amnezia = true }
-                "rejectaftertime", "reject_after_time" -> { reject_after_time = value; enable_amnezia = true }
-                "keepalivetimeout", "keepalive_timeout" -> { keepalive_timeout = value; enable_amnezia = true }
-                "maxhandshakeattempts", "max_handshake_attempts" -> { max_handshake_attempts = value; enable_amnezia = true }
-                "randomtrailers", "random_trailers" -> { random_trailers = parseAmneziaBool(value); enable_amnezia = true }
-                "disablecookies", "disable_cookies" -> { disable_cookies = parseAmneziaBool(value); enable_amnezia = true }
                 "allowedips" -> current().allowedIps.addAll(QtStrings.splitSkipEmpty(value.replace(" ", ""), ","))
                 // wg-quick's host-side settings: Throne owns DNS and routing.
                 "dns", "listenport", "table", "fwmark", "saveconfig", "preup", "postup", "predown", "postdown" -> {}
-                else -> ParseDiag.warn(rawKey, vtr(R.string.validation_wg_unknown_setting))
+                else -> findAmneziaOption(key)?.read(this, rawKey, value)
+                    ?: ParseDiag.warn(rawKey, vtr(R.string.validation_wg_unknown_setting))
             }
         }
         // Android-only (#135): wg-quick derives a missing MTU from the route, which Android cannot, so the official
@@ -827,8 +807,7 @@ class WireGuard : Outbound("wireguard") {
             }
             wireguardSplitTunnelWarn("AllowedIPs", kept.allowedIps)
         }
-        fixAddress()
-        address = wireguardDropBadAddresses(address)
+        address = hostPrefixed(address)
         if (enable_amnezia) counterTags("")
         if (private_key.isEmpty() || peer.public_key.isEmpty()) return false
         if (server.isEmpty()) {
@@ -878,60 +857,30 @@ class WireGuard : Outbound("wireguard") {
         val mihomoKeepalive = proxy.string("persistent-keepalive").isNotEmpty()
         val keepaliveKey = if (mihomoKeepalive) "persistent-keepalive" else "keepalive"
         val keepalive = QtStrings.trimmed(proxy.string(keepaliveKey))
-        if (keepalive.isNotEmpty() && wireguardKeep(keepaliveKey, keepalive) { WireGuardChecks.wireguardKeepalive(it) }) {
+        if (keepalive.isNotEmpty() && keepOnImport(keepaliveKey, keepalive, WireGuardChecks::wireguardKeepalive)) {
             peer.persistent_keepalive = keepalive
         }
 
         for (key in listOf("ip", "ipv6")) address.addAll(QtStrings.splitSkipEmpty(proxy.string(key).replace(" ", ""), ","))
-        // mihomo uses 1408 when the MTU is left out.
-        mtu = proxy.int("mtu").let { if (it > 0) it else 1408 }
+        mtu = wireguardMtu(proxy.int("mtu"))
         proxy.int("workers").let { if (it > 0) worker_count = it }
 
         // A null option leaves mihomo's pointer nil, so it is not AmneziaWG.
         val awg = if (proxy.keyOf("amnezia-wg-option")?.let { node.isObject(it) } == true) proxy.obj("amnezia-wg-option") else null
         if (awg != null) {
             enable_amnezia = true
-            fun int(key: String, max: Long, mustMatchServer: Boolean, set: (Int) -> Unit) {
-                val text = awg.string(key)
-                if (text.isNotEmpty()) set(wireguardAmneziaInt("amnezia-wg-option.$key", text, max, mustMatchServer))
+            for (option in AMNEZIA_OPTIONS) {
+                val key = option.key.replace('_', '-')
+                if (option.kind == AmneziaOption.Kind.Flag) option[this] = awg.bool(key)
+                else if (awg.string(key).isNotEmpty()) option.read(this, "amnezia-wg-option.$key", QtStrings.trimmed(awg.string(key)))
             }
-            fun text(key: String, set: (String) -> Unit) {
-                val value = awg.string(key)
-                if (value.isNotEmpty()) set(QtStrings.trimmed(value))
-            }
-            int("jc", WIREGUARD_INT_MAX, false) { jc = it }
-            int("jmin", WIREGUARD_INT_MAX, false) { jmin = it }
-            int("jmax", WIREGUARD_INT_MAX, false) { jmax = it }
-            int("s1", WireGuardChecks.AMNEZIA_PADDING_MAX[0], true) { s1 = it }
-            int("s2", WireGuardChecks.AMNEZIA_PADDING_MAX[1], true) { s2 = it }
-            int("s3", WireGuardChecks.AMNEZIA_PADDING_MAX[2], true) { s3 = it }
-            int("s4", WireGuardChecks.AMNEZIA_PADDING_MAX[3], true) { s4 = it }
-            text("h1") { h1 = it }
-            text("h2") { h2 = it }
-            text("h3") { h3 = it }
-            text("h4") { h4 = it }
-            text("i1") { i1 = it }
-            text("i2") { i2 = it }
-            text("i3") { i3 = it }
-            text("i4") { i4 = it }
-            text("i5") { i5 = it }
-            text("header-protection-key") { header_protection_key = it }
-            text("content-padding-addition") { content_padding_addition = it }
-            text("rekey-after-time") { rekey_after_time = it }
-            text("rekey-timeout") { rekey_timeout = it }
-            text("reject-after-time") { reject_after_time = it }
-            text("keepalive-timeout") { keepalive_timeout = it }
-            text("max-handshake-attempts") { max_handshake_attempts = it }
-            random_trailers = awg.bool("random-trailers")
-            disable_cookies = awg.bool("disable-cookies")
         }
         xrayNoise(
             QtStrings.trimmed(proxy.string("wnoise")), proxy.string("wnoisecount"), proxy.string("wpayloadsize"),
             awg != null && (awg.string("jc").isNotEmpty() || awg.string("jmin").isNotEmpty() || awg.string("jmax").isNotEmpty()),
         )
 
-        fixAddress()
-        address = wireguardDropBadAddresses(address)
+        address = hostPrefixed(address)
         if (enable_amnezia) counterTags("amnezia-wg-option.")
         if (private_key.isEmpty()) ParseDiag.error("private-key", Validation.required(private_key))
         if (peer.public_key.isEmpty()) ParseDiag.error(peerField + "public-key", Validation.required(peer.public_key))
@@ -969,25 +918,16 @@ class WireGuard : Outbound("wireguard") {
         // Listable: the core accepts a bare string as well as an array.
         if (obj.contains("address")) address = jsonStringList(obj["address"], "address")
         else if (obj.contains("local_address")) address = jsonStringList(obj["local_address"], "local_address")
-        // The core and mihomo use 1408 when the MTU is left out.
-        if (obj.contains("mtu")) mtu = obj.int("mtu")
-        else mtu = 1408
+        mtu = wireguardMtu(obj.int("mtu"))
         if (obj.contains("system")) system = obj.bool("system")
         if (obj.contains("workers")) worker_count = obj.int("workers")
         else if (obj.contains("worker_count")) worker_count = obj.int("worker_count")
-        if (obj.contains("udp_timeout")) {
-            val value = QtStrings.trimmed(obj.string("udp_timeout"))
-            if (wireguardKeep("udp_timeout", value, Validation.Rules.duration())) udp_timeout = value
-        }
+        udp_timeout = readChecked(obj, "udp_timeout", udp_timeout) { Validation.duration(it) }
 
         // Throne's amnezia_wg, Hiddify's awg, sing-box-extended's amnezia, or sing-box-lx's keys at the top level.
         val block = listOf("amnezia_wg", "awg", "amnezia").firstOrNull { obj.isObject(it) } ?: ""
         val source = if (block.isEmpty()) obj else obj.obj(block)
-        val amnezia = JsonObject()
-        for (key in WIREGUARD_AMNEZIA_KEYS) {
-            if (source.contains(key)) amnezia[key] = source[key]
-        }
-        amneziaFromJson(amnezia)
+        amneziaFromJson(source)
         val prefix = if (block.isEmpty()) "" else "$block."
         // Hiddify and sing-box-lx build I1 as a decoy of this protocol before every handshake.
         val masquerade = QtStrings.trimmed(source.string("ip"))
@@ -1001,8 +941,7 @@ class WireGuard : Outbound("wireguard") {
         }
         if (enable_amnezia) counterTags(prefix)
 
-        fixAddress()
-        address = wireguardDropBadAddresses(address)
+        address = hostPrefixed(address)
         return true
     }
 
@@ -1023,31 +962,10 @@ class WireGuard : Outbound("wireguard") {
 
         if (enable_amnezia) {
             url.addQueryItem("enable_amnezia", "true")
-            if (jc > 0) url.addQueryItem("jc", jc.toString())
-            if (jmin > 0) url.addQueryItem("jmin", jmin.toString())
-            if (jmax > 0) url.addQueryItem("jmax", jmax.toString())
-            if (s1 > 0) url.addQueryItem("s1", s1.toString())
-            if (s2 > 0) url.addQueryItem("s2", s2.toString())
-            if (s3 > 0) url.addQueryItem("s3", s3.toString())
-            if (s4 > 0) url.addQueryItem("s4", s4.toString())
-            if (h1.isNotEmpty()) url.addQueryItem("h1", h1)
-            if (h2.isNotEmpty()) url.addQueryItem("h2", h2)
-            if (h3.isNotEmpty()) url.addQueryItem("h3", h3)
-            if (h4.isNotEmpty()) url.addQueryItem("h4", h4)
-            if (i1.isNotEmpty()) url.addQueryItem("i1", i1)
-            if (i2.isNotEmpty()) url.addQueryItem("i2", i2)
-            if (i3.isNotEmpty()) url.addQueryItem("i3", i3)
-            if (i4.isNotEmpty()) url.addQueryItem("i4", i4)
-            if (i5.isNotEmpty()) url.addQueryItem("i5", i5)
-            if (header_protection_key.isNotEmpty()) url.addQueryItem("header_protection_key", header_protection_key)
-            if (content_padding_addition.isNotEmpty()) url.addQueryItem("content_padding_addition", content_padding_addition)
-            if (rekey_after_time.isNotEmpty()) url.addQueryItem("rekey_after_time", rekey_after_time)
-            if (rekey_timeout.isNotEmpty()) url.addQueryItem("rekey_timeout", rekey_timeout)
-            if (reject_after_time.isNotEmpty()) url.addQueryItem("reject_after_time", reject_after_time)
-            if (keepalive_timeout.isNotEmpty()) url.addQueryItem("keepalive_timeout", keepalive_timeout)
-            if (max_handshake_attempts.isNotEmpty()) url.addQueryItem("max_handshake_attempts", max_handshake_attempts)
-            if (random_trailers) url.addQueryItem("random_trailers", "true")
-            if (disable_cookies) url.addQueryItem("disable_cookies", "true")
+            val amnezia = amneziaToJson()
+            for (option in AMNEZIA_OPTIONS) {
+                if (amnezia.contains(option.key)) url.addQueryItem(option.key, amnezia.variantString(option.key))
+            }
         }
 
         url.addQueryItems(baseLinkQuery())
@@ -1082,7 +1000,7 @@ class WireGuard : Outbound("wireguard") {
         writeFields(obj, "workers")
         // Android-only: the app cannot open a system TUN, so the core runs the endpoint on its userspace stack.
         obj.remove("system")
-        val peerObj = peer.build(ctx)
+        val peerObj = peer.exportToJson()
         if (peerObj.isNotEmpty()) obj["peers"] = JsonArray.of(peerObj)
         return BuildResult(obj)
     }
@@ -1090,7 +1008,7 @@ class WireGuard : Outbound("wireguard") {
     private fun writeFields(obj: JsonObject, workersKey: String) {
         if (private_key.isNotEmpty()) obj["private_key"] = private_key
         if (address.isNotEmpty()) obj["address"] = JsonValues.stringArray(address)
-        if (mtu > 0) obj["mtu"] = mtu
+        obj["mtu"] = wireguardMtu(mtu)
         if (system) obj["system"] = system
         if (worker_count > 0) obj[workersKey] = worker_count
         if (udp_timeout.isNotEmpty()) obj["udp_timeout"] = udp_timeout
@@ -1153,31 +1071,17 @@ class WireGuard : Outbound("wireguard") {
     /** wireguard::AmneziaIssues: the AmneziaWG part of [validate], keyed by amnezia_wg field; it applies only with enable_amnezia. */
     fun amneziaIssues(): MutableList<Issue> {
         val issues = ArrayList<Issue>()
-        for ((i, value) in listOf(s1, s2, s3, s4).withIndex()) {
-            // Only positive values are emitted.
-            val max = WireGuardChecks.AMNEZIA_PADDING_MAX[i]
-            if (value > max) issues.addIssue(Severity.Error, "s${i + 1}", Validation.int(value.toString(), 0, max))
+        for (option in AMNEZIA_OPTIONS) {
+            val value = option[this]
+            // Only positive integers are emitted.
+            val text = if (value is Int) maxOf(value, 0).toString() else value.toString()
+            issues.addIssue(Severity.Error, option.key, option.check(text), if (option.kind == AmneziaOption.Kind.Range) text else "")
         }
-        val headers = listOf(h1, h2, h3, h4)
-        for ((i, header) in headers.withIndex()) {
-            issues.addIssue(Severity.Error, "h${i + 1}", WireGuardChecks.amneziaRange(header), header)
-        }
-        issues.addIssue(Severity.Error, "h1", WireGuardChecks.amneziaHeaders(headers))
-        for ((i, signature) in listOf(i1, i2, i3, i4, i5).withIndex()) {
-            issues.addIssue(Severity.Error, "i${i + 1}", WireGuardChecks.amneziaSignature(signature))
-        }
-        issues.addIssue(Severity.Error, "header_protection_key", Validation.base64Key(header_protection_key, 32, empty = Empty.Allowed))
+        issues.addIssue(Severity.Error, "h1", WireGuardChecks.amneziaHeaders(listOf(h1, h2, h3, h4)))
         issues.addIssue(
             Severity.Error, "header_protection_key",
             WireGuardChecks.amneziaHeaderProtection(header_protection_key, listOf(s1.toLong(), s2.toLong(), s3.toLong(), s4.toLong())),
         )
-        for ((field, value) in listOf(
-            "content_padding_addition" to content_padding_addition, "rekey_after_time" to rekey_after_time,
-            "rekey_timeout" to rekey_timeout, "reject_after_time" to reject_after_time,
-            "keepalive_timeout" to keepalive_timeout, "max_handshake_attempts" to max_handshake_attempts,
-        )) {
-            issues.addIssue(Severity.Error, field, WireGuardChecks.amneziaRange(value), value)
-        }
         issues.addIssue(Severity.Warning, "jmin", WireGuardChecks.amneziaJunkSizes(jmin.toLong(), jmax.toLong()))
         return issues
     }
@@ -1186,76 +1090,27 @@ class WireGuard : Outbound("wireguard") {
     private fun amneziaToJson(): JsonObject {
         val obj = JsonObject()
         if (!enable_amnezia) return obj
-        if (jc > 0) obj["jc"] = jc
-        if (jmin > 0) obj["jmin"] = jmin
-        if (jmax > 0) obj["jmax"] = jmax
-        if (s1 > 0) obj["s1"] = s1
-        if (s2 > 0) obj["s2"] = s2
-        if (s3 > 0) obj["s3"] = s3
-        if (s4 > 0) obj["s4"] = s4
-        if (h1.isNotEmpty()) obj["h1"] = h1
-        if (h2.isNotEmpty()) obj["h2"] = h2
-        if (h3.isNotEmpty()) obj["h3"] = h3
-        if (h4.isNotEmpty()) obj["h4"] = h4
-        if (i1.isNotEmpty()) obj["i1"] = i1
-        if (i2.isNotEmpty()) obj["i2"] = i2
-        if (i3.isNotEmpty()) obj["i3"] = i3
-        if (i4.isNotEmpty()) obj["i4"] = i4
-        if (i5.isNotEmpty()) obj["i5"] = i5
-        if (header_protection_key.isNotEmpty()) obj["header_protection_key"] = header_protection_key
-        if (content_padding_addition.isNotEmpty()) obj["content_padding_addition"] = content_padding_addition
-        if (rekey_after_time.isNotEmpty()) obj["rekey_after_time"] = rekey_after_time
-        if (rekey_timeout.isNotEmpty()) obj["rekey_timeout"] = rekey_timeout
-        if (reject_after_time.isNotEmpty()) obj["reject_after_time"] = reject_after_time
-        if (keepalive_timeout.isNotEmpty()) obj["keepalive_timeout"] = keepalive_timeout
-        if (max_handshake_attempts.isNotEmpty()) obj["max_handshake_attempts"] = max_handshake_attempts
-        if (random_trailers) obj["random_trailers"] = true
-        if (disable_cookies) obj["disable_cookies"] = true
+        for (option in AMNEZIA_OPTIONS) {
+            val value = option[this]
+            if (value is Int && value > 0 || value == true || value is String && value.isNotEmpty()) obj[option.key] = value
+        }
         return obj
     }
 
-    /** wireguard::AmneziaFromJson: any non-empty block switches AmneziaWG on. */
+    /** wireguard::AmneziaFromJson: any option in [obj] switches AmneziaWG on. */
     private fun amneziaFromJson(obj: JsonObject) {
-        if (obj.isEmpty()) return
-        enable_amnezia = true
-        if (obj.contains("jc")) jc = obj.int("jc")
-        if (obj.contains("jmin")) jmin = obj.int("jmin")
-        if (obj.contains("jmax")) jmax = obj.int("jmax")
-        if (obj.contains("s1")) s1 = obj.int("s1")
-        if (obj.contains("s2")) s2 = obj.int("s2")
-        if (obj.contains("s3")) s3 = obj.int("s3")
-        if (obj.contains("s4")) s4 = obj.int("s4")
-        // Headers and ranges come as text, a number (uint32 headers fall outside QJsonValue::toInt's range) or a {from, to} object.
-        if (obj.contains("h1")) h1 = wireguardJsonRange(obj["h1"])
-        if (obj.contains("h2")) h2 = wireguardJsonRange(obj["h2"])
-        if (obj.contains("h3")) h3 = wireguardJsonRange(obj["h3"])
-        if (obj.contains("h4")) h4 = wireguardJsonRange(obj["h4"])
-        if (obj.contains("i1")) i1 = obj.string("i1")
-        if (obj.contains("i2")) i2 = obj.string("i2")
-        if (obj.contains("i3")) i3 = obj.string("i3")
-        if (obj.contains("i4")) i4 = obj.string("i4")
-        if (obj.contains("i5")) i5 = obj.string("i5")
-        if (obj.contains("header_protection_key")) header_protection_key = wireguardHeaderKey(QtStrings.trimmed(obj.string("header_protection_key")))
-        if (obj.contains("content_padding_addition")) content_padding_addition = wireguardJsonRange(obj["content_padding_addition"])
-        if (obj.contains("rekey_after_time")) rekey_after_time = wireguardJsonRange(obj["rekey_after_time"])
-        if (obj.contains("rekey_timeout")) rekey_timeout = wireguardJsonRange(obj["rekey_timeout"])
-        if (obj.contains("reject_after_time")) reject_after_time = wireguardJsonRange(obj["reject_after_time"])
-        if (obj.contains("keepalive_timeout")) keepalive_timeout = wireguardJsonRange(obj["keepalive_timeout"])
-        if (obj.contains("max_handshake_attempts")) max_handshake_attempts = wireguardJsonRange(obj["max_handshake_attempts"])
-        if (obj.contains("random_trailers")) random_trailers = obj.bool("random_trailers")
-        if (obj.contains("disable_cookies")) disable_cookies = obj.bool("disable_cookies")
-    }
-
-    /** wireguard::FixAddress: bare IPs get /32 or /128 (the core needs a prefix); empty items are dropped. */
-    fun fixAddress() {
-        val fixed = ArrayList<String>(address.size)
-        for (addr in address) {
-            var trimmed = QtStrings.trimmed(addr)
-            if (trimmed.isEmpty()) continue
-            if (!trimmed.contains("/")) trimmed += if (trimmed.contains(":")) "/128" else "/32"
-            fixed.add(trimmed)
+        for (option in AMNEZIA_OPTIONS) {
+            if (!obj.contains(option.key)) continue
+            enable_amnezia = true
+            option[this] = when (option.kind) {
+                AmneziaOption.Kind.Integer -> obj.int(option.key)
+                AmneziaOption.Kind.Flag -> obj.bool(option.key)
+                // Text, a number (uint32 headers fall outside QJsonValue::toInt's range) or a {from, to} object.
+                AmneziaOption.Kind.Range -> wireguardJsonRange(obj[option.key])
+                AmneziaOption.Kind.Signature -> obj.string(option.key)
+                AmneziaOption.Kind.Key -> wireguardHeaderKey(QtStrings.trimmed(obj.string(option.key)))
+            }
         }
-        address = fixed
     }
 
     companion object {
@@ -1263,12 +1118,5 @@ class WireGuard : Outbound("wireguard") {
             "server" to "address", "server_port" to "port", "peer_public_key" to "public_key",
             "pre_shared_key" to "pre_shared_key", "reserved" to "reserved",
         )
-
-        /** ParseAmneziaBool (wireguard.cpp). */
-        @JvmStatic
-        fun parseAmneziaBool(value: String): Boolean {
-            val trimmed = QtStrings.trimmed(value).lowercase()
-            return trimmed == "true" || trimmed == "1" || trimmed == "on" || trimmed == "yes"
-        }
     }
 }

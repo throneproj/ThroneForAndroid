@@ -1,9 +1,11 @@
 package io.nekohasekai.sagernet.scan
 
+import android.os.Parcelable
 import io.nekohasekai.sagernet.outbound.json.JsonArray
 import io.nekohasekai.sagernet.outbound.json.JsonObject
 import io.nekohasekai.sagernet.outbound.json.JsonValues
 import io.nekohasekai.sagernet.outbound.json.jsonObjectOf
+import kotlinx.parcelize.Parcelize
 import java.security.MessageDigest
 
 /**
@@ -11,12 +13,13 @@ import java.security.MessageDigest
  * ("1.2.3.4", "1.2.3.0/24", "2606:4700::/32"). [latencyMs] (0 = unknown) and [lossPct] (the share of handshakes or
  * burst queries left unanswered, -1 = unknown) are kept by scan result lists only.
  */
+@Parcelize
 data class IpListEntry(
     @JvmField val cidr: String,
     @JvmField val port: Int = 0,
     @JvmField val latencyMs: Int = 0,
     @JvmField val lossPct: Int = -1,
-)
+) : Parcelable
 
 /** Configs::IpList: a header, with [entries] only when [entriesLoaded]; header loads fill [entryCount] instead. */
 class IpList(
@@ -202,6 +205,9 @@ class IpScan(
     val activeTotal: Long get() = if (mode == Mode.RescanResult) rescanTotal else total
 
     fun canResumeInitial(): Boolean = snapshotListId >= 0 && total != 0L && java.lang.Long.compareUnsigned(cursor, total) < 0
+
+    fun canResumeRescan(): Boolean = mode == Mode.RescanResult && rescanSnapshotListId >= 0 &&
+        java.lang.Long.compareUnsigned(rescanCursor, rescanTotal) < 0
 
     companion object {
         @JvmStatic

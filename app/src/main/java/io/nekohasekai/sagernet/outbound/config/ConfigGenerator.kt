@@ -5,8 +5,6 @@ import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.outbound.BuildContext
 import io.nekohasekai.sagernet.outbound.Outbound
-import io.nekohasekai.sagernet.outbound.OutboundChecks
-import io.nekohasekai.sagernet.outbound.OutboundFactory
 import io.nekohasekai.sagernet.outbound.QtStrings
 import io.nekohasekai.sagernet.outbound.common.TLS_FRAGMENT_METHODS
 import io.nekohasekai.sagernet.outbound.json.JsonArray
@@ -47,28 +45,18 @@ class ConfigGenerator @JvmOverloads constructor(
 ) {
 
     /**
-     * The config for the started profile [profileId]; [landingProxyId] becomes the exit and [frontProxyId] the
-     * entry of the main chain when > 0 (the landing / front proxy of its group [groupId], generate.cpp:1815-1832). An
-     * auto-selector also builds each member with the landing / front proxy of the tracked group it came from, the one
-     * its plan checked it against. The bridge ports go to [ports], which the box running the config closes; without one
-     * they are leased for the build only. [groupName] names the group when its landing / front proxy is gone.
+     * The config for the started profile [profileId], wrapped in the landing / front proxy of its group
+     * (generate.cpp:1815-1832). An auto-selector also builds each member with the landing / front proxy of the tracked
+     * group it came from, the one its plan checked it against. The bridge ports go to [ports], which the box running the
+     * config closes; without one they are leased for the build only.
      */
     @JvmOverloads
-    fun build(
-        profileId: Long, landingProxyId: Long = -1, frontProxyId: Long = -1, ports: PortLease? = null, groupName: String = "",
-        groupId: Long = -1,
-    ): GeneratedConfig {
-        val lease = ports ?: PortLease()
-        try {
-            return buildLeased(profileId, landingProxyId, frontProxyId, lease, groupName, groupId)
-        } finally {
-            if (ports == null) lease.close()
-        }
-    }
+    fun build(profileId: Long, ports: PortLease? = null): GeneratedConfig = leased(ports) { buildLeased(profileId, it) }
 
-    private fun buildLeased(
-        profileId: Long, landingProxyId: Long, frontProxyId: Long, ports: PortLease, groupName: String, groupId: Long,
-    ): GeneratedConfig {
+    private inline fun <T> leased(ports: PortLease?, block: (PortLease) -> T): T =
+        if (ports != null) block(ports) else PortLease().use(block)
+
+    private fun buildLeased(profileId: Long, ports: PortLease): GeneratedConfig {
         val reads = RecordingProfiles(profiles)
         val profile = reads.get(profileId) ?: return GeneratedConfig.failure("Profile $profileId does not exist")
         if (profile.invalid) return GeneratedConfig.failure("Profile $profileId has a type this build cannot use: ${profile.type}")
@@ -83,13 +71,13 @@ class ConfigGenerator @JvmOverloads constructor(
                 needXray = false,
                 xrayDnsStrategy = "",
                 xrayFullConfigs = emptyList(),
-                outboundTags = emptyList(),
                 tagToProfileId = emptyMap(),
                 fullConfigs = emptyMap(),
                 skipped = emptyMap(),
                 tunIPv4Cidr = tunIPv4CidrOf(core),
                 error = null,
                 involvedProfileIds = reads.ids,
+                trafficProfiles = mapOf(Tags.PROXY to setOf(profileId)),
             )
         }
         val route = routing.profile?.let(::routeProfileForBuild)
@@ -97,26 +85,18 @@ class ConfigGenerator @JvmOverloads constructor(
 
         val state = BuildState(forTest = false, ports)
         val chains = ChainBuilder(reads, buildContext, state, ExitHop.outbound(settings))
-        // One plan serves the Xray decision and the build (the desktop plans twice, :446-452 and :1631): the started
-        // selector's, or that of a chain's selector hop.
-        val selectorHop = if (profile.type == "chain") chains.selectorHop(profile) else null
-        val plan = when {
-            profile is AutoSelector -> AutoSelectorPlanner(routing.selectors, clock).plan(profileId, profile)
-            selectorHop != null -> AutoSelectorPlanner(routing.selectors, clock).plan(selectorHop.first, selectorHop.second)
-            else -> null
-        }
-        val landing = landingProxyId
-        val front = frontProxyId
+        val main = reads.startPath(profileId)
+        // One plan serves the Xray decision and the build (the desktop plans twice, :446-452 and :1631).
+        val plan = main.selector?.let { (id, selector) -> AutoSelectorPlanner(routing.selectors, clock, main.surround).plan(id, selector) }
 
-        calculatePrerequisites(state, chains, reads, profile, route, landing, front, plan)
+        calculatePrerequisites(state, reads, main, route, plan)
         if (state.failed) return GeneratedConfig.failure(state.error)
 
         buildLogSection(state)
         buildNtpSection(state)
         buildCertificateSection(state)
         buildInboundSection(state)
-        val origin = HopOrigin(profile, listOf(ChainGroup(groupName, landing, front)))
-        buildOutboundsSection(state, chains, reads, profile, profileId, groupId, landing, front, plan, selectorHop, origin)
+        buildOutboundsSection(state, chains, reads, main, plan)
         if (state.failed) return GeneratedConfig.failure(state.error)
         buildDnsSection(state, useDnsObj = true)
         buildRouteSection(state, route)
@@ -127,13 +107,13 @@ class ConfigGenerator @JvmOverloads constructor(
         if (state.failed) return GeneratedConfig.failure(state.error)
 
         val anyXray = state.isXrayNeeded || state.xrayFullConfigs.isNotEmpty()
+        val (trafficProfiles, carriedTags) = countTraffic(state, main, plan)
         return GeneratedConfig(
             coreConfig = state.coreConfig.toCompact(),
             xrayConfig = if (state.isXrayNeeded) state.xrayConfig.toCompact() else null,
             needXray = state.isXrayNeeded,
             xrayDnsStrategy = if (anyXray) buildContext.xrayOutboundDomainStrategy() else "",
             xrayFullConfigs = ArrayList(state.xrayFullConfigs),
-            outboundTags = emptyList(),
             tagToProfileId = emptyMap(),
             fullConfigs = emptyMap(),
             skipped = emptyMap(),
@@ -143,6 +123,8 @@ class ConfigGenerator @JvmOverloads constructor(
             autoSelector = state.autoSelector,
             routeRuleOrigins = ArrayList(state.routeRuleOrigins),
             outboundNames = outboundNames(state, profile),
+            trafficProfiles = trafficProfiles,
+            carriedTags = carriedTags,
             rootTproxy = if (settings.tproxyRoot) rootTproxyCapture(state) else null,
         )
     }
@@ -158,10 +140,44 @@ class ConfigGenerator @JvmOverloads constructor(
         names[if (exitWraps) Tags.WARP_BYPASS else Tags.PROXY] = profile.displayName()
         if (exitWraps) names[Tags.PROXY] = ExitHop.name(settings)
         for ((id, tag) in state.prerequisites.outboundMap) {
-            if (id < 0) continue
+            if (id < 0 || tag in names) continue
             profiles.get(id)?.let { names[tag] = it.displayName() }
         }
         return names
+    }
+
+    /** The bytes that the core counts under one tag go through [path], exit first, and belong to the profiles [ids]. */
+    private class Counted(val path: List<Long>, val ids: Set<Long>)
+
+    /**
+     * [GeneratedConfig.trafficProfiles] and [GeneratedConfig.carriedTags]. What Xray hops dial comes back into sing-box and
+     * is counted once more there, which shows when it comes back into a VPN tunnel that a rule or a member names as well.
+     * Behind WARP a selector's members share the exit's tag, which cannot tell them apart; behind hops of its own chain
+     * their tags count for nobody.
+     */
+    private fun countTraffic(state: BuildState, main: StartPath, plan: AutoSelectorPlan?): Pair<Map<String, Set<Long>>, Set<String>> {
+        fun carriers(path: List<Long>): List<String> =
+            (1 until path.size).filter { profiles.get(path[it - 1])?.isXray() == true }.mapNotNull { state.tunnels[path.drop(it)] }
+
+        val mainIds = profiles.pathOf(main.profileId).toSet() + main.profileId
+        val counted = listOf(Tags.PROXY, Tags.WARP_BYPASS).associateWithTo(LinkedHashMap()) { Counted(main.hopIds, mainIds) }
+        val selector = state.autoSelector
+        val members = selector?.members.orEmpty().mapValues { (_, id) ->
+            val hopIds = plan!!.hopIds(id)
+            Counted(hopIds + main.hopIds.drop(main.hopIds.indexOf(selector!!.selectorId) + 1), mainIds + hopIds)
+        }
+        if (selector?.groupTag != Tags.CHAIN_SELECTOR) counted += members
+        for ((id, tag) in state.prerequisites.outboundMap) {
+            if (id > 0 && tag !in counted) counted[tag] = profiles.pathOf(id).let { Counted(it, it.toSet() + id) }
+        }
+        if (selector != null && selector.groupTag != Tags.PROXY) {
+            // The pick decides which tunnel counts the bytes again that `proxy` has counted, so such a one counts for nobody.
+            members.values.forEach { counted -= carriers(it.path) }
+            if (selector.groupTag in state.singIngressTags) counted -= members.keys
+        }
+        val carriedBy = HashMap<String, Counted>()
+        for ((tag, own) in counted) carriers(own.path).firstNotNullOfOrNull(counted::get)?.let { carriedBy[tag] = it }
+        return counted.mapValues { (tag, own) -> own.ids - carriedBy[tag]?.ids.orEmpty() } to carriedBy.keys
     }
 
     /**
@@ -179,8 +195,7 @@ class ConfigGenerator @JvmOverloads constructor(
      * check, the Xray decision, the route outbounds, the rule-sets, the DNS site lists and the tun exclusions.
      */
     private fun calculatePrerequisites(
-        state: BuildState, chains: ChainBuilder, reads: ProfileProvider, profile: Outbound, route: RouteProfile,
-        landingProxyId: Long, frontProxyId: Long, plan: AutoSelectorPlan?,
+        state: BuildState, reads: ProfileProvider, main: StartPath, route: RouteProfile, plan: AutoSelectorPlan?,
     ) {
         val pre = state.prerequisites
         val exitRefusal = ExitHop.error(settings)
@@ -191,78 +206,22 @@ class ConfigGenerator @JvmOverloads constructor(
         pre.outboundMap[OutboundIds.PROXY] = Tags.PROXY
         pre.outboundMap[OutboundIds.DIRECT] = Tags.DIRECT
         pre.outboundMap[OutboundIds.WARP_BYPASS] = if (ExitHop.wraps(settings)) Tags.WARP_BYPASS else Tags.PROXY
-        state.proxyUsesXray = chains.proxyPathUsesXray(profile, plan?.build ?: emptyList())
+        state.proxyUsesXray = (main.hopIds + plan?.build.orEmpty().flatMap { plan!!.hopIds(it) }).any { id ->
+            reads.get(id)?.let { it.isXray() || it.isXrayFullConfig() } == true
+        }
 
-        // Route outbounds (:580-618), each profile once (D12): a chain takes as many suffixes as it has hops.
-        var suffix = 0
+        // Route outbounds (:580-618), each profile once (D12).
         for (id in route.usedOutboundIds()) {
             if (id < 0) continue
-            val needed = reads.get(id)
-            if (needed == null) {
-                state.error = "The routing profile is referencing outbounds that no longer exist, consider revising your settings"
+            reads.routeOutboundProblem(id)?.let { problem ->
+                val index = routing.profile?.rules.orEmpty().indexOfFirst { !it.disabled && it.outbound_id == id && it.usesOutbound() }
+                val rule = routing.profile?.rules?.getOrNull(index)
+                state.error = if (rule == null) problem.text
+                else vtr(R.string.validation_route_rule_warning, ruleLabel(rule, index), problem.text)
                 return
-            }
-            if (needed.isExtraCore() || TypeAccess.isCustomFullConfig(needed)) {
-                state.error = "Outbounds used in routing profile cannot use an extra core or be a custom full config"
-                return
-            }
-            // The editor no longer offers selectors, but older and imported rules may still name one.
-            if (needed.type == "autoselector") {
-                state.error = vtr(R.string.validation_route_outbound_selector)
-                return
-            }
-            val hopIds = ArrayList<Long>()
-            if (needed.type == "chain") {
-                val hops = TypeAccess.chainHops(needed)
-                if (hops.isEmpty()) {
-                    state.error = "Chain outbound in routing profile is empty or corrupted"
-                    return
-                }
-                for (hopId in hops) {
-                    val hop = reads.get(hopId)
-                    if (hop == null) {
-                        state.error = "Chain outbound in routing profile contains a missing profile"
-                        return
-                    }
-                    if (hop.isExtraCore() || TypeAccess.isCustomFullConfig(hop) || hop.isXrayFullConfig() || hop.type == "chain") {
-                        state.error = "Chain hops in routing profile cannot use an extra core, a custom full config, or be of type chain"
-                        return
-                    }
-                    if (hop.type == "autoselector") {
-                        state.error = vtr(R.string.route_outbound_chain_selector, needed.displayTypeAndName())
-                        return
-                    }
-                    if (chains.usesXrayCore(hop)) state.proxyUsesXray = true
-                }
-                hopIds.addAll(hops.asReversed())
-            } else {
-                if (chains.usesXrayCore(needed)) state.proxyUsesXray = true
-                hopIds.add(id)
             }
             // Wrapped in its own group's landing / front, as when the profile is started on its own (a1d1229c).
-            val group = reads.groupOf(id)
-            if (group != null) {
-                if (needed.isXrayFullConfig() && (group.landingProxyId > 0 || group.frontProxyId > 0)) {
-                    state.error = vtr(R.string.validation_route_outbound_xray_full_config_group)
-                    return
-                }
-                for (proxyId in listOf(group.landingProxyId, group.frontProxyId)) {
-                    val proxy = (if (proxyId > 0) reads.get(proxyId) else null) ?: continue
-                    // No extra core starts for a route chain, and a full config would take over the shared Xray config.
-                    if (proxy.isExtraCore() || TypeAccess.isCustomFullConfig(proxy) || proxy.isXrayFullConfig()) {
-                        state.error = "Group \"${group.name}\" has a front or landing proxy that uses an extra core or is a full config, so its profiles cannot be routing rule outbounds"
-                        return
-                    }
-                    if (chains.usesXrayCore(proxy)) state.proxyUsesXray = true
-                }
-                if (group.landingProxyId > 0) hopIds.add(0, group.landingProxyId)
-                if (group.frontProxyId > 0) hopIds.add(group.frontProxyId)
-            }
-            pre.outboundMap[id] = hopTag(Tags.ROUTE_CHAIN_PREFIX, suffix)
-            pre.routeOutboundGroups.add(
-                RouteOutboundGroup(hopIds, group?.let { ChainGroup(it.name, it.landingProxyId, it.frontProxyId) }, needed.isXrayFullConfig()),
-            )
-            suffix += hopIds.size
+            pre.routeChains[id] = reads.pathOf(id)
         }
 
         collectRuleSets(state, route)
@@ -280,25 +239,20 @@ class ConfigGenerator @JvmOverloads constructor(
                 !(settings.deferRuleSets && pre.dnsSites.any { !it.direct && it.selectors.ruleSets.isNotEmpty() })
         }
 
-        for (id in groupProxyIds(landingProxyId, frontProxyId, plan)) {
-            if (id <= 0) continue
-            val groupProxy = reads.get(id) ?: continue
-            if (chains.usesXrayCore(groupProxy)) state.proxyUsesXray = true
-        }
-
-        parseSelectorList(route.directIps()) { prefix, value -> if (prefix == "ip:") pre.directIpCidrs.add(value) }
-
+        if (!settings.vpnMode) return
+        // The kill switch lets nothing out around the tun and the core, so direct IPs reach the direct outbound (#2100).
+        if (settings.enableTunRouting && !settings.killSwitch) pre.directIpCidrs.addAll(route.directIps())
         if (settings.bypassLan) {
             // sing-tun keeps an excluded range out of the tun entirely, so a rule aimed at one would never fire (#1741).
-            val hijacked = route.hijackedIps(settings.privateRanges)
+            val hijacked = route.hijackedIps()
             for (saved in settings.privateRanges) {
                 if (saved.isBlank()) continue
                 val range = DnsServers.routeExcludePrefix(saved)
                 if (range.isEmpty()) {
-                    if (settings.vpnMode && !state.forTest) Logs.w("Skipped the Tun private range \"${saved.trim()}\": it is not a valid IP address or CIDR.")
+                    Logs.w("Skipped the Tun private range \"${saved.trim()}\": it is not a valid IP address or CIDR.")
                     continue
                 }
-                if (hijacked.none { Cidrs.overlap(range, it) }) pre.bypassedPrivateRanges.add(range)
+                if (!hijacked.overlaps(range)) pre.bypassedPrivateRanges.add(range)
             }
         }
     }
@@ -315,21 +269,6 @@ class ConfigGenerator @JvmOverloads constructor(
             bypass = routeExcludeAddresses(state, tunSubnets = false),
             ipv6 = settings.ipv6Enabled,
         )
-    }
-
-    /**
-     * The landing / front proxies the main path dials: the given pair and, with an auto-selector started or as a chain
-     * hop, those of the groups its built members came from, each once.
-     */
-    private fun groupProxyIds(landingProxyId: Long, frontProxyId: Long, plan: AutoSelectorPlan?): Collection<Long> {
-        val ids = linkedSetOf(frontProxyId, landingProxyId)
-        if (plan == null) return ids
-        for (id in plan.build) {
-            val group = plan.groupOf(id) ?: continue
-            ids.add(group.frontProxyId)
-            ids.add(group.landingProxyId)
-        }
-        return ids
     }
 
     /**
@@ -351,7 +290,7 @@ class ConfigGenerator @JvmOverloads constructor(
                     sets[tag] = entry
                     continue
                 }
-                val listed = if (entry == RuleSets.ADBLOCK_TAG) RuleSets.ADBLOCK_URL else routing.catalog.urlOf(entry)
+                val listed = routing.catalog.urlOf(entry)
                 if (listed == null) {
                     val ruleName = ruleLabel(rule, stored.getOrNull(index)?.index ?: index)
                     state.error = "Unknown rule-set \"$entry\" in rule \"$ruleName\" of routing profile \"${route.name}\""
@@ -391,82 +330,70 @@ class ConfigGenerator @JvmOverloads constructor(
 
     /**
      * One test box for every candidate at once (BuildTestConfig, :2544-2693): a candidate is a chain under the
-     * prefix `proxy-<profile id>` whose ingress tag `proxy-<profile id>-0` is reported in
-     * [GeneratedConfig.outboundTags]. The desktop numbers candidates per build instead; ids keep the tags of builds
-     * that test at once (a failed probe's halves) apart, as the core's result buffers are process-wide. There is no
-     * `proxy` tag, no inbounds except the Xray -> sing-box bridges, no experimental or services section, and the
-     * DNS falls through to dns-direct. Xray candidates share one Xray config; custom Xray full configs each get
+     * prefix `proxy-<profile id>` whose ingress tag, `proxy-<profile id>-0` or the tunnel of an earlier one that it is,
+     * is reported in [GeneratedConfig.outboundTags]. The desktop numbers candidates per build instead; ids keep the
+     * tags of builds that test at once (a failed probe's halves) apart, as the core's result buffers are process-wide.
+     * There is no `proxy` tag, no inbounds except the Xray -> sing-box bridges, no experimental or services section, and
+     * the DNS falls through to dns-direct. Xray candidates share one Xray config; custom Xray full configs each get
      * their own instance ([GeneratedConfig.xrayFullConfigs]). The bridge ports go to [ports] as in [build].
      */
     @JvmOverloads
-    fun buildTest(candidates: List<TestCandidate>, ports: PortLease? = null): GeneratedConfig {
-        val lease = ports ?: PortLease()
-        try {
-            return buildTestLeased(candidates, lease)
-        } finally {
-            if (ports == null) lease.close()
-        }
-    }
+    fun buildTest(profileIds: List<Long>, ports: PortLease? = null): GeneratedConfig = leased(ports) { buildTestLeased(profileIds, it) }
 
     /**
      * The scan probe box of BuildScanTestConfig (generate_test.cpp): candidates built under `scan-<n>` without the
-     * candidate check, since the scan validated its base once; a failed build fails the whole box. Group hops come only
-     * from [ProfileProvider.groupOf], which the scan's synthetic clones do not have.
+     * candidate check, since the scan validated its base once, and without the NTP client, whose server a start waits
+     * for: the finder has little time. The scan's synthetic clones have no group.
      */
     @JvmOverloads
-    fun buildScanTest(candidates: List<TestCandidate>, ports: PortLease? = null): GeneratedConfig {
-        val lease = ports ?: PortLease()
-        try {
-            return buildTestLeased(candidates, lease, TestBuildOptions(chainPrefix = "scan", validate = false))
-        } finally {
-            if (ports == null) lease.close()
-        }
-    }
+    fun buildScanTest(profileIds: List<Long>, ports: PortLease? = null): GeneratedConfig =
+        leased(ports) { buildTestLeased(profileIds, it, TestBuildOptions(chainPrefix = "scan", validate = false, ntp = false)) }
 
     /**
      * BuildChainStepTestConfig (generate.cpp): the chain editor's unsaved [hops], top first, as synthetic chains behind
-     * the group's [frontProxyId]: hop i alone (from the second hop on) and hops 0..i in sequence, then the group's
-     * [landingProxyId] alone and after every hop. They take ids from -2000000 down and are built under `step-<n>`
+     * the front proxy of [group]: hop i alone (from the second hop on) and hops 0..i in sequence, then the group's
+     * landing proxy alone and after every hop. They take ids from -2000000 down and are built under `step-<n>`
      * without the candidate check or the group hops; a hop that fails IsValid is not probed and ends the sequence.
      */
     @JvmOverloads
-    fun buildChainStepTest(hops: List<Long>, landingProxyId: Long, frontProxyId: Long, ports: PortLease? = null): ChainStepBuild {
+    fun buildChainStepTest(hops: List<Long>, group: ProfileGroup?, ports: PortLease? = null): ChainStepBuild {
         if (hops.isEmpty()) return ChainStepBuild(error = vtr(R.string.chain_step_no_hops))
-        val front = frontProxyId.takeIf { it > 0 } ?: -1L
-        val landing = landingProxyId.takeIf { it > 0 } ?: -1L
-        val involved = ArrayList(hops)
-        if (front > 0) involved.add(front)
-        if (landing > 0) involved.add(landing)
+        group?.let(profiles::groupProxyProblem)?.let { return ChainStepBuild(error = it) }
+        val front = group?.frontProxyId?.takeIf { it > 0 } ?: -1L
+        val landing = group?.landingProxyId?.takeIf { it > 0 } ?: -1L
+        val involved = hops + listOf(front, landing).filter { it > 0 }
         for (id in involved) {
-            val hop = profiles.get(id) ?: return ChainStepBuild(
-                error = vtr(if (id == front || id == landing) R.string.chain_step_group_proxy_missing else R.string.chain_step_hop_missing),
-            )
-            if (hop.isExtraCore() || hop.isXrayFullConfig()) return ChainStepBuild(error = vtr(R.string.chain_step_untestable))
-            if (hop.type == "autoselector") return ChainStepBuild(error = vtr(R.string.chain_step_selector))
+            val refusal = when (HopKind.of(profiles.get(id))) {
+                HopKind.Missing -> R.string.chain_step_hop_missing
+                HopKind.XrayFullConfig -> R.string.chain_step_untestable
+                HopKind.AutoSelector -> R.string.chain_step_selector
+                else -> continue
+            }
+            return ChainStepBuild(error = vtr(refusal))
         }
-        val lease = ports ?: PortLease()
-        try {
+        val top = profiles.get(hops.first())
+        if (front > 0 && front != hops.first() && HopKind.of(top) == HopKind.Direct) {
+            val name = top?.displayName().orEmpty()
+            return ChainStepBuild(error = vtr(R.string.validation_group_behind_front, name, group?.name.orEmpty()))
+        }
+        return leased(ports) { lease ->
             val checker = ChainBuilder(profiles, buildContext.copy(buildingTestConfig = true), BuildState(forTest = true, lease))
-            val rejected = rejectedMembers(checker, profiles, involved.distinct())
+            val rejected = rejectedMembers(checker, profiles, involved.associateWith(::listOf))
             for ((id, reason) in rejected) Logs.w("Invalid ent ${profiles.get(id)?.name.orEmpty()}: $reason")
             if (front in rejected || landing in rejected) return ChainStepBuild(error = vtr(R.string.chain_step_group_proxy_invalid))
             val invalidHops = hops.indices.filterTo(LinkedHashSet<Int>()) { hops[it] in rejected }
             val hasLanding = landing > 0
 
             val overrides = HashMap<Long, Outbound>()
-            val probes = HashMap<Long, ChainStepProbe>()
-            val exitTypes = HashMap<Long, String>()
-            val candidates = ArrayList<TestCandidate>()
+            val probes = LinkedHashMap<Long, ChainStepProbe>()
             var nextId = CHAIN_STEP_SYNTHETIC_ID_BASE
             fun addProbe(topFirst: List<Long>, probe: ChainStepProbe) {
                 val chain = Chain()
-                if (front > 0) chain.list.add(front)
+                if (front > 0 && front != topFirst.first()) chain.list.add(front)
                 chain.list.addAll(topFirst)
                 val id = nextId--
                 overrides[id] = chain
                 probes[id] = probe
-                exitTypes[id] = profiles.get(topFirst.last())?.type.orEmpty()
-                candidates.add(TestCandidate(id))
             }
             var pathValid = true
             for (i in hops.indices) {
@@ -479,170 +406,62 @@ class ConfigGenerator @JvmOverloads constructor(
             }
             if (hasLanding) {
                 addProbe(listOf(landing), ChainStepProbe(hops.size, alone = true))
-                if (pathValid) addProbe(hops + landing, ChainStepProbe(hops.size, alone = false))
+                if (pathValid) addProbe(if (landing == hops.last()) hops else hops + landing, ChainStepProbe(hops.size, alone = false))
             }
-            if (candidates.isEmpty()) return ChainStepBuild(invalidHops = invalidHops, hasLanding = hasLanding)
+            if (probes.isEmpty()) return ChainStepBuild(invalidHops = invalidHops, hasLanding = hasLanding)
 
-            val synthetic = object : ProfileProvider {
-                override fun get(id: Long): Outbound? = overrides[id] ?: profiles.get(id)
-
-                override fun groupOf(id: Long): ProfileGroup? = profiles.groupOf(id)
-            }
-            val build = ConfigGenerator(
-                profiles = synthetic, settings = settings, buildContext = buildContext, routing = routing, clock = clock,
-            ).buildTestLeased(candidates, lease, TestBuildOptions(chainPrefix = "step", validate = false))
+            // Without groups: the proxies of the edited chain's group are hops of the synthetic chains.
+            val probed = ProfileProvider { overrides[it] ?: profiles.get(it) }
+            val build = ConfigGenerator(probed, settings, buildContext, routing, clock)
+                .buildTestLeased(probes.keys.toList(), lease, TestBuildOptions(chainPrefix = "step", validate = false))
             if (!build.ok) return ChainStepBuild(error = build.error.orEmpty(), invalidHops = invalidHops, hasLanding = hasLanding)
             val tagToProbe = LinkedHashMap<String, ChainStepProbe>()
             val vpnEndpointTags = ArrayList<String>()
             for ((tag, id) in build.tagToProfileId) {
                 probes[id]?.let { tagToProbe[tag] = it }
-                val exitType = exitTypes[id]
-                if (exitType != null && OutboundFactory.isVpnEndpoint(exitType)) vpnEndpointTags.add(tag)
+                if (probed.exitsThroughVpn(id)) vpnEndpointTags.add(tag)
             }
-            return ChainStepBuild("", build, tagToProbe, invalidHops, vpnEndpointTags, hasLanding)
-        } finally {
-            if (ports == null) lease.close()
+            ChainStepBuild("", build, tagToProbe, invalidHops, vpnEndpointTags, hasLanding)
         }
     }
 
     private fun buildTestLeased(
-        candidates: List<TestCandidate>, ports: PortLease, options: TestBuildOptions = TestBuildOptions.DEFAULT,
+        profileIds: List<Long>, ports: PortLease, options: TestBuildOptions = TestBuildOptions.DEFAULT,
     ): GeneratedConfig {
         val ctx = buildContext.copy(buildingTestConfig = true)
         val state = BuildState(forTest = true, ports)
         val chains = ChainBuilder(profiles, ctx, state)
-        // The DNS section comes before the chains here, so their dns-ech servers are collected up front (generate_test.cpp).
-        for (candidate in candidates) {
-            for (hopId in chains.unwrapChain(candidate.id)) profiles.get(hopId)?.let { state.collectEchQueryName(it) }
-        }
-        buildDnsSection(state, useDnsObj = false)
         buildLogSection(state)
         buildCertificateSection(state)
-        buildNtpSection(state)
+        if (options.ntp) buildNtpSection(state)
 
-        val outboundTags = ArrayList<String>()
         val tagToProfileId = LinkedHashMap<String, Long>()
         val fullConfigs = LinkedHashMap<Long, String>()
-        val xrayFullConfigs = ArrayList<String>()
-        val skipped = LinkedHashMap<Long, String>()
-
+        val skipped = LinkedHashMap<Long, Refusal>()
         // A repeated candidate would repeat its id-derived tags.
-        val resolved = candidates.distinctBy { it.id }.map { it to profiles.get(it.id) }
-        var xrayCount = 0
-        var chainCount = 0
-        var fullConfigCount = 0
-        fun frontIsXrayFullConfig(candidate: TestCandidate): Boolean =
-            candidate.frontProxyId > 0 && profiles.get(candidate.frontProxyId)?.isXrayFullConfig() == true
-        for ((candidate, outbound) in resolved) {
-            if (outbound == null) continue
-            if (outbound.isXray()) xrayCount++
-            if (outbound.type == "chain") chainCount++
-            if (outbound.isXrayFullConfig() || frontIsXrayFullConfig(candidate)) fullConfigCount++
-        }
-        // Reserved in one batch so no two candidates collide; every chain is assumed to transition twice (:2553-2554).
-        val xrayPorts = ports.reserve(xrayCount + 2 * chainCount + fullConfigCount)
-        var xrayPortIdx = 0
-        // Every drained full config takes one too: they run side by side.
-        var fullConfigPortIdx = xrayCount + 2 * chainCount
-        fun takeFullConfigPort(): Int = if (fullConfigPortIdx < xrayPorts.size) xrayPorts[fullConfigPortIdx++] else -1
-        var suffix = 1
-
-        for ((candidate, outbound) in resolved) {
-            val id = candidate.id
-            if (outbound == null) {
-                skipped[id] = "Profile does not exist"
+        for (id in profileIds.distinct()) {
+            val skip = testSkip(id, chains, options.validate)
+            if (skip != null) {
+                skipped[id] = skip
                 continue
             }
-            val skipReason = classifyTestCandidate(outbound)
-            if (skipReason != null) {
-                skipped[id] = skipReason
-                continue
-            }
-            if (outbound.invalid) {
-                skipped[id] = "Unsupported profile type: ${outbound.type}"
-                continue
-            }
-            if (outbound.isXrayFullConfig()) {
-                val invalid = if (options.validate) chains.candidateError(listOf(id)) else ""
-                if (invalid.isNotEmpty()) {
-                    skipped[id] = invalid
-                    continue
-                }
-                // The single xrayConfig slot is drained per full config so they all share one sing-box.
-                val mark = ChainBuildMark(state)
-                val tag = chains.buildOutboundChain(
-                    ChainRequest(listOf(id), prefix = "${Tags.TEST_XRAY_FULL_PREFIX}-$id", xrayFullConfigPort = takeFullConfigPort()),
-                )
-                if (state.failed) {
-                    if (!options.validate) return GeneratedConfig.failure(state.error)
-                    skipped[id] = state.error
-                    mark.rollback()
-                    continue
-                }
-                if (!state.isXrayNeeded || state.xrayConfig.isEmpty()) {
-                    skipped[id] = "Custom Xray full config produced no Xray config"
-                    continue
-                }
-                xrayFullConfigs.add(state.xrayConfig.toCompact())
-                state.xrayConfig = JsonObject()
-                state.isXrayNeeded = false
-                outboundTags.add(tag)
-                tagToProfileId[tag] = id
-                continue
-            }
-            val customCandidate = TypeAccess.asCustom(outbound)
-            if (customCandidate != null && customCandidate.isFullConfig()) {
-                // Passed through as its own config with the inbounds emptied (:2606-2612).
-                val obj = customCandidate.configObject()
+            val custom = profiles.get(id)?.let(TypeAccess::asCustom)
+            if (custom != null && custom.isFullConfig()) {
+                // Passed through as its own config without the ports a running box may hold.
+                val obj = custom.configObject()
                 obj["inbounds"] = JsonArray()
+                obj.remove("services")
+                obj.obj("experimental").obj("clash_api").remove("external_controller")
                 fullConfigs[id] = obj.toCompact()
                 continue
             }
-            val hopIds = ArrayList<Long>()
-            if (candidate.landingProxyId > 0) hopIds.add(candidate.landingProxyId)
-            hopIds.addAll(chains.unwrapChain(id))
-            if (candidate.frontProxyId > 0) hopIds.add(candidate.frontProxyId)
-            val origin = HopOrigin(outbound, listOf(ChainGroup(candidate.groupName, candidate.landingProxyId, candidate.frontProxyId)))
-            val invalid = if (options.validate) chains.candidateError(hopIds, origin) else ""
-            if (invalid.isNotEmpty()) {
-                skipped[id] = invalid
-                continue
-            }
-            var singToXrayPort = -1
-            var xrayToSingPort = -1
-            if (outbound.isXray()) singToXrayPort = xrayPorts[xrayPortIdx++]
-            if (outbound.type == "chain") {
-                singToXrayPort = xrayPorts[xrayPortIdx++]
-                xrayToSingPort = xrayPorts[xrayPortIdx++]
-            }
-            val mark = ChainBuildMark(state)
-            val tag = chains.buildOutboundChain(
-                ChainRequest(
-                    hopIds, options.chainPrefix?.let { hopTag(it, suffix) } ?: "${Tags.TEST_CHAIN_PREFIX}-$id",
-                    singToXrayPort = singToXrayPort, xrayToSingPort = xrayToSingPort,
-                    xrayFullConfigPort = if (frontIsXrayFullConfig(candidate)) takeFullConfigPort() else -1, origin = origin,
-                ),
-            )
-            // skipFailedBuild (generate.cpp): a profile whose chain fails halfway is reported failed; the rest still test.
-            if (state.failed) {
-                if (!options.validate) return GeneratedConfig.failure(state.error)
-                skipped[id] = state.error
-                mark.rollback()
-                suffix++
-                continue
-            }
-            // A custom Xray config as the group's front proxy ends this chain; it runs in its own instance like a full config candidate.
-            if (state.xrayConfig.isNotEmpty()) {
-                xrayFullConfigs.add(state.xrayConfig.toCompact())
-                state.xrayConfig = JsonObject()
-                state.isXrayNeeded = false
-            }
-            outboundTags.add(tag)
+            val own = profiles.hopsOf(id)
+            val prefix = options.chainPrefix?.let { hopTag(it, tagToProfileId.size + 1) } ?: "${Tags.TEST_CHAIN_PREFIX}-$id"
+            val tag = chains.buildOutboundChain(ChainRequest(profiles.groupOf(id)?.wrap(own) ?: own, prefix, taken = tagToProfileId.keys))
+            if (state.failed) return GeneratedConfig.failure(state.error)
             tagToProfileId[tag] = id
-            suffix++
         }
-        // The group front and landing hops the up-front collection did not see.
-        addEchResolverServers(state)
+        buildDnsSection(state, useDnsObj = false)
 
         buildXrayConfig(state)
         if (state.failed) return GeneratedConfig.failure(state.error)
@@ -660,7 +479,7 @@ class ConfigGenerator @JvmOverloads constructor(
             inbounds.add(socksBridgeInbound(inboundTag, bridge))
             routeRules.add(jsonObjectOf("inbound" to inboundTag, "action" to "route", "outbound" to state.singIngressTags[i]))
         }
-        val xrayDnsStrategy = if (state.isXrayNeeded || xrayFullConfigs.isNotEmpty()) ctx.xrayOutboundDomainStrategy() else ""
+        val xrayDnsStrategy = if (state.isXrayNeeded || state.xrayFullConfigs.isNotEmpty()) ctx.xrayOutboundDomainStrategy() else ""
         // A running tun owns the OS resolver, so the sidecar resolves against the probe box's dns-direct instead.
         val route = jsonObjectOf(
             "auto_detect_interface" to true,
@@ -675,8 +494,7 @@ class ConfigGenerator @JvmOverloads constructor(
             xrayConfig = if (state.isXrayNeeded) state.xrayConfig.toCompact() else null,
             needXray = state.isXrayNeeded,
             xrayDnsStrategy = xrayDnsStrategy,
-            xrayFullConfigs = xrayFullConfigs,
-            outboundTags = outboundTags,
+            xrayFullConfigs = ArrayList(state.xrayFullConfigs),
             tagToProfileId = tagToProfileId,
             fullConfigs = fullConfigs,
             skipped = skipped,
@@ -685,23 +503,28 @@ class ConfigGenerator @JvmOverloads constructor(
         )
     }
 
-    /** classifyTestCandidate (:2236-2259): the skip reason, or null when the candidate is built. */
-    private fun classifyTestCandidate(outbound: Outbound): String? {
-        if (outbound.isExtraCore()) return "Skipping extra-core conf"
-        if (outbound.isXrayFullConfig()) return null
+    /**
+     * Why a test leaves profile [id] out, null when it is built; without [validate] only what no box can hold. The
+     * proxies of its group and the global fragment settings fail every other profile the same way, so they are no
+     * fault of this one.
+     */
+    private fun testSkip(id: Long, chains: ChainBuilder, validate: Boolean): Refusal? {
+        val outbound = profiles.get(id) ?: return Refusal("Profile does not exist")
+        if (outbound.invalid) return Refusal("Unsupported profile type: ${outbound.type}")
+        if (outbound.type == "autoselector") return Refusal("Skipping auto selector conf (test its members instead)")
+        val own = profiles.hopsOf(id)
         if (outbound.type == "chain") {
-            for (hopId in TypeAccess.chainHops(outbound)) {
-                val hop = profiles.get(hopId) ?: continue
-                if (hop.isExtraCore() || hop.isXrayFullConfig()) {
-                    return "Skipping chain with terminal (extra-core or Xray full config) hop (cannot test)"
-                }
-                if (hop.type == "autoselector") return "Skipping chain with an auto selector hop (test its members instead)"
-            }
-            return null
+            val kinds = own.map { HopKind.of(profiles.get(it)) }
+            if (HopKind.XrayFullConfig in kinds) return Refusal("Skipping chain with an Xray full config hop (cannot test)")
+            if (HopKind.AutoSelector in kinds) return Refusal("Skipping chain with an auto selector hop (test its members instead)")
+            if (HopKind.Unsupported in kinds) return Refusal(HopProblem.Unsupported.text)
         }
-        if (outbound.type == "tailscale") return "Skipping Tailscale conf"
-        if (outbound.type == "autoselector") return "Skipping auto selector conf (test its members instead)"
-        return null
+        if (!validate || TypeAccess.isCustomFullConfig(outbound)) return null
+        val group = profiles.groupOf(id)
+        profiles.pathProblem(id, group)?.let { return it }
+        val error = chains.buildError(own)
+        if (error.isNotEmpty()) return Refusal(error, if (error == chains.fragmentError) Fault.Around else Fault.Profile)
+        return chains.groupError(group).ifEmpty { null }?.let { Refusal(it, Fault.Around) }
     }
 
     // ------------------------------------------------------------------------------------------------ sections
@@ -716,10 +539,12 @@ class ConfigGenerator @JvmOverloads constructor(
         if (!settings.ntpEnabled) return
         val ntp = jsonObjectOf(
             "enabled" to true,
-            "server" to settings.ntpServer,
+            // The core's own default, whose name it looks up only when it is written here.
+            "server" to settings.ntpServer.ifEmpty { "time.apple.com" },
             "server_port" to settings.ntpServerPort,
-            "detour" to if (settings.ntpOutbound == Tags.PROXY && !state.forTest) Tags.PROXY else Tags.DIRECT,
         )
+        // Without a detour the core dials directly; it refuses one to a direct outbound that has no setting.
+        if (settings.ntpOutbound == Tags.PROXY && !state.forTest) ntp["detour"] = Tags.PROXY
         // The core refuses an empty or malformed interval; without one it uses 30m.
         val interval = validDuration(settings.ntpInterval)
         if (interval.isNotEmpty()) ntp["interval"] = interval
@@ -849,15 +674,12 @@ class ConfigGenerator @JvmOverloads constructor(
                 add("255.255.255.255/32")
                 addAll(pre.bypassedPrivateRanges)
             }
-            // The kill switch lets nothing out around the tun and the core, so direct IPs reach the direct outbound (#2100).
-            if (settings.enableTunRouting && !settings.killSwitch) {
-                // The route rule drops a bare IPv6's zone (Prefixable), so the exclusion must too; anything unparsable fails that rule anyway.
-                for (item in pre.directIpCidrs) {
-                    var text = item.trim()
-                    val zone = text.indexOf('%')
-                    if (zone > 0 && text.substring(0, zone).contains(':') && !text.contains('/')) text = text.substring(0, zone)
-                    DnsServers.routeExcludePrefix(text).takeIf { it.isNotEmpty() }?.let { add(it) }
-                }
+            // The route rule drops a bare IPv6's zone (Prefixable), so the exclusion must too; anything unparsable fails that rule anyway.
+            for (item in pre.directIpCidrs) {
+                var text = item.trim()
+                val zone = text.indexOf('%')
+                if (zone > 0 && text.substring(0, zone).contains(':') && !text.contains('/')) text = text.substring(0, zone)
+                DnsServers.routeExcludePrefix(text).takeIf { it.isNotEmpty() }?.let { add(it) }
             }
         }
         if (!tunSubnets) return excluded
@@ -867,71 +689,33 @@ class ConfigGenerator @JvmOverloads constructor(
     }
 
     /**
-     * buildOutboundsSection (:1795-1911): the main chain (WARP in front of it while WARP is the exit), the auto-selector
-     * group, or a chain built around its auto-selector hop ([selectorHop], planned by [plan]), one chain per route
-     * outbound, then bridges and `direct`. [origin] names a deleted hop of the main and route chains.
+     * buildOutboundsSection (:1795-1911): the main chain (WARP in front of it while WARP is the exit), built around its
+     * auto-selector if it has one, one chain per route outbound, then bridges and `direct`.
      */
     private fun buildOutboundsSection(
-        state: BuildState, chains: ChainBuilder, reads: ProfileProvider, profile: Outbound, profileId: Long, groupId: Long,
-        landingProxyId: Long, frontProxyId: Long, plan: AutoSelectorPlan?, selectorHop: Pair<Long, AutoSelector>?,
-        origin: HopOrigin,
+        state: BuildState, chains: ChainBuilder, reads: ProfileProvider, main: StartPath, plan: AutoSelectorPlan?,
     ) {
-        val warpWrap = ExitHop.wraps(settings)
-        // Members of the selector's own group carry its front themselves, so only a landing or other groups need a wrap.
-        val groupWrapsSelector = profile is AutoSelector &&
-            (landingProxyId > 0 || (frontProxyId > 0 && !profile.drawsOnlyFrom(groupId)))
-        val aroundSelector = if (profile is AutoSelector && groupWrapsSelector) profileId to profile else selectorHop
-        if (profile is AutoSelector && plan != null && !groupWrapsSelector) {
-            // With an exit in front every member sits behind the single `proxy`-tagged exit outbound, so the group takes warp-bypass.
-            val request = SelectorGroupRequest(if (warpWrap) Tags.WARP_BYPASS else Tags.PROXY, landsOnProxy = warpWrap)
-            buildAutoSelectorGroup(state, chains, reads, profile, profileId, plan, request)
-            if (state.failed) return
-            if (warpWrap) {
-                buildExitInFrontOfSelector(chains, request.headsResolveViaDns)
-                if (state.failed) return
-            }
-        } else if (aroundSelector != null && plan != null) {
-            buildChainAroundSelector(
-                state, chains, reads, profile, aroundSelector.first, aroundSelector.second, plan, groupId, landingProxyId, frontProxyId,
-                warpWrap, origin,
-            )
-            if (state.failed) return
-        } else {
-            // Exit first: the landing proxy becomes "proxy", the stored chain list is reversed, the front proxy is dialed directly.
-            val hopIds = ArrayList<Long>()
-            if (landingProxyId > 0) hopIds.add(landingProxyId)
-            if (profile.type == "chain") hopIds.addAll(TypeAccess.chainHops(profile).asReversed()) else hopIds.add(profileId)
-            if (frontProxyId > 0) hopIds.add(frontProxyId)
-            if (hopIds.isEmpty()) {
-                state.error = vtr(R.string.chain_step_no_hops)
-                return
-            }
-            if (warpWrap) hopIds.add(0, WarpHop.PROFILE_ID)
-            chains.buildOutboundChain(
-                ChainRequest(hopIds, Tags.MAIN_CHAIN_PREFIX, includeProxy = true, warpWrap = warpWrap, origin = origin),
-            )
-            if (state.failed) return
+        reads.pathProblem(main.profileId, main.group)?.let {
+            state.error = it.text
+            return
         }
+        val warpWrap = ExitHop.wraps(settings)
+        val hopIds = if (warpWrap) listOf(WarpHop.PROFILE_ID) + main.hopIds else main.hopIds
+        if (main.selector != null && plan != null) {
+            buildChainAroundSelector(state, chains, reads, hopIds, main.selector.first, main.selector.second, plan, warpWrap)
+        } else {
+            chains.buildOutboundChain(ChainRequest(hopIds, Tags.MAIN_CHAIN_PREFIX, includeProxy = true, warpWrap = warpWrap))
+        }
+        if (state.failed) return
 
+        // A chain takes as many suffixes as it has hops.
         var routeSuffix = 0
-        val routeGroups = state.prerequisites.routeOutboundGroups
-        // Each custom Xray full config a rule targets runs as its own instance beside the main one (generate_outbounds.cpp).
-        val fullConfigPorts = state.ports.reserve(routeGroups.count { it.ownXrayInstance })
-        var fullConfigPortIdx = 0
-        for (routeGroup in routeGroups) {
-            // missingHopError asks the started profile's group first, then the others, among them this outbound's own.
-            val routeOrigin = routeGroup.group?.let { HopOrigin(origin.profile, origin.groups + it) } ?: origin
-            val hopIds = routeGroup.hopIds
-            val ownInstance = routeGroup.ownXrayInstance
-            chains.buildOutboundChain(
-                ChainRequest(
-                    hopIds, Tags.ROUTE_CHAIN_PREFIX, link = hopIds.size > 1, startSuffix = routeSuffix,
-                    xrayFullConfigPort = if (ownInstance) fullConfigPorts[fullConfigPortIdx++] else -1, sideXrayInstance = ownInstance,
-                    origin = routeOrigin,
-                ),
+        for ((id, routeHops) in state.prerequisites.routeChains) {
+            state.prerequisites.outboundMap[id] = chains.buildOutboundChain(
+                ChainRequest(routeHops, Tags.ROUTE_CHAIN_PREFIX, link = routeHops.size > 1, startSuffix = routeSuffix),
             )
             if (state.failed) return
-            routeSuffix += hopIds.size
+            routeSuffix += routeHops.size
         }
 
         // The Xray -> sing-box bridges of the main and the route chains alike, hence after every chain.
@@ -951,66 +735,35 @@ class ConfigGenerator @JvmOverloads constructor(
         state.coreConfig["outbounds"] = state.outbounds
     }
 
-    /** SelectorGroupRequest (generate.cpp) without the traffic crediting, which the service derives from [AutoSelectorBuild]. */
+    /** SelectorGroupRequest (generate.cpp) without the traffic crediting, which is in [countTraffic]. */
     private class SelectorGroupRequest(
         val groupTag: String,
         /** Every member dials through this outbound; empty when they are dialed directly. */
-        val upstreamTag: String = "",
-        val upstreamResolvesViaDns: Boolean = false,
-        /** Bytes land on WARP or the exit hops rather than on a member. */
-        val landsOnProxy: Boolean = false,
-        /** The group whose landing (and, with an upstream, front) already wraps the whole selector. */
-        val outerGid: Long = -1,
+        val upstreamTag: String,
+        val upstreamIds: List<Long>,
+        val upstreamResolvesViaDns: Boolean,
     ) {
         /** Set when a member's outermost hop looks hostnames up via DNS rules. */
         var headsResolveViaDns = false
     }
 
     /**
-     * buildChainAroundSelector (generate.cpp): a chain with an auto-selector hop. The hops above the selector and the
-     * group's front proxy are built once as `upstream-<n>`, which every member's chain detours into; the hops below it,
-     * the group's landing proxy and WARP are the main chain, whose last hop detours into the group. The group is
-     * `auto-selector`, or `proxy` / `warp-bypass` when nothing but WARP is below it. A selector started on its own is a
-     * chain of one, wrapped only by its group [groupId]'s front and landing.
+     * buildChainAroundSelector (generate.cpp): a path with an auto-selector hop. The hops that dial in front of the
+     * selector are built once as `upstream-<n>`, which every member's chain detours into; the hops it is the way out of,
+     * WARP among them, are the main chain, whose last hop detours into the group. The group is `auto-selector`, or
+     * `proxy` / `warp-bypass` when nothing but WARP is behind it.
      */
     private fun buildChainAroundSelector(
-        state: BuildState, chains: ChainBuilder, reads: ProfileProvider, chain: Outbound, selectorId: Long,
-        selector: AutoSelector, plan: AutoSelectorPlan, groupId: Long, landingProxyId: Long, frontProxyId: Long, warpWrap: Boolean,
-        origin: HopOrigin,
+        state: BuildState, chains: ChainBuilder, reads: ProfileProvider, hopIds: List<Long>, selectorId: Long,
+        selector: AutoSelector, plan: AutoSelectorPlan, warpWrap: Boolean,
     ) {
-        val standalone = chain === selector
-        val list = if (standalone) listOf(selectorId) else TypeAccess.chainHops(chain)
-        val at = list.indexOf(selectorId)
-        val exitIds = ArrayList<Long>()
-        if (warpWrap) exitIds.add(WarpHop.PROFILE_ID)
-        if (landingProxyId > 0) exitIds.add(landingProxyId)
-        for (i in list.size - 1 downTo at + 1) exitIds.add(list[i])
-        val upstreamIds = ArrayList<Long>()
-        for (i in at - 1 downTo 0) upstreamIds.add(list[i])
-        // Members of this group alone keep the front in their own wrap, which is how their tests reach them.
-        if (frontProxyId > 0 && (upstreamIds.isNotEmpty() || !selector.drawsOnlyFrom(groupId))) upstreamIds.add(frontProxyId)
-
-        for (id in exitIds + upstreamIds) {
-            if (id == WarpHop.PROFILE_ID) continue
-            val hop = reads.get(id)
-            if (hop == null) {
-                state.error = chains.missingHopError(id, origin)
-                return
-            }
-            if (hop.type == "autoselector") {
-                state.error = vtr(R.string.validation_chain_selector_twice)
-                return
-            }
-            if (hop.isExtraCore() || TypeAccess.isCustomFullConfig(hop) || hop.isXrayFullConfig()) {
-                state.error = vtr(if (standalone) R.string.validation_selector_group_custom else R.string.validation_chain_selector_custom)
-                return
-            }
-        }
-
+        val at = hopIds.indexOf(selectorId)
+        val exitIds = hopIds.subList(0, at)
+        val upstreamIds = hopIds.subList(at + 1, hopIds.size)
         var upstreamTag = ""
         var upstreamResolvesViaDns = false
         if (upstreamIds.isNotEmpty()) {
-            upstreamTag = chains.buildOutboundChain(ChainRequest(upstreamIds, Tags.SELECTOR_UPSTREAM_PREFIX, origin = origin))
+            upstreamTag = chains.buildOutboundChain(ChainRequest(upstreamIds, Tags.SELECTOR_UPSTREAM_PREFIX))
             if (state.failed) return
             upstreamResolvesViaDns = reads.get(upstreamIds.first())?.let(chains::resolvesHostnamesViaDnsRules) == true
         }
@@ -1021,25 +774,23 @@ class ConfigGenerator @JvmOverloads constructor(
             onlyWarp -> Tags.WARP_BYPASS
             else -> Tags.CHAIN_SELECTOR
         }
-        val request = SelectorGroupRequest(groupTag, upstreamTag, upstreamResolvesViaDns, landsOnProxy = exitIds.isNotEmpty(), outerGid = groupId)
+        val request = SelectorGroupRequest(groupTag, upstreamTag, upstreamIds, upstreamResolvesViaDns)
         buildAutoSelectorGroup(state, chains, reads, selector, selectorId, plan, request)
         if (state.failed || exitIds.isEmpty()) return
         chains.buildOutboundChain(
             ChainRequest(
-                exitIds, Tags.MAIN_CHAIN_PREFIX, includeProxy = true, warpWrap = warpWrap, origin = origin,
-                tailDetour = groupTag, tailResolvesViaDns = request.headsResolveViaDns,
+                exitIds, Tags.MAIN_CHAIN_PREFIX, includeProxy = true, warpWrap = warpWrap,
+                tailDetour = groupTag, tailIds = hopIds.drop(at), tailResolvesViaDns = request.headsResolveViaDns,
             ),
         )
     }
 
     /**
-     * buildAutoSelectorGroup (:1622-1776): per member of the plan's build a chain `[landing?, member, front?]` with
-     * the landing / front proxy of the member's own group ([AutoSelectorPlan.groupOf]), minus what the hops around the
-     * whole selector already hold for [SelectorGroupRequest.outerGid], under `pool-<i>` (ingress
-     * `pool-<i>-0`) with the bridge ports reserved in one batch, custom Xray full configs each in
-     * its own instance, then the core `auto-selector` outbound [SelectorGroupRequest.groupTag] over the
-     * members with the warm health of fresh results and the pin. Through an upstream every member chain detours into
-     * it, the members it cannot reach are left out, and no warm health is passed on.
+     * buildAutoSelectorGroup (:1622-1776): per member of the plan's build its chain ([AutoSelectorPlan.hopIds]) under
+     * `pool-<i>` (ingress `pool-<i>-0`, or the tunnel of an earlier one that it is), custom Xray full configs each in its
+     * own instance, then the core `auto-selector` outbound [SelectorGroupRequest.groupTag] over the members with the warm
+     * health of fresh results and the pin. Through an upstream every member chain detours into it and no warm health is
+     * passed on.
      */
     private fun buildAutoSelectorGroup(
         state: BuildState, chains: ChainBuilder, reads: ProfileProvider, selector: AutoSelector, selectorId: Long,
@@ -1052,44 +803,17 @@ class ConfigGenerator @JvmOverloads constructor(
         val groupTag = request.groupTag
         val viaUpstream = request.upstreamTag.isNotEmpty()
 
-        class PlannedMember(val member: SelectorMember, val hopIds: List<Long>, val bridges: MemberBridges, val origin: HopOrigin)
-
         // One member the core rejects fails the whole group's start, so drop it instead.
-        val rejected = rejectedMembers(chains, reads, plan.build)
-        val plannedMembers = ArrayList<PlannedMember>()
-        var bridgeCount = 0
-        var unfitForUpstream = 0
+        val rejected = rejectedMembers(chains, reads, plan.build.associateWith(plan::hopIds))
+        val plannedMembers = ArrayList<Pair<SelectorMember, List<Long>>>()
         for (id in plan.build) {
             if (id in rejected) continue
             val member = plan.member(id) ?: continue
-            val memberGroup = plan.groupOf(id) ?: continue
             if (reads.get(id) == null) continue
-            // Wrapping it again would put the same hop in the path twice.
-            val outerGroup = memberGroup.id == request.outerGid
-            val hopIds = ArrayList<Long>()
-            if (memberGroup.landingProxyId > 0 && !outerGroup) hopIds.add(memberGroup.landingProxyId)
-            hopIds.add(id)
-            if (memberGroup.frontProxyId > 0 && !(outerGroup && viaUpstream)) hopIds.add(memberGroup.frontProxyId)
-            if (viaUpstream && !chains.fitsBeforeUpstream(hopIds)) {
-                unfitForUpstream++
-                continue
-            }
+            val hopIds = plan.hopIds(id)
             if (reads.get(hopIds.first())?.let(chains::resolvesHostnamesViaDnsRules) == true) request.headsResolveViaDns = true
-            val bridges = chains.bridgesFor(hopIds, viaUpstream)
-            bridgeCount += bridges.count
-            val origin = HopOrigin(selector, listOf(ChainGroup(memberGroup.name, memberGroup.landingProxyId, memberGroup.frontProxyId)))
-            plannedMembers.add(PlannedMember(member, hopIds, bridges, origin))
+            plannedMembers.add(member to hopIds)
         }
-        if (unfitForUpstream > 0) {
-            Logs.w(
-                "[Auto selector] Left out $unfitForUpstream profile(s) that cannot be reached through the hops in front of the " +
-                    "selector (custom Xray configs, or too many switches between sing-box and Xray).",
-            )
-        }
-        // One batch for every member: reserving per member can deal the same port twice.
-        val bridgePorts = state.ports.reserve(bridgeCount)
-        var portIdx = 0
-
         val builtAt = clock()
         val warm = JsonArray()
         var pinnedTag = ""
@@ -1097,27 +821,21 @@ class ConfigGenerator @JvmOverloads constructor(
         val tierTags = List(if (selector.prioritized) selector.tiers.size else 0) { JsonArray() }
         val members = LinkedHashMap<String, Long>()
         for ((idx, planned) in plannedMembers.withIndex()) {
-            val bridges = planned.bridges
+            val (member, hopIds) = planned
             val tag = chains.buildOutboundChain(
                 ChainRequest(
-                    planned.hopIds,
-                    hopTag(Tags.POOL_CHAIN_PREFIX, idx),
-                    singToXrayPort = if (bridges.singToXray) bridgePorts[portIdx++] else -1,
-                    xrayToSingPort = if (bridges.xrayToSing) bridgePorts[portIdx++] else -1,
-                    xrayFullConfigPort = if (bridges.xrayFullConfig) bridgePorts[portIdx++] else -1,
-                    sideXrayInstance = bridges.xrayFullConfig,
-                    origin = planned.origin,
-                    tailDetour = request.upstreamTag,
-                    tailResolvesViaDns = request.upstreamResolvesViaDns,
+                    hopIds, hopTag(Tags.POOL_CHAIN_PREFIX, idx),
+                    tailDetour = request.upstreamTag, tailIds = request.upstreamIds, tailResolvesViaDns = request.upstreamResolvesViaDns,
                 ),
             )
             if (state.failed) return
-            val member = planned.member
+            if (member.id == selector.pinnedID) pinnedTag = tag
+            // A tunnel that an earlier member is as well.
+            if (tag in members) continue
             memberTags.add(tag)
             // Members matching no tier stay unlisted: the core ranks them after the last tier.
             plan.tierOf[member.id]?.let { tier -> if (tier >= 0 && tier < tierTags.size) tierTags[tier].add(tag) }
             members[tag] = member.id
-            if (member.id == selector.pinnedID) pinnedTag = tag
             // A direct result does not describe a member reached through the upstream.
             if (!viaUpstream && AutoSelectorPlanner.hasLatencyResult(member.latency) && member.latencyAt > 0) {
                 val age = builtAt - member.latencyAt
@@ -1128,7 +846,7 @@ class ConfigGenerator @JvmOverloads constructor(
             }
         }
         if (memberTags.isEmpty()) {
-            state.error = "Auto selector produced no usable members"
+            state.error = vtr(R.string.autosel_error_no_members) + (rejected.values.firstOrNull()?.let { ": $it" } ?: "")
             return
         }
 
@@ -1173,44 +891,30 @@ class ConfigGenerator @JvmOverloads constructor(
             groupTag = groupTag,
             selectorId = selectorId,
             members = members,
+            memberIds = plannedMembers.map { (member) -> member.id },
             rejected = rejected,
+            carriers = plan.carriers,
             intervalSec = selector.intervalSec,
-            landsOnProxy = request.landsOnProxy,
             tierLabels = if (selector.prioritized) (0..selector.tiers.size).map(selector::tierLabel) else emptyList(),
             upstream = viaUpstream,
         )
     }
 
     /**
-     * invalidProfileIDs (:1602-1620) over the plan's build: every member must pass the structural check of a test
-     * candidate (hop scan, Build / BuildXray), and then the core check of [RoutingInput.memberCheck] when one is set.
+     * invalidProfileIDs (:1602-1620): the profiles of [paths] (id to the hops of its path) with a path that cannot be
+     * built, or that the core check of [RoutingInput.memberCheck] refuses.
      */
-    private fun rejectedMembers(chains: ChainBuilder, reads: ProfileProvider, ids: List<Long>): Map<Long, String> {
+    private fun rejectedMembers(chains: ChainBuilder, reads: ProfileProvider, paths: Map<Long, List<Long>>): Map<Long, String> {
         val rejected = LinkedHashMap<Long, String>()
         val valid = ArrayList<Pair<Long, Outbound>>()
-        // A bad global fragment setting is not the member's fault; the desktop's IsValid passes it and the start names it.
-        val fragmentError = OutboundChecks.fragmentSettingsError(buildContext)
-        for (id in ids) {
+        for ((id, hopIds) in paths) {
             val outbound = reads.get(id) ?: continue
-            val error = chains.candidateError(listOf(id))
-            if (error.isNotEmpty() && error != fragmentError) rejected[id] = error else valid.add(id to outbound)
+            val error = scanHops(hopIds.map { HopKind.of(reads.get(it)) }).problem?.text ?: chains.buildError(hopIds)
+            if (error.isNotEmpty() && error != chains.fragmentError) rejected[id] = error else valid.add(id to outbound)
         }
         val check = routing.memberCheck ?: return rejected
         if (valid.isNotEmpty()) rejected.putAll(check.rejected(valid, buildContext))
         return rejected
-    }
-
-    /**
-     * buildExitInFrontOfSelector (generate_outbounds.cpp): the group holds warp-bypass, so the exit is `proxy` dialing
-     * through it, built as a one-hop chain so it gets a hop's domain_resolver.
-     */
-    private fun buildExitInFrontOfSelector(chains: ChainBuilder, headsResolveViaDns: Boolean) {
-        chains.buildOutboundChain(
-            ChainRequest(
-                listOf(WarpHop.PROFILE_ID), Tags.MAIN_CHAIN_PREFIX, includeProxy = true,
-                tailDetour = Tags.WARP_BYPASS, tailResolvesViaDns = headsResolveViaDns,
-            ),
-        )
     }
 
     /**
@@ -1575,7 +1279,7 @@ class ConfigGenerator @JvmOverloads constructor(
         state.coreConfig["route"] = routeObj
     }
 
-    /** False for a tunnel to its own networks only, and for a direct outbound, to which the core refuses a detour. */
+    /** False for a tunnel to its own networks only, and for a direct outbound, which would only repeat the direct way. */
     private fun proxyReachesInternet(state: BuildState): Boolean {
         if (state.vpnGateTags.contains(Tags.PROXY)) return false
         val proxy = (state.outbounds.asSequence() + state.endpoints.asSequence())
@@ -1838,7 +1542,7 @@ class ConfigGenerator @JvmOverloads constructor(
         /** The core's transparent listener of Root mode without an interface (Throne core/mobile). */
         const val ROOT_TPROXY_TYPE = "root_tproxy"
 
-        private val SELECTOR_PREFIXES = listOf("ruleset:", "domain:", "suffix:", "keyword:", "regex:", "ip:")
+        private val SELECTOR_PREFIXES = listOf("ruleset:", "domain:", "suffix:", "keyword:", "regex:")
 
         /**
          * The JSON fields of the fork's RawRouteOptionsActionOptions (option/rule_action.go). network_type is a match
@@ -1852,47 +1556,6 @@ class ConfigGenerator @JvmOverloads constructor(
         /** IsValidDuration (generate.cpp): the sing-box duration grammar ([Validation.duration]), not negative, e.g. `1m30s`. */
         @JvmStatic
         fun isValidDuration(text: String): Boolean = Validation.duration(text, Validation.DurationRule(Empty.Required)).isEmpty()
-    }
-}
-
-/** ChainBuildMark (generate.cpp): what buildOutboundChain leaves behind, so a test batch can drop a profile whose chain failed halfway. */
-private class ChainBuildMark(private val state: BuildState) {
-    private val outbounds = state.outbounds.size
-    private val endpoints = state.endpoints.size
-    private val xrayOutbounds = state.xrayOutbounds.size
-    private val xrayIngressTags = state.xrayIngressTags.size
-    private val singIngressTags = state.singIngressTags.size
-    private val singToXrayBridges = state.singToXrayBridges.size
-    private val xrayToSingBridges = state.xrayToSingBridges.size
-    private val dnsTunnelDomains = state.dnsTunnelDomains.size
-    private val echResolvers = HashSet(state.echResolvers.keys)
-    private val vpnEndpointTags = HashMap(state.vpnEndpointTags)
-    private val vpnStrictTag = state.vpnStrictTag
-    private val vpnGateTags = state.vpnGateTags.size
-    private val xrayConfig = state.xrayConfig
-    private val isXrayNeeded = state.isXrayNeeded
-
-    private fun <T> truncate(list: MutableList<T>, size: Int) {
-        while (list.size > size) list.removeAt(list.size - 1)
-    }
-
-    fun rollback() {
-        state.outbounds.truncate(outbounds)
-        state.endpoints.truncate(endpoints)
-        state.xrayOutbounds.truncate(xrayOutbounds)
-        truncate(state.xrayIngressTags, xrayIngressTags)
-        truncate(state.singIngressTags, singIngressTags)
-        truncate(state.singToXrayBridges, singToXrayBridges)
-        truncate(state.xrayToSingBridges, xrayToSingBridges)
-        truncate(state.dnsTunnelDomains, dnsTunnelDomains)
-        state.echResolvers.keys.retainAll(echResolvers)
-        state.vpnEndpointTags.clear()
-        state.vpnEndpointTags.putAll(vpnEndpointTags)
-        state.vpnStrictTag = vpnStrictTag
-        truncate(state.vpnGateTags, vpnGateTags)
-        state.xrayConfig = xrayConfig
-        state.isXrayNeeded = isXrayNeeded
-        state.error = ""
     }
 }
 
@@ -1921,7 +1584,7 @@ private const val CHAIN_STEP_SYNTHETIC_ID_BASE = -2_000_000L
  * TestBuildOptions (generate.cpp): [chainPrefix] numbers the candidates `<prefix>-<n>` from 1 instead of
  * `proxy-<profile id>`; without [validate] a candidate is not checked first and a failed build fails the whole box.
  */
-private class TestBuildOptions(val chainPrefix: String? = null, val validate: Boolean = true) {
+private class TestBuildOptions(val chainPrefix: String? = null, val validate: Boolean = true, val ntp: Boolean = true) {
     companion object {
         val DEFAULT = TestBuildOptions()
     }

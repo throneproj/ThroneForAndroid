@@ -1,10 +1,8 @@
 package io.nekohasekai.sagernet.ui.iplist
 
 import android.annotation.SuppressLint
-import android.content.ContentResolver
 import android.net.Uri
 import android.os.Bundle
-import android.provider.OpenableColumns
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
@@ -32,8 +30,14 @@ import io.nekohasekai.sagernet.databinding.LayoutIpListItemBinding
 import io.nekohasekai.sagernet.ktx.FixedLinearLayoutManager
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.app
+import io.nekohasekai.sagernet.ktx.byteOrderMark
 import io.nekohasekai.sagernet.ktx.confirmAction
+import io.nekohasekai.sagernet.ktx.decodeText
+import io.nekohasekai.sagernet.ktx.displayName
+import io.nekohasekai.sagernet.ktx.openForWrite
+import io.nekohasekai.sagernet.ktx.readCapped
 import io.nekohasekai.sagernet.ktx.runOnIoDispatcher
+import io.nekohasekai.sagernet.ktx.startFilesForResult
 import io.nekohasekai.sagernet.scan.DefaultIpLists
 import io.nekohasekai.sagernet.scan.IpList
 import io.nekohasekai.sagernet.scan.IpListParse
@@ -43,6 +47,7 @@ import io.nekohasekai.sagernet.scan.IpScansRepo
 import io.nekohasekai.sagernet.ui.SaveDocument
 import io.nekohasekai.sagernet.ui.ThemedActivity
 import io.nekohasekai.sagernet.ui.scan.ScanClient
+import io.nekohasekai.sagernet.widget.RowOrder
 import io.nekohasekai.sagernet.widget.applyListInsets
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -51,10 +56,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.ByteArrayOutputStream
-import java.io.FileNotFoundException
-import java.io.OutputStream
-import java.nio.charset.Charset
 
 /**
  * dialog_ip_lists.cpp: the IP lists with their entry counts, sources and update state, reached from the routing
@@ -77,61 +78,14 @@ class IpListsActivity : ThemedActivity(R.layout.layout_ip_lists) {
         private const val STATE_DUPLICATE_TEXT = "duplicateText"
         private val UNSAFE_FILE_CHARS = Regex("[\\\\/:*?\"<>|]")
 
-        private fun displayName(resolver: ContentResolver, uri: Uri): String {
-            val name = try {
-                resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-                    if (cursor.moveToFirst()) cursor.getString(0) else null
-                }
-            } catch (e: Exception) {
-                null
-            }
-            return name?.takeIf { it.isNotBlank() } ?: uri.lastPathSegment.orEmpty().substringAfterLast('/')
-        }
-
-        /** QFileInfo::completeBaseName: up to the last '.'. */
-        private fun completeBaseName(fileName: String): String =
-            if (fileName.contains('.')) fileName.substring(0, fileName.lastIndexOf('.')) else fileName
+        private fun fileName(uri: Uri): String =
+            uri.displayName()?.takeIf { it.isNotBlank() } ?: uri.lastPathSegment.orEmpty().substringAfterLast('/')
 
         private fun uniqueName(base: String, taken: Set<String>): String {
             if (base !in taken) return base
             var n = 2
             while ("$base ($n)" in taken) n++
             return "$base ($n)"
-        }
-
-        /** Null past 50 MB; bounded, since a pipe reports no size and may never end. */
-        private fun readLimited(resolver: ContentResolver, uri: Uri): ByteArray? {
-            val stream = resolver.openInputStream(uri) ?: throw FileNotFoundException(uri.toString())
-            stream.use { input ->
-                val out = ByteArrayOutputStream()
-                val buffer = ByteArray(64 * 1024)
-                var total = 0L
-                while (true) {
-                    val n = input.read(buffer)
-                    if (n < 0) break
-                    total += n
-                    if (total > MAX_IMPORT_BYTES) return null
-                    out.write(buffer, 0, n)
-                }
-                return out.toByteArray()
-            }
-        }
-
-        /** ipListsUtf8Bytes: UTF-16 and UTF-32 text, told by its byte order mark, as UTF-8. */
-        private fun utf8Bytes(bytes: ByteArray): ByteArray {
-            fun at(i: Int) = if (i < bytes.size) bytes[i].toInt() and 0xFF else -1
-            val (charset, bom) = when {
-                at(0) == 0x00 && at(1) == 0x00 && at(2) == 0xFE && at(3) == 0xFF -> "UTF-32BE" to 4
-                at(0) == 0xFF && at(1) == 0xFE && at(2) == 0x00 && at(3) == 0x00 -> "UTF-32LE" to 4
-                at(0) == 0xFE && at(1) == 0xFF -> "UTF-16BE" to 2
-                at(0) == 0xFF && at(1) == 0xFE -> "UTF-16LE" to 2
-                else -> return bytes
-            }
-            return try {
-                String(bytes, bom, bytes.size - bom, Charset.forName(charset)).toByteArray(Charsets.UTF_8)
-            } catch (e: Exception) {
-                bytes
-            }
         }
     }
 
@@ -157,16 +111,15 @@ class IpListsActivity : ThemedActivity(R.layout.layout_ip_lists) {
         }
 
         private fun importFiles(uris: List<Uri>): ImportReport {
-            val resolver = app.contentResolver
             val taken = IpListsRepo.getAllIpLists().mapTo(HashSet()) { it.name }
             var created = 0
             var imported = 0L
             var lastId = -1L
             val problems = ArrayList<String>()
             for (uri in uris) {
-                val fileName = displayName(resolver, uri)
+                val fileName = fileName(uri)
                 val raw = try {
-                    readLimited(resolver, uri)
+                    app.contentResolver.openInputStream(uri)!!.use { it.readCapped(MAX_IMPORT_BYTES) }
                 } catch (e: Exception) {
                     Logs.w(e)
                     problems.add(app.getString(R.string.iplist_import_cannot_open, fileName))
@@ -176,7 +129,8 @@ class IpListsActivity : ThemedActivity(R.layout.layout_ip_lists) {
                     problems.add(app.getString(R.string.iplist_import_too_large, fileName))
                     continue
                 }
-                val outcome = IpListUpdater.parseImportBytes(utf8Bytes(raw))
+                val text = if (byteOrderMark(raw) == null) raw else decodeText(raw).toByteArray()
+                val outcome = IpListUpdater.parseImportBytes(text)
                 if (outcome.error.isNotEmpty()) {
                     problems.add("$fileName: ${outcome.error}")
                     continue
@@ -186,7 +140,7 @@ class IpListsActivity : ThemedActivity(R.layout.layout_ip_lists) {
                     continue
                 }
                 val list = IpList(
-                    name = uniqueName(completeBaseName(fileName).ifEmpty { fileName }, taken),
+                    name = uniqueName(fileName.substringBeforeLast('.').ifEmpty { fileName }, taken),
                     entries = outcome.entries,
                     entryCount = outcome.entries.size,
                     entriesLoaded = true,
@@ -216,7 +170,7 @@ class IpListsActivity : ThemedActivity(R.layout.layout_ip_lists) {
     private lateinit var empty: TextView
     private lateinit var importBar: LinearProgressIndicator
     private val adapter = ListsAdapter()
-    private val dragger = ItemTouchHelper(DragCallback())
+    private val dragger = ItemTouchHelper(adapter.order)
     private val reloads = Channel<Unit>(Channel.CONFLATED)
     private var pendingSelect = -1L
     private var exportId = -1L
@@ -354,7 +308,7 @@ class IpListsActivity : ThemedActivity(R.layout.layout_ip_lists) {
         when (item.itemId) {
             R.id.action_ip_list_new -> editor.launch(IpListEditActivity.newIntent(this))
             R.id.action_ip_list_from_text -> editor.launch(IpListEditActivity.newIntent(this, fromClipboard = true))
-            R.id.action_ip_list_from_file -> pickFiles.launch("*/*")
+            R.id.action_ip_list_from_file -> startFilesForResult(pickFiles, "*/*")
             R.id.action_ip_list_from_url -> editor.launch(IpListEditActivity.newIntent(this, url = true))
             R.id.action_ip_list_defaults -> addDefaults()
             else -> return super.onOptionsItemSelected(item)
@@ -442,17 +396,7 @@ class IpListsActivity : ThemedActivity(R.layout.layout_ip_lists) {
     private fun export(list: IpList) {
         exportId = list.id
         val fileName = list.name.replace(UNSAFE_FILE_CHARS, "_").ifBlank { "ip-list" }
-        exportFile.launch("$fileName.txt")
-    }
-
-    private fun openForWrite(uri: Uri): OutputStream {
-        // "t" truncates a file picked to be overwritten; not every provider takes it.
-        val truncating = try {
-            contentResolver.openOutputStream(uri, "wt")
-        } catch (e: Exception) {
-            null
-        }
-        return truncating ?: contentResolver.openOutputStream(uri) ?: throw FileNotFoundException(uri.toString())
+        startFilesForResult(exportFile, "$fileName.txt")
     }
 
     private fun exportTo(uri: Uri) {
@@ -464,14 +408,14 @@ class IpListsActivity : ThemedActivity(R.layout.layout_ip_lists) {
                     val entries = IpListsRepo.getEntries(id)
                     val text = StringBuilder(entries.size * 20)
                     for (entry in entries) text.append(IpListParse.formatEntry(entry)).append('\n')
-                    openForWrite(uri).use { it.write(text.toString().toByteArray(Charsets.UTF_8)) }
+                    uri.openForWrite().use { it.write(text.toString().toByteArray(Charsets.UTF_8)) }
                     entries.size
                 } catch (e: Exception) {
                     Logs.w(e)
                     -1
                 }
             }
-            val where = withContext(Dispatchers.IO) { displayName(contentResolver, uri) }
+            val where = withContext(Dispatchers.IO) { fileName(uri) }
             if (written < 0) {
                 message(getString(R.string.iplist_export_title), getString(R.string.iplist_export_failed, where))
             } else {
@@ -490,7 +434,7 @@ class IpListsActivity : ThemedActivity(R.layout.layout_ip_lists) {
         lifecycleScope.launch {
             // ScanManager::IsRunning: the engine's own view, as a stored Running may predate a :bg restart.
             val running = if (list.role == IpList.Role.ScanResult) {
-                ScanClient.activeRuns().filter { it.running && !it.finder }.mapTo(HashSet()) { it.scanId }
+                ScanClient.activeRuns().filter { it.running && !it.finder }.mapTo(HashSet()) { it.id }
             } else {
                 emptySet()
             }
@@ -540,8 +484,8 @@ class IpListsActivity : ThemedActivity(R.layout.layout_ip_lists) {
                 R.id.action_ip_list_refresh -> refresh(list)
                 R.id.action_ip_list_duplicate -> duplicate(list)
                 R.id.action_ip_list_export -> export(list)
-                R.id.action_move_up -> adapter.step(list.id, -1)
-                R.id.action_move_down -> adapter.step(list.id, 1)
+                R.id.action_move_up -> adapter.order.step(list.id, -1)
+                R.id.action_move_down -> adapter.order.step(list.id, 1)
                 R.id.action_ip_list_delete -> delete(list)
                 else -> return@setOnMenuItemClickListener false
             }
@@ -550,42 +494,16 @@ class IpListsActivity : ThemedActivity(R.layout.layout_ip_lists) {
         popup.show()
     }
 
-    private inner class DragCallback : ItemTouchHelper.SimpleCallback(ItemTouchHelper.UP or ItemTouchHelper.DOWN, 0) {
-
-        override fun isLongPressDragEnabled() = false
-
-        override fun onMove(
-            recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder, target: RecyclerView.ViewHolder,
-        ): Boolean {
-            val from = viewHolder.bindingAdapterPosition
-            val to = target.bindingAdapterPosition
-            if (from == RecyclerView.NO_POSITION || to == RecyclerView.NO_POSITION) return false
-            adapter.move(from, to)
-            return true
-        }
-
-        override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) {}
-
-        override fun onSelectedChanged(viewHolder: RecyclerView.ViewHolder?, actionState: Int) {
-            super.onSelectedChanged(viewHolder, actionState)
-            if (actionState == ItemTouchHelper.ACTION_STATE_DRAG) adapter.dragging = true
-        }
-
-        override fun clearView(recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder) {
-            super.clearView(recyclerView, viewHolder)
-            if (!adapter.dragging) return
-            adapter.dragging = false
-            adapter.commitMove()
-        }
-    }
-
     private inner class ListsAdapter : RecyclerView.Adapter<ListHolder>() {
         val lists = ArrayList<IpList>()
         var scanNames: Map<Long, String> = emptyMap()
             private set
-        var dragging = false
-        private var moved = false
-        private var reloadAfterDrag = false
+        val order = object : RowOrder<IpList>(
+            this, lists, { it.id }, { ids -> runOnIoDispatcher { IpListsRepo.updateIpListsOrder(ids) } },
+            { reloads.trySend(Unit) },
+        ) {
+            override fun isLongPressDragEnabled() = false
+        }
 
         init {
             setHasStableIds(true)
@@ -598,10 +516,7 @@ class IpListsActivity : ThemedActivity(R.layout.layout_ip_lists) {
         /** False while a drag holds the rows; the reload follows the drop. */
         @SuppressLint("NotifyDataSetChanged")
         fun submit(fresh: List<IpList>, names: Map<Long, String>): Boolean {
-            if (dragging) {
-                reloadAfterDrag = true
-                return false
-            }
+            if (!order.takesRows()) return false
             val sameRows = fresh.size == lists.size && fresh.indices.all { fresh[it].id == lists[it].id }
             lists.clear()
             lists.addAll(fresh)
@@ -613,34 +528,6 @@ class IpListsActivity : ThemedActivity(R.layout.layout_ip_lists) {
         fun notifyList(id: Long) {
             val index = lists.indexOfFirst { it.id == id }
             if (index >= 0) notifyItemChanged(index)
-        }
-
-        fun move(from: Int, to: Int) {
-            if (from !in lists.indices || to !in lists.indices) return
-            lists.add(to, lists.removeAt(from))
-            moved = true
-            notifyItemMoved(from, to)
-        }
-
-        /** UpdateIpListsOrder for the order a drag left. */
-        fun commitMove() {
-            if (moved) {
-                moved = false
-                val ids = lists.map { it.id }
-                runOnIoDispatcher { IpListsRepo.updateIpListsOrder(ids) }
-            }
-            if (reloadAfterDrag) {
-                reloadAfterDrag = false
-                reloads.trySend(Unit)
-            }
-        }
-
-        fun step(id: Long, delta: Int) {
-            val from = lists.indexOfFirst { it.id == id }
-            val to = from + delta
-            if (from < 0 || to !in lists.indices) return
-            move(from, to)
-            commitMove()
         }
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =

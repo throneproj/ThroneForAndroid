@@ -1,11 +1,12 @@
 package io.nekohasekai.sagernet.group
 
-import androidx.annotation.StringRes
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.SubscriptionOptions
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.outbound.Outbound
+import io.nekohasekai.sagernet.outbound.Protocol
+import io.nekohasekai.sagernet.outbound.Protocols
 import java.util.regex.Pattern
 import java.util.regex.PatternSyntaxException
 
@@ -17,37 +18,8 @@ internal object SubscriptionNameFilter {
 
     private const val FLAGS = Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE
 
-    /** FilterProtocol: [id] is what `type_exclude` stores, [types] the profile types it covers. */
-    class Protocol(val id: String, @StringRes val label: Int, val types: Set<String>)
-
-    /** FilterProtocols(), in the desktop's order. */
-    val PROTOCOLS: List<Protocol> = listOf(
-        Protocol("shadowsocks", R.string.action_shadowsocks, setOf("shadowsocks")),
-        Protocol("vmess", R.string.action_vmess, setOf("vmess")),
-        Protocol("vless", R.string.action_vless, setOf("vless", "xrayvless")),
-        Protocol("trojan", R.string.action_trojan, setOf("trojan")),
-        Protocol("hysteria", R.string.action_hysteria, setOf("hysteria")),
-        Protocol("tuic", R.string.action_tuic, setOf("tuic")),
-        Protocol("anytls", R.string.action_anytls, setOf("anytls")),
-        Protocol("shadowtls", R.string.action_shadowtls, setOf("shadowtls")),
-        Protocol("wireguard", R.string.action_wireguard, setOf("wireguard")),
-        Protocol("socks", R.string.action_socks, setOf("socks")),
-        Protocol("http", R.string.action_http, setOf("http")),
-        Protocol("ssh", R.string.action_ssh, setOf("ssh")),
-        Protocol("snell", R.string.action_snell, setOf("snell")),
-        Protocol("mieru", R.string.action_mieru, setOf("mieru")),
-        Protocol("naive", R.string.action_naive, setOf("naive")),
-        Protocol("trusttunnel", R.string.action_trusttunnel, setOf("trusttunnel")),
-        Protocol("masque", R.string.action_masque, setOf("masque")),
-        Protocol("masque-client", R.string.action_masque_client, setOf("masque-client")),
-        Protocol("dnstt", R.string.action_dnstt, setOf("dnstt")),
-        Protocol("masterdns", R.string.action_masterdns, setOf("masterdns")),
-        Protocol("openvpn", R.string.action_openvpn, setOf("openvpn")),
-        Protocol("openconnect", R.string.action_openconnect, setOf("openconnect")),
-        Protocol("ikev2", R.string.action_ikev2, setOf("ikev2")),
-        Protocol("sstp", R.string.action_sstp, setOf("sstp")),
-        Protocol("custom", R.string.custom_config, setOf("custom")),
-    )
+    /** FilterProtocols(), in the desktop's order; `type_exclude` stores their ids. */
+    val PROTOCOLS: List<Protocol> = Protocols.ALL.filter { it.filterRank > 0 }.sortedBy { it.filterRank }
 
     /** Why [pattern] does not compile; null when it is blank or valid. */
     fun error(pattern: String): String? {
@@ -73,12 +45,14 @@ internal object SubscriptionNameFilter {
 
         init {
             for (id in options.typeExclude) {
-                val protocol = PROTOCOLS.firstOrNull { it.id == id }
-                if (protocol == null) {
+                if (PROTOCOLS.none { it.id == id }) {
+                    // The desktop also lists types that never become a profile here.
+                    if (Protocols.ALL.any { it.id == id && it.create == null }) continue
                     Logs.w("$group: " + app.getString(R.string.subs_filter_unknown_type, id))
                     continue
                 }
-                types.addAll(protocol.types)
+                types.add(id)
+                Protocols.ALL.filter { it.filterAs == id }.mapTo(types) { it.id }
             }
             val badCodes = ArrayList<String>()
             countries = CountryRules.parse(options.countryFilter, badCodes)

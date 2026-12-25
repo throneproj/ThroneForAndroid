@@ -5,7 +5,6 @@ import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.outbound.types.Tuic
 import io.nekohasekai.sagernet.outbound.types.ccAlgorithms
-import io.nekohasekai.sagernet.ui.json.ProfileJson
 
 class TuicSettingsActivity : BindingSettingsActivity<Tuic>() {
 
@@ -17,7 +16,7 @@ class TuicSettingsActivity : BindingSettingsActivity<Tuic>() {
         pbm.text("server")
         pbm.int("serverPort")
         pbm.text("uuid")
-        pbm.text("password")
+        pbm.text("password", raw = true)
         pbm.text("congestion_control")
         pbm.text("udp_relay_mode")
         pbm.bool("udp_over_stream")
@@ -28,9 +27,7 @@ class TuicSettingsActivity : BindingSettingsActivity<Tuic>() {
         DialBlock.bindQuicOpener(pbm)
     }
 
-    override fun Tuic.init() {
-        pbm.writeToCacheAll(this)
-        DataStore.profileCacheStore.putString(KEY_RAW_JSON, ProfileJson.text(this))
+    override fun Tuic.writeUnboundToCache() {
         // edit_tuic.cpp: older builds saved translated item text ("BBR", "New Reno"); unknown values show the first item
         fun identifier(value: String, choices: List<String>): String {
             val text = value.trim().replace(' ', '_')
@@ -42,8 +39,8 @@ class TuicSettingsActivity : BindingSettingsActivity<Tuic>() {
 
     override fun PreferenceFragmentCompat.onPreferencesCreated() {
         portInput("serverPort")
-        passwordSummary("password")
-        TlsBlock.setup(this, mustTls = true)
+        passwordSummary("uuid", "password")
+        TlsBlock.setup(this, mustTls = true, without = TlsBlock.TCP_ROWS)
         QuicBlock.setup(this)
     }
 

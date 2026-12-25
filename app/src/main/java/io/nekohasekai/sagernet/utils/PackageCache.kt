@@ -62,11 +62,6 @@ object PackageCache {
     private val loaded = Mutex(true)
     private val registerd = AtomicBoolean(false)
 
-    val installedPackages: Map<String, PackageInfo> get() = snapshot().installedPackages
-    val installedApps: Map<String, ApplicationInfo> get() = snapshot().installedApps
-    val packageMap: Map<String, Int> get() = snapshot().packageMap
-    val uidMap: Map<Int, List<String>> get() = snapshot().uidMap
-
     /** The coalesced reload after package broadcasts; touched on the main thread only. */
     private var pendingReload: Job? = null
 
@@ -138,9 +133,6 @@ object PackageCache {
         // A failed first load must not hang or crash the core's owner lookups (Go callback threads).
         current ?: Snapshot(0, emptyMap(), emptyMap(), emptyMap(), emptyMap())
     }
-
-    operator fun get(uid: Int) = snapshot().uidMap[uid]
-    operator fun get(packageName: String) = snapshot().packageMap[packageName]
 
     fun awaitLoadSync() {
         if (current != null) return

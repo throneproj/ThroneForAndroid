@@ -2,9 +2,7 @@ package io.nekohasekai.sagernet.outbound.link
 
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.outbound.QtStrings
-import io.nekohasekai.sagernet.outbound.common.upgradeXrayFinalmask
 import io.nekohasekai.sagernet.outbound.json.JsonArray
-import io.nekohasekai.sagernet.outbound.json.JsonInput
 import io.nekohasekai.sagernet.outbound.json.JsonNull
 import io.nekohasekai.sagernet.outbound.json.JsonObject
 import io.nekohasekai.sagernet.validation.ParseDiag
@@ -43,24 +41,7 @@ private fun xrayLinkMaskEffect(type: String, udp: Boolean): XrayMaskEffect {
 fun reportXrayOnlyLinkKeys(query: LinkQuery, layer: XrayOnlyLinkLayer, handled: Collection<String> = emptyList()): XrayOnlyLinkResult {
     var usable = true
     val key = if (query.has("fm")) "fm" else "finalmask"
-    var finalmask = JsonObject()
-    if (query.has(key)) {
-        // Mask values are mostly base64 and hex, where a bare '+' is more likely literal than a space.
-        val readings = query.valueDecodings(key, false)
-        var parsed = JsonInput.parse(readings.first())
-        for (reading in readings.drop(1)) {
-            if (parsed.value != null) break
-            parsed = JsonInput.parse(reading)
-        }
-        when (val value = parsed.value) {
-            null -> ParseDiag.warn(key, vtr(R.string.validation_xray_finalmask_json, JsonInput.errorString(parsed.error)))
-            is JsonObject -> {
-                finalmask = value
-                upgradeXrayFinalmask(finalmask)
-            }
-            else -> ParseDiag.warn(key, vtr(R.string.validation_xray_finalmask_object))
-        }
-    }
+    val finalmask = readLinkFinalmask(query)
 
     // Xray leaves the other layer's masks unused on this traffic, so they are not reported.
     val udp = layer != XrayOnlyLinkLayer.Tcp

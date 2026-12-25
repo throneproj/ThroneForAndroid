@@ -21,9 +21,6 @@ enum class TestBy(val value: Int) {
 enum class TestShowItems(val value: Int) {
     ALL(0), NONE(1), IP_ONLY(2), SPEED_ONLY(3);
 
-    val showSpeed: Boolean get() = this == ALL || this == SPEED_ONLY
-    val showIp: Boolean get() = this == ALL || this == IP_ONLY
-
     companion object {
         @JvmStatic
         fun of(value: Int): TestShowItems = entries.firstOrNull { it.value == value } ?: ALL

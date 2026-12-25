@@ -2,7 +2,6 @@ package io.nekohasekai.sagernet.ui.profile
 
 import android.text.InputType
 import androidx.preference.EditTextPreference
-import androidx.preference.ListPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceDataStore
 import androidx.preference.PreferenceFragmentCompat
@@ -35,22 +34,22 @@ class DnsttSettingsActivity : BindingSettingsActivity<Dnstt>() {
         pbm.text("domain")
         pbm.text("public_key")
         pbm.text("record_type")
-        pbm.int("client_id_size")
-        pbm.int("max_qname_len")
+        pbm.int("client_id_size", blankZero = true)
+        pbm.int("max_qname_len", blankZero = true)
         pbm.text("resolvers.lines")
         pbm.text("resolver_strategy")
         pbm.bool("tcp_fallback")
         pbm.text("backend")
         pbm.text("socks_username")
-        pbm.text("socks_password")
+        pbm.text("socks_password", raw = true)
         pbm.bool("socks_udp_over_tcp")
         pbm.text("ss_method")
-        pbm.text("ss_password")
+        pbm.text("ss_password", raw = true)
         pbm.bool("ss_udp_over_tcp")
         pbm.text("ssh_user")
-        pbm.text("ssh_password")
-        pbm.text("ssh_private_key")
-        pbm.text("ssh_private_key_passphrase")
+        pbm.text("ssh_password", raw = true)
+        pbm.text("ssh_private_key", raw = true)
+        pbm.text("ssh_private_key_passphrase", raw = true)
         pbm.text("ssh_host_key")
         pbm.text("ssh_host_key_algorithms")
         pbm.text("ssh_client_version")
@@ -69,7 +68,6 @@ class DnsttSettingsActivity : BindingSettingsActivity<Dnstt>() {
     /** The mode menu's value: [MODE_CLASSIC], [MODE_VAYDNS] or [MODE_COMPAT]; set before the menu persists it. */
     private var selectedMode = MODE_CLASSIC
     private var payloadRow: Preference? = null
-    private var defaultRows: List<Preference> = emptyList()
     private val resolverList = ResolverListRow(KEY_RESOLVER_LIST, ResolverFlavor.Dnstt)
 
     private fun native() = selectedMode == MODE_VAYDNS
@@ -79,9 +77,6 @@ class DnsttSettingsActivity : BindingSettingsActivity<Dnstt>() {
         resolverList.write(resolvers.ipListId)
         store.putString(KEY_MODE, if (mode != "vaydns") MODE_CLASSIC else if (dnstt_compat) MODE_COMPAT else MODE_VAYDNS)
         store.putString(KEY_RPS, if (rps > 0) dnsTunnelNumberText(rps) else "")
-        for (key in arrayOf("client_id_size", "max_qname_len")) {
-            if ((store.getString(key)?.toIntOrNull() ?: 0) <= 0) store.putString(key, "")
-        }
     }
 
     // edit_dnstt.cpp onEnd: the rows a mode hides are cleared, and a rate that is not a positive number is none.
@@ -96,15 +91,6 @@ class DnsttSettingsActivity : BindingSettingsActivity<Dnstt>() {
             client_id_size = 0
         }
         if (mode != "vaydns") max_qname_len = 0
-        domain = domain.trim()
-        public_key = public_key.trim()
-        idle_timeout = idle_timeout.trim()
-        keepalive_interval = keepalive_interval.trim()
-        handshake_timeout = handshake_timeout.trim()
-        socks_username = socks_username.trim()
-        ss_method = ss_method.trim()
-        ssh_user = ssh_user.trim()
-        ssh_client_version = ssh_client_version.trim()
         // QString::toDouble: the row shows QString::number, which writes small and large rates with an exponent.
         val text = store.getString(KEY_RPS).orEmpty().trim().removeSuffix(".")
         val rate = if (RPS_TEXT.matches(text)) text.toDoubleOrNull() else null
@@ -120,21 +106,12 @@ class DnsttSettingsActivity : BindingSettingsActivity<Dnstt>() {
         }
         passwordSummary("socks_password", "ss_password", "ssh_password", "ssh_private_key_passphrase")
         multilineInput("resolvers.lines", "ssh_private_key", "ssh_host_key", "ssh_host_key_algorithms")
-        for (key in arrayOf("record_type", "resolver_strategy", "backend", "ss_method")) {
-            findPreference<ListPreference>(key)?.keepUnlistedValue()
-        }
         resolverList.attach(this) { form?.refresh() }
         ScannerUi.bindFindResolvers(this@DnsttSettingsActivity, this)
 
-        // The desktop placeholders: the core's defaults for the mode.
-        defaultRows = listOfNotNull(
-            defaultSummary("client_id_size") { "2" },
-            defaultSummary("max_qname_len") { if (native()) "101" else "253" },
-            defaultSummary("idle_timeout") { if (native()) "10s" else "2m" },
-            defaultSummary("keepalive_interval") { if (native()) "2s" else "10s" },
-            defaultSummary("handshake_timeout") { "15s" },
-            defaultSummary(KEY_RPS) { null },
-        )
+        presetTextSummary("client_id_size", "", "2")
+        presetTextSummary("handshake_timeout", "", "15s")
+        presetTextSummary(KEY_RPS, "")
         payloadRow = findPreference("payload")
 
         onMenu(KEY_MODE) { selected ->
@@ -142,7 +119,10 @@ class DnsttSettingsActivity : BindingSettingsActivity<Dnstt>() {
             resolverList.flavor = if (selectedMode == MODE_CLASSIC) ResolverFlavor.Dnstt else ResolverFlavor.VayDns
             setVisible(native(), "record_type", "client_id_size")
             setVisible(selectedMode != MODE_CLASSIC, "max_qname_len")
-            for (row in defaultRows) row.refreshSummary()
+            // The desktop placeholders: the core's defaults for the mode.
+            presetTextSummary("max_qname_len", "", if (native()) "101" else "253")
+            presetTextSummary("idle_timeout", "", if (native()) "10s" else "2m")
+            presetTextSummary("keepalive_interval", "", if (native()) "2s" else "10s")
             updatePayload()
         }
         onMenu("backend") { backend ->
@@ -150,19 +130,6 @@ class DnsttSettingsActivity : BindingSettingsActivity<Dnstt>() {
             setVisible(backend == "shadowsocks", *shadowsocksRows)
             setVisible(backend == "ssh", *sshRows)
         }
-    }
-
-    /** Empty text shows the core's default, which [value] gives for the current mode (null: no number to show). */
-    private fun PreferenceFragmentCompat.defaultSummary(key: String, value: () -> String?): Preference? {
-        val row = findPreference<EditTextPreference>(key) ?: return null
-        row.summaryProvider = Preference.SummaryProvider<EditTextPreference> { pref ->
-            pref.text.orEmpty().trim().ifEmpty {
-                val shown = value()
-                if (shown == null) pref.context.getString(R.string.setting_default)
-                else pref.context.getString(R.string.setting_default_value, shown)
-            }
-        }
-        return row
     }
 
     // edit_dnstt.cpp updatePayload: the bytes each query carries, shown once the domain is usable.

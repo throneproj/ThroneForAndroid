@@ -534,17 +534,6 @@ object IpListsRepo {
         }
     }
 
-    /** ClearEntries: readers see the list empty at once; the rows go chunk by chunk. */
-    fun clearEntries(id: Long) {
-        if (id < 0) return
-        guard("clearEntries", Unit) {
-            claim(id) {
-                val fresh = bump(id, requireDetached = false)
-                if (fresh >= 0) purgeOther(id, fresh, above = false)
-            }
-        }
-    }
-
     /** DetachIpList: hides the list and unlinks it from its scan in one write, so nothing adopts it during a slow delete. */
     fun detachIpList(id: Long) {
         if (id < 0) return

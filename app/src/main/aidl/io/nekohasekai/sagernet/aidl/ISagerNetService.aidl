@@ -2,6 +2,8 @@ package io.nekohasekai.sagernet.aidl;
 
 import io.nekohasekai.sagernet.aidl.ISagerNetServiceCallback;
 import io.nekohasekai.sagernet.aidl.LiveStatsBatch;
+import io.nekohasekai.sagernet.bg.VpnAuthState;
+import io.nekohasekai.sagernet.bg.autoselector.AutoSelectorStatus;
 
 interface ISagerNetService {
   int getState();
@@ -19,10 +21,10 @@ interface ISagerNetService {
   // Refreshes the running instance's remote rule-sets; blocks up to about 60 s. Returns {"updated":n,"error":"text"}.
   String updateRuleSets();
 
-  // The running auto-selector (bg.autoselector.AutoSelectorStatus as JSON; the member table only withMembers, which
-  // cbAutoSelectorUpdate never carries); re-probe every running member; pin a member profile (-1 = automatic). Both
-  // actions return at once and report through cbAutoSelectorUpdate.
-  String autoSelectorStatus(boolean withMembers);
+  // The running auto-selector (the member table only withMembers, which cbAutoSelectorUpdate never carries); re-probe
+  // every running member; pin a member profile (-1 = automatic). Both actions return at once and report through
+  // cbAutoSelectorUpdate.
+  AutoSelectorStatus autoSelectorStatus(boolean withMembers);
   void autoSelectorRecheck();
   void autoSelectorSelect(long memberProfileId);
 
@@ -30,9 +32,9 @@ interface ISagerNetService {
   LiveStatsBatch liveStats(long session, long afterSerial);
 
   // OpenVPN/OpenConnect sign-in of the running instance (bg.VpnAuthRuntime): its pending challenges and refused
-  // sign-ins as bg.VpnAuthState JSON, also pushed through cbVpnAuthUpdate. Submit and cancel return "" or the core's
-  // error; answerJson is {"username","password","secret","form_values":{submission_key: value}} and is never logged.
-  String vpnAuthState();
+  // sign-ins, also pushed through cbVpnAuthUpdate. Submit and cancel return "" or the core's error; answerJson is
+  // {"username","password","secret","form_values":{submission_key: value}} and is never logged.
+  VpnAuthState vpnAuthState();
   String submitVpnChallenge(String tag, String id, String answerJson);
   String cancelVpnChallenge(String tag, String id);
 }

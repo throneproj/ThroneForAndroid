@@ -24,6 +24,14 @@ object Hosts {
     @JvmStatic
     fun toAce(host: String): String = normalizeName(host) ?: ""
 
+    /** QUrl::host() (PrettyDecoded) of a FullyEncoded [host]: ACE labels in Unicode, an IPv6 zone unescaped. */
+    fun toUnicode(host: String): String {
+        if (!host.contains("xn--")) return host.replace("%25", "%")
+        val info = IDNA.Info()
+        val name = UTS46.nameToUnicode(host, StringBuilder(), info).toString()
+        return if (info.hasErrors()) host else name
+    }
+
     /**
      * The host QUrl stores for [raw]: null when QUrl rejects it. [percentDecode] is true for a parsed authority
      * (TolerantMode decodes escapes first) and false for QUrl::setHost(), where '%' is literal and thus invalid.
@@ -79,9 +87,12 @@ object Hosts {
     @JvmStatic
     fun displayAddress(server: String, port: Int): String {
         if (server.isEmpty() && port == 0) return ""
-        val host = if (isIpv6Address(server)) "[" + server.replace("[", "").replace("]", "") + "]" else server
-        return "$host:$port"
+        return wrapIpv6(server) + ":" + port
     }
+
+    /** WrapIPV6Host (Utils.hpp): an IPv6 address in brackets, any other host as it is. */
+    fun wrapIpv6(host: String): String =
+        if (isIpv6Address(host)) "[" + host.replace("[", "").replace("]", "") + "]" else host
 
     /**
      * IsPrivateHost (utils.cpp:109-141): Xray's own private list (common/geodata/consts.go): loopback, LAN, CGNAT

@@ -67,8 +67,8 @@ internal fun SupportSQLiteProgram.bindValue(index: Int, v: Any?) = when (v) {
 
 internal fun quoted(columns: List<String>): String = columns.joinToString(",") { "`$it`" }
 
-internal fun insertSql(table: String, columns: List<String>, verb: String = "INSERT"): String =
-    "$verb INTO `$table` (${quoted(columns)}) VALUES (${columns.joinToString(",") { "?" }})"
+internal fun insertSql(table: String, columns: List<String>): String =
+    "INSERT INTO `$table` (${quoted(columns)}) VALUES (${columns.joinToString(",") { "?" }})"
 
 internal fun SupportSQLiteDatabase.tableColumns(table: String): List<SqlColumn> =
     query("PRAGMA table_info(`$table`)").use { c -> c.columns() }

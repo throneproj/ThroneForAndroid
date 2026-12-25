@@ -37,22 +37,6 @@ object CommonChecks {
         return if (list.size % 2 != 0) emptyList() else list
     }
 
-    /** The editors' header text: Name=value pairs separated by spaces, values optionally quoted. */
-    @JvmStatic
-    fun headerPairs(text: String): String {
-        val t = QtStrings.trimmed(text)
-        if (t.isEmpty()) return ""
-        if (t.contains('|')) return vtr(R.string.validation_header_pipe)
-        val pairs = parseHeaderPairs(t)
-        var ok = t.count { it == '"' } % 2 == 0 && pairs.isNotEmpty()
-        var i = 0
-        while (ok && i < pairs.size) {
-            ok = QtStrings.trimmed(pairs[i]).isNotEmpty()
-            i += 2
-        }
-        return if (ok) "" else vtr(R.string.validation_header_pairs)
-    }
-
     /** An HTTP Host header: host[:port], comma separated when [allowList]. */
     @JvmStatic
     fun hostHeader(text: String, allowList: Boolean): String {

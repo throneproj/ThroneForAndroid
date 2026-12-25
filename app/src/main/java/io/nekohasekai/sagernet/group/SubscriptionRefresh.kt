@@ -23,10 +23,8 @@ import io.nekohasekai.sagernet.outbound.Outbound
 import io.nekohasekai.sagernet.outbound.`import`.ImportReport
 import io.nekohasekai.sagernet.outbound.`import`.ProfileImport
 import io.nekohasekai.sagernet.outbound.`import`.ReportAction
-import io.nekohasekai.sagernet.validation.vplural
 import io.nekohasekai.sagernet.validation.vtr
 import kotlinx.coroutines.delay
-import java.util.concurrent.Callable
 
 /** GroupUpdater::refresh, importDocuments and afterUrlTest (GroupUpdater.cpp:465-683) over the Room data layer. */
 internal object SubscriptionRefresh {
@@ -40,9 +38,6 @@ internal object SubscriptionRefresh {
     private const val RECONNECT_WAIT_MS = 15_000L
 
     private val BOM = Char(0xFEFF)
-
-    /** [reported]: the import box went out, so the caller's own count line is skipped (MwArg::Quiet). */
-    class ImportResult(@JvmField val gid: Long, @JvmField val count: Int, @JvmField val reported: Boolean = false)
 
     /**
      * GroupUpdater::Surface: where an update's problems go: the log only (automatic), the diff popup (manual
@@ -60,6 +55,10 @@ internal object SubscriptionRefresh {
         return sb.toString()
     }
 
+    /** keptNotice (GroupUpdater.cpp). */
+    fun keptNotice(kept: List<ProxyEntity>): String = if (kept.isEmpty()) "" else
+        "\n" + str(R.string.subs_still_in_use, notice(kept.map { it.outbound.displayTypeAndName() }, "[=]", "kept"))
+
     /** reportTitle (GroupUpdater.cpp). */
     private fun reportTitle(surface: Surface, groupName: String): String =
         if (surface == Surface.Report) vtr(R.string.validation_import_title_new, groupName) else vtr(R.string.validation_import_title_update, groupName)
@@ -72,12 +71,12 @@ internal object SubscriptionRefresh {
      * report goes to the log, and with [Surface.Diff] / [Surface.Report] to a popup.
      */
     suspend fun refresh(gid: Long, surface: Surface, notifyErrors: Boolean) {
-        val group = GroupRepo.get(gid) ?: return
-        if (group.archive) return
+        val requested = GroupRepo.get(gid)?.takeUnless { it.archive } ?: return
+        val url = requested.url.trim()
+        val (info, result, routing) = fetchAndParse(requested, url, surface, notifyErrors) ?: return
+        // The group's options may have been edited during the download.
+        val group = GroupRepo.get(gid)?.takeUnless { it.archive } ?: return
         val options = group.subOptions
-        val url = group.url.trim()
-
-        val (info, result, routing) = fetchAndParse(group, url, surface, notifyErrors) ?: return
         val parsed = result.outbounds
         // A filtered-out profile never reaches the database; an old one that no longer passes goes stale below.
         val filter = SubscriptionNameFilter.Filter(options, group.name)
@@ -101,7 +100,7 @@ internal object SubscriptionRefresh {
             if (info.valid) saveMetadata(group, info)
             val message = str(R.string.subs_filtered_all_aborted, group.name, parsed.size)
             Logs.w(message)
-            if (surface != Surface.Log) SubscriptionQueue.report(gid, reportTitle(surface, group.name), message, true)
+            if (surface != Surface.Log) SubscriptionQueue.report(gid, reportTitle(surface, group.name), message)
             else if (notifyErrors) SubscriptionQueue.error(gid, message)
             return
         }
@@ -112,15 +111,23 @@ internal object SubscriptionRefresh {
         val removed = ArrayList<Long>()
         // Ids a running auto selector can no longer trust: deleted, or same id with new settings.
         val disturbed = ArrayList<Long>()
-        val snapshot = loadSnapshot(gid, options, filter, disturbed, removed) ?: return
+        val selected = DataStore.selectedProxy
+        val snapshot = loadSnapshot(gid, options, filter) ?: return
         val sticky = snapshot.sticky
         val stickyIds = snapshot.stickyIds
         val old = snapshot.old
         val working = snapshot.working
         val cleared = snapshot.cleared
-        var stoppedRunning = snapshot.stopped
-        val clearedHops = ArrayList(snapshot.clearedHops)
+        var stoppedRunning: ProxyEntity? = null
         var dbFailed = false
+        fun track(deletion: ProfileManager.DeleteOutcome) {
+            disturbed.addAll(deletion.deleted)
+            removed.addAll(deletion.deleted)
+            deletion.stopped?.let { stoppedRunning = it }
+            if (!deletion.ok) dbFailed = true
+        }
+        track(snapshot.deletion)
+        val clearedHops = ArrayList(snapshot.deletion.clearedHops)
         val index = ContentIndex(old)
         val sink = ImportSink(gid, if (cleared) null else index)
 
@@ -131,7 +138,7 @@ internal object SubscriptionRefresh {
         val updatedRunning = running.takeIf { it > 0L && it in sink.updatedByName }
         Logs.i(">>>>>>>> " + str(R.string.subs_process_complete))
         val report = result.report()
-        report.setImported(sink.stored())
+        report.setImported(sink.entries.size)
 
         var changeText: String
         if (cleared) {
@@ -153,13 +160,8 @@ internal object SubscriptionRefresh {
             for ((position, id) in sticky) order.add(minOf(position, order.size), id)
 
             val outcome = ProfileManager.batchDeleteProfiles(stale)
-            if (!outcome.ok) {
-                dbError(gid)
-                dbFailed = true
-            }
-            disturbed.addAll(outcome.deleted)
-            removed.addAll(outcome.deleted)
-            outcome.stopped?.let { stoppedRunning = it }
+            if (!outcome.ok) dbError(gid)
+            track(outcome)
             clearedHops.addAll(outcome.clearedHops)
 
             // Survivors of the deletion (the running profile, working ones) return to their previous position.
@@ -174,10 +176,6 @@ internal object SubscriptionRefresh {
             val keptIds = outcome.kept.filter(::restore)
             val workingIds = keptWorking.filter(::restore)
             val survivors = ProfileManager.getProfiles(keptIds + workingIds).associateBy { it.id }
-            val noticeKept = StringBuilder()
-            for (id in keptIds) {
-                survivors[id]?.let { noticeKept.append("[=] ").append(it.outbound.displayTypeAndName()).append('\n') }
-            }
             val workingNames = workingIds.mapNotNull { survivors[it]?.outbound?.displayTypeAndName() }
             ProfileManager.setOrder(gid, order)
 
@@ -193,7 +191,7 @@ internal object SubscriptionRefresh {
                 plan.updates.size, notice(plan.updated, "[~]", "updated"),
                 deletedNames.size, notice(deletedNames, "[-]", "deleted"),
             )
-            if (noticeKept.isNotEmpty()) changeText += "\n" + str(R.string.subs_still_in_use, noticeKept.toString())
+            changeText += keptNotice(keptIds.mapNotNull { survivors[it] })
             if (workingNames.isNotEmpty()) {
                 changeText += "\n" + str(R.string.subs_working_kept, notice(workingNames, "[=]", "kept"))
             }
@@ -209,10 +207,7 @@ internal object SubscriptionRefresh {
             ProfileManager.members(gid).filter { it.id !in stickyIds }
         }
         changeText += filtered.report
-        disturbed.addAll(filtered.deleted)
-        removed.addAll(filtered.deleted)
-        filtered.stopped?.let { stoppedRunning = it }
-        if (!filtered.ok) dbFailed = true
+        track(filtered.deletion)
 
         // Country rules judge by an IP test: members with a known country are settled here, the rest once tested.
         // The tester always exists in :bg, so this pass is never final.
@@ -221,13 +216,10 @@ internal object SubscriptionRefresh {
             val countries = SubscriptionFilters.applyCountryRules(gid, filter.countries, verdicts, final = false)
             changeText += countries.report
             untested = countries.untested
-            disturbed.addAll(countries.deleted)
-            removed.addAll(countries.deleted)
-            countries.stopped?.let { stoppedRunning = it }
-            if (!countries.ok) dbFailed = true
+            track(countries.deletion)
         }
 
-        SubscriptionRouteRebind.rebind(gid, removed, snapshot.routeNames)
+        SubscriptionRouteRebind.rebind(gid, removed, snapshot.routeNames, selected)
         // The subscription's order replaced the list and the arrangement above; a kept sort places the rows again.
         if (disturbed.isNotEmpty() || ProfileManager.memberIds(gid) != snapshot.membersBefore) GroupSort.resortLater(gid)
         // Stamped only once the update went through, so an interrupted one is retried instead of counting as fresh.
@@ -238,13 +230,13 @@ internal object SubscriptionRefresh {
 
         Logs.i("<<<<<<<< " + str(R.string.subs_change_of_log, group.name) + "\n" + changeText)
         if (report.hasProblems()) logImportReport(report)
-        val diffPopup = surface == Surface.Diff && DataStore.subShowChangePopup
-        var diffBody = changeText.trim().ifEmpty { str(R.string.subs_nothing) }
-        if (diffPopup && report.hasProblems()) diffBody += "\n\n" + vtr(R.string.validation_import_problems) + "\n" + report.text()
-        SubscriptionQueue.report(gid, str(R.string.subs_change_of, group.name), diffBody, diffPopup)
-        if (!diffPopup && surface != Surface.Log && report.hasProblems()) {
+        if (surface == Surface.Diff && DataStore.subShowChangePopup) {
+            var diff = changeText.trim().ifEmpty { str(R.string.subs_nothing) }
+            if (report.hasProblems()) diff += "\n\n" + vtr(R.string.validation_import_problems) + "\n" + report.text()
+            SubscriptionQueue.report(gid, str(R.string.subs_change_of, group.name), diff)
+        } else if (surface != Surface.Log && report.hasProblems()) {
             report.offerLinkedSubscriptions()
-            SubscriptionQueue.report(gid, reportTitle(surface, group.name), report.text(), true, report.actions)
+            SubscriptionQueue.report(gid, reportTitle(surface, group.name), report.text(), report.actions)
         }
         val stopped = stoppedRunning
         if (stopped != null) reconnectSuccessor(gid, stopped) else updatedRunning?.let(::reconnectUpdated)
@@ -281,9 +273,10 @@ internal object SubscriptionRefresh {
         // A new subscription still named after its host takes the server's file name (Remnawave: the user name).
         if (fetched.error == null && surface == Surface.Report && fetched.fileName.isNotEmpty()) {
             val host = runCatching { Uri.parse(url).host }.getOrNull().orEmpty()
-            if (group.name == host && renameGroup(gid, host, fetched.fileName)) {
-                group.name = fetched.fileName
-                GroupRepo.postUpdate(gid)
+            // The user may have renamed it meanwhile.
+            if (group.name == host) GroupRepo.edit(gid) { if (it.name == host) it.name = fetched.fileName }?.let {
+                group.name = it.name
+                GroupRepo.postUpdate(it)
             }
         }
         if (fetched.hwid.refused()) {
@@ -296,7 +289,7 @@ internal object SubscriptionRefresh {
                 val report = ImportReport()
                 report.addFatal(vtr(R.string.validation_import_fetch_failed, fetched.error))
                 report.addFatal(vtr(R.string.validation_import_first_download_failed, group.name))
-                SubscriptionQueue.report(gid, reportTitle(surface, group.name), report.summary(), true)
+                SubscriptionQueue.report(gid, reportTitle(surface, group.name), report.summary())
             } else if (notifyErrors) {
                 SubscriptionQueue.error(gid, fetched.error)
             }
@@ -323,7 +316,7 @@ internal object SubscriptionRefresh {
             probe.addFatal(message)
             Logs.w("${group.name}: " + probe.text())
             probe.offerLinkedSubscriptions()
-            if (surface != Surface.Log) SubscriptionQueue.report(gid, reportTitle(surface, group.name), probe.text(), true, probe.actions)
+            if (surface != Surface.Log) SubscriptionQueue.report(gid, reportTitle(surface, group.name), probe.text(), probe.actions)
             else if (notifyErrors) SubscriptionQueue.error(gid, message)
             return null
         }
@@ -356,10 +349,14 @@ internal object SubscriptionRefresh {
      */
     private fun reconnectUpdated(id: Long) {
         val profile = ProfileManager.getProfile(id) ?: return
-        if (ProfileManager.runningProfileId() != id || !ProfileManager.runningUses(id)) return
+        if (id != ProfileManager.runningProfileId()) return
         val display = profile.outbound.displayTypeAndName()
         if (!DataStore.allowStoppingActiveProfile) {
             Logs.i(str(R.string.subs_running_updated_later, display))
+            return
+        }
+        if (!ProfileManager.staysRunning(id)) {
+            DataStore.baseService?.data?.proxy?.takeIf { it.profile.id == id }?.outdated = true
             return
         }
         Logs.i(str(R.string.subs_running_updated_reconnect, display))
@@ -369,7 +366,7 @@ internal object SubscriptionRefresh {
 
     /**
      * EngineHost's subscriptionReplacedRunning: the delete only asked the service to stop, so this waits for Stopped
-     * before starting the successor. Whatever the user started meanwhile wins.
+     * before starting the successor. Whatever the user started or picked meanwhile wins.
      */
     private suspend fun startWhenStopped(stoppedId: Long, successor: Long) {
         val deadline = SystemClock.elapsedRealtime() + RECONNECT_WAIT_MS
@@ -377,7 +374,7 @@ internal object SubscriptionRefresh {
             val state = DataStore.serviceState
             if (state == BaseService.State.Stopped) {
                 NetworkActions.replaceProfile(stoppedId, successor)
-                DataStore.selectedProxy = successor
+                if (ProfileManager.getProfile(DataStore.selectedProxy) == null) DataStore.selectedProxy = successor
                 try {
                     SagerNet.startService(NetworkActions.Start.RESTART)
                 } catch (e: Exception) {
@@ -399,8 +396,7 @@ internal object SubscriptionRefresh {
         @JvmField val old: ArrayList<OldEntry>,
         @JvmField val working: HashSet<Long>,
         @JvmField val cleared: Boolean,
-        @JvmField val stopped: ProxyEntity?,
-        @JvmField val clearedHops: List<GroupRepo.HopReference>,
+        @JvmField val deletion: ProfileManager.DeleteOutcome,
     )
 
     /**
@@ -411,8 +407,6 @@ internal object SubscriptionRefresh {
         gid: Long,
         options: SubscriptionOptions,
         filter: SubscriptionNameFilter.Filter,
-        disturbed: MutableList<Long>,
-        removed: MutableList<Long>,
     ): Snapshot? {
         // A stall depends on the user's network, so it costs no server. The filters win over keep_working.
         fun keptWorking(profile: ProxyEntity): Boolean = options.keepWorking &&
@@ -429,22 +423,17 @@ internal object SubscriptionRefresh {
 
         val routeNames = SubscriptionRouteRebind.referencedNames(members)
         var cleared = false
-        var stopped: ProxyEntity? = null
-        var clearedHops: List<GroupRepo.HopReference> = emptyList()
+        var deletion = SubscriptionFilters.NOTHING
         if (DataStore.subClear) {
             Logs.i(str(R.string.subs_clearing))
             val doomed = members.filter { !keptWorking(it) }
-            val outcome = ProfileManager.batchDeleteProfiles(doomed.map { it.id })
-            if (!outcome.ok) {
+            deletion = ProfileManager.batchDeleteProfiles(doomed.map { it.id })
+            if (!deletion.ok) {
                 val message = str(R.string.subs_db_error_retry)
                 Logs.e(message)
                 SubscriptionQueue.error(gid, message)
                 return null
             }
-            disturbed.addAll(outcome.deleted)
-            removed.addAll(outcome.deleted)
-            stopped = outcome.stopped
-            clearedHops = outcome.clearedHops
             // A survivor still belongs to the subscription: fall through to the diff. A row gone meanwhile is none.
             val alive = ProfileManager.memberIds(gid).toHashSet()
             members = members.filter { it.id in alive }
@@ -464,58 +453,49 @@ internal object SubscriptionRefresh {
                 if (keptWorking(profile)) working.add(profile.id)
             }
         }
-        return Snapshot(sticky, stickyIds, membersBefore, routeNames, old, working, cleared, stopped, clearedHops)
+        return Snapshot(sticky, stickyIds, membersBefore, routeNames, old, working, cleared, deletion)
     }
 
     /**
-     * importDocuments (GroupUpdater.cpp): a plain import into [gid] (<= 0: the current group). With problems the
-     * import box goes out as a popup report; [emptyReason] replaces the generic "nothing found" when nothing is stored.
-     * [fileNames]: each document's file base name, see [ProfileImport.parse].
+     * importDocuments (GroupUpdater.cpp): a plain import into [gid]. Returns {title, text, actions}: the import box
+     * with problems, else an untitled status line. [downloaded] is false for text the user pasted or opened.
+     * [emptyReason] replaces the generic "nothing found" when nothing is stored. [fileNames]: each document's file base
+     * name, see [ProfileImport.parse].
      */
     suspend fun importDocuments(
         gid: Long,
         documents: List<String>,
+        downloaded: Boolean,
         emptyReason: String = "",
         fileNames: List<String> = emptyList(),
-    ): ImportResult {
-        val target = if (gid > 0) gid else GroupRepo.currentId()
-        val sink = ImportSink(target, null)
+    ): Array<String> {
+        if (GroupRepo.get(gid) == null) error(str(R.string.import_target_gone))
+        val sink = ImportSink(gid, null)
         val report = ImportReport()
         Logs.i(">>>>>>>> " + str(R.string.subs_processing))
         for ((i, document) in documents.withIndex()) {
-            val result = parse(document, fileNames.getOrElse(i) { "" })
+            val result = parse(document, fileNames.getOrElse(i) { "" }, offerAddresses = !downloaded)
             report.addAll(result.reports)
             for (outbound in result.outbounds) sink.add(outbound)
         }
         sink.flush()
         Logs.i(">>>>>>>> " + str(R.string.subs_process_complete))
-        val count = sink.stored()
+        val count = sink.entries.size
         report.setImported(count)
-        val lost = sink.entries.size - count
-        if (lost > 0) report.addFatal(vplural(R.plurals.validation_import_not_saved, lost))
         if (count == 0) {
             if (emptyReason.isNotEmpty()) report.addFatal(emptyReason)
             else if (!report.hasProblems()) report.addFatal(vtr(R.string.validation_import_none))
         }
         if (!report.hasProblems()) {
-            Logs.i(str(R.string.subs_imported, count))
-            return ImportResult(target, count)
+            val imported = str(R.string.subs_imported, count)
+            Logs.i(imported)
+            return arrayOf("", imported, "")
         }
         // The logged summary already carries the count.
         logImportReport(report)
         report.offerLinkedSubscriptions()
-        SubscriptionQueue.report(target, vtr(R.string.validation_import_title), report.text(), true, report.actions)
-        return ImportResult(target, count, reported = true)
+        return arrayOf(vtr(R.string.validation_import_title), report.text(), ReportAction.toJson(report.actions))
     }
-
-    /** The group's name when it is still [host], so a rename by the user meanwhile is kept. */
-    private fun renameGroup(gid: Long, host: String, name: String): Boolean = SagerDatabase.instance.runInTransaction(Callable {
-        val dao = SagerDatabase.groupDao
-        val stored = dao.getById(gid) ?: return@Callable false
-        if (stored.name != host) return@Callable false
-        stored.name = name
-        dao.update(stored) > 0
-    })
 
     /** hwidRefusal (GroupUpdater.cpp): the body is the panel's placeholder or an error, so the group keeps its profiles. */
     private suspend fun hwidRefusal(
@@ -543,7 +523,7 @@ internal object SubscriptionRefresh {
             saveMetadata(group, info)
         }
         logImportReport(report)
-        if (surface != Surface.Log) SubscriptionQueue.report(group.id, reportTitle(surface, group.name), report.text(), true, report.actions)
+        if (surface != Surface.Log) SubscriptionQueue.report(group.id, reportTitle(surface, group.name), report.text(), report.actions)
         else if (notifyErrors) SubscriptionQueue.error(group.id, message)
     }
 
@@ -565,13 +545,9 @@ internal object SubscriptionRefresh {
             val countries = SubscriptionFilters.applyCountryRules(gid, rules, SubscriptionCountryVerdicts.load(gid), final = true)
             var report = countries.report
             if (countries.untested.isNotEmpty()) report += "\n" + str(R.string.subs_country_untested_kept, countries.untested.size)
-            if (report.isNotEmpty()) {
-                val heading = str(R.string.subs_after_country_test, group.name)
-                Logs.i("<<<<<<<< $heading$report")
-                SubscriptionQueue.report(gid, heading.removeSuffix(":"), report.trim(), false)
-            }
-            countries.stopped?.let { reconnectSuccessor(gid, it) }
-            SubscriptionQueue.groupChanged(gid, countries.deleted)
+            if (report.isNotEmpty()) Logs.i("<<<<<<<< " + str(R.string.subs_after_country_test, group.name) + report)
+            countries.deletion.stopped?.let { reconnectSuccessor(gid, it) }
+            SubscriptionQueue.groupChanged(gid, countries.deletion.deleted)
         }
         if (options.urlTest) {
             val members = SagerDatabase.proxyDao.getNamesByGroup(gid).filter { it.type != AUTOSELECTOR }.map { it.id }
@@ -580,25 +556,22 @@ internal object SubscriptionRefresh {
     }
 
     /**
-     * afterUrlTest (GroupUpdater.cpp:1483-1495) of the run started at [testedSince] (seconds); a run that was stopped
-     * or failed to start (not [completed]) removes nothing.
+     * afterUrlTest (GroupUpdater.cpp:1483-1495) of a run that found [failed] unavailable ([TestSession.failures]), null
+     * for one that was stopped or failed to start, which removes nothing.
      */
-    suspend fun afterUrlTest(gid: Long, testedSince: Long, completed: Boolean) {
+    suspend fun afterUrlTest(gid: Long, failed: Map<Long, String>?) {
         val group = GroupRepo.get(gid) ?: return
         if (group.archive) return
         val options = group.subOptions
         if (!options.urlTest || (!options.removeUnavailable && !options.sortByLatency)) return
 
-        if (options.removeUnavailable && !completed) {
+        if (options.removeUnavailable && failed == null) {
             Logs.i("The URL test of ${group.name} did not finish; no unavailable profiles were removed.")
         }
-        val result = SubscriptionFilters.removeUnavailableAndSort(group, options, testedSince.takeIf { completed })
-        if (result.report.isNotEmpty()) {
-            val heading = str(R.string.subs_after_url_test, group.name)
-            Logs.i("<<<<<<<< $heading${result.report}")
-            SubscriptionQueue.report(gid, heading.removeSuffix(":"), result.report.trim(), false)
-        }
-        SubscriptionQueue.groupChanged(gid, result.deleted)
+        val result = SubscriptionFilters.removeUnavailableAndSort(group, options, failed)
+        if (result.report.isNotEmpty()) Logs.i("<<<<<<<< " + str(R.string.subs_after_url_test, group.name) + result.report)
+        result.deletion.stopped?.let { reconnectSuccessor(gid, it) }
+        SubscriptionQueue.groupChanged(gid, result.deletion.deleted)
     }
 
     /** GroupUpdater.cpp:850-853: an edit of the group's URL meanwhile (or its deletion) makes the answer stale. */
@@ -631,8 +604,8 @@ internal object SubscriptionRefresh {
         SubscriptionQueue.error(gid, message)
     }
 
-    private fun parse(body: String, fileName: String = ""): ProfileImport.Result =
-        ProfileImport.parse(body, SettingsMapper.xrayVlessPreference(), SettingsMapper.buildContext(), fileName)
+    private fun parse(body: String, fileName: String = "", offerAddresses: Boolean = false): ProfileImport.Result =
+        ProfileImport.parse(body, SettingsMapper.xrayVlessPreference(), SettingsMapper.buildContext(), fileName, offerAddresses)
 
     /** The stored JSON of a type this build cannot parse is kept as is (re-exporting would drop its fields). */
     internal fun contentKey(profile: ProxyEntity): String = SubscriptionReconcile.contentKey(
@@ -646,14 +619,12 @@ internal object SubscriptionRefresh {
 
     /**
      * ImportSink (GroupUpdater.cpp:112-154): inserts in chunks, claiming old ids by identical content first. Against a
-     * [ContentIndex] the rest waits for [finish], where the identity pairs update their old rows in place.
+     * [ContentIndex] the rest waits for [finish], where the identity pairs update their old rows in place. A database
+     * error is thrown: an update must not delete the old servers when it could not store the new ones.
      */
     private class ImportSink(private val gid: Long, private val index: ContentIndex?) {
         val entries = ArrayList<NewEntry>()
         private val chunk = ArrayList<Outbound>()
-
-        /** stored (GroupUpdater.cpp): rows that really reached the database, added or reused from the group. */
-        fun stored(): Int = entries.count { it.id > 0 }
         private val entryIndex = ArrayList<Int>()
 
         /** The entries (by position) waiting for [finish], with their profiles. */
@@ -743,18 +714,14 @@ internal object SubscriptionRefresh {
 
         suspend fun flush() {
             if (chunk.isEmpty()) return
-            try {
-                val rows = ProfileManager.addProfileBatch(chunk, gid)
-                val stamped = ArrayList<Pair<Long, String>>()
-                rows.forEachIndexed { i, row ->
-                    entries[entryIndex[i]].id = row.id
-                    countries[entryIndex[i]]?.let { stamped.add(row.id to it) }
-                }
-                if (stamped.isNotEmpty()) {
-                    SagerDatabase.instance.runInTransaction { for ((id, country) in stamped) stamp(id, country) }
-                }
-            } catch (e: Exception) {
-                Logs.w(e)
+            val rows = ProfileManager.addProfileBatch(chunk, gid)
+            val stamped = ArrayList<Pair<Long, String>>()
+            rows.forEachIndexed { i, row ->
+                entries[entryIndex[i]].id = row.id
+                countries[entryIndex[i]]?.let { stamped.add(row.id to it) }
+            }
+            if (stamped.isNotEmpty()) {
+                SagerDatabase.instance.runInTransaction { for ((id, country) in stamped) stamp(id, country) }
             }
             chunk.clear()
             entryIndex.clear()

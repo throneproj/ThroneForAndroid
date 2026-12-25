@@ -52,6 +52,18 @@
             app:title="@string/mtu"
             app:defaultValue="0"
             app:useSimpleSummaryProvider="true" />
+        <SwitchPreference
+            app:icon="@drawable/ic_baseline_filter_list_24"
+            app:key="only_advertised_routes"
+            app:title="@string/vpn_only_advertised_routes" />
+        <moe.matsuri.nb4a.ui.SimpleMenuPreference
+            app:icon="@drawable/ic_action_dns"
+            app:key="tunnel_dns"
+            app:title="@string/vpn_tunnel_dns"
+            app:entries="@array/vpn_tunnel_dns_entry"
+            app:entryValues="@array/vpn_tunnel_dns_value"
+            app:defaultValue="prefer"
+            app:useSimpleSummaryProvider="true" />
     </PreferenceCategory>
 
     <PreferenceCategory

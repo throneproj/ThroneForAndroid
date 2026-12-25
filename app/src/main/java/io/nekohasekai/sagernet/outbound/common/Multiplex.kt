@@ -5,14 +5,16 @@ import io.nekohasekai.sagernet.outbound.BuildContext
 import io.nekohasekai.sagernet.outbound.import.ClashProxy
 import io.nekohasekai.sagernet.outbound.QtStrings
 import io.nekohasekai.sagernet.outbound.json.JsonObject
-import io.nekohasekai.sagernet.outbound.link.LinkParser
 import io.nekohasekai.sagernet.outbound.link.ParsedLink
+import io.nekohasekai.sagernet.outbound.link.readQueryFlag
 import io.nekohasekai.sagernet.validation.Issue
 import io.nekohasekai.sagernet.validation.ParseDiag
 import io.nekohasekai.sagernet.validation.Severity
 import io.nekohasekai.sagernet.validation.Validation
 import io.nekohasekai.sagernet.validation.acceptOptional
 import io.nekohasekai.sagernet.validation.addIssue
+import io.nekohasekai.sagernet.validation.readChecked
+import io.nekohasekai.sagernet.validation.readQueryChecked
 import io.nekohasekai.sagernet.validation.readQueryInt
 import io.nekohasekai.sagernet.validation.vtr
 
@@ -133,13 +135,11 @@ class TcpBrutal {
     @JvmField var up_mbps: Int = 0
     @JvmField var down_mbps: Int = 0
 
-    fun parseFromLink(link: String): Boolean = parseFromLink(LinkParser.parse(link))
-
     /** TcpBrutal::ParseFromLink (multiplex.cpp). */
     fun parseFromLink(url: ParsedLink): Boolean {
         if (!url.isValid) return false
         val q = url.query
-        if (q.has("brutal_enabled")) enabled = q.valueFully("brutal_enabled") == "true"
+        enabled = readQueryFlag(q, "brutal_enabled", enabled)
         up_mbps = readQueryInt(q, "brutal_up_mbps", up_mbps)
         down_mbps = readQueryInt(q, "brutal_down_mbps", down_mbps)
         return true
@@ -173,9 +173,6 @@ class TcpBrutal {
         obj["down_mbps"] = if (down_mbps <= 0) 1 else down_mbps
         return obj
     }
-
-    /** TcpBrutal::Build (multiplex.cpp). */
-    fun build(ctx: BuildContext): JsonObject = exportToJson()
 }
 
 /** Multiplex (multiplex.h, multiplex.cpp). `unspecified` true means "Keep Default". */
@@ -242,26 +239,18 @@ class Multiplex : MuxStateModel<MuxSettings> {
     /** Multiplex::EffectivelyOn (multiplex.cpp): On, or Keep Default with the global multiplex default on. */
     fun effectivelyOn(ctx: BuildContext): Boolean = enabled || (unspecified && ctx.muxDefaultOn)
 
-    fun parseFromLink(link: String): Boolean = parseFromLink(LinkParser.parse(link))
-
     /** Multiplex::ParseFromLink (multiplex.cpp). */
     fun parseFromLink(url: ParsedLink): Boolean {
         if (!url.isValid) return false
         val q = url.query
-        if (q.has("mux")) {
-            enabled = q.valueFully("mux") == "true"
-            unspecified = false
-        } else {
-            unspecified = true
-        }
-        if (q.has("mux_protocol")) {
-            val value = QtStrings.trimmed(q.valueFully("mux_protocol"))
-            if (acceptOptional("mux_protocol", MuxChecks.muxProtocol(value), value)) protocol = value
-        }
+        // Throne writes true. In links of other clients mux=1 is the mux of Xray or trojan-go, whose servers cannot answer sing-box's.
+        unspecified = !q.has("mux")
+        if (!unspecified) enabled = q.valueFully("mux") == "true"
+        protocol = readQueryChecked(q, "mux_protocol", protocol, MuxChecks::muxProtocol)
         max_connections = readQueryInt(q, "mux_max_connections", max_connections)
         min_streams = readQueryInt(q, "mux_min_streams", min_streams)
         max_streams = readQueryInt(q, "mux_max_streams", max_streams)
-        if (q.has("mux_padding")) padding = q.valueFully("mux_padding") == "true"
+        padding = readQueryFlag(q, "mux_padding", padding)
         brutal.parseFromLink(url)
         return true
     }
@@ -278,10 +267,7 @@ class Multiplex : MuxStateModel<MuxSettings> {
         } else {
             unspecified = true
         }
-        if (obj.contains("protocol")) {
-            val value = obj.string("protocol")
-            if (!ParseDiag.active() || acceptOptional("multiplex.protocol", MuxChecks.muxProtocol(value), value)) protocol = value
-        }
+        protocol = readChecked(obj, "protocol", protocol, "multiplex.", MuxChecks::muxProtocol)
         if (obj.contains("max_connections")) max_connections = obj.int("max_connections")
         if (obj.contains("min_streams")) min_streams = obj.int("min_streams")
         if (obj.contains("max_streams")) max_streams = obj.int("max_streams")
@@ -290,10 +276,7 @@ class Multiplex : MuxStateModel<MuxSettings> {
         return true
     }
 
-    /**
-     * Multiplex::ParseFromClash (multiplex.cpp): `max-streams` wins over the connection pair. Only an explicit
-     * udp: false turns UDP off, and the shadowsocks import never does, so only-tcp is otherwise reported.
-     */
+    /** Multiplex::ParseFromClash (multiplex.cpp): `max-streams` wins over the connection pair. */
     fun parseFromClash(proxy: ClashProxy): Boolean {
         val smux = proxy.obj("smux")
         enabled = smux.bool("enabled")
@@ -317,9 +300,7 @@ class Multiplex : MuxStateModel<MuxSettings> {
             brutal.up_mbps = clashBrutalMbps("smux.brutal-opts.up", brutalOpts.string("up"))
             brutal.down_mbps = clashBrutalMbps("smux.brutal-opts.down", brutalOpts.string("down"))
         }
-        if (smux.bool("only-tcp") && (!proxy.hasUdp || proxy.type == "ss" || proxy.bool("udp"))) {
-            ParseDiag.warn("smux.only-tcp", vtr(R.string.validation_mux_only_tcp))
-        }
+        if (smux.bool("only-tcp") && !proxy.tcpOnly) ParseDiag.warn("smux.only-tcp", vtr(R.string.validation_mux_only_tcp))
         return true
     }
 

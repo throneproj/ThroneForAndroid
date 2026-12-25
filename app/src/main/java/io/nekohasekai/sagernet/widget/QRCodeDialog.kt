@@ -7,12 +7,14 @@ import android.os.Bundle
 import android.util.DisplayMetrics
 import android.view.Gravity
 import android.view.LayoutInflater
+import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.os.bundleOf
 import androidx.fragment.app.DialogFragment
+import androidx.fragment.app.Fragment
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.MultiFormatWriter
@@ -20,12 +22,22 @@ import com.google.zxing.WriterException
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import com.google.zxing.qrcode.encoder.Encoder
 import io.nekohasekai.sagernet.R
-import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.dp2px
-import io.nekohasekai.sagernet.ktx.readableMessage
-import io.nekohasekai.sagernet.ui.MainActivity
+import io.nekohasekai.sagernet.ktx.showAllowingStateLoss
+import io.nekohasekai.sagernet.ktx.snackbar
 import java.nio.charset.StandardCharsets
 import kotlin.math.roundToInt
+
+/** Shows [text] as one QR code and returns true; when it is too long, says so and offers [copy]. */
+fun Fragment.showQr(text: String, name: String, copy: () -> Unit): Boolean {
+    val fits = QRCodeDialog.fits(text)
+    if (fits) {
+        QRCodeDialog(text, name).showAllowingStateLoss(parentFragmentManager)
+    } else {
+        snackbar(R.string.qr_too_large).setAction(R.string.action_copy) { copy() }.show()
+    }
+    return fits
+}
 
 class QRCodeDialog() : DialogFragment() {
 
@@ -65,7 +77,7 @@ class QRCodeDialog() : DialogFragment() {
      */
     override fun onCreateView(
         inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?
-    ) = try {
+    ): View {
         // get display size
         var pixelMin = 0
 
@@ -85,7 +97,7 @@ class QRCodeDialog() : DialogFragment() {
         val displayName = arguments?.getString(KEY_NAME)!!
 
         val qrBits = MultiFormatWriter().encode(url, BarcodeFormat.QR_CODE, size, size, hints(url))
-        LinearLayout(context).apply {
+        return LinearLayout(context).apply {
             // Layout
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -118,10 +130,5 @@ class QRCodeDialog() : DialogFragment() {
                 text = displayName
             })
         }
-    } catch (e: WriterException) {
-        Logs.w(e)
-        (activity as MainActivity).snackbar(e.readableMessage).show()
-        dismiss()
-        null
     }
 }

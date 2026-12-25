@@ -5,8 +5,8 @@ import kotlinx.parcelize.Parcelize
 
 /**
  * One live sample of the speed test in flight (ITestSessionCallback.onSpeedProgress): [mode] is a
- * SpeedTestSettings mode name, [stage] one of the STAGE_ values, [serverCountry] the country name speedtest.net reports
- * (CountryNames.toCode maps it), [downloadSpeed]/[uploadSpeed] the core's rate strings ("12.34Mbps").
+ * SpeedTestSettings mode name, [stage] one of the STAGE_ values, [serverCountry] the country name speedtest.net
+ * reports, [downloadSpeed]/[uploadSpeed] the core's rate strings ("12.34Mbps").
  */
 @Parcelize
 data class SpeedTestSnapshot(

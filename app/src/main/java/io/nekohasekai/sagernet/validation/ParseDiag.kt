@@ -61,15 +61,6 @@ object ParseDiag {
         scope.add(Issue(Severity.Error, field, message.ifBlank { vtr(R.string.validation_value_invalid) }, value))
     }
 
-    /** Reports a non-empty validation [message] and returns whether the value is acceptable. */
-    @JvmStatic
-    @JvmOverloads
-    fun accept(field: String, message: String, value: String = "", severity: Severity = Severity.Warning): Boolean {
-        if (message.isEmpty()) return true
-        current.get()?.add(Issue(severity, field, message, value))
-        return false
-    }
-
     /** Parser::scoped (SubscriptionParser.cpp): the scope covers [parse] only, its issues are appended to [issues]. */
     inline fun <T> scoped(issues: MutableList<Issue>, parse: () -> T): T {
         val scope = Scope()
@@ -88,6 +79,38 @@ fun acceptOptional(field: String, message: String, value: String = ""): Boolean 
     ParseDiag.warn(field, vtr(R.string.validation_value_ignored, message), value)
     return false
 }
+
+/** KeepOnImport (utils.cpp): only an import drops an optional value that breaks [rule], with a warning; database loads and clones keep every value. */
+fun keepOnImport(field: String, value: String, rule: Rule): Boolean = !ParseDiag.active() || acceptOptional(field, rule(value), value)
+
+/** KeepItemsOnImport (utils.cpp): the trimmed items [keepOnImport] keeps, without empty ones. */
+fun keepItemsOnImport(field: String, items: List<String>, rule: Rule): MutableList<String> =
+    items.map { QtStrings.trimmed(it) }.filterTo(ArrayList()) { it.isNotEmpty() && keepOnImport(field, it, rule) }
+
+/** ReadChecked (utils.cpp): the trimmed text at [key] of the object reported as [at], else [current]; see [keepOnImport]. */
+fun readChecked(obj: JsonObject, key: String, current: String, at: String = "", rule: Rule): String {
+    if (!obj.contains(key)) return current
+    val value = QtStrings.trimmed(obj.string(key))
+    return if (!ParseDiag.active() || acceptOptional(at + key, rule(value), value)) value else current
+}
+
+fun readChecked(obj: JsonObject, key: String, current: Int, at: String = "", rule: Rule): Int {
+    if (!obj.contains(key)) return current
+    val value = obj.int(key)
+    return if (!ParseDiag.active() || acceptOptional(at + key, rule(value.toString()), value.toString())) value else current
+}
+
+/** The trimmed link item, else [current] (reported when present but unusable). */
+fun readQueryChecked(query: LinkQuery, key: String, current: String, rule: Rule): String {
+    if (!query.has(key)) return current
+    val value = QtStrings.trimmed(query.valueFully(key))
+    return if (acceptOptional(key, rule(value), value)) value else current
+}
+
+/** HostPrefixed and DropBadAddresses (utils.cpp): bare IPs get /32 or /128, which the core needs; an import drops what still is no prefix. */
+fun hostPrefixed(addresses: List<String>): MutableList<String> = addresses.map { QtStrings.trimmed(it) }.filter { it.isNotEmpty() }
+    .map { if (it.contains('/')) it else it + if (it.contains(':')) "/128" else "/32" }
+    .filterTo(ArrayList()) { keepOnImport("address", it, Validation.Rules.cidr()) }
 
 private val LEGACY_COMBO_TEXT = mapOf(
     "нативный" to "native",
@@ -118,19 +141,25 @@ fun readQueryInt(query: LinkQuery, key: String, current: Int, min: Int = 0, max:
 fun outboundReferenceTag(value: Any?): String =
     if (value is JsonObject) value.string("tag") else JsonValues.toStringValue(value)
 
-/** JsonStringList (utils.cpp): sing-box Listable values, one string or an array of strings; other JSON types are reported and skipped. */
-fun jsonStringList(value: Any?, field: String): MutableList<String> {
-    if (value is String) return mutableListOf(value)
+/**
+ * JsonStringList (utils.cpp): sing-box Listable values, one string or an array of strings, without blank ones unless their
+ * place matters ([keepBlank]); other JSON types are reported and skipped.
+ */
+fun jsonStringList(value: Any?, field: String, keepBlank: Boolean = false): MutableList<String> {
     if (value == null || value === JsonNull) return ArrayList()
-    if (value !is JsonArray) {
+    if (value !is String && value !is JsonArray) {
         ParseDiag.warn(field, vtr(R.string.validation_json_list_type))
         return ArrayList()
     }
     val items = ArrayList<String>()
     var skipped = false
-    for (item in value) {
-        if (item is String) items.add(item) else skipped = true
+    for (item in value as? JsonArray ?: listOf(value)) {
+        if (item !is String) skipped = true else if (keepBlank || QtStrings.trimmed(item).isNotEmpty()) items.add(item)
     }
     if (skipped) ParseDiag.warn(field, vtr(R.string.validation_json_list_items))
     return items
 }
+
+/** JsonLines (utils.cpp): the same for PEM and other text the editors keep one line per item: trimmed lines, without empty ones. */
+fun jsonLines(value: Any?, field: String): MutableList<String> =
+    ArrayList(Validation.items(jsonStringList(value, field).joinToString("\n"), Validation.Split.Newline))

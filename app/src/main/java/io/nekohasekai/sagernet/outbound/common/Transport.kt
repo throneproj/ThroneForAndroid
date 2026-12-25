@@ -9,15 +9,18 @@ import io.nekohasekai.sagernet.outbound.json.JsonObject
 import io.nekohasekai.sagernet.outbound.json.JsonValues
 import io.nekohasekai.sagernet.outbound.link.Hosts
 import io.nekohasekai.sagernet.outbound.link.LinkCodec
-import io.nekohasekai.sagernet.outbound.link.LinkParser
+import io.nekohasekai.sagernet.outbound.link.LinkQuery
 import io.nekohasekai.sagernet.outbound.link.ParsedLink
+import io.nekohasekai.sagernet.outbound.link.readLinkHeaders
+import io.nekohasekai.sagernet.outbound.link.readQueryFlag
 import io.nekohasekai.sagernet.validation.CommonChecks
 import io.nekohasekai.sagernet.validation.Issue
 import io.nekohasekai.sagernet.validation.ParseDiag
 import io.nekohasekai.sagernet.validation.Severity
 import io.nekohasekai.sagernet.validation.Validation
-import io.nekohasekai.sagernet.validation.acceptOptional
 import io.nekohasekai.sagernet.validation.addIssue
+import io.nekohasekai.sagernet.validation.readChecked
+import io.nekohasekai.sagernet.validation.readQueryChecked
 import io.nekohasekai.sagernet.validation.readQueryInt
 import io.nekohasekai.sagernet.validation.vtr
 
@@ -70,32 +73,67 @@ fun importOutboundNetwork(value: Any?): String {
     return ""
 }
 
-/** The path, early data length and header name after [takePathEarlyData]. */
-private class PathEarlyData(val path: String, val maxEarlyData: Int, val headerName: String)
+/** kXrayEarlyDataHeader (utils.h): the only header Xray sends ws early data in; sing-box and mihomo can also send it in another one or in the path. */
+internal const val XRAY_EARLY_DATA_HEADER = "Sec-WebSocket-Protocol"
+
+/** Whether [item] of a path's query is its ed, which may be percent-encoded. */
+internal fun isEarlyDataItem(item: String): Boolean = LinkCodec.decodeFully(item.substringBefore('=')) == "ed"
 
 /**
- * takePathEarlyData (transport.cpp): Xray takes the length from the first ed item of the path's query and sends the
- * path without any ed item; null when there is no non-empty ed item.
+ * TakePathEarlyData (utils.cpp), Xray's rule for a ws or httpupgrade path: the first ed item is the early data length,
+ * and the path is sent without any ed item. Null when there is none or the first is empty.
  */
-private fun takePathEarlyData(path: String, headerName: String): PathEarlyData? {
+internal fun takePathEarlyData(path: String): Pair<String, Int>? {
     val mark = path.indexOf('?')
     if (mark < 0) return null
     val kept = ArrayList<String>()
     var value: String? = null
-    for (item in path.substring(mark + 1).split('&')) {
-        if (item.isEmpty()) continue
-        val eq = item.indexOf('=')
-        if (LinkCodec.decodeFully(if (eq < 0) item else item.substring(0, eq)) != "ed") {
-            kept.add(item)
-        } else if (value == null) {
-            value = if (eq < 0) "" else LinkCodec.decodeFully(item.substring(eq + 1))
-        }
+    // Older rows hold ed behind a second '?', as in /ws?x=y?ed=2048.
+    for (item in QtStrings.splitSkipEmpty(path.substring(mark + 1).replace("?ed=", "&ed="), "&")) {
+        if (!isEarlyDataItem(item)) kept.add(item)
+        else if (value == null) value = LinkCodec.decodeFully(item.substringAfter('=', ""))
     }
     if (value.isNullOrEmpty()) return null
-    val newPath = if (kept.isEmpty()) path.substring(0, mark) else path.substring(0, mark + 1) + kept.joinToString("&")
-    val length = QtStrings.toIntOrNull(value)
-    val early = if (length != null && length > 0) length else 0
-    return PathEarlyData(newPath, early, if (early > 0) "Sec-WebSocket-Protocol" else headerName)
+    val rest = if (kept.isEmpty()) path.substring(0, mark) else path.substring(0, mark + 1) + kept.joinToString("&")
+    return rest to maxOf(0, QtStrings.toInt(value))
+}
+
+/**
+ * MoveHostHeader (utils.cpp): drops the Host headers and returns the host, from the exact name before other letter case;
+ * a [host] with a value outranks them.
+ */
+internal fun moveHostHeader(headers: MutableList<String>, host: String): String {
+    var result = host
+    // Older versions stored the host field as Host, even beside a header in other letter case.
+    for (ignoreCase in listOf(false, true)) {
+        var i = 0
+        while (i + 1 < headers.size) {
+            if (!QtStrings.trimmed(headers[i]).equals("Host", ignoreCase)) {
+                i += 2
+                continue
+            }
+            if (result.isEmpty()) result = Hosts.toAceHost(QtStrings.trimmed(headers[i + 1]))
+            headers.subList(i, i + 2).clear()
+        }
+    }
+    return result
+}
+
+/** ReadClashWsHeaders (utils.cpp): mihomo sends the ws-opts Host header as the HTTP Host and uses servername only for the SNI. */
+internal fun readClashWsHeaders(proxy: ClashProxy, headers: MutableList<String>): String {
+    for ((key, value) in proxy.obj("ws-opts").stringMap("headers")) headers += listOf(key, value)
+    return moveHostHeader(headers, "").ifEmpty { QtStrings.trimmed(proxy.string("servername")) }
+}
+
+/** mihomo's TLS name: servername, for VMess and VLESS over [network] ws the Host header, then the server. */
+internal fun clashTlsName(proxy: ClashProxy, network: String): String {
+    var name = proxy.string("servername").ifEmpty { proxy.string("sni") }
+    if (name.isEmpty() && (proxy.type == "vmess" || proxy.type == "vless") && network == "ws") {
+        name = ParseDiag.scoped(ArrayList()) { readClashWsHeaders(proxy, ArrayList()) }
+        // A Host header may hold a port, which no certificate names.
+        if (CommonChecks.serverName(name).isNotEmpty()) name = ""
+    }
+    return name.ifEmpty { proxy.string("server") }
 }
 
 /** The core decodes each type strictly, so a key kept from another type in the editor would refuse to start. */
@@ -106,6 +144,12 @@ private val TRANSPORT_KEYS = mapOf(
     "grpc" to listOf("service_name", "idle_timeout", "ping_timeout", "permit_without_stream"),
     "httpupgrade" to listOf("host", "path", "headers"),
 )
+
+/** What a stored [transport] keeps from another type; [Transport.build] drops it. */
+fun foreignTransportKeys(transport: JsonObject): List<String> {
+    val own = TRANSPORT_KEYS[transport.string("type")] ?: return emptyList()
+    return transport.keys().filter { it != "type" && it !in own }
+}
 
 /** The Checks of transport.h. */
 object TransportChecks {
@@ -134,6 +178,22 @@ object TransportChecks {
     fun quicTransportUtls(utls: Boolean): String = if (utls) vtr(R.string.validation_transport_quic_utls) else ""
 }
 
+/** clashNetwork (transport.cpp), for sing-box only: a node that names no network gets the one whose options it holds. */
+internal fun clashNetwork(proxy: ClashProxy): String {
+    return when {
+        proxy.network.isNotEmpty() -> proxy.network
+        proxy.obj("ws-opts").string("path").isNotEmpty() -> "ws"
+        proxy.obj("grpc-opts").string("grpc-service-name").isNotEmpty() -> "grpc"
+        proxy.obj("h2-opts").string("path").isNotEmpty() -> "h2"
+        proxy.obj("http-opts").string("method").isNotEmpty() -> "http"
+        else -> "tcp"
+    }
+}
+
+/** IsRawHttpLink (transport.cpp): a link that asks for Xray's raw TCP HTTP header, which sing-box can only imitate in plaintext. */
+fun isRawHttpLink(query: LinkQuery): Boolean =
+    singBoxTransportType(query.valueFully("type")).let { it.isEmpty() || it == "tcp" || it == "raw" } && query.valueFully("headerType") == "http"
+
 /** Transport (include/configs/common/transport.h, src/configs/common/transport.cpp): the sing-box V2Ray transport. */
 class Transport {
     @JvmField var type: String = ""
@@ -157,25 +217,18 @@ class Transport {
      */
     fun takeWsEarlyData() {
         if (type != "ws" && type != "httpupgrade") return
-        val taken = takePathEarlyData(path, early_data_header_name) ?: return
-        path = taken.path
-        max_early_data = taken.maxEarlyData
-        early_data_header_name = taken.headerName
+        val (rest, length) = takePathEarlyData(path) ?: return
+        path = rest
+        max_early_data = length
+        if (length > 0) early_data_header_name = XRAY_EARLY_DATA_HEADER
     }
-
-    fun parseFromLink(link: String): Boolean = parseFromLink(LinkParser.parse(link))
 
     /** Transport::ParseFromLink (transport.cpp). */
     fun parseFromLink(url: ParsedLink): Boolean {
         if (!url.isValid) return false
         val q = url.query
-        fun checked(key: String, current: String, rule: (String) -> String): String {
-            if (!q.has(key)) return current
-            val value = QtStrings.trimmed(q.valueFully(key))
-            return if (acceptOptional(key, rule(value), value)) value else current
-        }
         val linkType = singBoxTransportType(q.valueFully("type"))
-        val rawHttp = (linkType.isEmpty() || linkType == "tcp" || linkType == "raw") && q.valueFully("headerType") == "http"
+        val rawHttp = isRawHttpLink(q)
         if (q.has("type")) type = if (linkType == "raw") "tcp" else linkType
         if (rawHttp || type == "h2") {
             type = "http"
@@ -183,28 +236,27 @@ class Transport {
         }
         // a link naming no transport (the throneExtra of a V2RayN link) keeps what the first parse found
         if (q.has("type") || rawHttp) rawHttpHeader = rawHttp
-        if (q.has("host")) host = q.valueFully("host")
+        if (q.has("host")) host = QtStrings.trimmed(q.valueFully("host"))
         if (q.has("path")) path = q.valueFully("path")
         // the raw header's server accepts any of its comma-listed paths, while sing-box sends exactly one
         if (rawHttp) path = QtStrings.trimmed(QtStrings.sectionFirstSkipEmpty(path, ','))
-        method = checked("method", method) { Validation.httpToken(it) }
-        val rawHeaders = q.valueFully("headers")
-        if (rawHeaders.isNotEmpty()) {
-            headers = QtStrings.split(rawHeaders, "|")
-            if (headers.size % 2 != 0) {
-                ParseDiag.warn("headers", vtr(R.string.validation_transport_headers_pairs))
-                headers.clear()
-            }
-        }
-        idle_timeout = checked("idle_timeout", idle_timeout) { Validation.duration(it) }
-        ping_timeout = checked("ping_timeout", ping_timeout) { Validation.duration(it) }
+        method = readQueryChecked(q, "method", method) { Validation.httpToken(it) }
+        if (q.has("headers")) headers = readLinkHeaders(q)
+        if (type == "ws") host = moveHostHeader(headers, host)
+        idle_timeout = readQueryChecked(q, "idle_timeout", idle_timeout) { Validation.duration(it) }
+        ping_timeout = readQueryChecked(q, "ping_timeout", ping_timeout) { Validation.duration(it) }
         max_early_data = readQueryInt(q, "max_early_data", max_early_data)
         if (q.has("early_data_header_name")) early_data_header_name = q.valueFully("early_data_header_name")
-        if (q.has("serviceName")) service_name = q.valueFully("serviceName")
-        if (q.has("permit_without_stream")) {
-            val value = QtStrings.trimmed(q.valueFully("permit_without_stream"))
-            permit_without_stream = value == "true" || value == "1"
+        if (type == "ws" || type == "httpupgrade") {
+            // Older Throne links of Xray profiles carry the length under this key; other clients can name another header beside it.
+            val xrayLength = readQueryInt(q, "ed", 0)
+            if (xrayLength > 0) {
+                max_early_data = xrayLength
+                early_data_header_name = QtStrings.trimmed(q.valueFully("eh")).ifEmpty { XRAY_EARLY_DATA_HEADER }
+            }
         }
+        if (q.has("serviceName")) service_name = q.valueFully("serviceName")
+        permit_without_stream = readQueryFlag(q, "permit_without_stream", permit_without_stream)
         takeWsEarlyData()
         if (type == "grpc") reportGrpcCustomPath(service_name, "serviceName")
         return true
@@ -215,37 +267,16 @@ class Transport {
         if (obj.isEmpty()) return false
         if (obj.contains("type")) type = singBoxTransportType(obj.string("type"))
         if (obj.contains("host")) {
-            host = if (obj.isArray("host")) obj.array("host").strings().joinToString(",") else obj.string("host")
+            host = QtStrings.trimmed(if (obj.isArray("host")) obj.array("host").strings().joinToString(",") else obj.string("host"))
         }
         if (obj.contains("path")) path = obj.string("path")
-        val importing = ParseDiag.active()
-        fun checked(key: String, current: String, rule: (String) -> String): String {
-            if (!obj.contains(key)) return current
-            val value = QtStrings.trimmed(obj.string(key))
-            return if (!importing || acceptOptional("transport.$key", rule(value), value)) value else current
-        }
-        method = checked("method", method) { Validation.httpToken(it) }
+        method = readChecked(obj, "method", method, "transport.") { Validation.httpToken(it) }
         if (obj.contains("headers") && obj.isObject("headers")) {
-            val headerObj = obj.obj("headers").copy()
-            if (type == "ws") {
-                if (headerObj.contains("Host")) {
-                    if (headerObj.isString("Host")) {
-                        host = headerObj.string("Host")
-                    } else if (headerObj.isArray("Host")) {
-                        for (v in headerObj.array("Host")) {
-                            if (v is String) {
-                                host = v
-                                break
-                            }
-                        }
-                    }
-                    headerObj.remove("Host")
-                }
-            }
-            headers = JsonValues.objectToPairList(headerObj)
+            headers = JsonValues.objectToPairList(obj.obj("headers"))
+            if (type == "ws") host = moveHostHeader(headers, host)
         }
-        idle_timeout = checked("idle_timeout", idle_timeout) { Validation.duration(it) }
-        ping_timeout = checked("ping_timeout", ping_timeout) { Validation.duration(it) }
+        idle_timeout = readChecked(obj, "idle_timeout", idle_timeout, "transport.") { Validation.duration(it) }
+        ping_timeout = readChecked(obj, "ping_timeout", ping_timeout, "transport.") { Validation.duration(it) }
         if (obj.contains("max_early_data")) max_early_data = obj.int("max_early_data")
         if (obj.contains("early_data_header_name")) early_data_header_name = obj.string("early_data_header_name")
         if (obj.contains("service_name")) service_name = obj.string("service_name")
@@ -255,15 +286,13 @@ class Transport {
     }
 
     /**
-     * Transport::ParseFromClash (transport.cpp): ws / httpupgrade, grpc, h2 and http-opts in that priority; false, with
-     * a Warning for a network other than tcp, when none applies. mihomo sends the ws-opts Host header as the HTTP Host
-     * and uses servername only for the SNI.
+     * Transport::ParseFromClash (transport.cpp): the options of the node's [clashNetwork]; false for tcp and, with a
+     * Warning, for an unknown network.
      */
     fun parseFromClash(proxy: ClashProxy): Boolean {
-        val network = proxy.string("network")
-        val ws = proxy.obj("ws-opts")
-        val wsPath = ws.string("path")
-        if (wsPath.isNotEmpty() || network == "ws") {
+        val network = clashNetwork(proxy)
+        if (network == "ws") {
+            val ws = proxy.obj("ws-opts")
             if (ws.bool("v2ray-http-upgrade")) {
                 type = "httpupgrade"
             } else {
@@ -271,59 +300,45 @@ class Transport {
                 early_data_header_name = ws.string("early-data-header-name")
                 max_early_data = ws.int("max-early-data")
             }
-            var headerHost = ""
-            for ((key, value) in ws.stringMap("headers")) {
-                // Host belongs in the host field, which exportToJson writes back as the ws Host header.
-                if (key.equals("host", ignoreCase = true)) {
-                    if (headerHost.isEmpty()) headerHost = value
-                    continue
-                }
-                headers.add(key)
-                headers.add(value)
-            }
-            val servername = proxy.string("servername")
-            if (headerHost.isNotEmpty()) host = headerHost else if (servername.isNotEmpty()) host = servername
-            path = wsPath
+            host = readClashWsHeaders(proxy, headers)
+            path = ws.string("path")
             takeWsEarlyData()
             return true
         }
-        val grpcServiceName = proxy.obj("grpc-opts").string("grpc-service-name")
-        if (grpcServiceName.isNotEmpty() || network == "grpc") {
+        if (network == "grpc") {
             type = "grpc"
             // mihomo dials /GunService/Tun without a name, sing-box would dial //Tun.
-            service_name = grpcServiceName.ifEmpty { "GunService" }
+            service_name = proxy.obj("grpc-opts").string("grpc-service-name").ifEmpty { "GunService" }
             reportGrpcCustomPath(service_name, "grpc-opts.grpc-service-name")
             return true
         }
-        val h2 = proxy.obj("h2-opts")
-        val h2Path = h2.string("path")
-        if (h2Path.isNotEmpty() || network == "h2") {
+        if (network == "h2") {
+            val h2 = proxy.obj("h2-opts")
             type = "http"
-            h2.strings("host").firstOrNull()?.let { host = it }
-            path = h2Path
+            h2.strings("host").firstOrNull()?.let { host = QtStrings.trimmed(it) }
+            path = h2.string("path")
             return true
         }
-        val http = proxy.obj("http-opts")
-        val httpMethod = http.string("method")
-        if (httpMethod.isNotEmpty() || network == "http") {
+        if (network == "http") {
+            val http = proxy.obj("http-opts")
             type = "http"
-            http.stringListMap("headers")["Host"]?.firstOrNull()?.let { host = it }
+            for ((key, values) in http.stringListMap("headers")) {
+                if (host.isEmpty() && key.equals("host", ignoreCase = true)) host = QtStrings.trimmed(values.firstOrNull() ?: "")
+            }
             http.strings("path").firstOrNull()?.let { path = it }
             // mihomo sends GET without a method, sing-box would send PUT.
-            method = httpMethod.ifEmpty { "GET" }
+            method = QtStrings.trimmed(http.string("method")).ifEmpty { "GET" }
             rawHttpHeader = true
             return true
         }
-        if (network.isNotEmpty() && network != "tcp") {
-            ParseDiag.warn("network", vtr(R.string.validation_transport_clash_network), network)
-        }
+        if (network != "tcp") ParseDiag.warn("network", vtr(R.string.validation_transport_clash_network), network)
         return false
     }
 
-    /** Transport::ExportToLink (transport.cpp). */
-    fun exportToLink(): List<Pair<String, String>> = exportToLink(true)
-
-    /** In plaintext the http transport is the raw HTTP header, which other clients spell type=tcp&headerType=http. */
+    /**
+     * Transport::ExportToLink (transport.cpp). In plaintext the http transport is the raw HTTP header, which other
+     * clients spell type=tcp&headerType=http.
+     */
     fun exportToLink(tlsEnabled: Boolean): List<Pair<String, String>> {
         if (type.isEmpty() || type == "tcp") return emptyList()
         val q = ArrayList<Pair<String, String>>()
@@ -342,6 +357,7 @@ class Transport {
         if (max_early_data > 0) q.add("max_early_data" to max_early_data.toString())
         if (early_data_header_name.isNotEmpty()) q.add("early_data_header_name" to early_data_header_name)
         if (service_name.isNotEmpty()) q.add("serviceName" to service_name)
+        if (permit_without_stream) q.add("permit_without_stream" to "true")
         return q
     }
 
@@ -351,10 +367,10 @@ class Transport {
         if (type.isEmpty() || type == "tcp") return obj
         obj["type"] = type
         // A path typed in the editor may still carry the ed item.
-        val taken = if (type == "ws" || type == "httpupgrade") takePathEarlyData(path, early_data_header_name) else null
-        val exportPath = taken?.path ?: path
-        val earlyData = taken?.maxEarlyData ?: max_early_data
-        val earlyDataHeader = taken?.headerName ?: early_data_header_name
+        val taken = if (type == "ws" || type == "httpupgrade") takePathEarlyData(path) else null
+        val exportPath = taken?.first ?: path
+        val earlyData = taken?.second ?: max_early_data
+        val earlyDataHeader = if (taken != null && earlyData > 0) XRAY_EARLY_DATA_HEADER else early_data_header_name
         if (exportPath.isNotEmpty()) obj["path"] = exportPath
         if (earlyData > 0) obj["max_early_data"] = earlyData
         if (earlyDataHeader.isNotEmpty()) obj["early_data_header_name"] = earlyDataHeader
@@ -391,9 +407,7 @@ class Transport {
             val hosts = QtStrings.splitSkipEmpty(exported, ",").map { QtStrings.trimmed(it) }
             obj["host"] = JsonValues.stringArray(hosts)
         }
-        TRANSPORT_KEYS[type]?.let { keys ->
-            for (key in obj.keys()) if (key != "type" && key !in keys) obj.remove(key)
-        }
+        for (key in foreignTransportKeys(obj)) obj.remove(key)
         return obj
     }
 

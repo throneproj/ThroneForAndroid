@@ -9,12 +9,15 @@ import io.nekohasekai.sagernet.aidl.IScanCallback
 import io.nekohasekai.sagernet.aidl.ISubscriptionCallback
 import io.nekohasekai.sagernet.aidl.ITestSessionCallback
 import io.nekohasekai.sagernet.bg.scan.ScanEngine
+import io.nekohasekai.sagernet.bg.scan.ScanRunState
 import io.nekohasekai.sagernet.bg.scan.StartMode
 import io.nekohasekai.sagernet.bg.test.ChainStepRunner
 import io.nekohasekai.sagernet.bg.test.ServiceDefinitions
 import io.nekohasekai.sagernet.bg.test.TestEngine
 import io.nekohasekai.sagernet.bg.test.TestSpec
+import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.group.SubscriptionQueue
+import io.nekohasekai.sagernet.group.SubscriptionRefresh.Surface
 import io.nekohasekai.sagernet.outbound.json.jsonObjectOf
 
 // Always-bindable :bg host for the probe boxes, so the main process never loads the core.
@@ -26,24 +29,25 @@ class CoreService : Service() {
 
         override fun stopTests() = TestEngine.stop()
 
-        override fun runningTestSession(): Int = TestEngine.runningSession()
+        override fun serviceConnected(): Boolean = DataStore.serviceState.connected
 
         override fun startChainStepTest(hops: LongArray?, gid: Long, cb: IChainStepCallback): Boolean =
             ChainStepRunner.start(hops?.toList().orEmpty(), gid, cb)
 
         override fun stopChainStepTest() = TestEngine.stopExclusive()
 
-        override fun refreshGroup(gid: Long, showDiff: Boolean) = SubscriptionQueue.refreshGroup(gid, showDiff)
+        override fun refreshGroup(gid: Long, first: Boolean) =
+            SubscriptionQueue.refreshGroup(gid, if (first) Surface.Report else Surface.Diff, foreground = true)
 
-        override fun refreshAll(onlyAllowed: Boolean) = SubscriptionQueue.refreshAll(onlyAllowed)
+        override fun refreshAll() = SubscriptionQueue.refreshAll()
 
         override fun subscribeUrl(url: String, name: String?, autoUpdate: Boolean): Long =
             SubscriptionQueue.subscribeUrl(url, name.orEmpty(), autoUpdate)
 
-        override fun importUrl(url: String, gid: Long) = SubscriptionQueue.importUrl(url, gid)
+        override fun importUrl(url: String, gid: Long): Array<String> = SubscriptionQueue.importUrl(url, gid)
 
-        override fun importFiles(paths: Array<String>?, gid: Long, fileNames: Array<String>?) =
-            SubscriptionQueue.importFiles(paths?.toList().orEmpty(), gid, fileNames?.toList().orEmpty())
+        override fun importFiles(paths: Array<String>, gid: Long, fileNames: Array<String>): Array<String> =
+            SubscriptionQueue.importFiles(paths.toList(), gid, fileNames.toList())
 
         override fun groupAction(gid: Long, action: String): String = SubscriptionQueue.groupAction(gid, action)
 
@@ -104,17 +108,11 @@ class CoreService : Service() {
 
         override fun pauseScan(id: Long) = ScanEngine.pause(id)
 
-        override fun stopAllScans(persist: Boolean) = ScanEngine.stopAll(persist)
-
         override fun forgetWarpFinder(id: Long) = ScanEngine.forgetWarpFinder(id)
 
-        override fun scanState(id: Long): String = ScanEngine.stateJson(id).orEmpty()
+        override fun scanState(id: Long): ScanRunState? = ScanEngine.state(id)
 
-        override fun activeScans(): String = ScanEngine.activeJson()
-
-        override fun deleteScan(scanId: Long, deleteResultList: Boolean): String = ScanEngine.deleteScan(scanId, deleteResultList)
-
-        override fun ensureScanResultList(scanId: Long): Long = ScanEngine.ensureResultList(scanId)
+        override fun activeScans(): List<ScanRunState> = ScanEngine.states()
 
         override fun registerScanCallback(cb: IScanCallback) = ScanEngine.register(cb)
 

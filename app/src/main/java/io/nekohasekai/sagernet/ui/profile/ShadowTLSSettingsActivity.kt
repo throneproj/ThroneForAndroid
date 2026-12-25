@@ -14,15 +14,15 @@ class ShadowTLSSettingsActivity : BindingSettingsActivity<ShadowTls>() {
         pbm.text("server")
         pbm.int("serverPort")
         pbm.int("version")
-        pbm.text("password")
+        pbm.text("password", raw = true)
         TlsBlock.bind(pbm)
     }
 
     override fun PreferenceFragmentCompat.onPreferencesCreated() {
         portInput("serverPort")
         passwordSummary("password")
-        onMenu("version") { setVisible(it != "1", "password") }
-        TlsBlock.setup(this, mustTls = true)
+        onMenu("version") { setVisible(it == "2" || it == "3", "password") }
+        TlsBlock.setup(this, mustTls = true, without = TlsBlock.REALITY_ROWS)
     }
 
 }

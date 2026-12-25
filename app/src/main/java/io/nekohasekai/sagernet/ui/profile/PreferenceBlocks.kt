@@ -27,6 +27,8 @@ import io.nekohasekai.sagernet.outbound.common.certificatePinsFromHex
 import io.nekohasekai.sagernet.outbound.common.splitCipherSuites
 import io.nekohasekai.sagernet.outbound.common.xrayXudpProxyUDP443Modes
 import io.nekohasekai.sagernet.outbound.config.DnsServers
+import io.nekohasekai.sagernet.outbound.types.TUNNEL_DNS_MODES
+import io.nekohasekai.sagernet.outbound.types.TUNNEL_DNS_PREFER
 import io.nekohasekai.sagernet.ui.ValidationForm
 import io.nekohasekai.sagernet.validation.Empty
 import io.nekohasekai.sagernet.validation.Validation
@@ -43,8 +45,10 @@ fun PreferenceFragmentCompat.setVisible(visible: Boolean, vararg keys: String) {
 }
 
 fun PreferenceFragmentCompat.passwordSummary(vararg keys: String) {
-    for (key in keys) findPreference<EditTextPreference>(key)?.summaryProvider =
-        ProfileSettingsActivity.PasswordSummaryProvider
+    for (key in keys) findPreference<EditTextPreference>(key)?.summaryProvider = Preference.SummaryProvider<EditTextPreference> {
+        val text = it.text
+        if (text.isNullOrBlank()) it.context.getString(androidx.preference.R.string.not_set) else "•".repeat(text.length)
+    }
 }
 
 fun PreferenceFragmentCompat.portInput(vararg keys: String) {
@@ -117,6 +121,10 @@ fun PreferenceFragmentCompat.certificatePinsInput(vararg keys: String) {
     }
 }
 
+/** The Tunnel DNS menu of the VPN endpoints: a mode it does not list shows as Prefer, which is how the generator reads it. */
+fun writeTunnelDns(mode: String) =
+    DataStore.profileCacheStore.putString("tunnel_dns", mode.takeIf { it in TUNNEL_DNS_MODES } ?: TUNNEL_DNS_PREFER)
+
 /** Applies [apply] to the switch's current value and again on every change. */
 fun PreferenceFragmentCompat.onSwitch(key: String, apply: (Boolean) -> Unit) {
     val pref = findPreference<TwoStatePreference>(key) ?: return
@@ -142,17 +150,6 @@ private fun PreferenceCategory.setChildrenVisible(visible: Boolean, except: Set<
         val child = getPreference(i)
         if (child.key !in except) child.isVisible = visible
     }
-}
-
-/**
- * Keeps a value the menu does not list (an imported fingerprint, say): it is appended as its own entry, because the
- * dropdown's spinner selects entry 0 on its first layout and would overwrite an unlisted value with it.
- */
-fun ListPreference.keepUnlistedValue() {
-    val current = value
-    if (current.isNullOrEmpty() || entryValues.any { it.toString() == current }) return
-    entries = entries + current
-    entryValues = entryValues + current
 }
 
 /** A summary provider that re-reads its inputs: setting it again re-runs it. */
@@ -202,7 +199,7 @@ fun PreferenceFragmentCompat.presetFragmentSummary(key: String, preset: String) 
 /** A text override: empty inherits [preset], and the core's [coreDefault] when the preset is empty too. */
 fun PreferenceFragmentCompat.presetTextSummary(key: String, preset: String, coreDefault: String? = null) {
     findPreference<EditTextPreference>(key)?.summaryProvider = Preference.SummaryProvider<EditTextPreference> {
-        it.text.orEmpty().ifEmpty { defaultSummary(it.context, preset, coreDefault) }
+        it.text.orEmpty().trim().ifEmpty { defaultSummary(it.context, preset, coreDefault) }
     }
 }
 
@@ -219,11 +216,9 @@ fun PreferenceFragmentCompat.presetIntSummary(key: String, preset: Int, inherits
     }
 }
 
-/** A menu whose empty value ("Default") inherits [preset]; unlisted values stay selectable. */
+/** A menu whose empty value ("Default") inherits [preset]. */
 fun PreferenceFragmentCompat.presetMenuSummary(key: String, preset: String) {
-    val menu = findPreference<ListPreference>(key) ?: return
-    menu.keepUnlistedValue()
-    menu.summaryProvider = Preference.SummaryProvider<ListPreference> {
+    findPreference<ListPreference>(key)?.summaryProvider = Preference.SummaryProvider<ListPreference> {
         val value = it.value.orEmpty()
         if (value.isEmpty()) defaultSummary(it.context, preset) else it.entry ?: value
     }
@@ -231,6 +226,11 @@ fun PreferenceFragmentCompat.presetMenuSummary(key: String, preset: String) {
 
 /** The sing-box TLS block (`tls.*`), shared by every type with `hasTls()`. */
 object TlsBlock {
+    val REALITY_ROWS = listOf("tls.reality.enabled", "tls.reality.public_key", "tls.reality.short_id")
+
+    /** Rows the types that only dial QUIC do not have. */
+    val TCP_ROWS = listOf("tls.handshake_timeout", "tlsCamouflageCategory")
+
     fun bind(pbm: PreferenceBindingManager, prefix: String = "tls") {
         pbm.bool("$prefix.enabled")
         pbm.bool("$prefix.disable_sni")
@@ -267,18 +267,22 @@ object TlsBlock {
     }
 
     /**
-     * Visibility wiring: with [mustTls] the enable switch is hidden and the block is always shown, otherwise the
-     * block follows the switch; the Reality / ECH switches gate their own fields. Unset overrides show what
-     * [presets] resolves them to (dialog_edit_profile.cpp:756-778 for the enabled states).
+     * Adds the rows, less [without] (keys of rows or categories). With [mustTls] there is no enable switch and the
+     * block is always shown, otherwise it follows the switch; the Reality / ECH switches gate their own fields. Unset
+     * overrides show what [presets] resolves them to (dialog_edit_profile.cpp:756-778 for the enabled states).
      */
     fun setup(
         pf: PreferenceFragmentCompat,
         mustTls: Boolean,
+        without: List<String> = emptyList(),
         prefix: String = "tls",
         presets: BuildContext = SettingsMapper.buildContext(),
     ) = with(pf) {
         val enabledKey = "$prefix.enabled"
         val delayKey = "$prefix.fragment_fallback_delay"
+        addPreferencesFromResource(R.xml.tls_preferences)
+        // removed, not hidden: the form reports what a missing row holds under "Edit as JSON"
+        for (key in if (mustTls) without + enabledKey else without) preferenceScreen.removePreferenceRecursively(key)
         val security = findPreference<PreferenceCategory>("tlsCategory")
         val camouflage = findPreference<PreferenceCategory>("tlsCamouflageCategory")
         val ech = findPreference<PreferenceCategory>("tlsEchCategory")
@@ -303,8 +307,7 @@ object TlsBlock {
         cipherSuitesInput("$prefix.cipher_suites", "\n")
         certificatePinsInput("$prefix.certificate_sha256", "$prefix.certificate_public_key_sha256")
         if (mustTls) {
-            findPreference<Preference>(enabledKey)?.isVisible = false
-            // a new profile starts with TLS off, and with the switch hidden the block would be dropped on save
+            // a new profile starts with TLS off, and without the switch the block would be dropped on save
             // (dialog_edit_profile_singbox.cpp:130,172 forces it on through the security combo)
             DataStore.profileCacheStore.putBoolean(enabledKey, true)
         } else {
@@ -324,12 +327,14 @@ object TlsBlock {
         presetFragmentSummary("$prefix.fragment", presets.fragmentDefaultMethod)
         presetTriSummary("$prefix.tls_tricks", presets.tlsTricksDefaultOn)
         presetTextSummary("$prefix.handshake_timeout", "", "15s")
-        findPreference<EditTextPreference>("$prefix.handshake_timeout")?.setOnPreferenceChangeListener { row, newValue ->
-            (row as EditTextPreference).text = (newValue as String).trim()
-            false
-        }
         if (presets.skipCert) findPreference<Preference>("$prefix.insecure")?.summary = getString(R.string.preset_insecure_forced)
         utlsMenu("$prefix.utls", presets.utlsFingerprint)
+    }
+
+    /** Greys what a QUIC handshake does not use; HTTP/3 may still need the cipher suites for its [fallback] to HTTP/2. */
+    fun setQuic(pf: PreferenceFragmentCompat, quic: Boolean, fallback: Boolean = false) {
+        val unused = REALITY_ROWS + "tls.utls.fingerPrint"
+        for (key in if (fallback) unused else unused + "tls.cipher_suites") pf.findPreference<Preference>(key)?.isEnabled = !quic
     }
 
     /**
@@ -401,8 +406,8 @@ object MuxBlock {
         presets: BuildContext = SettingsMapper.buildContext(),
     ) = with(pf) {
         val stateKey = "$prefix.enabled"
+        addPreferencesFromResource(R.xml.mux_preferences)
         numberInput("$prefix.max_streams", "$prefix.max_connections", "$prefix.min_streams", "$prefix.brutal.up_mbps", "$prefix.brutal.down_mbps")
-        findPreference<ListPreference>("$prefix.protocol")?.keepUnlistedValue()
         val category = findPreference<PreferenceCategory>("muxCategory")
         var custom = false
         var mode = MODE_STREAMS
@@ -565,6 +570,7 @@ object QuicBlock {
         prefix: String = "quic",
         presets: BuildContext = SettingsMapper.buildContext(),
     ) = with(pf) {
+        addPreferencesFromResource(R.xml.quic_preferences)
         numberInput("$prefix.max_concurrent_streams", "$prefix.initial_packet_size")
         presetTextSummary("$prefix.idle_timeout", presets.h2IdleTimeout.trim(), "30s")
         presetTextSummary("$prefix.keep_alive_period", presets.h2KeepAlivePeriod.trim(), "15s")
@@ -594,12 +600,8 @@ object TransportBlock {
     fun setup(pf: PreferenceFragmentCompat, prefix: String = "transport") = with(pf) {
         numberInput("$prefix.max_early_data")
         multilineInput("$prefix.headers")
-        // the model stores "" for plain TCP; the menu needs a selectable value. Another stored type (quic, or one
-        // sing-box lacks) stays as it is and validate flags it, rather than becoming tcp on save.
-        findPreference<SimpleMenuPreference>("$prefix.type")?.let {
-            if (it.value.isNullOrEmpty()) it.value = "tcp"
-            it.keepUnlistedValue()
-        }
+        // the model stores "" for plain TCP; the menu needs a selectable value
+        findPreference<SimpleMenuPreference>("$prefix.type")?.let { if (it.value.isNullOrEmpty()) it.value = "tcp" }
         onMenu("$prefix.type") { type ->
             val hostPath = type == "ws" || type == "http" || type == "httpupgrade"
             setVisible(hostPath, "$prefix.host", "$prefix.path")
@@ -608,8 +610,6 @@ object TransportBlock {
             setVisible(type == "http" || type == "grpc", "$prefix.idle_timeout", "$prefix.ping_timeout")
             setVisible(type == "ws", "$prefix.max_early_data", "$prefix.early_data_header_name")
             setVisible(type == "grpc", "$prefix.service_name")
-            // QUIC handshakes ignore it (dialog_edit_profile_singbox.cpp updateTlsControlsEnabled)
-            findPreference<Preference>("tls.handshake_timeout")?.isEnabled = type != "quic"
         }
     }
 }
@@ -653,13 +653,15 @@ fun ValidationForm.bindProfileBlocks(outbound: Outbound) {
     }
 }
 
+/** [headerPairs] where "|" separates the headers in share links. */
+fun headerLines(text: String): String = if ('|' in text) vtr(R.string.validation_header_pipe) else headerPairs(text)
+
 /**
  * The header rows' text (headers_hint): a name line then a value line per header, so a "Name: value" line shifts every
- * pair after it. "|" separates headers in share links.
+ * pair after it.
  */
-fun headerLines(text: String): String {
+fun headerPairs(text: String): String {
     val lines = text.split('\n').map { it.trim() }.filter { it.isNotEmpty() }
-    if (lines.any { it.contains('|') }) return vtr(R.string.validation_header_pipe)
     if (lines.size % 2 != 0) return vtr(R.string.validation_header_lines)
     for (i in lines.indices step 2) {
         val message = Validation.httpToken(lines[i])

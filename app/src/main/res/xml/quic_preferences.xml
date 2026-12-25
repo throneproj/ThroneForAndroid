@@ -1,0 +1,54 @@
+<PreferenceScreen xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <PreferenceCategory
+        app:key="quicCategory"
+        app:summary="@string/preset_quic_note"
+        app:title="@string/quic_settings">
+        <EditTextPreference
+            app:icon="@drawable/ic_baseline_timelapse_24"
+            app:key="quic.idle_timeout"
+            app:title="@string/quic_idle_timeout"
+            app:useSimpleSummaryProvider="true" />
+        <EditTextPreference
+            app:icon="@drawable/ic_baseline_timelapse_24"
+            app:key="quic.keep_alive_period"
+            app:title="@string/quic_keep_alive_period"
+            app:useSimpleSummaryProvider="true" />
+        <EditTextPreference
+            app:icon="@drawable/ic_baseline_texture_24"
+            app:key="quic.stream_receive_window"
+            app:title="@string/hysteria_stream_receive_window"
+            app:useSimpleSummaryProvider="true" />
+        <EditTextPreference
+            app:icon="@drawable/ic_baseline_transform_24"
+            app:key="quic.connection_receive_window"
+            app:title="@string/hysteria_connection_receive_window"
+            app:useSimpleSummaryProvider="true" />
+        <EditTextPreference
+            app:icon="@drawable/ic_baseline_low_priority_24"
+            app:key="quic.max_concurrent_streams"
+            app:title="@string/quic_max_concurrent_streams"
+            app:defaultValue="0"
+            app:useSimpleSummaryProvider="true" />
+        <EditTextPreference
+            app:icon="@drawable/ic_baseline_tune_24"
+            app:key="quic.initial_packet_size"
+            app:title="@string/quic_initial_packet_size"
+            app:defaultValue="0"
+            app:useSimpleSummaryProvider="true" />
+        <moe.matsuri.nb4a.ui.SimpleMenuPreference
+            app:icon="@drawable/ic_baseline_multiple_stop_24"
+            app:key="quic.disable_path_mtu_discovery"
+            app:title="@string/hysteria_disable_mtu_discovery"
+            app:entries="@array/tri_state_entry"
+            app:entryValues="@array/int_array_3"
+            app:defaultValue="0"
+            app:useSimpleSummaryProvider="true" />
+        <SwitchPreference
+            app:icon="@drawable/baseline_send_24"
+            app:key="dial.quic_opener"
+            app:title="@string/dial_quic_opener"
+            app:summary="@string/dial_quic_opener_sum" />
+    </PreferenceCategory>
+
+</PreferenceScreen>

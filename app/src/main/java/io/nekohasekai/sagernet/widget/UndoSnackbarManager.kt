@@ -45,6 +45,7 @@ class UndoSnackbarManager<in T>(
                     recycleBin.clear()
                 }
                 last = this
+                activity.undoBar = this
                 show()
             }
     }

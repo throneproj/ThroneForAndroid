@@ -58,7 +58,6 @@
             app:summary="@string/net_insecure_sum"
             app:title="@string/net_insecure" />
         <moe.matsuri.nb4a.ui.SimpleMenuPreference
-            app:defaultValue="1.2"
             app:entries="@array/app_tls_version"
             app:entryValues="@array/app_tls_version"
             app:key="appTLSVersion"

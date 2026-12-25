@@ -69,12 +69,6 @@ class ParsedLink(
     /** QUrl::path(QUrl::EncodeDelimiters). */
     fun pathEncodeDelimiters(): String = LinkCodec.encodePathDelimiters(rawPath)
 
-    /**
-     * QUrl reports "Invalid port" whatever the host, since it parses the port first: the desktop's TLS/QUIC/uTLS/ECH/
-     * Reality parsers still read such links, with an empty [host] when it is invalid too.
-     */
-    val invalidPortOnly: Boolean get() = invalidPort
-
     /** QUrl::port(defaultPort). */
     fun port(default: Int): Int = if (port >= 0) port else default
 
@@ -85,6 +79,12 @@ class ParsedLink(
     fun userInfoPair(): Pair<String, String> {
         if (password.isNotEmpty() || !userName.contains(':')) return userName to password
         return userName.substringBefore(':') to userName.substringAfter(':')
+    }
+
+    /** [userName] and [password], or the pair v2rayN base64s into the user name; a plain name like "user" is valid base64 too. */
+    fun base64UserInfoPair(): Pair<String, String> {
+        val pair = if (password.isEmpty()) Base64Strict.decodeToString(userName) else ""
+        return if (pair.contains(':')) pair.substringBefore(':') to pair.substringAfter(':') else userName to password
     }
 }
 

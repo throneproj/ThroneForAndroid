@@ -47,10 +47,21 @@ open class SimpleMenuPreference
     private lateinit var mAdapter: SimpleMenuAdapter
 
     override fun onBindViewHolder(holder: PreferenceViewHolder) {
+        keepUnlistedValue()
         super.onBindViewHolder(holder)
         val mSpinner = holder.itemView.findViewById<Spinner>(R.id.spinner)
         mSpinner.layoutParams.width = ViewGroup.LayoutParams.WRAP_CONTENT
         mSpinner.setPopupBackgroundResource(R.drawable.bg_popup_menu)
+    }
+
+    /** The spinner would replace a value it does not list with the first entry on its first layout. */
+    private fun keepUnlistedValue() {
+        val current = value ?: return
+        val values = entryValues ?: return
+        if (values.any { it.toString() == current }) return
+        entries = entries + current.ifEmpty { context.getString(androidx.preference.R.string.not_set) }
+        entryValues = values + current
+        value = current
     }
 
     override fun createAdapter(): ArrayAdapter<CharSequence?> {

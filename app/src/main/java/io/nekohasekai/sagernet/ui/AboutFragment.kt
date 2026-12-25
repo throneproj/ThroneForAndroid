@@ -73,7 +73,8 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
 
     class AboutContent : MaterialAboutFragment() {
 
-        override fun getMaterialAboutList(activityContext: Context): MaterialAboutList {
+        /** The library asks in the background, maybe once the page is gone. */
+        override fun getMaterialAboutList(activityContext: Context?): MaterialAboutList {
             return MaterialAboutList.Builder()
                 .addCard(
                     MaterialAboutCard.Builder()
@@ -106,7 +107,7 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
                         .addItem(
                             MaterialAboutActionItem.Builder()
                                 .icon(R.drawable.ic_baseline_layers_24)
-                                .text(getString(R.string.version_x, "ThroneCore"))
+                                .text((activityContext ?: app).getString(R.string.version_x, "ThroneCore"))
                                 .subText(shortRef(BuildConfig.THRONE_CORE_REF))
                                 .setOnClickAction(::copyCoreRef)
                                 .setOnLongClickAction(::copyCoreRef)

@@ -359,7 +359,7 @@ object GroupSort {
             return when {
                 method == GroupSortMethod.BY_TYPE -> SortKey(text = profile.outbound.displayType())
                 method == GroupSortMethod.BY_NAME -> SortKey(text = profile.outbound.name)
-                method == GroupSortMethod.BY_ADDRESS -> SortKey(text = profile.outbound.displayAddress())
+                method == GroupSortMethod.BY_ADDRESS -> SortKey(text = profile.displayAddress())
                 method == GroupSortMethod.BY_SECURITY -> profile.outbound.effectiveSecurity(skipCert).let {
                     SortKey(level = it.level.ordinal, text = it.transport + it.label)
                 }

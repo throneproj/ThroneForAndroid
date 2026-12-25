@@ -179,27 +179,26 @@ class Mieru : Outbound("mieru") {
     }
 
     /**
-     * mieruAssignPorts: the first port's protocol becomes [transport]; ports on another protocol keep it in
-     * [port_bindings], and the core only accepts ranges in server_ports, so an extra single port becomes "N-N".
+     * mieruAssignPorts: the first port's protocol becomes [transport]. As in the editor, plain ranges go to
+     * [server_ports] and any other extra port to [port_bindings].
      */
     private fun assignPorts(ports: List<MieruPort>) {
         if (ports.isNotEmpty() && ports[0].protocol.isNotEmpty()) transport = ports[0].protocol
         val ranges = ArrayList<String>()
         val bindings = ArrayList<String>()
-        var haveSinglePort = false
         serverPort = 0
         for (item in ports) {
             val port = item.port
             val protocol = item.protocol.ifEmpty { transport }
             if (!acceptOptional("port", MieruChecks.mieruPortOrRange(port), port)) continue
-            val range = port.contains('-')
             if (protocol != transport) {
                 if (acceptOptional("protocol", Validation.oneOf(protocol, mieruTransports), protocol)) bindings.add("$port/$protocol")
-            } else if (!range && !haveSinglePort) {
+            } else if (port.contains('-')) {
+                ranges.add(port)
+            } else if (serverPort == 0) {
                 serverPort = QtStrings.toInt(port)
-                haveSinglePort = true
             } else {
-                ranges.add(if (range) port else "$port-$port")
+                bindings.add(port)
             }
         }
         server_ports = ranges.joinToString(",")
@@ -374,7 +373,7 @@ class Mieru : Outbound("mieru") {
     }
 
     /**
-     * mieru.cpp:83-115: no authority port; every port is a repeated "port" item paired with a "protocol" item.
+     * mieru::ExportToLink: no authority port; every port is a repeated "port" item paired with a "protocol" item.
      * The desktop calls setUserName/setPassword unconditionally, which for the null QString of an unset member
      * clears the section; only non-empty values are written here (a stored profile never carries empty ones).
      */
@@ -389,18 +388,20 @@ class Mieru : Outbound("mieru") {
         url.addQueryItem("profile", "default")
 
         val protocol = if (transport.isEmpty()) "TCP" else transport.uppercase()
-        if (serverPort > 0) {
-            url.addQueryItem("port", serverPort.toString())
-            url.addQueryItem("protocol", protocol)
+        fun addPort(port: String, own: String = "") {
+            url.addQueryItem("port", port)
+            url.addQueryItem("protocol", own.ifEmpty { protocol })
         }
-        for (part in QtStrings.splitSkipEmpty(server_ports, ",")) {
-            val range = part.trim()
-            if (range.isEmpty()) continue
-            url.addQueryItem("port", range)
-            url.addQueryItem("protocol", protocol)
+        if (serverPort > 0) addPort(serverPort.toString())
+        for (range in Validation.items(server_ports, Validation.Split.Comma)) addPort(range)
+        for (binding in Validation.items(port_bindings, Validation.Split.Comma)) {
+            val (port, own) = mieruSplitBinding(binding)
+            addPort(port, own)
         }
 
+        if (mtu > 0) url.addQueryItem("mtu", mtu.toString())
         if (multiplexing.isNotEmpty()) url.addQueryItem("multiplexing", multiplexing)
+        if (handshake_mode.isNotEmpty()) url.addQueryItem("handshake-mode", handshake_mode)
         if (traffic_pattern.isNotEmpty()) url.addQueryItem("traffic-pattern", traffic_pattern)
         url.addQueryItems(baseLinkQuery())
         return url.build()

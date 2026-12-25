@@ -1,9 +1,11 @@
 package io.nekohasekai.sagernet.database
 
+import io.nekohasekai.sagernet.bg.AppInstall
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.ktx.fetchText
 import io.nekohasekai.sagernet.ktx.readableMessage
+import io.nekohasekai.sagernet.ktx.requestRoute
 import io.nekohasekai.sagernet.outbound.json.JsonArray
 import io.nekohasekai.sagernet.outbound.json.JsonInput
 import io.nekohasekai.sagernet.outbound.json.JsonObject
@@ -17,7 +19,7 @@ import java.util.TreeSet
 /**
  * The snapshot of https://github.com/throneproj/routeprofiles: `srslist.h` from the rule-set branch and the files
  * of the profile branch. CI bundles one into the assets (`routeprofiles/`); [refresh] keeps a newer copy in
- * `filesDir/routeprofiles/`, which wins over the bundle file by file.
+ * `filesDir/routeprofiles/`, which wins over the bundle file by file until the app is updated.
  */
 object RouteRepo {
     const val SRS_LIST = "srslist.h"
@@ -62,24 +64,25 @@ object RouteRepo {
         return profileFile(file)
     }
 
+    /** Downloads srslist.h through the rule-set mirror into the runtime copy; returns the error, or null. */
+    fun refreshRuleSetList(): String? = try {
+        val text = fetchText(RuleSets.mirrorLink(SRS_LIST_URL, DataStore.rulesetMirror))
+        if (RuleSetCatalog.parseSrsList(text).size == 0) throw IOException("no rule-sets in the download")
+        writeAtomically(srsListFile(), text)
+        null
+    } catch (e: Exception) {
+        "$SRS_LIST: ${e.readableMessage}"
+    }
+
     /**
-     * Downloads srslist.h and every profile-branch file through the rule-set mirror into the runtime copy. The
-     * branch is listed through the GitHub API, or taken from the snapshot's file names when the API is unreachable.
-     * Returns the errors, one per line, or null.
+     * [refreshRuleSetList], then every profile-branch file. The branch is listed through the GitHub API, or taken from
+     * the snapshot's file names when the API is unreachable. Returns the errors, one per line, or null.
      */
     fun refresh(): String? {
+        // Said once, not for every file.
+        runCatching { requestRoute() }.onFailure { return it.readableMessage }
         val mirror = DataStore.rulesetMirror
-        val errors = ArrayList<String>()
-        try {
-            val text = fetchText(RuleSets.mirrorLink(SRS_LIST_URL, mirror)).body
-            if (RuleSetCatalog.parseSrsList(text).size == 0) {
-                errors.add("$SRS_LIST: no rule-sets in the download")
-            } else {
-                writeAtomically(srsListFile(), text)
-            }
-        } catch (e: Exception) {
-            errors.add("$SRS_LIST: ${e.readableMessage}")
-        }
+        val errors = listOfNotNull(refreshRuleSetList()).toMutableList()
         val names = try {
             listProfileBranch()
         } catch (e: Exception) {
@@ -89,17 +92,16 @@ object RouteRepo {
         val profileDir = File(cacheDir, PROFILE_DIR)
         for (name in names) {
             try {
-                writeAtomically(File(profileDir, name), fetchText(RuleSets.mirrorLink(PROFILE_URL_PREFIX + name, mirror)).body)
+                writeAtomically(File(profileDir, name), fetchText(RuleSets.mirrorLink(PROFILE_URL_PREFIX + name, mirror)))
             } catch (e: Exception) {
                 errors.add("$name: ${e.readableMessage}")
             }
         }
-        RouteManager.invalidateCatalog()
         return errors.takeIf { it.isNotEmpty() }?.joinToString("\n")
     }
 
     private fun listProfileBranch(): List<String>? {
-        val listing = JsonInput.parseValue(fetchText(LISTING_URL).body) as? JsonArray ?: return null
+        val listing = JsonInput.parseValue(fetchText(LISTING_URL)) as? JsonArray ?: return null
         val names = listing.mapNotNull { item ->
             val entry = item as? JsonObject ?: return@mapNotNull null
             entry.string("name").takeIf { entry.string("type") == "file" && isPlainFileName(it) }
@@ -110,14 +112,14 @@ object RouteRepo {
     private fun profileFile(name: String): String? {
         if (!isPlainFileName(name)) return null
         val file = File(File(cacheDir, PROFILE_DIR), name)
-        if (file.isFile) {
-            try {
-                return file.readText()
-            } catch (e: IOException) {
-                Logs.w(e)
-            }
+        val bundled = readAsset("$PROFILE_DIR/$name")
+        if (!file.isFile || bundled != null && file.lastModified() < AppInstall.time) return bundled
+        return try {
+            file.readText()
+        } catch (e: IOException) {
+            Logs.w(e)
+            bundled
         }
-        return readAsset("$PROFILE_DIR/$name")
     }
 
     private fun profileFileNames(): Set<String> {

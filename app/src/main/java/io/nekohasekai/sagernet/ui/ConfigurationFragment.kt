@@ -1,6 +1,5 @@
 package io.nekohasekai.sagernet.ui
 
-import android.content.Intent
 import android.os.Bundle
 import android.view.Gravity
 import android.view.KeyEvent
@@ -9,7 +8,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.appcompat.widget.SearchView
@@ -34,7 +32,6 @@ import com.google.android.material.tabs.TabLayoutMediator
 import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.SagerNet
-import io.nekohasekai.sagernet.aidl.TrafficData
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.GroupRepo
 import io.nekohasekai.sagernet.database.ProfileManager
@@ -43,10 +40,11 @@ import io.nekohasekai.sagernet.database.ProxyGroup
 import io.nekohasekai.sagernet.database.preference.OnPreferenceDataStoreChangeListener
 import io.nekohasekai.sagernet.group.SubscriptionClient
 import io.nekohasekai.sagernet.ktx.dp2px
-import io.nekohasekai.sagernet.ktx.needReload
 import io.nekohasekai.sagernet.ktx.onMainDispatcher
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
 import io.nekohasekai.sagernet.ktx.runOnMainDispatcher
+import io.nekohasekai.sagernet.outbound.config.GroupProxy
+import io.nekohasekai.sagernet.scan.EndpointSources
 import io.nekohasekai.sagernet.ui.profiles.GroupActions
 import io.nekohasekai.sagernet.ui.profiles.GroupListPopup
 import io.nekohasekai.sagernet.ui.profiles.GroupMenu
@@ -82,8 +80,7 @@ import io.nekohasekai.sagernet.ktx.openNavigation
 class ConfigurationFragment : ToolbarFragment(R.layout.layout_group_list),
     Toolbar.OnMenuItemClickListener,
     SearchView.OnQueryTextListener,
-    GroupRepo.Listener,
-    ProfileManager.Listener {
+    GroupRepo.Listener {
 
     interface SelectCallback {
         fun returnProfile(profileId: Long)
@@ -94,7 +91,7 @@ class ConfigurationFragment : ToolbarFragment(R.layout.layout_group_list),
         private const val ARG_PICKED_ID = "picked_id"
         private const val ARG_PICKED_GROUP = "picked_group"
         private const val ARG_TITLE = "title"
-        private const val ARG_HIDE_AUTO_SELECTORS = "hide_auto_selectors"
+        private const val ARG_GROUP_PROXY = "group_proxy"
         private const val STATE_SORT_DESCENDING = "sort_descending"
 
         /** Below this height (a phone in landscape) the header hides while the list scrolls down. */
@@ -111,22 +108,22 @@ class ConfigurationFragment : ToolbarFragment(R.layout.layout_group_list),
 
         /**
          * The picker: a tap returns the profile to the activity, a [SelectCallback]; [selected] is highlighted.
-         * [hideAutoSelectors] for slots that need a fixed server (front / landing proxy).
+         * For a [groupProxy] the profiles that cannot be one are left out.
          */
-        fun forSelection(selected: ProxyEntity?, @StringRes titleRes: Int, hideAutoSelectors: Boolean = false) =
+        fun forSelection(selected: ProxyEntity?, @StringRes titleRes: Int, groupProxy: GroupProxy? = null) =
             ConfigurationFragment().apply {
                 arguments = bundleOf(
                     ARG_SELECT to true,
                     ARG_PICKED_ID to (selected?.id ?: 0L),
                     ARG_PICKED_GROUP to (selected?.groupId ?: 0L),
                     ARG_TITLE to titleRes,
-                    ARG_HIDE_AUTO_SELECTORS to hideAutoSelectors,
+                    ARG_GROUP_PROXY to groupProxy?.name,
                 )
             }
     }
 
     val select: Boolean get() = arguments?.getBoolean(ARG_SELECT) == true
-    val hideAutoSelectors: Boolean get() = arguments?.getBoolean(ARG_HIDE_AUTO_SELECTORS) == true
+    val groupProxy: GroupProxy? get() = arguments?.getString(ARG_GROUP_PROXY)?.let(GroupProxy::valueOf)
     private val pickedId: Long get() = arguments?.getLong(ARG_PICKED_ID) ?: 0L
     private val pickedGroup: Long get() = arguments?.getLong(ARG_PICKED_GROUP) ?: 0L
 
@@ -145,10 +142,6 @@ class ConfigurationFragment : ToolbarFragment(R.layout.layout_group_list),
     val selection = SelectionMode(this)
     val itemMenu = ProfileItemMenu(this)
     private val imports = ProfileImports(this)
-
-    private val groupEditor = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        if (result.data?.getBooleanExtra(GroupSettingsActivity.EXTRA_RESTART_NEEDED, false) == true) needReload()
-    }
 
     private lateinit var tabLayout: TabLayout
     private lateinit var tabBar: View
@@ -194,6 +187,12 @@ class ConfigurationFragment : ToolbarFragment(R.layout.layout_group_list),
     private val backCallback = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
             if (selection.active) selection.finish() else clearSearch()
+        }
+    }
+
+    private val selectionListener = object : OnPreferenceDataStoreChangeListener {
+        override fun onPreferenceDataStoreChanged(store: PreferenceDataStore, key: String) {
+            if (key == Key.PROFILE_ID) refreshProfileState()
         }
     }
 
@@ -266,7 +265,7 @@ class ConfigurationFragment : ToolbarFragment(R.layout.layout_group_list),
         mediator = TabLayoutMediator(tabLayout, pager, true, animationsEnabled()) { tab, position ->
             pagerAdapter.groups.getOrNull(position)?.let { tab.text = tabLabel(it) }
             tab.view.setOnLongClickListener {
-                if (!select) pagerAdapter.groups.getOrNull(tab.position)?.let(::editGroup)
+                if (!select) pagerAdapter.groups.getOrNull(tab.position)?.let { GroupSettingsActivity.start(requireContext(), it.id) }
                 true
             }
         }.also { it.attach() }
@@ -274,7 +273,7 @@ class ConfigurationFragment : ToolbarFragment(R.layout.layout_group_list),
         onPageShown()
 
         GroupRepo.addListener(this)
-        ProfileManager.addListener(this)
+        DataStore.configurationStore.registerChangeListener(selectionListener)
         DataStore.profileCacheStore.registerChangeListener(editingGroupListener)
         requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, backCallback)
 
@@ -294,7 +293,15 @@ class ConfigurationFragment : ToolbarFragment(R.layout.layout_group_list),
                     onGroups = { reloadGroups() },
                 ).start(this, catchUp = restarted)
                 restarted = true
+                // the widget and the shortcuts pick a profile in the other process, which tells nobody while stopped
+                refreshProfileState()
                 launch { TestSessionClient.state.collect { onTestState(it) } }
+                launch {
+                    EndpointSources.displayVersion.collect {
+                        lists.toList().forEach { it.adapter.invalidateAddresses() }
+                        delay(ProfilesDbWatcher.THROTTLE_MS)
+                    }
+                }
                 launch { AutoSelectorStatusLine.follow(this@ConfigurationFragment) }
                 launch {
                     SubscriptionClient.states.collect {
@@ -337,7 +344,7 @@ class ConfigurationFragment : ToolbarFragment(R.layout.layout_group_list),
 
     override fun onDestroyView() {
         GroupRepo.removeListener(this)
-        ProfileManager.removeListener(this)
+        DataStore.configurationStore.unregisterChangeListener(selectionListener)
         DataStore.profileCacheStore.unregisterChangeListener(editingGroupListener)
         testPanel = null
         panelHeight = 0
@@ -511,13 +518,6 @@ class ConfigurationFragment : ToolbarFragment(R.layout.layout_group_list),
 
     private fun tabLabel(group: ProxyGroup): String =
         if (group.archive) getString(R.string.profiles_tab_archived, group.displayName()) else group.displayName()
-
-    /** A tab's long press: the group editor, as the groups screen opens it. */
-    private fun editGroup(group: ProxyGroup) {
-        groupEditor.launch(Intent(requireContext(), GroupSettingsActivity::class.java).apply {
-            putExtra(GroupSettingsActivity.EXTRA_GROUP_ID, group.id)
-        })
-    }
 
     private fun initialGroupId(): Long = if (select && pickedGroup > 0) pickedGroup else GroupRepo.currentId()
 
@@ -747,10 +747,8 @@ class ConfigurationFragment : ToolbarFragment(R.layout.layout_group_list),
         val previous = selectedProxy
         applyProfileState(id, currentProfile, serviceStarted)
         runOnDefaultDispatcher {
-            val last = DataStore.selectedProxy
-            if (last != id) {
+            if (DataStore.selectedProxy != id) {
                 DataStore.selectedProxy = id
-                ProfileManager.postUpdate(last, noTraffic = true)
                 if (DataStore.serviceState.canStop) SagerNet.reloadService()
             } else if (toggleOnTv && SagerNet.isTv && previous == id) {
                 if (DataStore.serviceState.started) SagerNet.stopService() else SagerNet.startService()
@@ -829,16 +827,6 @@ class ConfigurationFragment : ToolbarFragment(R.layout.layout_group_list),
         changed.removeAll { it <= 0L }
         if (changed.isNotEmpty()) lists.forEach { it.adapter.notifyState(changed) }
     }
-
-    override suspend fun onAdd(profile: ProxyEntity) = Unit
-
-    override suspend fun onUpdated(data: List<TrafficData>) = Unit
-
-    override suspend fun onUpdated(profile: ProxyEntity, noTraffic: Boolean) {
-        if (noTraffic) refreshProfileState()
-    }
-
-    override suspend fun onRemoved(groupId: Long, profileId: Long) = Unit
 
     private fun onTestState(state: TestUiState) {
         testState = state

@@ -18,8 +18,8 @@ class JsonIssue(
 /**
  * The JSON Schema subset of JsonSchemaValidator.cpp with its messages. A oneOf is resolved through its discriminating
  * constant (type/action), so errors name the variant. Relaxations are per editor: [allowExtraType] (desktop
- * AllowExtraType), [allowExtraKey] for keys only Throne writes, [aliasType] for a root `type` Throne names differently
- * and [unknownKeysAsWarnings].
+ * AllowExtraType), [allowExtraKey] and [allowExtraValue] for what only Throne writes, [aliasType] for a root `type`
+ * Throne names differently, [aliasVersion] for a root `version` the core runs as another one and [unknownKeysAsWarnings].
  */
 class SchemaValidator private constructor(
     private val doc: SchemaDocument,
@@ -27,8 +27,12 @@ class SchemaValidator private constructor(
 ) {
 
     private val extraTypes = HashMap<String, MutableSet<JsonType>>()
-    private val extraKeys = ArrayList<Pair<List<String>, String>>()
+    private class ExtraKey(val path: List<String>, val name: String, val ifUnknown: Boolean)
+
+    private val extraKeys = ArrayList<ExtraKey>()
+    private val extraValues = HashMap<String, String>()
     private val typeAliases = HashMap<String, String>()
+    private val versionAliases = HashMap<Double, Double>()
     private val patterns = HashMap<String, Regex?>()
 
     var unknownKeysAsWarnings = false
@@ -37,13 +41,24 @@ class SchemaValidator private constructor(
         extraTypes.getOrPut(propertyName) { HashSet() }.add(type)
     }
 
-    /** [pointer] addresses the instance object: "" is the root, "/tls" its TLS object; a `*` segment matches any. */
-    fun allowExtraKey(pointer: String, key: String) {
-        extraKeys.add(segments(pointer) to key)
+    /**
+     * [pointer] addresses the instance object: "" is the root, "/tls" its TLS object; a `*` segment matches any. With
+     * [ifUnknown] the value is still checked where the schema has the key.
+     */
+    fun allowExtraKey(pointer: String, key: String, ifUnknown: Boolean) {
+        extraKeys.add(ExtraKey(segments(pointer), key, ifUnknown))
+    }
+
+    fun allowExtraValue(pointer: String, value: String) {
+        extraValues[pointer] = value
     }
 
     fun aliasType(type: String, schemaType: String) {
         typeAliases[type] = schemaType
+    }
+
+    fun aliasVersion(version: Int, schemaVersion: Int) {
+        versionAliases[version.toDouble()] = schemaVersion.toDouble()
     }
 
     fun validate(root: JsonValue): List<JsonIssue> {
@@ -54,31 +69,35 @@ class SchemaValidator private constructor(
     }
 
     private fun aliased(value: JsonValue): JsonValue {
-        if (typeAliases.isEmpty() || value.type != JsonType.Object) return value
-        val index = value.indexOfKey("type")
-        if (index < 0) return value
-        val type = value.members[index]
-        if (type.type != JsonType.String) return value
-        val alias = typeAliases[type.string] ?: return value
+        if (value.type != JsonType.Object) return value
         val copy = JsonValue(JsonType.Object)
         copy.span = value.span
         copy.keys.addAll(value.keys)
         copy.keySpans.addAll(value.keySpans)
-        copy.members.addAll(value.members)
-        copy.members[index] = JsonValue(JsonType.String).also {
-            it.span = type.span
-            it.string = alias
-        }
+        value.members.mapIndexedTo(copy.members) { i, member -> aliased(value.keys[i], member) }
         return copy
+    }
+
+    private fun aliased(key: String, member: JsonValue): JsonValue {
+        val type = if (key == "type" && member.type == JsonType.String) typeAliases[member.string] else null
+        val version = if (key == "version" && member.type == JsonType.Number) versionAliases[member.number] else null
+        if (type == null && version == null) return member
+        return JsonValue(member.type).also {
+            it.span = member.span
+            it.string = type.orEmpty()
+            it.number = version ?: 0.0
+            it.integral = member.integral
+        }
     }
 
     private fun relaxed(key: String, type: JsonType) = extraTypes[key]?.contains(type) == true
 
-    private fun extraKey(pointer: String, key: String): Boolean {
+    private fun extraKey(pointer: String, key: String, known: Boolean): Boolean {
         if (extraKeys.isEmpty()) return false
         val at = segments(pointer)
-        return extraKeys.any { (path, name) ->
-            name == key && path.size == at.size && path.indices.all { path[it] == "*" || path[it] == at[it] }
+        return extraKeys.any { extra ->
+            extra.name == key && !(known && extra.ifUnknown) && extra.path.size == at.size &&
+                extra.path.indices.all { extra.path[it] == "*" || extra.path[it] == at[it] }
         }
     }
 
@@ -130,7 +149,7 @@ class SchemaValidator private constructor(
 
         if (schema.containsKey("enum")) {
             val allowed = list(schema["enum"])
-            if (allowed.none { equalsJson(value, it) }) {
+            if (allowed.none { equalsJson(value, it) } && value.string != extraValues[pointer]) {
                 issues.add(
                     JsonIssue(
                         Severity.Error, "${describeValue(value)} is not valid here (expected: ${joinScalars(allowed)})",
@@ -192,7 +211,7 @@ class SchemaValidator private constructor(
         if (value.type == JsonType.Object && schema["unevaluatedProperties"] == false) {
             for (i in value.keys.indices) {
                 val key = value.keys[i]
-                if (key in local || relaxed(key, value.members[i].type) || extraKey(pointer, key)) continue
+                if (key in local || relaxed(key, value.members[i].type) || extraKey(pointer, key, known = false)) continue
                 issues.add(unknownField(key, pointer, value.keySpans[i]))
             }
         }
@@ -216,7 +235,7 @@ class SchemaValidator private constructor(
             val key = value.keys[i]
             val member = value.members[i]
 
-            if (relaxed(key, member.type) || extraKey(pointer, key)) {
+            if (relaxed(key, member.type) || extraKey(pointer, key, properties.containsKey(key))) {
                 evaluated.add(key)
                 continue
             }

@@ -166,8 +166,6 @@ class RootServer : RootService() {
 
         override fun listUsers(): String = call { JSONArray(users()).toString() }
 
-        override fun tetherInterfaces(): String = call { JSONArray(tetheredInterfaces.orEmpty()).toString() }
-
         override fun isTetherOffloadDisabled(): Boolean =
             call { exec(SETTINGS, "get", "global", TETHER_OFFLOAD_DISABLED).trim() == "1" }
 
@@ -274,7 +272,7 @@ class RootServer : RootService() {
             if (options.optBoolean(KEY_TETHER)) startTetherMonitor() else stopTetherMonitor()
             descriptor
         } catch (e: Throwable) {
-            stopQuietly(opened, false)
+            stopQuietly(opened, options.optBoolean(KEY_KILL_SWITCH))
             throw e
         }
     }

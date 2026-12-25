@@ -18,7 +18,7 @@ class CustomSettingsActivity : BindingSettingsActivity<Custom>() {
     init {
         pbm.text("name")
         pbm.text("subtype")
-        pbm.text("config", Key.SERVER_CONFIG)
+        pbm.text("config", Key.SERVER_CONFIG, raw = true)
     }
 
     /**

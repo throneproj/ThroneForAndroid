@@ -4,14 +4,16 @@ import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.outbound.BuildContext
 import io.nekohasekai.sagernet.outbound.QtStrings
 import io.nekohasekai.sagernet.outbound.json.JsonObject
-import io.nekohasekai.sagernet.outbound.link.LinkParser
 import io.nekohasekai.sagernet.outbound.link.ParsedLink
+import io.nekohasekai.sagernet.outbound.link.readQueryFlag
 import io.nekohasekai.sagernet.validation.Issue
 import io.nekohasekai.sagernet.validation.ParseDiag
 import io.nekohasekai.sagernet.validation.Severity
 import io.nekohasekai.sagernet.validation.Validation
-import io.nekohasekai.sagernet.validation.acceptOptional
 import io.nekohasekai.sagernet.validation.addIssue
+import io.nekohasekai.sagernet.validation.keepOnImport
+import io.nekohasekai.sagernet.validation.readChecked
+import io.nekohasekai.sagernet.validation.readQueryChecked
 import io.nekohasekai.sagernet.validation.readQueryInt
 import io.nekohasekai.sagernet.validation.vtr
 
@@ -23,10 +25,10 @@ internal fun memoryBytesJson(text: String): Any {
     return text.toLongOrNull() ?: text
 }
 
-/** memoryBytesText (QUICFields.cpp): a stored number as its digits; a negative or fractional one is reported and dropped. */
-internal fun memoryBytesText(obj: JsonObject, key: String): String {
+/** A stored number as its digits, else the trimmed text; a negative or fractional number is reported and dropped. */
+private fun memoryBytesText(obj: JsonObject, key: String): String {
     val value = obj[key]
-    if (value !is Long && value !is Double) return obj.string(key)
+    if (value !is Long && value !is Double) return QtStrings.trimmed(obj.string(key))
     val bytes = when (value) {
         is Long -> value
         is Double -> if (value == Math.rint(value) && value >= 0 && value < 9.223372036854775807E18) value.toLong() else -1L
@@ -35,6 +37,13 @@ internal fun memoryBytesText(obj: JsonObject, key: String): String {
     if (bytes >= 0) return bytes.toString()
     ParseDiag.warn(key, vtr(R.string.validation_quic_receive_window))
     return ""
+}
+
+/** ReadMemoryBytes (QUICFields.cpp): the receive window at [key], else [current]; see [keepOnImport]. */
+internal fun readMemoryBytes(obj: JsonObject, key: String, current: String): String {
+    if (!obj.contains(key)) return current
+    val value = memoryBytesText(obj, key)
+    return if (keepOnImport(key, value, Validation.Rules.memoryBytes(true))) value else current
 }
 
 /** The Checks of QUICFields.h. */
@@ -62,61 +71,32 @@ class QuicFields {
     @JvmField var disable_path_mtu_discovery: Boolean = false
     @JvmField var disable_path_mtu_discovery_unspecified: Boolean = true
 
-    fun parseFromLink(link: String): Boolean = parseFromLink(LinkParser.parse(link))
-
-    /** QUICFields::ParseFromLink (QUICFields.cpp); a hysteria port-hopping link has an invalid port and is still read. */
+    /** QUICFields::ParseFromLink (QUICFields.cpp). */
     fun parseFromLink(url: ParsedLink): Boolean {
-        if (!url.isValid && !url.invalidPortOnly) return false
+        if (!url.isValid) return false
         val q = url.query
-        fun checked(key: String, current: String, rule: (String) -> String): String {
-            if (!q.has(key)) return current
-            val value = QtStrings.trimmed(q.valueFully(key))
-            return if (acceptOptional(key, rule(value), value)) value else current
-        }
-        idle_timeout = checked("quic_idle_timeout", idle_timeout) { Validation.duration(it) }
-        keep_alive_period = checked("quic_keep_alive_period", keep_alive_period) { Validation.duration(it) }
-        stream_receive_window = checked("quic_stream_receive_window", stream_receive_window) { Validation.memoryBytes(it, true) }
-        connection_receive_window = checked("quic_connection_receive_window", connection_receive_window) { Validation.memoryBytes(it, true) }
+        idle_timeout = readQueryChecked(q, "quic_idle_timeout", idle_timeout) { Validation.duration(it) }
+        keep_alive_period = readQueryChecked(q, "quic_keep_alive_period", keep_alive_period) { Validation.duration(it) }
+        stream_receive_window = readQueryChecked(q, "quic_stream_receive_window", stream_receive_window) { Validation.memoryBytes(it, true) }
+        connection_receive_window = readQueryChecked(q, "quic_connection_receive_window", connection_receive_window) { Validation.memoryBytes(it, true) }
         max_concurrent_streams = readQueryInt(q, "quic_max_concurrent_streams", max_concurrent_streams)
-        if (q.has("quic_initial_packet_size")) {
-            val value = QtStrings.trimmed(q.valueFully("quic_initial_packet_size"))
-            if (acceptOptional("quic_initial_packet_size", QuicChecks.quicInitialPacketSize(value), value)) initial_packet_size = QtStrings.toInt(value)
-        }
-        if (q.has("quic_disable_path_mtu_discovery")) {
-            disable_path_mtu_discovery = q.valueFully("quic_disable_path_mtu_discovery") == "true"
-            disable_path_mtu_discovery_unspecified = false
-        } else {
-            disable_path_mtu_discovery_unspecified = true
-        }
+        initial_packet_size = QtStrings.toInt(
+            readQueryChecked(q, "quic_initial_packet_size", initial_packet_size.toString(), QuicChecks::quicInitialPacketSize),
+        )
+        disable_path_mtu_discovery = readQueryFlag(q, "quic_disable_path_mtu_discovery", disable_path_mtu_discovery)
+        disable_path_mtu_discovery_unspecified = !q.has("quic_disable_path_mtu_discovery")
         return true
     }
 
     /** QUICFields::ParseFromJson (QUICFields.cpp); also the DB loader, so only an import ([ParseDiag.active]) drops values. */
     fun parseFromJson(obj: JsonObject): Boolean {
         if (obj.isEmpty()) return false
-        val importing = ParseDiag.active()
-        fun checked(key: String, current: String, value: String, rule: (String) -> String): String {
-            if (!obj.contains(key)) return current
-            return if (!importing || acceptOptional(key, rule(value), value)) value else current
-        }
-        idle_timeout = checked("idle_timeout", idle_timeout, obj.string("idle_timeout").trim()) { Validation.duration(it) }
-        keep_alive_period = checked("keep_alive_period", keep_alive_period, obj.string("keep_alive_period").trim()) { Validation.duration(it) }
-        if (obj.contains("stream_receive_window")) {
-            stream_receive_window = checked("stream_receive_window", stream_receive_window, memoryBytesText(obj, "stream_receive_window")) {
-                Validation.memoryBytes(it, true)
-            }
-        }
-        if (obj.contains("connection_receive_window")) {
-            connection_receive_window = checked("connection_receive_window", connection_receive_window, memoryBytesText(obj, "connection_receive_window")) {
-                Validation.memoryBytes(it, true)
-            }
-        }
+        idle_timeout = readChecked(obj, "idle_timeout", idle_timeout) { Validation.duration(it) }
+        keep_alive_period = readChecked(obj, "keep_alive_period", keep_alive_period) { Validation.duration(it) }
+        stream_receive_window = readMemoryBytes(obj, "stream_receive_window", stream_receive_window)
+        connection_receive_window = readMemoryBytes(obj, "connection_receive_window", connection_receive_window)
         if (obj.contains("max_concurrent_streams")) max_concurrent_streams = obj.int("max_concurrent_streams")
-        if (obj.contains("initial_packet_size")) {
-            val value = obj.int("initial_packet_size")
-            val text = value.toString()
-            if (!importing || acceptOptional("initial_packet_size", QuicChecks.quicInitialPacketSize(text), text)) initial_packet_size = value
-        }
+        initial_packet_size = readChecked(obj, "initial_packet_size", initial_packet_size, rule = QuicChecks::quicInitialPacketSize)
         if (obj.contains("disable_path_mtu_discovery")) {
             disable_path_mtu_discovery = obj.bool("disable_path_mtu_discovery")
             disable_path_mtu_discovery_unspecified = false

@@ -6,13 +6,11 @@ import androidx.preference.SwitchPreference
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.SettingsRegistry
-import io.nekohasekai.sagernet.database.preference.EditTextPreferenceModifiers
 import io.nekohasekai.sagernet.group.DeviceDetails
 import io.nekohasekai.sagernet.group.RequestIdentity
 import io.nekohasekai.sagernet.group.SubscriptionScheduler
 import io.nekohasekai.sagernet.ktx.USER_AGENT
 import moe.matsuri.nb4a.ui.SimpleMenuPreference
-import kotlin.math.abs
 
 /**
  * Basic Settings › Subscription (dialog_basic_settings.ui, Subscription tab) and the network knobs of the app's own
@@ -27,9 +25,12 @@ class SubscriptionSettingsFragment : SettingsScreenFragment(R.xml.settings_subsc
             it.setSingleLine()
             it.hint = USER_AGENT
         }
-        gateText(userAgent.key, SettingChecks::headerValue, reload = false)
+        gateText(userAgent.key, SettingChecks::headerValue)
 
-        bindAutoUpdate()
+        bindAutoUpdate(
+            KEY_AUTO_UPDATE, KEY_AUTO_UPDATE_INTERVAL, DataStore::subAutoUpdate,
+            -SettingsRegistry.SUB_AUTO_UPDATE.default, SubscriptionScheduler::schedule,
+        )
 
         for ((key, tip) in listOf(
             SettingsRegistry.SUB_TLS_VERSION.key to R.string.sub_tls_version_tip,
@@ -63,36 +64,6 @@ class SubscriptionSettingsFragment : SettingsScreenFragment(R.xml.settings_subsc
             true
         }
         validation.bind(params.key, SettingChecks::hwidParams).gate()
-    }
-
-    /** sub_auto_update is sign-encoded minutes: negative is off, the magnitude is kept while off. */
-    private fun bindAutoUpdate() {
-        val enabled = pref<SwitchPreference>(KEY_AUTO_UPDATE)
-        val interval = pref<EditTextPreference>(KEY_AUTO_UPDATE_INTERVAL)
-        fun minutes() = abs(DataStore.subAutoUpdate).takeIf { it > 0 } ?: -SettingsRegistry.SUB_AUTO_UPDATE.default
-
-        enabled.isChecked = DataStore.subAutoUpdate > 0
-        interval.text = minutes().toString()
-        interval.isEnabled = enabled.isChecked
-        interval.summaryProvider = Preference.SummaryProvider<EditTextPreference> {
-            getString(R.string.auto_update_interval_sum, minutes())
-        }
-        interval.setOnBindEditTextListener(EditTextPreferenceModifiers.Number)
-
-        enabled.setOnPreferenceChangeListener { _, newValue ->
-            val on = newValue as Boolean
-            DataStore.subAutoUpdate = if (on) minutes() else -minutes()
-            interval.isEnabled = on
-            SubscriptionScheduler.schedule()
-            true
-        }
-        interval.setOnPreferenceChangeListener { _, newValue ->
-            val value = newValue?.toString()?.trim()?.toIntOrNull() ?: return@setOnPreferenceChangeListener false
-            DataStore.subAutoUpdate = if (enabled.isChecked) value else -value
-            SubscriptionScheduler.schedule()
-            true
-        }
-        validation.bind(interval.key, SettingChecks.autoUpdateMinutes).gate()
     }
 
     /** The four values the requests send (the desktop's Send HWID tooltip), after the custom parameters. */

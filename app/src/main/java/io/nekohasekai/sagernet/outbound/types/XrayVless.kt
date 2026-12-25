@@ -16,10 +16,10 @@ import io.nekohasekai.sagernet.outbound.common.withXrayDownloadLeg
 import io.nekohasekai.sagernet.outbound.common.xrayDownloadLeg
 import io.nekohasekai.sagernet.outbound.common.xrayTlsPinsPeer
 import io.nekohasekai.sagernet.outbound.import.ClashProxy
-import io.nekohasekai.sagernet.outbound.json.JsonInput
 import io.nekohasekai.sagernet.outbound.json.JsonObject
 import io.nekohasekai.sagernet.outbound.json.jsonObjectOf
 import io.nekohasekai.sagernet.outbound.link.Base64Strict
+import io.nekohasekai.sagernet.outbound.link.Hosts
 import io.nekohasekai.sagernet.outbound.link.LinkBuilder
 import io.nekohasekai.sagernet.outbound.link.LinkParser
 import io.nekohasekai.sagernet.validation.Issue
@@ -102,7 +102,7 @@ object XrayVlessChecks {
         return ""
     }
 
-    /** Without VLESS encryption, Vision needs TLS or REALITY directly on the raw network. */
+    /** Without VLESS encryption, Vision needs TLS or REALITY directly on the raw network, so [network] is "http" with an HTTP header between them. */
     @JvmStatic
     fun xrayVlessVision(flow: String, encryption: String, network: String, security: String): String {
         if (!flow.startsWith("xtls-rprx-vision") || XrayVless.isVlessEncrypted(encryption)) return ""
@@ -156,7 +156,6 @@ class XrayVless : Outbound("xrayvless") {
     override fun isXray(): Boolean = true
     override fun hasXrayStream(): Boolean = true
     override fun getXrayStream(): XrayStreamSetting = streamSetting
-    override fun getXrayMultiplex(): XrayMultiplex = multiplex
 
     /** xrayVless::ParseFromClash. */
     override fun parseFromClash(node: JsonObject): Boolean {
@@ -174,13 +173,14 @@ class XrayVless : Outbound("xrayvless") {
         return true
     }
 
-    /** xrayVless::ParseFromLink: no default port; a network the Xray stream refuses drops the link. */
+    /** xrayVless::ParseFromLink: a network the Xray stream refuses drops the link. */
     override fun parseFromLink(link: String): Boolean {
         val url = LinkParser.parse(link)
         if (!url.isValid) return false
         val q = url.query
         super.parseFromLink(url)
         uuid = url.userName
+        if (serverPort == 0) serverPort = 443
         encryption = importEncryption(q.valueOr("encryption", "none"))
         flow = importFlow(q.valueFully("flow"))
         if (!streamSetting.parseFromLink(url)) return false
@@ -190,10 +190,10 @@ class XrayVless : Outbound("xrayvless") {
     }
 
     /**
-     * xrayVless::ParseFromJson on the flat `settings` object (no base parse: no dial fields, no ACE conversion of the
-     * address). A real Xray outbound with `settings.vnext` is flattened first the way the desktop subscription
-     * parser does before calling this ([normalizeForParse]). False when the stream does not parse, so the importer
-     * keeps a lossless custom Xray outbound; the DB loader ignores the result.
+     * xrayVless::ParseFromJson on the flat `settings` object (no base parse: no dial fields). A real Xray outbound with
+     * `settings.vnext` is flattened first the way the desktop subscription parser does before calling this
+     * ([normalizeForParse]). False when the stream does not parse, so the importer keeps a lossless custom Xray
+     * outbound; the DB loader ignores the result.
      */
     override fun parseFromJson(obj: JsonObject): Boolean {
         if (obj.isEmpty() || obj.string("protocol") != "vless") return false
@@ -201,7 +201,7 @@ class XrayVless : Outbound("xrayvless") {
         if (source.contains("tag")) name = source.string("tag")
         val settings = source.obj("settings")
         if (settings.isNotEmpty()) {
-            if (settings.contains("address")) server = settings.string("address")
+            if (settings.contains("address")) server = Hosts.toAceHost(settings.string("address"))
             if (settings.contains("port")) serverPort = settings.int("port")
             if (settings.contains("flow")) flow = settings.string("flow")
             if (settings.contains("id")) uuid = settings.string("id")
@@ -330,19 +330,9 @@ class XrayVless : Outbound("xrayvless") {
 
     /** xrayVless::StripForeignState: the XHTTP download leg is a whole Xray stream kept as written, so it can carry a TLS key log and the source's dialer settings. */
     override fun stripForeignState(issues: MutableList<Issue>) {
-        val x = streamSetting.xhttp
-        val at = "streamSettings.xhttpSettings.extra."
-        fun strip(download: JsonObject, downloadAt: String): Boolean {
-            val keyLog = stripXrayStreamKeyLog(download, downloadAt, issues)
-            return stripXrayDialerState(download) || keyLog
-        }
-        val download = JsonInput.parseObject(x.downloadSettings)
-        if (download.isNotEmpty() && strip(download, at + "downloadSettings.")) x.downloadSettings = download.toCompact()
-        for (key in x.rawExtra.keys()) {
-            if (!key.equals("downloadSettings", ignoreCase = true)) continue
-            val extraDownload = x.rawExtra[key] as? JsonObject ?: continue
-            strip(extraDownload, "$at$key.")
-        }
+        val download = streamSetting.xhttp.extra.obj("downloadSettings")
+        stripXrayStreamKeyLog(download, "streamSettings.xhttpSettings.extra.downloadSettings.", issues)
+        stripXrayDialerState(download)
         stripXrayFinalmaskKeyLog(streamSetting.finalmask, "streamSettings.finalmask.", issues)
     }
 
@@ -360,7 +350,8 @@ class XrayVless : Outbound("xrayvless") {
     /** xrayVlessFlowProblem: shared by [validate] and the import's [dropUnusableFlow]. */
     private fun flowProblem(): String {
         Validation.oneOf(flow, listOf("", "none") + xrayFlows).let { if (it.isNotEmpty()) return it }
-        XrayVlessChecks.xrayVlessVision(flow, encryption, streamSetting.network, streamSetting.security).let { if (it.isNotEmpty()) return it }
+        val network = if (streamSetting.rawSettings.obj("header").string("type") == "http") "http" else streamSetting.network
+        XrayVlessChecks.xrayVlessVision(flow, encryption, network, streamSetting.security).let { if (it.isNotEmpty()) return it }
         return XrayVlessChecks.xrayXDriveFlow(flow, streamSetting.network)
     }
 
@@ -389,6 +380,9 @@ class XrayVless : Outbound("xrayvless") {
             return if (value.isEmpty() || value.equals("none", ignoreCase = true)) "none" else value
         }
 
+        /** xrayServerInVnext (SubscriptionParser.cpp): a flat address outranks a vnext list. */
+        fun xrayServerInVnext(settings: JsonObject): Boolean = settings.contains("vnext") && settings.string("address").isEmpty()
+
         /**
          * normalizeXrayVlessForParse (SubscriptionParser.cpp): a real Xray outbound nests the server under
          * `settings.vnext[0]` and the user under its `users[0]`, while [parseFromJson] reads a flat `settings`.
@@ -400,7 +394,7 @@ class XrayVless : Outbound("xrayvless") {
         fun normalizeForParse(obj: JsonObject): JsonObject? {
             if (obj.string("protocol") != "vless") return null
             val settings = obj.obj("settings")
-            if (settings.contains("address") && !settings.contains("vnext")) return obj
+            if (settings.contains("address") && !xrayServerInVnext(settings)) return obj
             val vnext = settings.array("vnext")
             if (vnext.isEmpty()) return null
             val first = vnext[0] as? JsonObject ?: return null

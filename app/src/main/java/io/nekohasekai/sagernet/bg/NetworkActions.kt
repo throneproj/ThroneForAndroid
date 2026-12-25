@@ -118,7 +118,7 @@ object NetworkActions {
         canPause: Boolean,
         exists: (Long) -> Boolean,
     ): Decision {
-        // A deleted selection reads 0, which nobody picked.
+        // 0 is a deleted selection, which nobody picked.
         val picked = memory.seen != 0L && selected != 0L && selected != memory.seen
         val own = if (!picked && exists(memory.own)) memory.own else 0L
         val back = if (own != 0L) own else selected
@@ -152,7 +152,8 @@ object NetworkActions {
 
     // ------------------------------------------------------------------------------------------------ the phone's side
 
-    /** The service that a network paused; a start of another service ends its pause. Main thread. */
+    /** The service that a network paused; a start of another service ends its pause. Changed on the main thread. */
+    @Volatile
     var holder: BaseService.Interface? = null
 
     fun rows(): List<Row> = parse(DataStore.networkActions)
@@ -195,6 +196,12 @@ object NetworkActions {
         DataStore.selectedProxy = id
     }
 
+    /** Selects the running [id] again, as the profile picked instead of it is gone, which is no pick by hand. */
+    fun goBack(id: Long) {
+        if (inUse) DataStore.networkActionsSeen = id
+        DataStore.selectedProxy = id
+    }
+
     /** The list as the user left it, which is newer than what they did by hand before. */
     fun save(rows: List<Row>) {
         SagerDatabase.instance.runInTransaction {
@@ -217,11 +224,7 @@ object NetworkActions {
             DataStore.networkActions = encode(rows.map { if (it.profile == old) it.copy(profile = new) else it })
         }
         if (DataStore.networkActionsOwn == old) DataStore.networkActionsOwn = new
-        if (DataStore.networkActionsSeen == old) {
-            DataStore.networkActionsSeen = new
-            // A paused service would have nothing left to resume.
-            if (DataStore.selectedProxy == 0L && acts(rows)) DataStore.selectedProxy = new
-        }
+        if (DataStore.networkActionsSeen == old) DataStore.networkActionsSeen = new
     }
 
     /** The key of the network beneath any VPN, "" without a network. */

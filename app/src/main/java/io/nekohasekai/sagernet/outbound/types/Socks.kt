@@ -11,9 +11,10 @@ import io.nekohasekai.sagernet.outbound.SecurityLevel
 import io.nekohasekai.sagernet.outbound.common.OUTBOUND_NETWORKS
 import io.nekohasekai.sagernet.outbound.common.importOutboundNetwork
 import io.nekohasekai.sagernet.outbound.json.JsonObject
-import io.nekohasekai.sagernet.outbound.link.Base64Strict
 import io.nekohasekai.sagernet.outbound.link.LinkBuilder
 import io.nekohasekai.sagernet.outbound.link.LinkParser
+import io.nekohasekai.sagernet.outbound.link.readLinkUdpOverTcp
+import io.nekohasekai.sagernet.outbound.link.readQueryFlag
 import io.nekohasekai.sagernet.validation.Issue
 import io.nekohasekai.sagernet.validation.ParseDiag
 import io.nekohasekai.sagernet.validation.Severity
@@ -73,20 +74,11 @@ class Socks : Outbound("socks") {
             if (url.scheme == "socks5") version = 5
             socks4a = url.scheme == "socks4a"
         }
-        if (url.password.isNotEmpty() || url.userName.isNotEmpty()) {
-            username = url.userName
-            password = url.password
-            // v2rayN base64-encodes "user:pass" into the username; a plain name like "user" is valid base64 too
-            if (password.isEmpty() && username.isNotEmpty()) {
-                val decoded = Base64Strict.decodeToString(username)
-                if (decoded.contains(':')) {
-                    username = QtStrings.substrBefore(decoded, ":")
-                    password = QtStrings.substrAfter(decoded, ":")
-                }
-            }
-        }
-        if (q.has("uot")) uot = q.valueFully("uot") == "true" || QtStrings.toInt(q.valueFully("uot")) > 0
-        if (q.has("gateway")) useGateway = q.valueFully("gateway") == "true" || QtStrings.toInt(q.valueFully("gateway")) > 0
+        val (linkUser, linkPassword) = url.base64UserInfoPair()
+        username = linkUser
+        password = linkPassword
+        uot = readLinkUdpOverTcp(q, uot)
+        useGateway = readQueryFlag(q, "gateway", useGateway)
         if (serverPort == 0) serverPort = 1080
         return server.isNotEmpty() || useGateway
     }
@@ -98,8 +90,7 @@ class Socks : Outbound("socks") {
         baseParseFromClash(proxy)
         username = proxy.string("username")
         password = proxy.string("password")
-        // Only an explicit udp: false turns UDP off; see ClashProxy.hasUdp.
-        if (proxy.hasUdp && !proxy.bool("udp")) network = "tcp"
+        if (proxy.tcpOnly) network = "tcp"
         // mihomo wraps the connection in TLS; the core's SOCKS outbound has no TLS options
         if (proxy.bool("tls")) ParseDiag.error("tls", vtr(R.string.validation_clash_socks_tls))
         return true

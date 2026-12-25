@@ -11,7 +11,6 @@ import android.view.ViewGroup
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.viewModels
 import androidx.core.content.ContextCompat
-import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
 import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
@@ -25,6 +24,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.bg.scan.NodeFilter
+import io.nekohasekai.sagernet.bg.scan.ScanRunState
 import io.nekohasekai.sagernet.bg.scan.WarpHit
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.ProfileManager
@@ -265,7 +265,7 @@ class WarpFinderActivity : ThemedActivity() {
     private lateinit var binding: LayoutWarpFinderBinding
     private lateinit var request: Request
     private val adapter = HitAdapter()
-    private var live: ScanClient.RunState? = null
+    private var live: ScanRunState? = null
     private lateinit var statusColors: ColorStateList
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -519,17 +519,7 @@ class WarpFinderActivity : ThemedActivity() {
             holder.binding.second.text = if (entry.lossPct >= 0) context.getString(R.string.scan_value_percent, entry.lossPct) else unknown
             val colors = if (filter.passes(hit.node)) holder.plainColors else holder.mutedColors
             for (column in holder.columns) column.setTextColor(colors)
-            holder.itemView.setBackgroundColor(if (position == selected) highlight(context) else 0)
+            holder.itemView.setBackgroundColor(if (position == selected) ScannerUi.selectedRow(context) else 0)
         }
-    }
-
-    private var highlightColor = 0
-
-    private fun highlight(context: Context): Int {
-        if (highlightColor == 0) {
-            val accent = context.getColorAttr(R.attr.colorAccent)
-            highlightColor = ColorUtils.compositeColors(ColorUtils.setAlphaComponent(accent, 48), context.getColorAttr(R.attr.colorSurface))
-        }
-        return highlightColor
     }
 }

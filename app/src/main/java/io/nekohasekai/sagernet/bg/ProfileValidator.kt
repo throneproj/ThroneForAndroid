@@ -4,167 +4,146 @@ import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.ProfileManager
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.database.SettingsMapper
+import io.nekohasekai.sagernet.database.StoredProfiles
 import io.nekohasekai.sagernet.ktx.Logs
+import io.nekohasekai.sagernet.ktx.readableMessage
 import io.nekohasekai.sagernet.outbound.BuildContext
+import io.nekohasekai.sagernet.outbound.Outbound
 import io.nekohasekai.sagernet.outbound.OutboundChecks
-import io.nekohasekai.sagernet.outbound.OutboundFactory
+import io.nekohasekai.sagernet.outbound.Protocols
 import io.nekohasekai.sagernet.outbound.common.upgradeXrayConfig
+import io.nekohasekai.sagernet.outbound.config.MemberCheck
+import io.nekohasekai.sagernet.outbound.config.isolateXrayConfig
 import io.nekohasekai.sagernet.outbound.json.JsonArray
-import io.nekohasekai.sagernet.outbound.json.JsonInput
 import io.nekohasekai.sagernet.outbound.json.jsonObjectOf
 import io.nekohasekai.sagernet.outbound.types.Chain
 import io.nekohasekai.sagernet.outbound.types.Custom
 import io.throneproj.mobile.Mobile
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.launch
-import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Configs::IsValid (generate.cpp:2425-2535) in the :bg process: the core's CheckConfig on the profile's own build.
- * A call that cannot reach the core (the library failed to load) is [Verdict.coreUnreachable], never a verdict.
+ * Configs::CheckProfile (generate.cpp) in the :bg process: the core's CheckConfig on a profile's own build, for the
+ * clean-ups, the tests, the scan's base profile and the members of an auto selector.
  */
-object ProfileValidator {
+object ProfileValidator : MemberCheck {
 
     /** Parallel core calls on the phone (the desktop uses 10 threads). */
     private const val PARALLELISM = 4
 
-    class Verdict(@JvmField val valid: Boolean, @JvmField val coreUnreachable: Boolean, @JvmField val message: String) {
-        companion object {
-            @JvmField
-            val VALID = Verdict(true, false, "")
+    /** [Unanswered]: the core could not be called (its library failed to load), which says nothing about the profile. */
+    enum class Validity { Valid, Invalid, Unanswered }
 
-            fun invalid(message: String) = Verdict(false, false, message)
+    /**
+     * A [Validity.Valid] with a [reason] fails for something outside the profile: the global fragment settings, or what
+     * the core did not find ([refused]), a geo asset or the env section that only a start of the profile itself keeps.
+     */
+    class Verdict(@JvmField val validity: Validity, @JvmField val reason: String = "", val refused: Boolean = false)
+
+    private val VALID = Verdict(Validity.Valid)
+
+    /** [outbound] is neither a chain nor an auto selector. */
+    fun check(outbound: Outbound, ctx: BuildContext, logLevel: String = DataStore.logLevel): Verdict {
+        val xrayFullConfig = outbound.isXrayFullConfig()
+        val viaXray = xrayFullConfig || outbound.isXray()
+        val config = if (outbound is Custom && (xrayFullConfig || outbound.isFullConfig())) {
+            outbound.configObject().also { if (it.isEmpty()) return Verdict(Validity.Invalid, "Custom full config is not valid JSON") }
+        } else {
+            val built = if (viaXray) outbound.buildXray(ctx) else outbound.buildChecked(ctx)
+            if (!built.ok) {
+                // It fails every fragmenting profile alike: "invalid" would delete them all.
+                val ofSettings = built.error == OutboundChecks.fragmentSettingsError(ctx)
+                return Verdict(if (ofSettings) Validity.Valid else Validity.Invalid, built.error)
+            }
+            jsonObjectOf((if (outbound.isEndpoint()) "endpoints" else "outbounds") to JsonArray.of(built.json))
+        }
+        val envDropped = xrayFullConfig && config.keys().any { it.equals("env", ignoreCase = true) }
+        if (xrayFullConfig) {
+            isolateXrayConfig(config)
+            // Checked as buildOutboundChain runs it: Xray now refuses the legacy shapes this rewrites.
+            upgradeXrayConfig(config)
+        } else if (!viaXray) {
+            config["log"] = jsonObjectOf("level" to logLevel)
+        }
+        val text = config.toCompact()
+        return try {
+            if (viaXray) Mobile.checkXrayConfig(text) else Mobile.checkConfig(text)
+            VALID
+        } catch (e: LinkageError) {
+            Verdict(Validity.Unanswered, e.readableMessage)
+        } catch (e: Exception) {
+            val outside = envDropped || viaXray && XrayGeoAssets.isGeoError(e.readableMessage, text)
+            Verdict(if (outside) Validity.Valid else Validity.Invalid, e.readableMessage, refused = outside)
         }
     }
 
-    /** The result of [findInvalid]: nothing may be removed while [coreUnreachable]. */
-    class Scan(@JvmField val invalid: Set<Long>, @JvmField val coreUnreachable: Boolean)
-
-    fun validate(profile: ProxyEntity): Verdict = validate(profile, SettingsMapper.buildContext(), DataStore.logLevel, HashSet())
-
-    /** invalidProfiles (GroupUpdater.cpp:183-206): stops asking once the core is unreachable. */
-    suspend fun findInvalid(profiles: List<ProxyEntity>): Scan {
-        val invalid = ConcurrentHashMap.newKeySet<Long>()
-        val unreachable = AtomicBoolean(false)
-        if (profiles.isEmpty()) return Scan(invalid, false)
-        val ctx = SettingsMapper.buildContext()
-        val logLevel = DataStore.logLevel
-        val next = AtomicInteger()
-        coroutineScope {
-            repeat(PARALLELISM) {
-                launch(Dispatchers.IO) {
-                    while (!unreachable.get()) {
-                        val profile = profiles.getOrNull(next.getAndIncrement()) ?: break
-                        val verdict = validate(profile, ctx, logLevel, HashSet())
-                        if (verdict.coreUnreachable) unreachable.set(true)
-                        else if (!verdict.valid) invalid.add(profile.id)
-                    }
+    /** CheckProfiles: [check] on [items], the verdicts in their order; nothing more is asked once the core did not answer. */
+    suspend fun <T> checkAll(items: List<T>, check: (T) -> Verdict): List<Verdict> = coroutineScope {
+        val unanswered = AtomicBoolean()
+        val permits = Semaphore(PARALLELISM)
+        items.map { item ->
+            async(Dispatchers.IO) {
+                permits.withPermit {
+                    if (unanswered.get()) Verdict(Validity.Unanswered)
+                    else check(item).also { if (it.validity == Validity.Unanswered) unanswered.set(true) }
                 }
             }
-        }
-        return Scan(invalid, unreachable.get())
+        }.awaitAll()
+    }
+
+    override fun rejected(members: List<Pair<Long, Outbound>>, ctx: BuildContext): Map<Long, String> {
+        val logLevel = DataStore.logLevel
+        val verdicts = runBlocking { checkAll(members) { (_, outbound) -> check(outbound, ctx, logLevel) } }
+        // One member the core refuses would fail the whole start.
+        return members.zip(verdicts).filter { (_, verdict) -> verdict.validity == Validity.Invalid || verdict.refused }
+            .associate { (member, verdict) -> member.first to verdict.reason }
+    }
+
+    /**
+     * The invalid ones of [profiles], without the chains that got another hop or an edited one meanwhile; null when the
+     * core did not answer, so nothing may be removed.
+     */
+    suspend fun findInvalid(profiles: List<ProxyEntity>): Set<Long>? {
+        val ctx = SettingsMapper.buildContext()
+        val logLevel = DataStore.logLevel
+        val chains = StoredProfiles(profiles).pathKeys(profiles.filter { it.isChain() }.map { it.id })
+        val verdicts = checkAll(profiles) { validate(it, ctx, logLevel, HashSet()) }
+        if (verdicts.any { it.validity == Validity.Unanswered }) return null
+        val invalid = profiles.zip(verdicts).filter { (_, verdict) -> verdict.validity == Validity.Invalid }.map { it.first.id }
+        val stored = StoredProfiles()
+        return invalid.filterTo(HashSet()) { it !in chains || stored.pathKey(it) == chains[it] }
     }
 
     private fun validate(profile: ProxyEntity, ctx: BuildContext, logLevel: String, visiting: MutableSet<Long>): Verdict {
         val outbound = profile.outbound
-        // Auto selectors are planned by the generator; desktop-only types cannot be judged by this core: both are kept.
-        if (profile.type == "autoselector") return Verdict.VALID
-        if (outbound.invalid) {
-            val canonical = OutboundFactory.canonicalType(profile.type)
-            if (canonical !in OutboundFactory.ALL_TYPES || canonical in OutboundFactory.UNSUPPORTED_TYPES) return Verdict.VALID
-            return invalid("Corrupted data in isValid: ${profile.displayName()}")
+        val verdict = when {
+            // Auto selectors are planned by the generator; desktop-only types cannot be judged by this core: both are kept.
+            profile.type == "autoselector" -> VALID
+            outbound.invalid -> if (Protocols.find(profile.type)?.create == null) VALID else Verdict(Validity.Invalid, "Corrupted data")
+            outbound is Chain -> validateHops(profile.id, outbound, ctx, logLevel, visiting)
+            else -> check(outbound, ctx, logLevel)
         }
-
-        if (outbound is Chain) {
-            if (!visiting.add(profile.id)) return invalid("Invalid ent in chain: ID=${profile.id}")
-            for (hopId in outbound.list) {
-                val hop = ProfileManager.getProfile(hopId) ?: return invalid("Null ent in validator")
-                val verdict = validate(hop, ctx, logLevel, visiting)
-                if (verdict.coreUnreachable) return verdict
-                if (!verdict.valid) return invalid("Invalid ent in chain: ID=$hopId")
-            }
-            visiting.remove(profile.id)
-            return Verdict.VALID
+        if (verdict.reason.isNotEmpty()) {
+            Logs.i("${if (verdict.validity == Validity.Invalid) "Invalid" else "Could not check"} ent ${profile.displayName()}: ${verdict.reason}")
         }
-
-        var fullConfig = false
-        var conf = jsonObjectOf()
-        if (outbound is Custom) {
-            if (outbound.subtype == Custom.CUSTOM_FULL_CONFIG) {
-                conf = JsonInput.parseObject(outbound.config)
-                fullConfig = true
-            }
-            if (outbound.subtype == Custom.CUSTOM_XRAY_FULL_CONFIG) {
-                val xrayConf = JsonInput.parseObjectOrNull(outbound.config)?.takeIf { it.isNotEmpty() }
-                    ?: return invalid("Custom Xray full config is not valid JSON")
-                // Throne never runs these; it prepends its own bridge inbound instead.
-                xrayConf.remove("inbounds")
-                // Checked as buildOutboundChain runs it: Xray now refuses the legacy shapes this rewrites.
-                upgradeXrayConfig(xrayConf)
-                return check(xrayConf.toCompact(), xray = true) { error ->
-                    // Left to fail at test time, where the missing geo asset is named.
-                    if (XrayGeoAssets.isGeoError(error)) Verdict.VALID
-                    else invalid("Invalid Xray ent ${outbound.name}: $error")
-                }
-            }
-        }
-        // Xray outbounds carry only a dummy sing-box build; validate the real one with the Xray core.
-        if (!fullConfig && outbound.isXray()) {
-            val built = outbound.buildXray(ctx)
-            if (!built.ok) return invalid("Invalid Xray ent ${outbound.name}: ${built.error}")
-            val xrayConf = jsonObjectOf("outbounds" to JsonArray.of(built.json))
-            return check(xrayConf.toCompact(), xray = true) { error -> invalid("Invalid Xray ent ${outbound.name}: $error") }
-        }
-        if (!fullConfig) {
-            val built = outbound.buildChecked(ctx)
-            if (!built.ok) {
-                // A bad global fragment setting fails every fragmenting profile alike; "invalid" here would delete them all.
-                if (built.error == OutboundChecks.fragmentSettingsError(ctx)) {
-                    Logs.i("Could not check ent ${outbound.name}: ${built.error}")
-                    return Verdict.VALID
-                }
-                return invalid("Invalid ent ${outbound.name}: ${built.error}")
-            }
-            conf = jsonObjectOf((if (outbound.isEndpoint()) "endpoints" else "outbounds") to JsonArray.of(built.json))
-        }
-        conf["log"] = jsonObjectOf("level" to logLevel)
-        return check(conf.toCompact(), xray = false) { error -> invalid("Invalid ent ${outbound.name}: $error") }
+        return verdict
     }
 
-    /**
-     * IsValid's core check of a custom Xray full config (generate.cpp:2493-2510), the config as Throne runs it (without
-     * its inbounds): the core's error, null when it passes. Geo asset errors are returned too, for the caller to name.
-     */
-    fun xrayFullConfigError(config: String): String? {
-        val xrayConf = JsonInput.parseObjectOrNull(config)?.takeIf { it.isNotEmpty() }
-            ?: return "Custom Xray full config is not valid JSON"
-        xrayConf.remove("inbounds")
-        upgradeXrayConfig(xrayConf)
-        return try {
-            Mobile.checkXrayConfig(xrayConf.toCompact())
-            null
-        } catch (e: Exception) {
-            e.message.orEmpty().ifEmpty { e.javaClass.simpleName }
+    private fun validateHops(id: Long, chain: Chain, ctx: BuildContext, logLevel: String, visiting: MutableSet<Long>): Verdict {
+        if (!visiting.add(id)) return Verdict(Validity.Invalid, "Invalid ent in chain: ID=$id")
+        for (hopId in chain.list) {
+            val hop = ProfileManager.getProfile(hopId) ?: return Verdict(Validity.Invalid, "Null ent in validator")
+            val verdict = validate(hop, ctx, logLevel, visiting)
+            if (verdict.validity == Validity.Unanswered) return verdict
+            if (verdict.validity == Validity.Invalid) return Verdict(Validity.Invalid, "Invalid ent in chain: ID=$hopId")
         }
-    }
-
-    private inline fun check(config: String, xray: Boolean, onError: (String) -> Verdict): Verdict {
-        try {
-            if (xray) Mobile.checkXrayConfig(config) else Mobile.checkConfig(config)
-        } catch (e: LinkageError) {
-            Logs.w("Failed to Call the Core: ${e.message}")
-            return Verdict(false, true, e.message.orEmpty())
-        } catch (e: Exception) {
-            return onError(e.message.orEmpty())
-        }
-        return Verdict.VALID
-    }
-
-    private fun invalid(message: String): Verdict {
-        Logs.i(message)
-        return Verdict.invalid(message)
+        visiting.remove(id)
+        return VALID
     }
 }

@@ -80,12 +80,9 @@ internal class ScanProbeResult(obj: JsonObject) {
     @JvmField val address: String = obj.string("address")
     @JvmField val port: Int = obj.int("port")
     @JvmField val passed: Boolean = obj.bool("passed")
-    @JvmField val failedPhase: String = obj.string("failed_phase")
-    @JvmField val error: String = obj.string("error")
     @JvmField val probePort: Int = obj.int("probe_port")
     @JvmField val localFailure: Boolean = obj.bool("local_failure")
     @JvmField val dnsMs: Int = obj.int("dns_ms")
-    @JvmField val dnsStage: String = obj.string("dns_stage")
     @JvmField val sent: Int = obj.int("sent")
     @JvmField val answered: Int = obj.int("answered")
     @JvmField val handshakeMs: Int = obj.int("handshake_ms")
@@ -117,7 +114,6 @@ internal class ScanProbeResponse(
 
 /** libcore ScanEvent. */
 internal class ScanEvent(obj: JsonObject) {
-    @JvmField val seq: Long = obj.integer("seq")
     @JvmField val kind: String = obj.string("kind")
     @JvmField val phase: String = obj.string("phase")
     @JvmField val target: String = obj.string("target")
@@ -130,15 +126,11 @@ internal class QueryScanResponse(obj: JsonObject) {
     @JvmField val events: List<ScanEvent> = obj.array("events").mapNotNull { (it as? JsonObject)?.let(::ScanEvent) }
     @JvmField val lastSeq: Long = obj.integer("last_seq")
     @JvmField val probed: Long = obj.integer("probed")
-    @JvmField val probePassed: Long = obj.integer("probe_passed")
-    @JvmField val urlTested: Long = obj.integer("url_tested")
-    @JvmField val urlPassed: Long = obj.integer("url_passed")
 }
 
 /** One result of ScanURLTest; [colo]: the Cloudflare data center that served it, "" when unknown. */
 internal class ScanUrlResult(
     @JvmField val outboundTag: String,
-    @JvmField val latencyMs: Int,
     @JvmField val error: String,
     @JvmField val colo: String = "",
 )
@@ -185,7 +177,7 @@ internal object ScanBinding {
         val obj = JsonInput.parseObjectOrNull(text) ?: error("malformed scan URL test response")
         return obj.array("results").mapNotNull { item ->
             (item as? JsonObject)?.let {
-                ScanUrlResult(it.string("outbound_tag"), it.int("latency_ms"), it.string("error"), it.string("colo"))
+                ScanUrlResult(it.string("outbound_tag"), it.string("error"), it.string("colo"))
             }
         }
     }

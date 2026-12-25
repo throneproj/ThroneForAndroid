@@ -8,7 +8,6 @@ import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.outbound.types.Socks
 import io.nekohasekai.sagernet.outbound.types.SocksChecks
 import io.nekohasekai.sagernet.ui.ValidationForm
-import io.nekohasekai.sagernet.ui.json.ProfileJson
 import io.nekohasekai.sagernet.validation.Severity
 
 /** The version menu offers 5, 4 and 4a (version 4 with socks4a), as edit_socks.cpp. */
@@ -23,18 +22,15 @@ class SocksSettingsActivity : BindingSettingsActivity<Socks>() {
         pbm.int("serverPort")
         pbm.bool("useGateway")
         pbm.text("username")
-        pbm.text("password")
+        pbm.text("password", raw = true)
         pbm.bool("uot")
     }
 
-    override fun Socks.init() {
-        pbm.writeToCacheAll(this)
-        DataStore.profileCacheStore.putString(KEY_RAW_JSON, ProfileJson.text(this))
+    override fun Socks.writeUnboundToCache() {
         DataStore.profileCacheStore.putString("version", if (version != 4) "5" else if (socks4a) "4a" else "4")
     }
 
-    override fun Socks.serialize() {
-        pbm.fromCacheAll(this)
+    override fun Socks.readUnboundFromCache() {
         version = menuVersion()
         socks4a = menuText() == "4a"
     }

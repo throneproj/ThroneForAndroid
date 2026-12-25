@@ -6,6 +6,7 @@ import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.bg.BaseService
 import io.nekohasekai.sagernet.bg.ServiceNotification
 import io.nekohasekai.sagernet.bg.proto.ProxyInstance
+import io.nekohasekai.sagernet.bg.test.TestEngine
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.ProfileManager
 import io.nekohasekai.sagernet.group.SubscriptionQueue
@@ -26,7 +27,6 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.coroutineContext
@@ -58,6 +58,8 @@ object AutoSelectorRuntime {
         val proxy: ProxyInstance,
         val build: AutoSelectorBuild,
         val core: AutoSelectorCore,
+        /** Unix ms; the core dates the stored results it was built with earlier. */
+        val startedMs: Long,
         val selectorName: String,
         /** Member profile id -> display name. */
         val names: Map<Long, String>,
@@ -88,6 +90,9 @@ object AutoSelectorRuntime {
     /** The profile of a ranked restart under way, so that its [beforeStart] skips ranking (rankedFor_); -1 = none. */
     private var rankedFor = -1L
     private var pending: Job? = null
+
+    /** The profile that [pending] starts once its servers are measured. */
+    private var pendingFor = 0L
     private var notice = ""
     private var noticeAtMs = 0L
 
@@ -98,12 +103,12 @@ object AutoSelectorRuntime {
     /** Until then a usable member does not reset [rebuildBackoffS]. */
     private var backoffHeldUntilMs = 0L
 
-    private var sentJson = AutoSelectorStatus.IDLE.toJson()
-    private val updates = Channel<Pair<BaseService.Binder, String>>(Channel.CONFLATED)
+    private var sent = AutoSelectorStatus.IDLE
+    private val updates = Channel<Pair<BaseService.Binder, AutoSelectorStatus>>(Channel.CONFLATED)
 
     init {
         scope.launch {
-            for ((binder, json) in updates) binder.broadcast { it.cbAutoSelectorUpdate(json) }
+            for ((binder, status) in updates) binder.broadcast { it.cbAutoSelectorUpdate(status) }
         }
     }
 
@@ -113,7 +118,7 @@ object AutoSelectorRuntime {
     }
 
     /** The status as the callbacks carry it, or with [withMembers] with the member table. */
-    fun statusJson(withMembers: Boolean): String = synchronized(lock) { compose(withMembers) }.toJson()
+    fun status(withMembers: Boolean): AutoSelectorStatus = synchronized(lock) { compose(withMembers) }
 
     // ------------------------------------------------------------------------------------------------ start path
 
@@ -131,7 +136,7 @@ object AutoSelectorRuntime {
             (rankedFor == profile.id).also { rankedFor = -1L } to (sweep != null)
         }
         val selectorId = if (profile.type != AutoSelectorProfiles.TYPE && !profile.isChain()) null
-        else withContext(Dispatchers.IO) { runCatching { AutoSelectorProfiles.rankedSelectorOf(profile) }.getOrNull() }
+        else withContext(Dispatchers.IO) { runCatching { AutoSelectorProfiles.rankedSelectorOf(profile.id) }.getOrNull() }
         if (selectorId == null) {
             publish()
             return
@@ -140,17 +145,18 @@ object AutoSelectorRuntime {
         val needed = withContext(Dispatchers.IO) {
             runCatching {
                 // A sweep under way owns the pool order; the start builds from what it left.
-                if (sweeping) AutoSelectorProfiles.needsRanking(selectorId)
-                else AutoSelectorProfiles.needsRankingOrRerank(selectorId)
+                if (sweeping) AutoSelectorProfiles.needsRanking(selectorId, profile.id)
+                else AutoSelectorProfiles.needsRankingOrRerank(selectorId, profile.id)
             }.onFailure { Logs.w(it) }.getOrDefault(false)
         }
         if (!needed) return
+        service.settleBlock()
         measure(service, profile.id, selectorId, emptyList())
         val title = withContext(Dispatchers.IO) { ServiceNotification.genTitle(profile) }
         service.data.notification?.postNotificationTitle(title)
     }
 
-    /** ProxyInstance.launch, the box started: last_built, last_built_at and the history (:305-327), then the monitor. */
+    /** ProxyInstance.launch, the box started: last_built and last_built_at (:305-327), then the monitor. */
     fun onStarted(proxy: ProxyInstance) {
         val service = proxy.service ?: return
         val build = proxy.config.autoSelector
@@ -163,30 +169,22 @@ object AutoSelectorRuntime {
             return
         }
         val box = proxy.boxOrNull ?: return
+        val startedMs = System.currentTimeMillis()
         scope.launch(Dispatchers.IO) {
             val profiles = ProfileManager.getProfiles(build.memberIds).associateBy { it.id }
             val names = build.memberIds.associateWith { id -> profiles[id]?.outbound?.displayName().orEmpty() }
-            val started = AutoSelectorProfiles.writes.withLock {
-                val selector = AutoSelectorProfiles.load(build.selectorId)
-                val selectorName = selector?.displayName().orEmpty().ifEmpty { proxy.profile.displayName() }
-                val attaching = Run(service, proxy, build, AutoSelectorCore(box, build.groupTag), selectorName, names)
-                val attached = synchronized(lock) {
-                    if (startedProxy !== proxy) return@synchronized false
-                    run?.monitor?.cancel()
-                    run = attaching
-                    true
-                }
-                if (!attached) return@launch
-                if (selector != null) {
-                    val now = System.currentTimeMillis() / 1000
-                    selector.lastBuilt = build.memberIds.toMutableList()
-                    selector.lastBuiltAt = now
-                    selector.recordHistory(build.memberIds, names, now)
-                    AutoSelectorProfiles.save(build.selectorId, selector)
-                    Logs.i("[Auto selector] Running the best ${build.memberIds.size} of ${selector.pool.size} ranked profiles.")
-                }
-                attaching
+            val selectorName = AutoSelectorProfiles.load(build.selectorId)?.displayName().orEmpty().ifEmpty { proxy.profile.displayName() }
+            val started = Run(service, proxy, build, AutoSelectorCore(box, build.groupTag), startedMs, selectorName, names)
+            synchronized(lock) {
+                if (startedProxy !== proxy) return@launch
+                run?.monitor?.cancel()
+                run = started
             }
+            val stored = AutoSelectorProfiles.update(build.selectorId) {
+                it.lastBuilt = build.memberIds.toMutableList()
+                it.lastBuiltAt = System.currentTimeMillis() / 1000
+            }
+            if (stored != null) Logs.i("[Auto selector] Running the best ${build.memberIds.size} of ${stored.pool.size} ranked profiles.")
             publish()
             startMonitor(started)
         }
@@ -221,22 +219,32 @@ object AutoSelectorRuntime {
         cancelPending()
         val target = DataStore.selectedProxy
         val selectorId = if (service.data.state != BaseService.State.Connected) null
-        else runCatching { AutoSelectorProfiles.rankedSelectorOf(ProfileManager.getProfile(target)) }.getOrNull()
+        else runCatching { AutoSelectorProfiles.rankedSelectorOf(target) }.getOrNull()
         if (selectorId == null) {
             proceed()
             return
         }
-        launchPending {
+        launchPending(target) {
             val needed = withContext(Dispatchers.IO) {
-                runCatching { AutoSelectorProfiles.needsRanking(selectorId) }.getOrDefault(false)
+                runCatching { AutoSelectorProfiles.needsRanking(selectorId, target) }.getOrDefault(false)
             }
             if (needed) measure(service, target, selectorId, emptyList())
             if (claim() && service.data.state.canStop) {
+                // The user or a network went back to the running profile while the servers were measured.
+                if (DataStore.selectedProxy != target) {
+                    val proxy = service.data.proxy ?: return@launchPending
+                    if (proxy.outdated && DataStore.selectedProxy == proxy.profile.id) return@launchPending service.reload()
+                    service.data.notification?.postNotificationTitle(proxy.displayProfileName)
+                    return@launchPending
+                }
                 if (needed) synchronized(lock) { rankedFor = target }
                 proceed()
             }
         }
     }
+
+    /** Whether a restart with [profileId] waits for its servers to be measured. */
+    fun prepares(profileId: Long): Boolean = synchronized(lock) { pending != null && pendingFor == profileId }
 
     // ------------------------------------------------------------------------------------------------ actions
 
@@ -250,13 +258,7 @@ object AutoSelectorRuntime {
         val tag = if (memberId < 0) "" else run.build.tagOf(memberId) ?: return post(R.string.autosel_notice_not_in_pool)
         scope.launch(Dispatchers.IO) {
             // Stored as a profile id, not a tag: tags are positional within one build.
-            AutoSelectorProfiles.writes.withLock {
-                val selector = AutoSelectorProfiles.load(run.build.selectorId)
-                if (selector != null && selector.pinnedID != memberId) {
-                    selector.pinnedID = memberId
-                    AutoSelectorProfiles.save(run.build.selectorId, selector)
-                }
-            }
+            AutoSelectorProfiles.update(run.build.selectorId) { it.pinnedID = memberId }
             try {
                 run.core.select(tag)
             } catch (e: Exception) {
@@ -292,18 +294,19 @@ object AutoSelectorRuntime {
 
     /**
      * Measures while [run] keeps serving, until enough members work, then restarts it without ranking again: with
-     * [stale] the unmeasured candidates plus [stale] (onPoolExhausted), without it only when the plan wants
-     * measurements (profile_start). Members behind fixed hops are never measured ([beforeStart]).
+     * [stale] the unmeasured candidates plus [stale] (onPoolExhausted), without it (a group change) only when the plan
+     * wants measurements (profile_start). Members behind fixed hops are never measured ([beforeStart]).
      */
     private fun rebuild(run: Run, stale: Collection<Long>?) {
         val id = run.build.selectorId
         val profileId = run.proxy.profile.id
-        launchPending {
+        launchPending(profileId) {
             val ranked = !run.build.upstream && (
                 stale != null ||
-                    withContext(Dispatchers.IO) { runCatching { AutoSelectorProfiles.needsRanking(id) }.getOrDefault(false) }
+                    withContext(Dispatchers.IO) { runCatching { AutoSelectorProfiles.needsRanking(id, profileId) }.getOrDefault(false) }
                 )
-            if (ranked) measure(run.service, profileId, id, stale.orEmpty())
+            // A test that runs may be the subscription's own, which measures the new servers; the old ones serve until then.
+            if (ranked) measure(run.service, profileId, id, stale.orEmpty(), afterTests = stale == null)
             if (claim() && current() === run && run.service.data.state.canStop) {
                 if (ranked) synchronized(lock) { rankedFor = profileId }
                 run.service.stopRunner(true)
@@ -316,22 +319,29 @@ object AutoSelectorRuntime {
         if (gid < 0) return
         scope.launch(Dispatchers.IO) {
             val disturbedSet = disturbed.toHashSet()
+            val changed = AutoSelectorProfiles.existing(disturbed)
             val running = current()
             var restart = false
             for (id in AutoSelectorProfiles.ids()) {
-                val (selector, prunedBuilt) = AutoSelectorProfiles.writes.withLock {
-                    val selector = AutoSelectorProfiles.load(id)?.takeIf { gid in it.gids } ?: return@withLock null
-                    val alive = AutoSelectorProfiles.existing(selector.pool + selector.lastBuilt)
-                    val prunedPool = selector.pool.removeAll { it !in alive }
-                    val prunedBuilt = selector.lastBuilt.removeAll { it !in alive }
-                    if (prunedPool || prunedBuilt) AutoSelectorProfiles.save(id, selector)
-                    selector to prunedBuilt
+                if (AutoSelectorProfiles.load(id)?.gids?.contains(gid) != true) continue
+                var prunedBuilt = false
+                AutoSelectorProfiles.update(id) {
+                    val alive = AutoSelectorProfiles.existing(it.pool + it.lastBuilt)
+                    it.pool.retainAll(alive)
+                    prunedBuilt = it.lastBuilt.retainAll(alive)
                 } ?: continue
                 if (running == null || running.build.selectorId != id) continue
                 // A replaced member keeps its id, so only the disturbed set spots it.
-                if (prunedBuilt || selector.lastBuilt.any { it in disturbedSet }) restart = true
+                if (prunedBuilt || running.build.memberIds.any { it in disturbedSet } || running.build.carriers.any { it in changed }) {
+                    restart = true
+                }
             }
-            if (!restart || running == null) return@launch
+            if (!restart || running == null) {
+                // The running config still dials a deleted chain hop, front proxy or routing outbound.
+                val deleted = disturbed - changed
+                if (ProfileManager.runningUsesOther(deleted)) SubscriptionQueue.reloadNeeded()
+                return@launch
+            }
             Logs.i("[Auto selector] The subscription replaced profiles it was running on — rebuilding.")
             post(R.string.autosel_notice_subscription)
             withContext(Dispatchers.Main) { if (current() === running) rebuild(running, null) }
@@ -350,8 +360,7 @@ object AutoSelectorRuntime {
         }
         if (run.build.upstream) {
             scope.launch(Dispatchers.IO) {
-                val demoted = AutoSelectorProfiles.writes.withLock { AutoSelectorProfiles.demoteLastBuilt(run.build.selectorId) }
-                if (!demoted) return@launch
+                if (!AutoSelectorProfiles.demoteLastBuilt(run.build.selectorId, run.proxy.profile.id)) return@launch
                 Logs.w(
                     "[Auto selector] Every running profile stopped working through the hops in front of it — rebuilding " +
                         "with the next candidates."
@@ -372,16 +381,24 @@ object AutoSelectorRuntime {
     /**
      * rank_auto_selector with the "Measuring N profiles" state in the status and the service notification. Returns once
      * the selector may be built: as soon as enough members work, the sweep then going on and [finishEarly] after it,
-     * else once every candidate is measured. While a sweep still runs it returns at once, and the start builds from the
-     * pool as it stands, with [stale] ranked as untested. [profileId] is the profile the start runs [selectorId] for.
+     * else once every candidate is measured. While a sweep or another test session still runs it returns at once, and the
+     * start builds from the pool as it stands, with [stale] ranked as untested; [afterTests] waits for that session
+     * instead. [profileId] is the profile the start runs [selectorId] for.
      */
-    private suspend fun measure(service: BaseService.Interface, profileId: Long, selectorId: Long, stale: Collection<Long>) {
+    private suspend fun measure(
+        service: BaseService.Interface,
+        profileId: Long,
+        selectorId: Long,
+        stale: Collection<Long>,
+        afterTests: Boolean = false,
+    ) {
         val token = Any()
         val claimed = synchronized(lock) { (sweep == null).also { if (it) sweep = token } }
         if (!claimed) {
+            if (afterTests) TestEngine.awaitFree()
             // The members that just died must not lead the rebuild again.
-            if (stale.isNotEmpty()) withContext(Dispatchers.IO) {
-                runCatching { AutoSelectorProfiles.writes.withLock { AutoSelectorProfiles.rerank(selectorId, stale) } }
+            if (afterTests || stale.isNotEmpty()) withContext(Dispatchers.IO) {
+                runCatching { AutoSelectorProfiles.rerank(selectorId, profileId, stale) }
                     .onFailure { Logs.w(it) }
             }
             return
@@ -395,7 +412,9 @@ object AutoSelectorRuntime {
                     .ifEmpty { app.getString(R.string.autosel_title) }
                 startedEarly = AutoSelectorProfiles.rank(
                     selectorId,
+                    profileId,
                     stale,
+                    afterTests,
                     onMeasuring = { count ->
                         synchronized(lock) { measuring = Measuring(token, selectorId, name, count) }
                         publish()
@@ -438,8 +457,7 @@ object AutoSelectorRuntime {
     private suspend fun finishEarly(service: BaseService.Interface, profileId: Long, selectorId: Long) {
         val proxy = settled(service)?.takeIf { it.profile.id == profileId }
         val built = proxy?.config?.autoSelector?.memberIds
-        val changed = AutoSelectorProfiles.writes.withLock { AutoSelectorProfiles.rerankChanges(selectorId, built) }
-        if (!changed) return
+        if (!AutoSelectorProfiles.rerankChanges(selectorId, profileId, built)) return
         withContext(Dispatchers.Main) {
             val data = service.data
             val same = data.proxy === proxy && data.state == BaseService.State.Connected && DataStore.selectedProxy == profileId
@@ -481,11 +499,12 @@ object AutoSelectorRuntime {
         if (cleared != null) publish()
     }
 
-    private fun launchPending(block: suspend CoroutineScope.() -> Unit) {
+    private fun launchPending(profileId: Long, block: suspend CoroutineScope.() -> Unit) {
         val job = scope.launch(Dispatchers.Main.immediate, CoroutineStart.LAZY, block)
         synchronized(lock) {
             pending?.cancel()
             pending = job
+            pendingFor = profileId
         }
         job.start()
     }
@@ -536,11 +555,12 @@ object AutoSelectorRuntime {
         synchronized(lock) {
             if (this.run !== run) return
             run.sample = sample
+            val status = sample.status
             // "untested" has not failed, only not been reached; "suspect" passes the probes a re-rank would repeat.
-            val usable = sample.members.count { it.isUsable || it.state == AutoSelectorStatus.STATE_UNTESTED || it.isSuspect }
+            val usable = status.members.count { it.isUsable || it.state == AutoSelectorStatus.STATE_UNTESTED || it.isSuspect }
             // A suspended core (dropped Wi-Fi) must never count as an exhausted pool, nor one paused for device idle.
-            val everythingDead = usable == 0 && sample.membersProbed > 0 && !sample.suspended && !idle &&
-                sample.phase != "starting"
+            val everythingDead = usable == 0 && status.membersProbed > 0 && !status.suspended && !idle &&
+                status.corePhase != "starting"
             if (!everythingDead) {
                 run.exhaustedSinceMs = 0
             } else if (run.exhaustedSinceMs == 0L) {
@@ -554,7 +574,7 @@ object AutoSelectorRuntime {
                     run.exhaustedSinceMs = 0
                     exhausted = true
                     // After the rebuild they pass again until the core loads more through them.
-                    if (sample.members.any { it.isStalled }) backoffHeldUntilMs = now + REBUILD_BACKOFF_MAX_S * 1000L
+                    if (status.members.any { it.isStalled }) backoffHeldUntilMs = now + REBUILD_BACKOFF_MAX_S * 1000L
                 }
             }
             if (usable > 0 && now >= backoffHeldUntilMs) rebuildBackoffS = 0
@@ -570,14 +590,15 @@ object AutoSelectorRuntime {
     /** AutoSelectorMonitor::PersistHealth of the last sample. */
     private fun persistHealth(run: Run) {
         val members = synchronized(lock) {
-            val sample = run.sample ?: return
+            val status = run.sample?.status ?: return
             // A suspended core believes the local network is down, so nothing it reports describes the servers.
             // Measured through hops in front, a result says nothing about the profile on its own.
-            if (sample.suspended || run.build.upstream) return
+            if (status.suspended || run.build.upstream) return
             run.lastHealthPersistMs = System.currentTimeMillis()
-            sample.members
+            // Only what this core probed itself.
+            status.members.filter { it.lastProbeMs > run.startedMs }
         }
-        scope.launch(Dispatchers.IO) { AutoSelectorProfiles.saveHealth(run.build.members, members) }
+        scope.launch(Dispatchers.IO) { AutoSelectorProfiles.saveHealth(run.build, members) }
     }
 
     // ------------------------------------------------------------------------------------------------ status
@@ -597,11 +618,11 @@ object AutoSelectorRuntime {
     /** Sends the status without its member table to every callback when it changed. */
     private fun publish() {
         val update = synchronized(lock) {
-            val json = compose(false).toJson()
-            if (json == sentJson) return
-            sentJson = json
+            val status = compose(false)
+            if (status == sent) return
+            sent = status
             val binder = service?.data?.binder ?: return
-            binder to json
+            binder to status
         }
         updates.trySend(update)
     }
@@ -615,46 +636,27 @@ object AutoSelectorRuntime {
             val sample = run.sample
             val ids = run.build.members
             val selectedId = sample?.selectedTag?.let(ids::get) ?: -1L
-            status = status.copy(
+            // AutoSelectorMonitor::SetBuild: "starting" until the first poll.
+            status = (sample?.status ?: AutoSelectorStatus(corePhase = "starting")).copy(
                 phase = AutoSelectorStatus.PHASE_RUNNING,
                 selectorId = run.build.selectorId,
                 selectorName = run.selectorName,
-                // AutoSelectorMonitor::SetBuild: "starting" until the first poll.
-                corePhase = sample?.phase ?: "starting",
                 selectedId = selectedId,
                 selectedName = run.names[selectedId].orEmpty().ifEmpty { sample?.selectedTag.orEmpty() },
                 pinnedId = sample?.pinnedTag?.let(ids::get) ?: -1L,
-                lastSwitchMs = sample?.lastSwitchMs ?: 0,
-                lastSwitchReason = sample?.lastSwitchReason.orEmpty(),
                 membersTotal = ids.size,
-                suspended = sample?.suspended == true,
                 upstream = run.build.upstream,
-                membersProbed = sample?.membersProbed ?: 0,
-                membersAlive = sample?.membersAlive ?: 0,
-                membersQualified = sample?.membersQualified ?: 0,
-                membersCooldown = sample?.membersCooldown ?: 0,
-                probesInFlight = sample?.probesInFlight ?: 0,
-                roundsCompleted = sample?.roundsCompleted ?: 0,
-                lastRoundMs = sample?.lastRoundMs ?: 0,
-                nextRoundMs = sample?.nextRoundMs ?: 0,
-                balance = sample?.balance == true,
                 exhaustedSinceMs = run.exhaustedSinceMs,
-                strategy = sample?.strategy.orEmpty(),
-                failbackChecks = sample?.failbackChecks ?: 0,
-                failbackDelayMs = sample?.failbackDelayMs ?: 0,
                 tierLabels = run.build.tierLabels,
-                selectedPriority = sample?.members?.firstOrNull { it.selected }?.priority ?: -1,
-                membersSuspect = sample?.members?.count { it.isSuspect } ?: 0,
-                membersStalled = sample?.members?.count { it.isStalled } ?: 0,
-                passive = sample?.passive == true,
-                sitesRemembered = sample?.sitesRemembered ?: 0,
                 members = if (withMembers && sample != null) {
-                    sample.members.mapNotNull { member ->
+                    sample.status.members.mapNotNull { member ->
                         ids[member.tag]?.let { id -> member.copy(id = id, name = run.names[id].orEmpty()) }
                     }
                 } else {
                     emptyList()
                 },
+                notice = notice,
+                noticeAtMs = noticeAtMs,
             )
         }
         if (measuring != null) {

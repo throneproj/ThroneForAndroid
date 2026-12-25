@@ -13,12 +13,11 @@ import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.SettingValidators
 import io.nekohasekai.sagernet.database.SettingsRegistry
 import io.nekohasekai.sagernet.database.preference.OnPreferenceDataStoreChangeListener
-import io.nekohasekai.sagernet.ktx.needReload
 import io.nekohasekai.sagernet.ktx.readableMessage
 import io.nekohasekai.sagernet.ktx.runOnMainDispatcher
 import io.nekohasekai.sagernet.outbound.common.TLS_FRAGMENT_SEGMENT
 import io.nekohasekai.sagernet.outbound.config.ExitThrough
-import io.nekohasekai.sagernet.ui.profile.ProfileSettingsActivity
+import io.nekohasekai.sagernet.ui.profile.passwordSummary
 import io.nekohasekai.sagernet.ui.warp.WarpClient
 import io.nekohasekai.sagernet.ui.warp.WarpGenerate
 import io.nekohasekai.sagernet.validation.Validation
@@ -33,6 +32,8 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
 
     private var amneziaPending = false
     private var amneziaError = ""
+
+    override val reloadMatters get() = DataStore.isWarpExit
 
     override fun beforeInflate() {
         // The exit row reads exit_through as it is inflated.
@@ -68,7 +69,6 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
         showMode(mode.value)
         mode.setOnPreferenceChangeListener { _, newValue ->
             showMode(newValue as String)
-            reloadIfEnabled()
             true
         }
         validation.addRule(listOf(exit.key, mode.key), label = mode.title?.toString()) {
@@ -84,19 +84,11 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
             SettingsRegistry.WARP_EP, SettingsRegistry.WARP_PRIVATE_KEY, SettingsRegistry.WARP_PUBLIC_KEY,
             SettingsRegistry.WARP_MASQUE_EP, SettingsRegistry.WARP_MASQUE_PRIVATE_KEY,
             SettingsRegistry.WARP_MASQUE_PEER_PUBLIC_KEY, SettingsRegistry.WARP_MASQUE_SNI,
-        )) trimmedText(setting.key)
-        for (setting in listOf(SettingsRegistry.WARP_PRIVATE_KEY, SettingsRegistry.WARP_MASQUE_PRIVATE_KEY)) {
-            pref<EditTextPreference>(setting.key).summaryProvider = ProfileSettingsActivity.PasswordSummaryProvider
-        }
+        )) checkText(setting.key)
+        passwordSummary(SettingsRegistry.WARP_PRIVATE_KEY.key, SettingsRegistry.WARP_MASQUE_PRIVATE_KEY.key)
         for (setting in listOf(
             SettingsRegistry.WARP_IFC_ADDRS, SettingsRegistry.WARP_RESERVED, SettingsRegistry.WARP_MASQUE_IFC_ADDRS,
         )) itemList(setting.key)
-
-        val httpMode = pref<SimpleMenuPreference>(SettingsRegistry.WARP_MASQUE_HTTP_MODE.key)
-        httpMode.setOnPreferenceChangeListener { _, _ ->
-            reloadIfEnabled()
-            true
-        }
 
         pref<Preference>(KEY_GENERATE).setOnPreferenceClickListener { button ->
             val masqueMode = mode.value == WarpClient.TUNNEL_MASQUE
@@ -141,7 +133,7 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
             true
         }
         gateText(
-            fallbackDelay.key, Validation.Rules.duration(), reload = false,
+            fallbackDelay.key, Validation.Rules.duration(),
             invalid = R.string.invalid_duration, valid = SettingValidators::isDurationOrEmpty,
         )
         fallbackDelay.summaryProvider = DefaultSummaryProvider("500ms")
@@ -162,7 +154,6 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
             setText(SettingsRegistry.WARP_IFC_ADDRS, addresses)
             setText(SettingsRegistry.WARP_RESERVED, identity.reserved.joinToString("\n"))
         }
-        reloadIfEnabled()
     }
 
     /** generate_amnezia_packets (dialog_manage_routes.cpp): picking the amnezia mode without packets makes them. */
@@ -174,7 +165,6 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
             val result = WarpClient.generateCamouflage()
             amneziaPending = false
             packetsGenerated(result)
-            if (result.isSuccess && DataStore.warpMode == WarpClient.MODE_AMNEZIA) reloadIfEnabled()
         }
     }
 
@@ -189,34 +179,12 @@ class WarpSettingsFragment : SettingsScreenFragment(R.xml.settings_warp) {
         pref<EditTextPreference>(setting.key).text = value
     }
 
-    private fun reloadIfEnabled() {
-        if (DataStore.isWarpExit) needReload()
-    }
-
-    private fun trimmedText(key: String) {
-        val preference = pref<EditTextPreference>(key)
-        preference.setOnPreferenceChangeListener { _, newValue ->
-            val raw = newValue?.toString().orEmpty()
-            val value = raw.trim()
-            if (value != preference.text) reloadIfEnabled()
-            if (value != raw) {
-                preference.text = value
-                return@setOnPreferenceChangeListener false
-            }
-            true
-        }
-    }
-
     /** One item per line; commas separate items too, as in the desktop's single-line fields. */
     private fun itemList(key: String) {
         val preference = pref<StringListPreference>(key)
         preference.setOnPreferenceChangeListener { _, newValue ->
-            val text = newValue?.toString().orEmpty().split('\n', ',').map { it.trim() }.filter { it.isNotEmpty() }
+            preference.text = newValue?.toString().orEmpty().split('\n', ',').map { it.trim() }.filter { it.isNotEmpty() }
                 .joinToString("\n")
-            if (text != preference.text) {
-                preference.text = text
-                reloadIfEnabled()
-            }
             false
         }
     }

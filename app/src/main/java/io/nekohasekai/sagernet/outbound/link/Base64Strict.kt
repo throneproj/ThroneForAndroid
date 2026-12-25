@@ -50,6 +50,10 @@ object Base64Strict {
         return out.copyOf(offset)
     }
 
+    /** [decode] in the alphabet [input] is written in: `-` and `_` only occur in the url-safe one. */
+    @JvmStatic
+    fun decodeAny(input: String): ByteArray? = decode(input, urlSafe = '-' in input || '_' in input)
+
     /** DecodeB64IfValid converted to a QString: "" when invalid (callers treat empty as failure). */
     @JvmStatic
     @JvmOverloads

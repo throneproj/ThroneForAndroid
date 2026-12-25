@@ -1,27 +1,25 @@
 package io.nekohasekai.sagernet.route
 
 import io.nekohasekai.sagernet.R
-import io.nekohasekai.sagernet.database.GroupRepo
-import io.nekohasekai.sagernet.database.ProfileManager
-import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.database.RouteManager
-import io.nekohasekai.sagernet.outbound.Outbound
+import io.nekohasekai.sagernet.database.StoredProfiles
 import io.nekohasekai.sagernet.outbound.QtStrings
 import io.nekohasekai.sagernet.outbound.common.TLS_FRAGMENT_DISORDER
 import io.nekohasekai.sagernet.outbound.common.TLS_FRAGMENT_METHODS
 import io.nekohasekai.sagernet.outbound.common.TLS_FRAGMENT_SEGMENT
-import io.nekohasekai.sagernet.outbound.config.ProfileGroup
+import io.nekohasekai.sagernet.outbound.config.Fault
+import io.nekohasekai.sagernet.outbound.config.GeneratorSettings
 import io.nekohasekai.sagernet.outbound.config.ProfileProvider
-import io.nekohasekai.sagernet.outbound.config.TypeAccess
+import io.nekohasekai.sagernet.outbound.config.routeOutboundProblem
 import io.nekohasekai.sagernet.outbound.json.JsonArray
 import io.nekohasekai.sagernet.outbound.json.JsonObject
 import io.nekohasekai.sagernet.outbound.json.JsonValues
 import io.nekohasekai.sagernet.outbound.json.jsonObjectOf
+import io.nekohasekai.sagernet.route.RuleAttribute.Json
 import io.nekohasekai.sagernet.validation.Family
 import io.nekohasekai.sagernet.validation.Severity
 import io.nekohasekai.sagernet.validation.Validation
 import io.nekohasekai.sagernet.validation.vtr
-import kotlin.reflect.KMutableProperty1
 
 /**
  * RuleIssue (RouteRule.h). [attr] and [related] (the other attribute of a cross-field problem) are member names, which
@@ -43,28 +41,9 @@ data class RuleIssue(
  */
 class RuleEnv(@JvmField val catalog: RuleSetCatalog? = null, @JvmField val profiles: ProfileProvider? = null) {
     companion object {
-        /** The stored profiles and their groups, each read once; the profile database allows main-thread reads. */
-        @JvmStatic
-        fun storedProfiles(): ProfileProvider = object : ProfileProvider {
-            private val rows = HashMap<Long, ProxyEntity?>()
-            private val groups = HashMap<Long, ProfileGroup?>()
-
-            private fun row(id: Long): ProxyEntity? =
-                if (rows.containsKey(id)) rows[id] else ProfileManager.getProfile(id).also { rows[id] = it }
-
-            override fun get(id: Long): Outbound? = row(id)?.outbound
-
-            override fun groupOf(id: Long): ProfileGroup? {
-                val groupId = row(id)?.groupId ?: return null
-                if (groups.containsKey(groupId)) return groups[groupId]
-                return GroupRepo.get(groupId)?.let { ProfileGroup(it.landingProxyId, it.frontProxyId, it.displayName()) }
-                    .also { groups[groupId] = it }
-            }
-        }
-
         /** The stored profiles and the rule-set list; the list may be read from a file, so call it off the main thread. */
         @JvmStatic
-        fun stored(): RuleEnv = RuleEnv(RouteManager.catalog(), storedProfiles())
+        fun stored(): RuleEnv = RuleEnv(RouteManager.catalog(), StoredProfiles())
     }
 }
 
@@ -139,13 +118,14 @@ class RouteRule {
         c.type = type
         c.disabled = disabled
         c.remote = remote
-        for (f in STRING_FIELDS) f.set(c, f.get(this))
-        for (f in LIST_FIELDS) f.set(c, ArrayList(f.get(this)))
-        for (f in BOOL_FIELDS) f.set(c, f.get(this))
-        c.outbound_id = outbound_id
-        c.action = action
+        c.sniffers = ArrayList(sniffers)
+        for (attr in ATTRIBUTES) attr.set(c, attr.get(this).let { if (it is List<*>) ArrayList(it) else it })
         return c
     }
+
+    /** Whether the rule sends traffic to [outbound_id]: a leftover id on a reject or sniff rule requires no server. */
+    fun usesOutbound(): Boolean =
+        type != RuleType.ENDPOINT_PREFERRED_BY.id && effectiveAction().let { it == "route" || it == "bypass" }
 
     /** RouteRule::effective_action: the action get_rule_json emits, a route to -3 is a reject and a route to -4 a DNS hijack. */
     fun effectiveAction(): String {
@@ -173,79 +153,31 @@ class RouteRule {
             }
         }
 
-        val obj = JsonObject()
-        if (ip_version.isNotBlank()) obj["ip_version"] = QtStrings.toInt(ip_version)
-        if (network.isNotBlank()) obj["network"] = network.trim()
-        if (protocol.isNotBlank()) obj["protocol"] = protocol.trim()
-        putStrings(obj, "inbound", inbound)
-        putStrings(obj, "domain", domain)
-        putStrings(obj, "domain_suffix", domain_suffix)
-        putStrings(obj, "domain_keyword", domain_keyword)
-        putStrings(obj, "domain_regex", domain_regex)
-        putStrings(obj, "source_ip_cidr", source_ip_cidr)
-        if (source_ip_is_private) obj["source_ip_is_private"] = true
-        putStrings(obj, "ip_cidr", ip_cidr)
-        if (ip_is_private) obj["ip_is_private"] = true
-        putInts(obj, "source_port", source_port)
-        putStrings(obj, "source_port_range", source_port_range)
-        putInts(obj, "port", port)
-        putStrings(obj, "port_range", port_range)
-        putStrings(obj, "process_name", process_name)
-        putStrings(obj, "process_path", process_path)
-        putStrings(obj, "process_path_regex", process_path_regex)
-        putStrings(obj, "package_name", package_name)
-        putStrings(obj, "package_name_regex", package_name_regex)
-        putStrings(obj, "network_type", network_type)
-        if (network_is_expensive) obj["network_is_expensive"] = true
-        putStrings(obj, "wifi_ssid", wifi_ssid)
-        putStrings(obj, "wifi_bssid", wifi_bssid)
-        putStrings(obj, "gateway_mac_address", gateway_mac_address)
-        val ruleSets = JsonArray()
-        for (entry in rule_set) {
-            val e = QtStrings.trimmed(entry)
-            if (e.isNotEmpty()) ruleSets.add(if (forView) e else RuleSets.tagFor(e))
-        }
-        if (ruleSets.isNotEmpty()) obj["rule_set"] = ruleSets
-        if (invert) obj["invert"] = true
-
         val act = effectiveAction()
-        obj["action"] = act
+        val obj = jsonObjectOf("action" to act)
+        for (attr in ATTRIBUTES) if (attr.appliesTo(act)) attr.toJson(this, forView)?.let { obj[attr.key] = it }
+        // the core reads the delay only for segment and refuses a spoof method without a spoof
+        if (obj["tls_fragment"] != TLS_FRAGMENT_SEGMENT) obj.remove("tls_fragment_fallback_delay")
+        if (!obj.contains("tls_spoof")) obj.remove("tls_spoof_method")
         if (act == "reject") {
             // the core fails on an unknown method and on no_drop alongside drop
             val method = reject_method.trim().lowercase()
             if (method in REJECT_METHODS) obj["method"] = method
             if (no_drop && method != "drop") obj["no_drop"] = true
         }
-        if (act == "route" || act == "route-options" || act == "bypass") {
-            if (override_address.isNotBlank()) obj["override_address"] = override_address.trim()
-            val port = QtStrings.toInt(override_port)
-            if (port > 0) obj["override_port"] = port
-            val fragment = tls_fragment.trim()
-            if (fragment.isNotEmpty()) obj["tls_fragment"] = fragment
-            if (fragment == TLS_FRAGMENT_SEGMENT && tls_fragment_fallback_delay.isNotBlank()) {
-                obj["tls_fragment_fallback_delay"] = tls_fragment_fallback_delay.trim()
-            }
-            if (tls_spoof.isNotBlank()) {
-                obj["tls_spoof"] = tls_spoof.trim()
-                if (tls_spoof_method.isNotBlank()) obj["tls_spoof_method"] = tls_spoof_method.trim()
-            }
-            if (act == "route" || act == "bypass") {
-                if (forView) {
-                    val target = when (outbound_id) {
-                        OutboundIds.PROXY, OutboundIds.DIRECT, OutboundIds.BLOCK, OutboundIds.WARP_BYPASS -> OutboundIds.toName(outbound_id)
-                        else -> if (outbound_id > 0) profileName(outbound_id) else null
-                    } ?: return JsonObject()
-                    obj["outbound"] = target
-                } else if (!outboundTag.isNullOrEmpty()) {
-                    obj["outbound"] = outboundTag
-                } else {
-                    obj["outbound"] = outbound_id
-                }
+        if (act == "route" || act == "bypass") {
+            if (forView) {
+                val target = when (outbound_id) {
+                    OutboundIds.PROXY, OutboundIds.DIRECT, OutboundIds.BLOCK, OutboundIds.WARP_BYPASS -> OutboundIds.toName(outbound_id)
+                    else -> if (outbound_id > 0) profileName(outbound_id) else null
+                } ?: return JsonObject()
+                obj["outbound"] = target
+            } else if (!outboundTag.isNullOrEmpty()) {
+                obj["outbound"] = outboundTag
+            } else {
+                obj["outbound"] = outbound_id
             }
         }
-        if (act == "sniff" && sniff_override_dest) obj["override_destination"] = true
-        if (act == "resolve" && strategy.isNotBlank()) obj["strategy"] = strategy.trim()
-        if (act == "resolve" && resolve_route_only) obj["route_only"] = true
         return obj
     }
 
@@ -268,7 +200,7 @@ class RouteRule {
         val invert = flat.remove("invert") == true
         val logical = jsonObjectOf("type" to "logical", "mode" to "and")
         val own = JsonObject()
-        for ((key, value) in flat) if (key in ACTION_KEYS) logical[key] = value else own[key] = value
+        for ((key, value) in flat) if (attribute(key)?.isMatch == true) own[key] = value else logical[key] = value
         val appRules = JsonArray()
         if (packages.isNotEmpty()) appRules.add(jsonObjectOf("package_name" to JsonValues.stringArray(packages)))
         if (regexes.isNotEmpty()) appRules.add(jsonObjectOf("package_name_regex" to JsonValues.stringArray(regexes)))
@@ -286,15 +218,30 @@ class RouteRule {
     fun matchesByApp(): Boolean = !blank(process_name) || !blank(process_path) || !blank(process_path_regex) ||
         !blank(package_name) || !blank(package_name_regex)
 
+    /**
+     * matches_by_destination_only: takes all traffic to the destinations it names, which sing-box ORs, and changes nothing
+     * about it. A rule-set of several rules is ANDed instead, and a downloaded one may be that.
+     */
+    fun matchesByDestinationOnly(): Boolean = !hasDownloadedList() && nonDefaultAttributes().all { it in DESTINATION_ATTRIBUTES }
+
+    fun namesDestination(): Boolean = nonDefaultAttributes().any { it in DESTINATION_ATTRIBUTES }
+
+    /** Whether a rule-set comes from a link instead of the known lists, so nothing here can tell what it holds. */
+    fun hasDownloadedList(): Boolean = rule_set.any { it.isNotBlank() && !it.trim().startsWith("geosite-") && !it.trim().startsWith("geoip-") }
+
+    /** The ranges the rule names, for ip_is_private those the core takes for private. */
+    fun ranges(): List<String> = if (ip_is_private) ip_cidr + GeneratorSettings.DEFAULT_PRIVATE_RANGES else ip_cidr
+
+    /** Whether the rule does anything with its traffic but let it out directly as it is. */
+    fun diverts(): Boolean = type != RuleType.ENDPOINT_PREFERRED_BY.id && !isEmpty() && when (effectiveAction()) {
+        "sniff", "resolve", "direct" -> false
+        "route", "bypass" -> outbound_id != OutboundIds.DIRECT || hasRouteOptions()
+        else -> true
+    }
+
     /** The conditions on the current network (type, metering, Wi-Fi, gateway) as rule keys; DNS rules take the same keys. */
-    fun networkConditions(): JsonObject {
-        val obj = JsonObject()
-        putStrings(obj, "network_type", network_type)
-        if (network_is_expensive) obj["network_is_expensive"] = true
-        putStrings(obj, "wifi_ssid", wifi_ssid)
-        putStrings(obj, "wifi_bssid", wifi_bssid)
-        putStrings(obj, "gateway_mac_address", gateway_mac_address)
-        return obj
+    fun networkConditions(): JsonObject = JsonObject().also { obj ->
+        for (name in NETWORK_ATTRIBUTES) attribute(name)?.toJson(this, false)?.let { obj[name] = it }
     }
 
     /**
@@ -305,14 +252,8 @@ class RouteRule {
      */
     fun isEmpty(): Boolean {
         val t = RuleType.ofId(type)
-        if (t != RuleType.CUSTOM) {
-            if (t == RuleType.ENDPOINT_PREFERRED_BY) return false
-            if (t.isSimpleAddress) {
-                return blank(domain) && blank(domain_suffix) && blank(domain_keyword) &&
-                    blank(domain_regex) && blank(rule_set) && blank(ip_cidr)
-            }
-            return blank(process_name) && blank(process_path)
-        }
+        if (t == RuleType.ENDPOINT_PREFERRED_BY) return false
+        if (t != RuleType.CUSTOM) return nonDefaultAttributes().none { it in simpleAttributes(t) }
         return when (effectiveAction()) {
             "route", "bypass", "hijack-dns" -> !hasMatchConditions()
             "route-options" -> !hasMatchConditions() && !hasRouteOptions()
@@ -324,65 +265,9 @@ class RouteRule {
     private fun hasRouteOptions(): Boolean = override_address.isNotBlank() || QtStrings.toInt(override_port) > 0 ||
         tls_fragment.isNotBlank() || tls_spoof.isNotBlank()
 
-    /**
-     * The member names of the attributes that are not at their default (the desktop's is_attribute_at_default), in
-     * the desktop attribute order; `action` and the outbound are not included.
-     */
-    fun nonDefaultAttributes(): List<String> {
-        val out = ArrayList<String>()
-        fun s(n: String, v: String) {
-            if (v.isNotBlank()) out.add(n)
-        }
-
-        fun l(n: String, v: List<String>) {
-            if (!blank(v)) out.add(n)
-        }
-
-        fun b(n: String, v: Boolean) {
-            if (v) out.add(n)
-        }
-        s("ip_version", ip_version)
-        s("network", network)
-        s("protocol", protocol)
-        l("inbound", inbound)
-        l("domain", domain)
-        l("domain_suffix", domain_suffix)
-        l("domain_keyword", domain_keyword)
-        l("domain_regex", domain_regex)
-        l("source_ip_cidr", source_ip_cidr)
-        b("source_ip_is_private", source_ip_is_private)
-        l("ip_cidr", ip_cidr)
-        b("ip_is_private", ip_is_private)
-        l("source_port", source_port)
-        l("source_port_range", source_port_range)
-        l("port", port)
-        l("port_range", port_range)
-        l("process_name", process_name)
-        l("process_path", process_path)
-        l("process_path_regex", process_path_regex)
-        l("package_name", package_name)
-        l("package_name_regex", package_name_regex)
-        l("network_type", network_type)
-        b("network_is_expensive", network_is_expensive)
-        l("wifi_ssid", wifi_ssid)
-        l("wifi_bssid", wifi_bssid)
-        l("gateway_mac_address", gateway_mac_address)
-        l("rule_set", rule_set)
-        b("invert", invert)
-        s("override_address", override_address)
-        // 0 is the core's "unset"; any other text counts, or a bad value would be hidden with it.
-        if (override_port.isNotBlank() && override_port.trim() != "0") out.add("override_port")
-        s("tls_fragment", tls_fragment)
-        s("tls_fragment_fallback_delay", tls_fragment_fallback_delay)
-        s("tls_spoof", tls_spoof)
-        s("tls_spoof_method", tls_spoof_method)
-        s("reject_method", reject_method)
-        b("no_drop", no_drop)
-        b("sniff_override_dest", sniff_override_dest)
-        s("strategy", strategy)
-        b("resolve_route_only", resolve_route_only)
-        return out
-    }
+    /** The attributes that are not at their default, by member name; `action` and the outbound are not included. */
+    fun nonDefaultAttributes(): List<String> =
+        ATTRIBUTES.filter { it.name != "action" && it.name != "outbound_id" && !it.isDefault(this) }.map { it.name }
 
     /**
      * D11: whether the rule may keep the simple type [t] after an edit: its effective action and outbound still
@@ -393,46 +278,14 @@ class RouteRule {
         val target = t.simpleOutbound ?: return false
         val act = effectiveAction()
         val targetFits = if (target == OutboundIds.BLOCK) act == "reject" else act == "route" && outbound_id == target
-        if (!targetFits) return false
-        val editable = if (t.isSimpleAddress) ADDRESS_ATTRIBUTES else PROCESS_ATTRIBUTES
-        return nonDefaultAttributes().all { it in editable }
+        return targetFits && nonDefaultAttributes().all { it in simpleAttributes(t) }
     }
 
-    /** get_current_value_string by member name: a scalar as one item, the outbound as its id, a list as it is. */
-    fun currentValues(attr: String): List<String> {
-        if (attr == "action") return listOf(action)
-        if (attr == "outbound_id") return listOf(outbound_id.toString())
-        STRINGS_BY_NAME[attr]?.let { return listOf(it.get(this)) }
-        return LISTS_BY_NAME[attr]?.get(this) ?: emptyList()
-    }
-
-    /** set_field_value for a list member: trimmed, empty items dropped. */
-    fun setValues(attr: String, values: List<String>) {
-        LISTS_BY_NAME[attr]?.set(this, values.map { it.trim() }.filterTo(ArrayList()) { it.isNotEmpty() })
-    }
-
-    /** clear_attribute_value: the member back to its default; `action` is left alone. */
-    fun clearAttribute(attr: String) {
-        when (attr) {
-            "action" -> {}
-            "outbound_id" -> outbound_id = OutboundIds.DIRECT
-            else -> {
-                STRINGS_BY_NAME[attr]?.set(this, "")
-                LISTS_BY_NAME[attr]?.set(this, mutableListOf())
-                BOOLS_BY_NAME[attr]?.set(this, false)
-            }
-        }
-    }
+    /** get_current_value_string by member name. */
+    fun currentValues(attr: String): List<String> = attribute(attr)?.values(this).orEmpty()
 
     /** RouteRule::has_match_conditions: whether anything narrows which connections the rule applies to. */
-    fun hasMatchConditions(): Boolean {
-        if (source_ip_is_private || ip_is_private || network_is_expensive) return true
-        for (attr in ATTRIBUTES) {
-            if (!isMatchAttribute(attr) || attr in BOOLS_BY_NAME) continue
-            if (currentValues(attr).any { it.isNotBlank() }) return true
-        }
-        return false
-    }
+    fun hasMatchConditions(): Boolean = ATTRIBUTES.any { it.isMatch && it.name != "invert" && !it.isDefault(this) }
 
     /**
      * RouteRule::validate: every problem the core would refuse at start, or that leaves the rule not doing what it
@@ -443,21 +296,24 @@ class RouteRule {
         val out = ArrayList<RuleIssue>()
         if (type == RuleType.ENDPOINT_PREFERRED_BY.id) return out
         val act = effectiveAction()
-        fun applies(attr: String) = ACTION_SCOPES[attr]?.contains(act) ?: true
         fun add(severity: Severity, attr: String, message: String, related: String = "") {
             out.add(RuleIssue(severity, attr, message, "", related))
         }
 
         for (attr in ATTRIBUTES) {
-            if (attr == "outbound_id" || attr in BOOLS_BY_NAME || attr in SPOOF_ATTRIBUTES || !applies(attr)) continue
+            if (attr.name == "outbound_id" || attr.label == 0 || !attr.appliesTo(act)) continue
             // The editor hides the delay without segment and nothing emits it then.
-            if (attr == "tls_fragment_fallback_delay" && tls_fragment.trim() != TLS_FRAGMENT_SEGMENT) continue
-            for (item in currentValues(attr)) checkValue(attr, item, env.catalog)?.let { out.add(it) }
+            if (attr.name == "tls_fragment_fallback_delay" && tls_fragment.trim() != TLS_FRAGMENT_SEGMENT) continue
+            for (item in attr.values(this)) checkValue(attr.name, item, env.catalog)?.let { out.add(it) }
         }
 
         if (act == "route" || act == "bypass") {
-            val message = outboundProblem(outbound_id, env.profiles)
-            if (message.isNotEmpty()) add(Severity.Error, "outbound_id", message)
+            if (outbound_id >= 0) env.profiles?.routeOutboundProblem(outbound_id)?.let {
+                // Imports rewrite a rule with an error; the group's proxies are not the rule's to fix.
+                add(if (it.fault == Fault.Profile) Severity.Error else Severity.Warning, "outbound_id", it.text)
+            } else if (outbound_id != OutboundIds.PROXY && outbound_id != OutboundIds.DIRECT && outbound_id != OutboundIds.WARP_BYPASS) {
+                add(Severity.Error, "outbound_id", vtr(R.string.validation_route_outbound_invalid))
+            }
             if (tls_fragment.trim() == TLS_FRAGMENT_DISORDER && !directOutbound(outbound_id, env.profiles)) {
                 add(Severity.Warning, "tls_fragment", vtr(R.string.validation_route_disorder_proxied), "outbound_id")
             }
@@ -466,21 +322,18 @@ class RouteRule {
         if (act == "route-options" && !hasRouteOptions() && hasMatchConditions()) {
             add(Severity.Error, "action", vtr(R.string.validation_route_options_empty))
         }
-        if (applies("tls_fragment") && tls_fragment_fallback_delay.isNotBlank() && tls_fragment.trim() != TLS_FRAGMENT_SEGMENT) {
+        if (act in ROUTE_LIKE && tls_fragment_fallback_delay.isNotBlank() && tls_fragment.trim() != TLS_FRAGMENT_SEGMENT) {
             add(Severity.Warning, "tls_fragment_fallback_delay", vtr(R.string.validation_route_fallback_delay_unused), "tls_fragment")
         }
         if (act == "reject" && no_drop && reject_method.trim().lowercase() == "drop") {
             add(Severity.Warning, "no_drop", vtr(R.string.validation_route_no_drop_unused), "reject_method")
         }
 
-        val nonDefault = nonDefaultAttributes()
         for (attr in ATTRIBUTES) {
-            val scope = ACTION_SCOPES[attr] ?: continue
-            val atDefault = if (attr == "outbound_id") outbound_id == OutboundIds.DIRECT else attr !in nonDefault
-            if (act in scope || attr in SPOOF_ATTRIBUTES || atDefault) continue
+            if (attr.appliesTo(act) || attr.label == 0 || attr.isDefault(this)) continue
             // The block or dns_out outbound is what makes a route rule a reject or hijack-dns one.
-            if (attr == "outbound_id" && action == "route") continue
-            add(Severity.Warning, attr, vtr(R.string.validation_route_ignored_by_action, act, scope.joinToString(", ")), "action")
+            if (attr.name == "outbound_id" && action == "route") continue
+            add(Severity.Warning, attr.name, vtr(R.string.validation_route_ignored_by_action, act, attr.scope.joinToString(", ")), "action")
         }
 
         if (type == RuleType.CUSTOM.id && (act == "route" || act == "bypass" || act == "reject") && !hasMatchConditions()) {
@@ -507,46 +360,7 @@ class RouteRule {
         return out
     }
 
-    private fun putStrings(obj: JsonObject, key: String, list: List<String>) {
-        val arr = JsonArray()
-        for (item in list) {
-            val v = item.trim()
-            if (v.isNotEmpty()) arr.add(v)
-        }
-        if (arr.isNotEmpty()) obj[key] = arr
-    }
-
-    private fun putInts(obj: JsonObject, key: String, list: List<String>) {
-        val arr = JsonArray()
-        for (item in list) {
-            if (item.isNotBlank()) arr.add(QtStrings.toInt(item))
-        }
-        if (arr.isNotEmpty()) obj[key] = arr
-    }
-
     companion object {
-        /** Scalar string members besides name and action. */
-        val STRING_FIELDS: List<KMutableProperty1<RouteRule, String>> = listOf(
-            RouteRule::ip_version, RouteRule::network, RouteRule::protocol, RouteRule::reject_method,
-            RouteRule::override_address, RouteRule::override_port, RouteRule::tls_fragment,
-            RouteRule::tls_fragment_fallback_delay, RouteRule::tls_spoof, RouteRule::tls_spoof_method, RouteRule::strategy,
-        )
-
-        /** List members; each is the desktop column `<name>_json`. */
-        val LIST_FIELDS: List<KMutableProperty1<RouteRule, MutableList<String>>> = listOf(
-            RouteRule::inbound, RouteRule::domain, RouteRule::domain_suffix, RouteRule::domain_keyword,
-            RouteRule::domain_regex, RouteRule::source_ip_cidr, RouteRule::ip_cidr, RouteRule::source_port,
-            RouteRule::source_port_range, RouteRule::port, RouteRule::port_range, RouteRule::process_name,
-            RouteRule::process_path, RouteRule::process_path_regex, RouteRule::package_name,
-            RouteRule::package_name_regex, RouteRule::network_type, RouteRule::wifi_ssid, RouteRule::wifi_bssid,
-            RouteRule::gateway_mac_address, RouteRule::rule_set, RouteRule::sniffers,
-        )
-
-        val BOOL_FIELDS: List<KMutableProperty1<RouteRule, Boolean>> = listOf(
-            RouteRule::source_ip_is_private, RouteRule::ip_is_private, RouteRule::invert, RouteRule::no_drop,
-            RouteRule::sniff_override_dest, RouteRule::network_is_expensive, RouteRule::resolve_route_only,
-        )
-
         /** The package_name entry for connections whose app is not identified (no owner, or a uid without a package). */
         const val UNKNOWN_PACKAGE = "unknown"
 
@@ -556,72 +370,77 @@ class RouteRule {
         /** The actions after which matching goes on with the next rule. */
         private val NON_FINAL_ACTIONS = setOf("sniff", "resolve", "route-options")
 
-        /** Rule JSON keys that configure the action rather than narrow the match. */
-        private val ACTION_KEYS = setOf(
-            "action", "outbound", "method", "no_drop", "override_address", "override_port", "tls_fragment",
-            "tls_fragment_fallback_delay", "tls_spoof", "tls_spoof_method", "override_destination", "strategy", "route_only",
-        )
-
         private val ADDRESS_ATTRIBUTES = setOf("domain", "domain_suffix", "domain_keyword", "domain_regex", "rule_set", "ip_cidr")
+        private val DESTINATION_ATTRIBUTES = ADDRESS_ATTRIBUTES + "ip_is_private"
         private val PROCESS_ATTRIBUTES = setOf("process_path", "process_name")
+        private val NETWORK_ATTRIBUTES = listOf("network_type", "network_is_expensive", "wifi_ssid", "wifi_bssid", "gateway_mac_address")
 
         /** SingboxOptions::rejectMethods (Const.hpp). */
         private val REJECT_METHODS = listOf("default", "drop", "reply")
 
-        /** get_attributes by member name, plus Android's package_name_regex, network_type and network_is_expensive. */
-        private val ATTRIBUTES = listOf(
-            "ip_version", "network", "protocol", "inbound", "domain", "domain_suffix", "domain_keyword", "domain_regex",
-            "source_ip_cidr", "source_ip_is_private", "ip_cidr", "ip_is_private", "source_port", "source_port_range",
-            "port", "port_range", "process_name", "process_path", "process_path_regex", "package_name",
-            "package_name_regex", "network_type", "network_is_expensive", "wifi_ssid", "wifi_bssid",
-            "gateway_mac_address", "rule_set", "invert", "action", "outbound_id", "override_address", "override_port",
-            "tls_fragment", "tls_fragment_fallback_delay", "tls_spoof", "tls_spoof_method", "reject_method", "no_drop", "sniff_override_dest", "strategy", "resolve_route_only",
-        )
-
-        private val MATCH_ATTRIBUTES = setOf(
-            "ip_version", "network", "protocol", "inbound", "domain", "domain_suffix", "domain_keyword", "domain_regex",
-            "source_ip_cidr", "source_ip_is_private", "ip_cidr", "ip_is_private", "source_port", "source_port_range",
-            "port", "port_range", "process_name", "process_path", "process_path_regex", "package_name",
-            "package_name_regex", "network_type", "network_is_expensive", "wifi_ssid", "wifi_bssid",
-            "gateway_mac_address", "rule_set", "invert",
-        )
-
-        private val STRINGS_BY_NAME = STRING_FIELDS.associateBy { it.name }
-        private val LISTS_BY_NAME = LIST_FIELDS.associateBy { it.name }
-        private val BOOLS_BY_NAME = BOOL_FIELDS.associateBy { it.name }
-
-        /** Android never emits rule-level TLS spoof (D8). */
-        private val SPOOF_ATTRIBUTES = setOf("tls_spoof", "tls_spoof_method")
-
         private val ROUTE_LIKE = listOf("route", "route-options", "bypass")
 
-        /** routeRuleActionScopes: the actions get_rule_json emits each action-specific attribute for. */
-        private val ACTION_SCOPES: Map<String, List<String>> = mapOf(
-            "outbound_id" to listOf("route", "bypass"),
-            "override_address" to ROUTE_LIKE,
-            "override_port" to ROUTE_LIKE,
-            "tls_fragment" to ROUTE_LIKE,
-            "tls_fragment_fallback_delay" to ROUTE_LIKE,
-            "tls_spoof" to ROUTE_LIKE,
-            "tls_spoof_method" to ROUTE_LIKE,
-            "reject_method" to listOf("reject"),
-            "no_drop" to listOf("reject"),
-            "sniff_override_dest" to listOf("sniff"),
-            "strategy" to listOf("resolve"),
-            "resolve_route_only" to listOf("resolve"),
+        /**
+         * attribute_table, plus Android's package_name_regex, network_type and network_is_expensive. A new member needs
+         * a line here, a column in RouteRuleEntity and a row in route_rule_preferences.xml.
+         */
+        val ATTRIBUTES: List<RuleAttribute> = listOf(
+            RuleAttribute(RouteRule::ip_version, R.string.route_rule_ip_version, json = Json.Number),
+            RuleAttribute(RouteRule::network, R.string.route_rule_network),
+            RuleAttribute(RouteRule::protocol, R.string.route_rule_protocol),
+            RuleAttribute(RouteRule::inbound, R.string.route_rule_inbound),
+            RuleAttribute(RouteRule::domain, R.string.route_rule_domain),
+            RuleAttribute(RouteRule::domain_suffix, R.string.route_rule_domain_suffix),
+            RuleAttribute(RouteRule::domain_keyword, R.string.route_rule_domain_keyword),
+            RuleAttribute(RouteRule::domain_regex, R.string.route_rule_domain_regex),
+            RuleAttribute(RouteRule::source_ip_cidr, R.string.route_rule_source_ip_cidr),
+            RuleAttribute(RouteRule::source_ip_is_private, R.string.route_rule_source_ip_is_private),
+            RuleAttribute(RouteRule::ip_cidr, R.string.route_rule_ip_cidr),
+            RuleAttribute(RouteRule::ip_is_private, R.string.route_rule_ip_is_private),
+            RuleAttribute(RouteRule::source_port, R.string.route_rule_source_port, json = Json.Number),
+            RuleAttribute(RouteRule::source_port_range, R.string.route_rule_source_port_range),
+            RuleAttribute(RouteRule::port, R.string.route_rule_port, json = Json.Number),
+            RuleAttribute(RouteRule::port_range, R.string.route_rule_port_range),
+            RuleAttribute(RouteRule::process_name, R.string.route_rule_process_name),
+            RuleAttribute(RouteRule::process_path, R.string.route_rule_process_path),
+            RuleAttribute(RouteRule::process_path_regex, R.string.route_rule_process_path_regex),
+            RuleAttribute(RouteRule::package_name, R.string.route_rule_apps),
+            RuleAttribute(RouteRule::package_name_regex, R.string.route_rule_package_name_regex),
+            RuleAttribute(RouteRule::network_type, R.string.route_rule_network_type),
+            RuleAttribute(RouteRule::network_is_expensive, R.string.route_rule_network_is_expensive),
+            RuleAttribute(RouteRule::wifi_ssid, R.string.route_rule_wifi_ssid),
+            RuleAttribute(RouteRule::wifi_bssid, R.string.route_rule_wifi_bssid),
+            RuleAttribute(RouteRule::gateway_mac_address, R.string.route_rule_gateway_mac),
+            RuleAttribute(RouteRule::rule_set, R.string.route_rule_rule_sets, json = Json.RuleSets),
+            RuleAttribute(RouteRule::invert, R.string.route_rule_invert),
+            RuleAttribute(RouteRule::action, R.string.route_rule_action, json = Json.ByHand),
+            RuleAttribute(RouteRule::outbound_id, R.string.route_rule_outbound, listOf("route", "bypass"), Json.ByHand, "outbound"),
+            RuleAttribute(RouteRule::override_address, R.string.route_rule_override_address, ROUTE_LIKE),
+            RuleAttribute(RouteRule::override_port, R.string.route_rule_override_port, ROUTE_LIKE, Json.PositiveNumber),
+            RuleAttribute(RouteRule::tls_fragment, R.string.route_rule_tls_fragment, ROUTE_LIKE),
+            RuleAttribute(RouteRule::tls_fragment_fallback_delay, R.string.route_rule_tls_fragment_fallback_delay, ROUTE_LIKE),
+            // Android has no TLS spoof (D8): the two are kept for the desktop and never reported.
+            RuleAttribute(RouteRule::tls_spoof, 0, ROUTE_LIKE),
+            RuleAttribute(RouteRule::tls_spoof_method, 0, ROUTE_LIKE),
+            RuleAttribute(RouteRule::reject_method, R.string.route_rule_reject_method, listOf("reject"), Json.ByHand, "method"),
+            RuleAttribute(RouteRule::no_drop, R.string.route_rule_no_drop, listOf("reject"), Json.ByHand),
+            RuleAttribute(RouteRule::sniff_override_dest, R.string.route_rule_override_destination, listOf("sniff"), key = "override_destination"),
+            RuleAttribute(RouteRule::strategy, R.string.route_rule_strategy, listOf("resolve")),
+            RuleAttribute(RouteRule::resolve_route_only, R.string.route_rule_route_only, listOf("resolve"), key = "route_only"),
         )
+
+        private val BY_NAME = ATTRIBUTES.associateBy { it.name }
+
+        fun attribute(name: String): RuleAttribute? = BY_NAME[name]
+
+        /** canEditAttr: what a simple rule of type [t] is made of. */
+        private fun simpleAttributes(t: RuleType): Set<String> = if (t.isSimpleAddress) ADDRESS_ATTRIBUTES else PROCESS_ATTRIBUTES
 
         private val PORT_RANGE_STYLE = Validation.PortRangeStyle(
             Validation.RangeSep.Colon, allowSingle = false, allowOpenEnds = true, checkOrder = false,
         )
 
         private fun blank(list: List<String>): Boolean = list.none { it.isNotBlank() }
-
-        @JvmStatic
-        fun isListAttribute(attr: String): Boolean = attr in LISTS_BY_NAME
-
-        @JvmStatic
-        fun isMatchAttribute(attr: String): Boolean = attr in MATCH_ATTRIBUTES
 
         /**
          * RouteRule::check_value: one list item or scalar value of [attr] on its own, null when acceptable; the outbound
@@ -674,19 +493,6 @@ class RouteRule {
                 "override_port" -> if (value != "0") Validation.port(value) else ""
                 "tls_fragment" -> Validation.oneOf(value, TLS_FRAGMENT_METHODS)
                 "tls_fragment_fallback_delay" -> Validation.duration(value)
-                "tls_spoof" -> {
-                    val bare = if (value.startsWith('[') && value.endsWith(']')) value.substring(1, value.length - 1) else value
-                    when {
-                        Validation.ip(bare).isEmpty() -> {
-                            severity = Severity.Warning
-                            vtr(R.string.validation_route_spoof_ip)
-                        }
-
-                        !value.contains("://") && hasPortSuffix(value) -> vtr(R.string.validation_route_spoof_port)
-                        else -> Validation.host(value)
-                    }
-                }
-
                 "ip_version" -> Validation.oneOf(value, listOf("4", "6"))
                 "network" -> Validation.oneOf(value, listOf("tcp", "udp", "icmp"))
                 "protocol" -> Validation.oneOf(value, SNIFF_PROTOCOLS)
@@ -696,61 +502,21 @@ class RouteRule {
                 // get_rule_json lowercases it.
                 "reject_method" -> Validation.oneOf(value.lowercase(), REJECT_METHODS)
                 "strategy" -> Validation.oneOf(value, listOf("as_is", "prefer_ipv4", "prefer_ipv6", "ipv4_only", "ipv6_only"))
-                "tls_spoof_method" -> Validation.oneOf(
-                    value, listOf("wrong-sequence", "wrong-checksum", "wrong-ack", "wrong-md5", "wrong-timestamp")
-                )
                 // The core's InterfaceType refuses any other name.
                 "network_type" -> Validation.oneOf(value, NETWORK_TYPES)
                 else -> ""
             }
             if (message.isEmpty()) return null
-            return RuleIssue(severity, attr, message, if (isListAttribute(attr)) value else "")
+            return RuleIssue(severity, attr, message, if (attribute(attr)?.isList == true) value else "")
         }
 
         /** RouteRule::cross_checks: the (attr, related, severity) shapes [validate] reports cross-field problems in. */
         @JvmStatic
-        fun crossChecks(): List<RuleIssue> {
-            val out = mutableListOf(
-                RuleIssue(Severity.Warning, "tls_fragment", "", "", "outbound_id"),
-                RuleIssue(Severity.Warning, "tls_fragment_fallback_delay", "", "", "tls_fragment"),
-                RuleIssue(Severity.Warning, "no_drop", "", "", "reject_method"),
-            )
-            for (attr in ATTRIBUTES) {
-                if (attr in ACTION_SCOPES && attr !in SPOOF_ATTRIBUTES) out.add(RuleIssue(Severity.Warning, attr, "", "", "action"))
-            }
-            return out
-        }
-
-        /**
-         * routeRuleOutboundProblem: calculatePrerequisites' checks of a route outbound, which otherwise fail the start
-         * without naming the rule. Server ids are checked only with [profiles].
-         */
-        @JvmStatic
-        fun outboundProblem(id: Long, profiles: ProfileProvider?): String {
-            if (id == OutboundIds.PROXY || id == OutboundIds.DIRECT || id == OutboundIds.WARP_BYPASS) return ""
-            if (id < 0) return vtr(R.string.validation_route_outbound_invalid)
-            if (profiles == null) return ""
-            val ent = profiles.get(id) ?: return vtr(R.string.validation_route_outbound_missing)
-            val name = ent.displayName()
-            if (ent.isXrayFullConfig()) {
-                val group = profiles.groupOf(id)
-                if (group != null && (group.landingProxyId > 0 || group.frontProxyId > 0)) {
-                    return vtr(R.string.validation_route_outbound_xray_full_config_group)
-                }
-                return ""
-            }
-            if (unroutable(ent)) return vtr(R.string.validation_route_outbound_unroutable, name)
-            if (ent.type == "autoselector") return vtr(R.string.validation_route_outbound_selector)
-            if (ent.type != "chain") return ""
-            val hops = TypeAccess.chainHops(ent)
-            if (hops.isEmpty()) return vtr(R.string.validation_route_outbound_chain_empty, name)
-            for (hopId in hops) {
-                val hop = profiles.get(hopId)
-                if (hop == null || hop.type == "chain" || unroutable(hop)) return vtr(R.string.validation_route_outbound_chain_hop, name)
-                if (hop.type == "autoselector") return vtr(R.string.validation_route_outbound_chain_selector, name)
-            }
-            return ""
-        }
+        fun crossChecks(): List<RuleIssue> = listOf(
+            RuleIssue(Severity.Warning, "tls_fragment", "", "", "outbound_id"),
+            RuleIssue(Severity.Warning, "tls_fragment_fallback_delay", "", "", "tls_fragment"),
+            RuleIssue(Severity.Warning, "no_drop", "", "", "reject_method"),
+        ) + ATTRIBUTES.filter { it.scope.isNotEmpty() && it.label != 0 }.map { RuleIssue(Severity.Warning, it.name, "", "", "action") }
 
         /** routeRuleDirectOutbound: without [profiles] a server counts as a proxy, like a missing one. */
         private fun directOutbound(id: Long, profiles: ProfileProvider?): Boolean =
@@ -760,8 +526,6 @@ class RouteRule {
         val SNIFF_PROTOCOLS = listOf(
             "tls", "http", "quic", "dns", "stun", "wireguard", "tailscale-disco", "bittorrent", "dtls", "ssh", "rdp", "ntp",
         )
-
-        private fun unroutable(o: Outbound): Boolean = o.isExtraCore() || o.isXrayFullConfig() || TypeAccess.isCustomFullConfig(o)
 
         /** "host:1234", not an IPv6 address. */
         private fun hasPortSuffix(text: String): Boolean {
@@ -799,13 +563,13 @@ class RouteRule {
         }
 
         /**
-         * A srslist name (or the adblock set, which the build also knows), or an http(s) URL naming a .srs/.json file, the
-         * only kind of download that can succeed. Without a catalog only what looks like a URL is judged.
+         * A name the catalog knows, or an http(s) URL naming a .srs/.json file, the only kind of download that can
+         * succeed. Without a catalog only what looks like a URL is judged.
          */
         private fun ruleSetProblem(value: String, catalog: RuleSetCatalog?): String {
             if (RuleSets.isUrl(value) && UrlText.parse(value)?.host?.isNotEmpty() == true) return ""
             if (catalog != null && catalog.size > 0) {
-                if (value == RuleSets.ADBLOCK_TAG || catalog.urlOf(value) != null) return ""
+                if (catalog.urlOf(value) != null) return ""
             } else if (!value.contains("://")) {
                 return ""
             }

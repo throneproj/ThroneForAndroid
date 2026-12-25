@@ -24,6 +24,9 @@ object DesktopSchema {
     /** remember_id's "no profile" (Const.hpp NoProfileId). */
     const val NO_PROFILE_ID = -1919L
 
+    /** RouteProfile.h INVALID_ID. */
+    const val INVALID_ID = -99999L
+
     val DDL: List<String> = listOf(
         """
         CREATE TABLE IF NOT EXISTS entity_ids (

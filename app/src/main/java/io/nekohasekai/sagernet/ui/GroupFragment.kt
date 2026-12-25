@@ -8,7 +8,6 @@ import android.text.style.ForegroundColorSpan
 import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.widget.PopupMenu
 import androidx.appcompat.widget.Toolbar
 import androidx.core.content.ContextCompat
@@ -30,20 +29,20 @@ import io.nekohasekai.sagernet.database.ProxyGroup
 import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.databinding.LayoutGroupItemBinding
 import io.nekohasekai.sagernet.group.SubscriptionClient
-import io.nekohasekai.sagernet.group.SubscriptionScheduler
 import io.nekohasekai.sagernet.ktx.FixedLinearLayoutManager
 import io.nekohasekai.sagernet.ktx.Logs
+import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.ktx.confirmAction
 import io.nekohasekai.sagernet.ktx.getColorAttr
-import io.nekohasekai.sagernet.ktx.needReload
+import io.nekohasekai.sagernet.ktx.openForWrite
 import io.nekohasekai.sagernet.ktx.readableMessage
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
-import io.nekohasekai.sagernet.ktx.showAllowingStateLoss
 import io.nekohasekai.sagernet.ktx.snackbar
 import io.nekohasekai.sagernet.ktx.startFilesForResult
 import io.nekohasekai.sagernet.ui.profiles.SubscriptionInfoCard
+import io.nekohasekai.sagernet.widget.RowOrder
 import io.nekohasekai.sagernet.widget.applyListInsets
-import io.nekohasekai.sagernet.widget.QRCodeDialog
+import io.nekohasekai.sagernet.widget.showQr
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
@@ -70,19 +69,15 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group), Toolbar.OnMenuItem
     /** compactGroupCards: no link, last update or info lines; a quota bar, the time left and a refresh icon instead. */
     private val compactCards by lazy { DataStore.compactGroupCards }
 
-    /** The group whose members "Export to file" writes, and whether as deep links. */
-    private var exportGroup: ProxyGroup? = null
-    private var exportDeepLinks = false
-
     private val exportProfiles = registerForActivityResult(SaveDocument("text/plain")) { uri ->
-        val group = exportGroup ?: return@registerForActivityResult
         if (uri == null) return@registerForActivityResult
-        val deepLinks = exportDeepLinks
+        val groupId = requireArguments().getLong(ARG_EXPORT_GROUP)
+        val deepLinks = requireArguments().getBoolean(ARG_EXPORT_DEEP_LINKS)
         val context = requireContext().applicationContext
         runOnDefaultDispatcher {
             val message = try {
-                val links = ProfileManager.members(group.id).joinToString("\n") { linkOf(it, deepLinks) }
-                context.contentResolver.openOutputStream(uri)!!.bufferedWriter().use { it.write(links) }
+                val links = ProfileManager.members(groupId).joinToString("\n") { linkOf(it, deepLinks) }
+                uri.openForWrite().bufferedWriter().use { it.write(links) }
                 context.getString(R.string.action_export_msg)
             } catch (e: Exception) {
                 Logs.w(e)
@@ -90,10 +85,6 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group), Toolbar.OnMenuItem
             }
             withContext(Dispatchers.Main) { snackbar(message).show() }
         }
-    }
-
-    private val groupEditor = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        if (result.data?.getBooleanExtra(GroupSettingsActivity.EXTRA_RESTART_NEEDED, false) == true) needReload()
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
@@ -108,7 +99,7 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group), Toolbar.OnMenuItem
         groupListView.layoutManager = FixedLinearLayoutManager(groupListView)
         groupAdapter = GroupAdapter()
         groupListView.adapter = groupAdapter
-        ItemTouchHelper(DragCallback()).attachToRecyclerView(groupListView)
+        ItemTouchHelper(groupAdapter.order).attachToRecyclerView(groupListView)
 
         val owner = viewLifecycleOwner
         owner.lifecycleScope.launch {
@@ -136,15 +127,14 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group), Toolbar.OnMenuItem
             // dialog_manage_groups: every subscription, skip_auto_update included
             R.id.action_update_all -> requireContext().confirmAction(
                 getString(R.string.grp_update_all_confirm), null, R.string.group_update,
-            ) { runOnDefaultDispatcher { SubscriptionClient.refreshAll(false) } }
+            ) { runOnDefaultDispatcher { SubscriptionClient.refreshAll() } }
         }
         return true
     }
 
-    private fun edit(group: ProxyGroup) {
-        groupEditor.launch(Intent(requireContext(), GroupSettingsActivity::class.java).apply {
-            putExtra(GroupSettingsActivity.EXTRA_GROUP_ID, group.id)
-        })
+    private fun copyUrl(group: ProxyGroup) {
+        val copied = SagerNet.trySetPrimaryClip(group.url)
+        snackbar(if (copied) R.string.grp_copied else R.string.action_export_err).show()
     }
 
     private fun copyLinks(group: ProxyGroup, deepLinks: Boolean) {
@@ -174,8 +164,11 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group), Toolbar.OnMenuItem
         if (deepLinks) profile.exportJsonLink() else profile.exportLink().ifEmpty { profile.exportJsonLink() }
 
     private fun exportToFile(group: ProxyGroup, deepLinks: Boolean) {
-        exportGroup = group
-        exportDeepLinks = deepLinks
+        // As arguments, because a rotation under the file picker rebuilds this screen.
+        arguments = Bundle().apply {
+            putLong(ARG_EXPORT_GROUP, group.id)
+            putBoolean(ARG_EXPORT_DEEP_LINKS, deepLinks)
+        }
         startFilesForResult(exportProfiles, "profiles_${group.displayName()}.txt")
     }
 
@@ -188,63 +181,22 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group), Toolbar.OnMenuItem
                 runOnDefaultDispatcher {
                     val outcome = ProfileManager.batchDeleteProfiles(ProfileManager.memberIds(group.id))
                     if (outcome.kept.isNotEmpty()) withContext(Dispatchers.Main) {
-                        snackbar(R.string.grp_running_kept).show()
+                        snackbar((context ?: app).deleteMessage(outcome)).show()
                     }
                 }
             }
         }
     }
 
-    /**
-     * GroupItem::on_remove_clicked: never the last group; a running profile of the group is stopped first. The question
-     * names the other groups that lose one of its profiles as front/landing proxy.
-     */
-    private fun confirmRemove(group: ProxyGroup) {
-        val remove = { runOnDefaultDispatcher { if (GroupRepo.delete(group.id)) SubscriptionScheduler.schedule() } }
-        if (DataStore.skipDeleteConfirmation) {
-            remove()
-            return
-        }
-        lifecycleScope.launch {
-            val warning = withContext(Dispatchers.IO) { GroupRepo.hopWarning(ProfileManager.memberIds(group.id), group.id) }
-            requireContext().confirmAction(getString(R.string.confirm_remove_group), group.displayName() + warning, R.string.delete) {
-                remove()
-            }
-        }
-    }
-
     private data class Row(val group: ProxyGroup, val count: Long)
-
-    private inner class DragCallback : ItemTouchHelper.SimpleCallback(ItemTouchHelper.UP or ItemTouchHelper.DOWN, 0) {
-
-        override fun onMove(
-            recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder, target: RecyclerView.ViewHolder,
-        ): Boolean {
-            groupAdapter.move(viewHolder.bindingAdapterPosition, target.bindingAdapterPosition)
-            return true
-        }
-
-        override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) {}
-
-        override fun onSelectedChanged(viewHolder: RecyclerView.ViewHolder?, actionState: Int) {
-            super.onSelectedChanged(viewHolder, actionState)
-            if (actionState == ItemTouchHelper.ACTION_STATE_DRAG) groupAdapter.dragging = true
-        }
-
-        override fun clearView(recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder) {
-            super.clearView(recyclerView, viewHolder)
-            groupAdapter.dragging = false
-            groupAdapter.commitMove()
-        }
-    }
 
     private inner class GroupAdapter : RecyclerView.Adapter<GroupHolder>() {
 
         val rows = ArrayList<Row>()
         var states: Map<Long, Int> = emptyMap()
-        var dragging = false
-        private var moved = false
-        private var reloadAfterDrag = false
+        val order = RowOrder(
+            this, rows, { it.group.id }, { ids -> runOnDefaultDispatcher { GroupRepo.setDisplayOrder(ids) } },
+        ) { reloads.trySend(Unit) }
 
         init {
             setHasStableIds(true)
@@ -254,10 +206,7 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group), Toolbar.OnMenuItem
             val fresh = withContext(Dispatchers.IO) {
                 GroupRepo.all().map { Row(it, SagerDatabase.proxyDao.countByGroup(it.id)) }
             }
-            if (dragging) {
-                reloadAfterDrag = true
-                return
-            }
+            if (!order.takesRows()) return
             val old = ArrayList(rows)
             val diff = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
                 override fun getOldListSize() = old.size
@@ -283,34 +232,6 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group), Toolbar.OnMenuItem
                 if (index >= 0) notifyItemChanged(index, PAYLOAD_STATE)
                 if (newStates[gid] == null) reloads.trySend(Unit)
             }
-        }
-
-        fun move(from: Int, to: Int) {
-            if (from !in rows.indices || to !in rows.indices) return
-            rows.add(to, rows.removeAt(from))
-            moved = true
-            notifyItemMoved(from, to)
-        }
-
-        fun commitMove() {
-            if (moved) {
-                moved = false
-                val ids = rows.map { it.group.id }
-                runOnDefaultDispatcher { GroupRepo.setDisplayOrder(ids) }
-            }
-            if (reloadAfterDrag) {
-                reloadAfterDrag = false
-                reloads.trySend(Unit)
-            }
-        }
-
-        /** "Move up" / "Move down" for keyboards and D-pads. */
-        fun step(group: ProxyGroup, delta: Int) {
-            val from = rows.indexOfFirst { it.group.id == group.id }
-            val to = from + delta
-            if (from < 0 || to !in rows.indices) return
-            move(from, to)
-            commitMove()
         }
 
         override fun getItemId(position: Int) = rows[position].group.id
@@ -351,10 +272,10 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group), Toolbar.OnMenuItem
             bindQuota(group)
             bindState()
 
-            binding.root.setOnClickListener { edit(group) }
-            binding.edit.setOnClickListener { edit(group) }
+            binding.root.setOnClickListener { GroupSettingsActivity.start(requireContext(), group.id) }
+            binding.edit.setOnClickListener { GroupSettingsActivity.start(requireContext(), group.id) }
             val update = View.OnClickListener {
-                runOnDefaultDispatcher { SubscriptionClient.refreshGroup(group.id, true) }
+                runOnDefaultDispatcher { SubscriptionClient.refreshGroup(group.id) }
             }
             binding.groupUpdate.setOnClickListener(update)
             binding.groupRefresh.setOnClickListener(update)
@@ -430,22 +351,17 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group), Toolbar.OnMenuItem
         override fun onMenuItemClick(item: MenuItem): Boolean {
             val group = row.group
             when (item.itemId) {
-                R.id.action_universal_clipboard -> {
-                    val copied = SagerNet.trySetPrimaryClip(group.url)
-                    snackbar(if (copied) R.string.grp_copied else R.string.action_export_err).show()
-                }
-
-                R.id.action_universal_qr -> QRCodeDialog(group.url, group.displayName())
-                    .showAllowingStateLoss(parentFragmentManager)
+                R.id.action_universal_clipboard -> copyUrl(group)
+                R.id.action_universal_qr -> showQr(group.url, group.displayName()) { copyUrl(group) }
 
                 R.id.action_copy_links -> copyLinks(group, deepLinks = false)
                 R.id.action_copy_deep_links -> copyLinks(group, deepLinks = true)
                 R.id.action_export_file -> exportToFile(group, deepLinks = false)
 
                 R.id.action_clear -> confirmClear(group)
-                R.id.action_move_up -> groupAdapter.step(group, -1)
-                R.id.action_move_down -> groupAdapter.step(group, 1)
-                R.id.action_remove -> confirmRemove(group)
+                R.id.action_move_up -> groupAdapter.order.step(group.id, -1)
+                R.id.action_move_down -> groupAdapter.order.step(group.id, 1)
+                R.id.action_remove -> requireActivity().confirmDeleteGroup(group.id, group.displayName())
                 else -> return false
             }
             return true
@@ -469,6 +385,8 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group), Toolbar.OnMenuItem
     }
 
     private companion object {
+        const val ARG_EXPORT_GROUP = "exportGroup"
+        const val ARG_EXPORT_DEEP_LINKS = "exportDeepLinks"
         const val PAYLOAD_STATE = "state"
         const val RELOAD_INTERVAL_MS = 300L
     }

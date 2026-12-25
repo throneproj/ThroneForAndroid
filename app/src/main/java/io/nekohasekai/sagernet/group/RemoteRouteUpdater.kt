@@ -1,26 +1,17 @@
 package io.nekohasekai.sagernet.group
 
 import android.content.Context
-import androidx.work.Constraints
-import androidx.work.Data
-import androidx.work.ExistingPeriodicWorkPolicy
-import androidx.work.NetworkType
-import androidx.work.PeriodicWorkRequest
 import androidx.work.WorkerParameters
 import androidx.work.multiprocess.RemoteCoroutineWorker
-import androidx.work.multiprocess.RemoteListenableWorker
-import androidx.work.multiprocess.RemoteWorkManager
-import androidx.work.multiprocess.RemoteWorkerService
-import com.google.common.util.concurrent.ListenableFuture
+import io.nekohasekai.sagernet.bg.PeriodicJobs
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.RouteManager
 import io.nekohasekai.sagernet.database.RouteRepo
-import io.nekohasekai.sagernet.database.RouteRuleEntity
+import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.ktx.Logs
-import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.ktx.fetchText
+import io.nekohasekai.sagernet.ktx.needReload
 import io.nekohasekai.sagernet.ktx.readableMessage
-import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
 import io.nekohasekai.sagernet.ktx.runOnIoDispatcher
 import io.nekohasekai.sagernet.route.RouteProfile
 import io.nekohasekai.sagernet.route.RouteRule
@@ -28,11 +19,8 @@ import io.nekohasekai.sagernet.route.RouteShare
 import io.nekohasekai.sagernet.route.RuleSets
 import io.nekohasekai.sagernet.route.RuleType
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
-import java.util.concurrent.TimeUnit
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
+import java.util.concurrent.Callable
 
 /** Remote route profiles (RouteUpdater.cpp) and their periodic auto update (route_auto_update). */
 object RemoteRouteUpdater {
@@ -42,22 +30,23 @@ object RemoteRouteUpdater {
 
     private const val WORK_NAME = "RemoteRouteUpdater"
 
-    /**
-     * RouteUpdate::UpdateProfile (RouteUpdater.cpp) without saving: fetches [p]'s URL through the rule-set mirror and
-     * replaces its remote rules and default outbound, keeping its local rules and a non-empty local name. [p] is left
-     * unchanged on error, which is returned.
-     */
-    fun fetchInto(p: RouteProfile, warnings: MutableList<String>? = null): String? {
-        if (!p.is_remote) return "not a remote routing profile"
-        val url = p.remote_url.trim()
-        if (url.isEmpty()) return "remote URL is empty"
+    /** The download of RouteUpdate::UpdateProfile (RouteUpdater.cpp): [url] through the rule-set mirror, read as a share. */
+    fun fetch(url: String): RouteShare.Imported {
+        if (url.isBlank()) return RouteShare.failure("remote URL is empty")
         val body = try {
-            fetchText(RuleSets.mirrorLink(url, DataStore.rulesetMirror)).body
+            fetchText(RuleSets.mirrorLink(url.trim(), DataStore.rulesetMirror))
         } catch (e: Exception) {
-            return e.readableMessage
+            return RouteShare.failure(e.readableMessage)
         }
         refreshRuleSetList()
-        return applyContent(p, body, warnings, fetched = true)
+        return RouteShare.fromShareInput(body, RouteManager.profileIdResolver())
+    }
+
+    /** The swap of UpdateProfile: rules, default outbound and, while [p] has none, the name; [p] keeps its own DNS settings. */
+    fun adopt(p: RouteProfile, fetched: RouteProfile) {
+        replaceRules(p, fetched)
+        if (p.name.isBlank()) p.name = fetched.name
+        p.remote_last_update = System.currentTimeMillis() / 1000
     }
 
     private const val RULE_SET_LIST_MAX_AGE_MS = 10 * 60 * 1000L
@@ -73,62 +62,78 @@ object RemoteRouteUpdater {
             val now = System.currentTimeMillis()
             if (now - ruleSetListCheckedAt < RULE_SET_LIST_MAX_AGE_MS) return
             ruleSetListCheckedAt = now
-            RouteRepo.refresh()?.let { Logs.w("routeprofiles refresh before a remote route update: $it") }
+            RouteRepo.refreshRuleSetList()?.let { Logs.w("before a remote routing profile update: $it") }
         }
     }
 
-    /** What [fetchAndCommit] did: the fetch [error], else whether the fetched [copy] was [saved]. */
-    private class Commit(val copy: RouteProfile, val error: String?, val saved: Boolean)
+    /** What [update] did: the [error] that stopped it, else whether the profile now routes differently. */
+    class Outcome(val error: String?, val changed: Boolean, val warnings: List<String>)
 
-    /**
-     * Fetches into a copy of [p], a profile as stored, and saves the copy only while the stored profile is still [p]
-     * (UI_update_all_remote_routes): a profile edited or deleted during the fetch keeps that change.
-     */
-    private fun fetchAndCommit(p: RouteProfile, warnings: MutableList<String>): Commit {
-        val copy = p.copy()
-        fetchInto(copy, warnings)?.let { return Commit(copy, it, false) }
-        return Commit(copy, null, RouteManager.saveIfUnchanged(p, copy))
+    /** Fetches the rules of [p], a profile as stored, into what is stored of it by then: an edit made meanwhile stays. */
+    fun update(p: RouteProfile): Outcome {
+        val fetched = fetch(p.remote_url)
+        val changed = fetched.profile?.let { saveFetched(p, it) }
+        val error = when {
+            fetched.profile == null -> fetched.fatal
+            changed == null -> "the routing profile was deleted or got another URL during the update"
+            else -> null
+        }
+        val log = listOfNotNull(error) + fetched.warnings
+        if (log.isNotEmpty()) Logs.w("Remote routing profile ${p.name}: ${log.joinToString("; ")}")
+        return Outcome(error, changed == true, fetched.warnings)
     }
 
-    /** [fetchInto] a copy of [p], a profile as stored, and save it; returns the error, or null. */
-    fun update(p: RouteProfile): String? {
-        val warnings = ArrayList<String>()
-        val commit = fetchAndCommit(p, warnings)
-        commit.error?.let { return it }
-        if (!commit.saved) return "the routing profile was changed or deleted during the update"
-        if (warnings.isNotEmpty()) Logs.w("Remote routing profile ${p.name}: ${warnings.joinToString("; ")}")
-        return null
+    /** Whether the profile now routes differently; null when it is gone or has another URL than [p] had. */
+    private fun saveFetched(p: RouteProfile, fetched: RouteProfile): Boolean? = SagerDatabase.instance.runInTransaction(Callable {
+        val stored = RouteManager.get(p.id)?.takeIf { it.remote_url == p.remote_url } ?: return@Callable null
+        val updated = stored.copy()
+        adopt(updated, fetched)
+        if (stored.default_outbound_id != p.default_outbound_id) updated.default_outbound_id = stored.default_outbound_id
+        RouteManager.save(updated)
+        !RouteManager.sameRouting(stored, updated)
+    })
+
+    /**
+     * Saves [edited], which the editor read as [original]; whether the profile now routes differently. The rules an
+     * update or a subscription stored meanwhile go in, as if they had come after the edits.
+     */
+    fun saveEdited(edited: RouteProfile, original: RouteProfile?): Boolean = SagerDatabase.instance.runInTransaction(Callable {
+        val stored = RouteManager.get(edited.id)
+        if (stored != null && original != null) takeUpdate(edited, original, stored)
+        RouteManager.save(edited)
+        stored != null && !RouteManager.sameRouting(stored, edited)
+    })
+
+    private fun takeUpdate(edited: RouteProfile, original: RouteProfile, stored: RouteProfile) {
+        // What the editor fetched itself is newer, or from the address it has now.
+        if (edited.remote_last_update > stored.remote_last_update || edited.remote_url.trim() != stored.remote_url.trim()) return
+        edited.remote_last_update = stored.remote_last_update
+        if (RouteManager.sameRouting(original, stored)) return
+        val update = stored.copy()
+        if (edited.default_outbound_id != original.default_outbound_id) update.default_outbound_id = edited.default_outbound_id
+        val wereOff = original.rules.filter { it.remote && it.disabled }.mapTo(HashSet()) { it.name }
+        val switchedOn = edited.rules.filter { it.remote && !it.disabled && it.name in wereOff }.mapTo(HashSet()) { it.name }
+        update.rules.removeAll { !it.remote }
+        for (rule in update.rules) if (rule.name in switchedOn) rule.disabled = false
+        replaceRules(edited, update)
     }
 
     /**
-     * UI_update_all_remote_routes (RouteUpdater.cpp): (updated count, "name: error" failures). A profile changed or
-     * deleted during its fetch is skipped, and the next run updates it. An update that changed the running routing
-     * profile asks for a reload.
+     * UI_update_all_remote_routes (RouteUpdater.cpp) for the profiles with auto update. An update that changed the
+     * running routing profile asks for a reload.
      */
-    fun updateAll(onlyAutoUpdate: Boolean): Pair<Int, List<String>> {
+    private fun updateAll() {
         var updated = 0
-        val failures = ArrayList<String>()
+        var failed = 0
         for (id in RouteManager.all().map { it.id }) {
             val p = RouteManager.get(id) ?: continue
-            if (!p.is_remote || p.remote_url.isBlank()) continue
-            if (onlyAutoUpdate && !p.auto_update) continue
+            if (!p.is_remote || !p.auto_update || p.remote_url.isBlank()) continue
             Logs.i("Updating remote routing profile: ${p.name}")
-            val warnings = ArrayList<String>()
-            val commit = fetchAndCommit(p, warnings)
-            if (commit.error != null) {
-                failures.add("${p.name}: ${commit.error}")
-                Logs.w("Remote routing profile ${p.name} failed: ${commit.error}")
-                continue
-            }
-            if (!commit.saved) continue
-            updated++
-            if (warnings.isNotEmpty()) Logs.w("Remote routing profile ${p.name}: ${warnings.joinToString("; ")}")
-            if (p.id == RouteManager.runningRouteId() && routeFingerprint(commit.copy) != routeFingerprint(p)) {
-                SubscriptionQueue.reloadNeeded(-1L)
-            }
+            val outcome = update(p)
+            if (outcome.error == null) updated++ else failed++
+            if (outcome.changed && id == RouteManager.runningRouteId()) SubscriptionQueue.reloadNeeded()
         }
-        Logs.i("Remote routing profiles: $updated updated, ${failures.size} failed")
-        return updated to failures
+        Logs.i("Remote routing profiles: $updated updated, $failed failed")
     }
 
     /**
@@ -144,17 +149,15 @@ object RemoteRouteUpdater {
                 remote_url = entry.url
                 auto_update = autoUpdate
             }
-            RouteRepo.snapshot(entry.url)?.let { applyContent(p, it, null, fetched = false) }
+            val snapshot = RouteRepo.snapshot(entry.url)?.let { RouteShare.fromShareInput(it, RouteManager.profileIdResolver()).profile }
+            if (snapshot != null) replaceRules(p, snapshot)
             RouteManager.save(p)
         }
-        if (ids.isNotEmpty()) runOnIoDispatcher {
-            var fetched = 0
+        runOnIoDispatcher {
             for (id in ids) {
-                val p = RouteManager.get(id) ?: continue
-                val error = update(p)
-                if (error == null) fetched++ else Logs.w("Remote routing profile ${p.name} failed: $error")
+                val outcome = RouteManager.get(id)?.let(::update) ?: continue
+                if (outcome.changed && id == RouteManager.activeRouteId()) needReload()
             }
-            Logs.i("Added remote routing profiles: $fetched of ${ids.size} fetched")
         }
         return ids
     }
@@ -195,83 +198,24 @@ object RemoteRouteUpdater {
         p.default_outbound_id = fetched.default_outbound_id
     }
 
-    /** routeFingerprint (RouteUpdater.cpp): what a rule swap can change, compared to skip or flag an update. */
-    internal fun routeFingerprint(p: RouteProfile): List<Any> =
-        listOf<Any>(p.default_outbound_id, p.is_raw, p.raw_route) + p.rules.mapIndexed { i, rule -> RouteRuleEntity.of(0L, i, rule) }
-
-    /**
-     * The swap of UpdateProfile: rules, default outbound and an empty name are taken ([replaceRules]); a fetched
-     * `dns` is not, so [p] keeps its own DNS settings.
-     */
-    private fun applyContent(p: RouteProfile, content: String, warnings: MutableList<String>?, fetched: Boolean): String? {
-        val imported = RouteShare.fromShareInput(content, RouteManager.profileIdResolver())
-        val remote = imported.profile
-            ?: return imported.fatal.ifEmpty { "could not parse a routing profile from the response" }
-        replaceRules(p, remote)
-        if (p.name.isBlank() && remote.name.isNotBlank()) p.name = remote.name
-        if (fetched) p.remote_last_update = System.currentTimeMillis() / 1000
-        warnings?.addAll(imported.warnings)
-        return null
-    }
-
-    /**
-     * (Re)schedules the periodic update from route_auto_update, or cancels it below [MIN_INTERVAL_MINUTES]. Call it
-     * after the interval changes and at app start: UPDATE registers the job again and keeps the current period's start.
-     */
-    fun schedule() {
-        runOnDefaultDispatcher {
-            val workManager = RemoteWorkManager.getInstance(app)
-            val interval = DataStore.routeAutoUpdate
-            try {
-                if (interval < MIN_INTERVAL_MINUTES) {
-                    workManager.cancelUniqueWork(WORK_NAME).await()
-                    return@runOnDefaultDispatcher
-                }
-                val period = interval * 60L
-                val now = System.currentTimeMillis() / 1000
-                val initialDelay = (DataStore.routeAutoUpdateLast + period - now).coerceIn(0L, period)
-                val request = PeriodicWorkRequest.Builder(UpdateTask::class.java, interval.toLong(), TimeUnit.MINUTES)
-                    .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-                    .setInitialDelay(initialDelay, TimeUnit.SECONDS)
-                    .setInputData(
-                        // The worker runs in the :bg process, like the subscription updater.
-                        Data.Builder()
-                            .putString(RemoteListenableWorker.ARGUMENT_PACKAGE_NAME, app.packageName)
-                            .putString(RemoteListenableWorker.ARGUMENT_CLASS_NAME, RemoteWorkerService::class.java.name)
-                            .putInt(KEY_INTERVAL, interval)
-                            .build()
-                    )
-                    .build()
-                workManager.enqueueUniquePeriodicWork(WORK_NAME, ExistingPeriodicWorkPolicy.UPDATE, request).await()
-            } catch (e: Throwable) {
-                Logs.w("RemoteRouteUpdater: scheduling failed", e)
-            }
-        }
-    }
-
-    private const val KEY_INTERVAL = "route_auto_update"
-
-    private suspend fun <T> ListenableFuture<T>.await(): T = suspendCancellableCoroutine { cont ->
-        addListener({
-            try {
-                cont.resume(get())
-            } catch (e: Throwable) {
-                cont.resumeWithException(e)
-            }
-        }, { it.run() })
+    /** The periodic update follows route_auto_update; there is none below [MIN_INTERVAL_MINUTES]. */
+    fun schedule() = PeriodicJobs.schedule(WORK_NAME, UpdateTask::class.java) {
+        val period = DataStore.routeAutoUpdate * 60L
+        val sinceLast = System.currentTimeMillis() / 1000 - DataStore.routeAutoUpdateLast
+        if (period < MIN_INTERVAL_MINUTES * 60L) null else PeriodicJobs.Plan(period, (period - sinceLast).coerceIn(0L, period))
     }
 
     class UpdateTask(appContext: Context, params: WorkerParameters) : RemoteCoroutineWorker(appContext, params) {
         override suspend fun doRemoteWork(): Result {
             val interval = DataStore.routeAutoUpdate
             // The setting changed without a reschedule (e.g. a restored backup): follow it from now on.
-            if (inputData.getInt(KEY_INTERVAL, interval) != interval) schedule()
+            if (inputData.getLong(PeriodicJobs.KEY_PERIOD, 0L) != interval * 60L) schedule()
             if (interval < MIN_INTERVAL_MINUTES) return Result.success()
             val now = System.currentTimeMillis() / 1000
             // A run within half an interval of the last one is a re-enqueue, not a new period.
             if (now - DataStore.routeAutoUpdateLast < interval * 60L / 2) return Result.success()
             DataStore.routeAutoUpdateLast = now
-            withContext(Dispatchers.IO) { updateAll(true) }
+            withContext(Dispatchers.IO) { updateAll() }
             return Result.success()
         }
     }

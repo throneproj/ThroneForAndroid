@@ -7,8 +7,10 @@ import androidx.preference.PreferenceCategory
 import androidx.preference.PreferenceFragmentCompat
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
+import io.nekohasekai.sagernet.database.GroupSort
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.database.SagerDatabase
+import io.nekohasekai.sagernet.database.SortInput
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.outbound.Outbound
@@ -89,7 +91,9 @@ class EndpointSourceSection(private val fragment: PreferenceFragmentCompat) {
         /** Stores [json] as the profile's endpoint_json; false when the profile is gone. Blocking. */
         @JvmStatic
         fun store(profileId: Long, json: String): Boolean = try {
-            SagerDatabase.proxyDao.updateEndpointJson(profileId, json) > 0
+            (SagerDatabase.proxyDao.updateEndpointJson(profileId, json) > 0).also { stored ->
+                if (stored) GroupSort.repositionLater(listOf(profileId), SortInput.CONFIG)
+            }
         } catch (e: Exception) {
             Logs.w(e)
             false

@@ -1,10 +1,10 @@
 package io.nekohasekai.sagernet.database
 
 import io.nekohasekai.sagernet.R
-import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.group.SubscriptionCountryVerdicts
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.app
+import io.nekohasekai.sagernet.ktx.needReload
 import java.util.concurrent.Callable
 import java.util.concurrent.CopyOnWriteArrayList
 
@@ -83,14 +83,6 @@ object GroupRepo {
         return first
     }
 
-    fun current(): ProxyGroup {
-        val stored = SettingsRegistry.CURRENT_GROUP.read(DataStore.configurationStore)
-        if (stored > 0) dao.getById(stored)?.let { return it }
-        val first = all().first()
-        setCurrent(first.id)
-        return first
-    }
-
     fun setCurrent(id: Long) {
         val store = DataStore.configurationStore
         if (SettingsRegistry.CURRENT_GROUP.read(store) != id) SettingsRegistry.CURRENT_GROUP.write(store, id)
@@ -114,21 +106,18 @@ object GroupRepo {
         return group
     }
 
-    /**
-     * The stored pins and custom order stay: only their own DAO writes change them, and [group] may be an older copy.
-     */
-    suspend fun save(group: ProxyGroup) {
-        SagerDatabase.instance.runInTransaction {
-            dao.pinnedJson(group.id)?.let { group.pinnedJson = it }
-            dao.getCustomOrderJson(group.id)?.let { group.customOrderJson = it }
-            dao.update(group)
-        }
-        notify { groupUpdated(group) }
-    }
+    /** Runs [change] on the stored row in one transaction, so what the other process wrote stays. Tells no listener; null when the group is gone. */
+    fun edit(id: Long, change: (ProxyGroup) -> Unit): ProxyGroup? = SagerDatabase.instance.runInTransaction(Callable {
+        val group = dao.getById(id) ?: return@Callable null
+        val before = group.copy()
+        change(group)
+        if (group != before) dao.update(group)
+        group
+    })
 
     /**
      * GroupsRepo::DeleteGroup with the callers' rules: the last group is never deleted (returns false), a running
-     * profile of the group is stopped first. The members go by the foreign key cascade, and other groups lose them as
+     * profile of the group is stopped. The members go by the foreign key cascade, and other groups lose them as
      * front/landing proxy.
      */
     suspend fun delete(id: Long): Boolean {
@@ -140,24 +129,21 @@ object GroupRepo {
             ids.getOrNull(index - 1) ?: ids[index + 1]
         }) ?: return false
         val running = ProfileManager.runningProfileId()
-        val stopping = running > 0 && ProfileManager.getProfile(running)?.groupId == id
+        val runsHere = running > 0 && ProfileManager.getProfile(running)?.groupId == id
         val members = ProfileManager.memberIds(id)
-        val used = !stopping && ProfileManager.runningUsesOther(members)
-        if (stopping) SagerNet.stopService()
+        val used = !runsHere && ProfileManager.runningUsesOther(members)
         val name = dao.getById(id)?.displayName()
         dao.deleteById(id)
+        ProfileManager.settleDeleted()
         SubscriptionCountryVerdicts.clear(id)
         // GroupService.cpp:160-164: the routing profiles its subscription provided go with it.
         if (RouteManager.deleteOwnedBy(id) > 0) {
             Logs.i("[Groups] $name: deleted the routing profile(s) its subscription provided")
         }
         if (SettingsRegistry.CURRENT_GROUP.read(DataStore.configurationStore) == id) setCurrent(neighbour)
-        if (DataStore.selectedProxy > 0 && ProfileManager.getProfile(DataStore.selectedProxy) == null) {
-            DataStore.selectedProxy = 0L
-        }
         notify { groupRemoved(id) }
         clearHopReferences(members)
-        if (used) ProfileManager.noteRestartNeeded(id)
+        if (used) needReload()
         return true
     }
 

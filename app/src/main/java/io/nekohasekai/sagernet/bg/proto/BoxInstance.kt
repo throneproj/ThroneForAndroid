@@ -1,11 +1,11 @@
 package io.nekohasekai.sagernet.bg.proto
 
-import io.nekohasekai.sagernet.bg.AbstractInstance
 import io.nekohasekai.sagernet.bg.BundledRuleSets
 import io.nekohasekai.sagernet.bg.CoreRuntime
 import io.nekohasekai.sagernet.bg.RunningRouteRules
 import io.nekohasekai.sagernet.bg.SingBoxDashboard
 import io.nekohasekai.sagernet.bg.XrayGeoAssets
+import io.nekohasekai.sagernet.bg.test.TestEngine
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.database.RouteManager
@@ -23,10 +23,11 @@ import io.throneproj.mobile.StartOptions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+import java.io.Closeable
 
 abstract class BoxInstance(
     val profile: ProxyEntity
-) : AbstractInstance {
+) : Closeable {
 
     lateinit var config: GeneratedConfig
     lateinit var core: CoreConfig
@@ -39,6 +40,10 @@ abstract class BoxInstance(
 
     /** The routing profile [config] was built with (BuildConfigResult::routeId), 0 for a custom full config. */
     var routeId = 0L
+        private set
+
+    /** A test ran when the core was made ([TestEngine]). */
+    var startedDuringTest = false
         private set
 
     /** The bridge ports [config] listens on (Xray may bind them late), no other box's until [close]. */
@@ -66,14 +71,14 @@ abstract class BoxInstance(
         config = CoreConfigs.buildMain(profile, deferRuleSets, ports, route, bundled)
     }
 
-    protected open suspend fun loadConfig() {
+    private fun loadConfig() {
+        startedDuringTest = TestEngine.isBusy
         box = Mobile.newInstance(CoreRuntime.platform, core.toStartOptions(config.autoSelector))
     }
 
     open suspend fun init() {
         buildConfig()
         core = CoreConfig.from(config, listOf(CoreConfig.TAG_PROXY))
-        CoreRuntime.applyLogLevel(config.coreConfig)
         ensureXrayAssets()
         // Before the start: the core downloads the dashboard itself when it finds the dir empty.
         if (DataStore.apiDashboardEnabled) withContext(Dispatchers.IO) { SingBoxDashboard.install() }
@@ -84,6 +89,8 @@ abstract class BoxInstance(
             }
         }
         loadConfig()
+        // Only closing a box gives the level back, so a start that ends before this one exists must not take it.
+        CoreRuntime.applyLogLevel(config.coreConfig)
     }
 
     /** The geo asset downloads the start waits for; null once they are over. */
@@ -111,7 +118,7 @@ abstract class BoxInstance(
         }
     }
 
-    override fun launch() {
+    open fun launch() {
         try {
             box.start()
         } catch (error: Throwable) {
@@ -127,7 +134,8 @@ abstract class BoxInstance(
         if (deferRuleSets) DeferredRuleSets.afterStart(box, config.coreConfig)
     }
 
-    private fun isCustomFullConfig(): Boolean = (profile.outbound as? Custom)?.isFullConfig() == true
+    /** The profile brings the whole config, and what its tun carries, itself. */
+    fun isCustomFullConfig(): Boolean = (profile.outbound as? Custom)?.isFullConfig() == true
 
     override fun close() {
         try {

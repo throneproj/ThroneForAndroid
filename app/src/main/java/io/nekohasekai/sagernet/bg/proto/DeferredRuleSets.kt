@@ -1,6 +1,7 @@
 package io.nekohasekai.sagernet.bg.proto
 
 import io.nekohasekai.sagernet.bg.CoreRuntime
+import io.nekohasekai.sagernet.bg.tryStore
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.app
@@ -51,7 +52,7 @@ object DeferredRuleSets {
     /** Spends the consent: whether this start goes without waiting for the rule-sets. */
     fun consume(): Boolean {
         val at = DataStore.startWithoutRuleSets
-        if (at != 0L) DataStore.startWithoutRuleSets = 0L
+        if (at != 0L) tryStore { DataStore.startWithoutRuleSets = 0L }
         return downloading || at != 0L && System.currentTimeMillis() - at in 0..CONSENT_WINDOW_MS
     }
 

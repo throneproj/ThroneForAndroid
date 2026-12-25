@@ -34,6 +34,7 @@ import io.nekohasekai.sagernet.databinding.LayoutDashboardBinding
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.launchCustomTab
 import io.nekohasekai.sagernet.ui.settings.CoreSettingsFragment
+import io.nekohasekai.sagernet.utils.AppLocale
 import io.nekohasekai.sagernet.widget.applyInsetMargin
 import org.json.JSONObject
 
@@ -327,6 +328,7 @@ class DashboardFragment : ToolbarFragment(R.layout.layout_dashboard), Toolbar.On
             Logs.w(e)
             return null
         }
+        AppLocale.localizeApp()
         webView.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true

@@ -8,6 +8,7 @@ import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.bg.test.TestSpec
 import io.nekohasekai.sagernet.database.GroupRepo
 import io.nekohasekai.sagernet.database.GroupSortMethod
+import io.nekohasekai.sagernet.database.ProfileManager
 import io.nekohasekai.sagernet.database.ProfileManager.ResultKind
 import io.nekohasekai.sagernet.database.ProxyGroup
 import io.nekohasekai.sagernet.database.TestBy
@@ -84,7 +85,7 @@ class GroupMenu(private val host: ConfigurationFragment) {
         val groupId = host.currentGroup()?.id ?: return
         val shown = item.isChecked
         host.launchIo {
-            GroupFields.update(groupId) { it.showServices = shown }?.let { GroupRepo.postUpdate(it) }
+            GroupRepo.edit(groupId) { it.showServices = shown }?.let { GroupRepo.postUpdate(it) }
         }
     }
 
@@ -147,7 +148,7 @@ class GroupMenu(private val host: ConfigurationFragment) {
             R.id.action_clear_results_speed -> GroupActions.clearTestResults(host, group, ResultKind.SPEED)
             R.id.action_clear_results_services -> GroupActions.clearTestResults(host, group, ResultKind.SERVICES)
             R.id.action_remove_duplicates -> GroupActions.removeDuplicates(host, id)
-            R.id.action_remove_unavailable -> GroupActions.removeUnavailable(host, id)
+            R.id.action_remove_unavailable -> GroupActions.removeUnavailable(host) { ProfileManager.memberIds(id) }
             R.id.action_remove_invalid -> GroupActions.removeInvalid(host, group)
             R.id.action_remove_insecure -> GroupActions.removeInsecure(host, id)
             R.id.action_resolve_domains -> GroupActions.resolveDomains(host, group)

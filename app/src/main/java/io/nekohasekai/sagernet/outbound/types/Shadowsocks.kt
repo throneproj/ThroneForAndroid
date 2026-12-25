@@ -19,6 +19,7 @@ import io.nekohasekai.sagernet.outbound.link.LinkParser
 import io.nekohasekai.sagernet.outbound.link.LinkQuery
 import io.nekohasekai.sagernet.outbound.link.ParsedLink
 import io.nekohasekai.sagernet.outbound.link.XrayOnlyLinkLayer
+import io.nekohasekai.sagernet.outbound.link.readLinkUdpOverTcp
 import io.nekohasekai.sagernet.outbound.link.reportXrayOnlyLinkKeys
 import io.nekohasekai.sagernet.validation.Empty
 import io.nekohasekai.sagernet.validation.Issue
@@ -50,7 +51,7 @@ private fun shadowsocksMethodName(method: String): String = when (val name = QtS
 }
 
 /** ShadowsocksPluginName: the plugin's name as the core registers it; simple-obfs and Clash's obfs are obfs-local, xray-plugin is v2ray-plugin. */
-fun shadowsocksPluginName(plugin: String): String = when (val name = QtStrings.trimmed(plugin)) {
+private fun shadowsocksPluginName(plugin: String): String = when (val name = QtStrings.trimmed(plugin)) {
     "simple-obfs", "obfs" -> "obfs-local"
     "xray-plugin" -> "v2ray-plugin"
     else -> name
@@ -123,7 +124,7 @@ private fun clashPluginHost(host: String): String = host.ifEmpty { "bing.com" }
 object ShadowsocksChecks {
 
     /** sing-box transport/sip003/args.go ParsePluginOptions: ';'-separated key[=value], backslash escapes, first value wins. */
-    private fun pluginArgs(opts: String, args: MutableMap<String, String>): String {
+    internal fun pluginArgs(opts: String, args: MutableMap<String, String>): String {
         val n = opts.length
         var i = 0
         fun read(terms: String, out: StringBuilder): Boolean {
@@ -288,9 +289,7 @@ class Shadowsocks : Outbound("shadowsocks") {
         }
         method = shadowsocksMethodName(method)
 
-        val pluginSpec = q.valueFully("plugin")
-        plugin = shadowsocksPluginName(QtStrings.substrBefore(pluginSpec, ";"))
-        plugin_opts = if (pluginSpec.contains(';')) QtStrings.trimmed(QtStrings.substrAfter(pluginSpec, ";")) else ""
+        readPlugin(q.valueFully("plugin"))
         if (q.has("plugin-opts")) plugin_opts = QtStrings.trimmed(q.valueFully("plugin-opts"))
         if (plugin.isEmpty() && !shadowsocksPlainStream(q)) return false
         val tcpKeys = reportXrayOnlyLinkKeys(q, XrayOnlyLinkLayer.Tcp)
@@ -298,11 +297,26 @@ class Shadowsocks : Outbound("shadowsocks") {
         // Xray masks the UDP relay's packets as well.
         if (tcpKeys.finalmask.contains("udp")) usable = reportXrayOnlyLinkKeys(q, XrayOnlyLinkLayer.Udp, listOf("vcn")).usable && usable
         if (!usable) return false
-        if (q.has("uot")) uot = q.valueFully("uot") == "true" || QtStrings.toInt(q.valueFully("uot")) > 0
+        uot = readLinkUdpOverTcp(q, uot)
         // the desktop hands the original text to the multiplex parser (not a valid URL in the v2rayN form)
-        multiplex.parseFromLink(link)
+        multiplex.parseFromLink(LinkParser.parse(link))
 
         return server.isNotEmpty()
+    }
+
+    /** shadowsocksReadPlugin (shadowsocks.cpp): SIP003 clients also write "name;options" in place of the two values. */
+    fun readPlugin(text: String) {
+        plugin = shadowsocksPluginName(QtStrings.substrBefore(text, ";"))
+        if (text.contains(';')) plugin_opts = QtStrings.trimmed(QtStrings.substrAfter(text, ";"))
+    }
+
+    /** Without a host v2ray-plugin checks the certificate against the address it dials; this names [host], or without TLS [dialed] with the port. */
+    fun namePluginHost(host: String, dialed: String) {
+        val args = HashMap<String, String>()
+        if (plugin != "v2ray-plugin" || ShadowsocksChecks.pluginArgs(plugin_opts, args).isNotEmpty()) return
+        val tls = "tls" in args
+        // Without TLS a missing option stands for cloudfront.com, an empty one for the address.
+        if (args["host"]?.isEmpty() ?: tls) plugin_opts = "host=${shadowsocksPluginValue(if (tls) host else dialed)};$plugin_opts"
     }
 
     /** shadowsocks::ParseFromClash (shadowsocks.cpp): the v2ray-plugin and obfs option blocks become SIP003 option strings. */
@@ -312,8 +326,7 @@ class Shadowsocks : Outbound("shadowsocks") {
         baseParseFromClash(proxy)
         method = shadowsocksMethodName(proxy.string("cipher"))
         password = proxy.string("password")
-        // Only an explicit udp: false turns UDP off; see ClashProxy.hasUdp.
-        if (proxy.hasUdp && !proxy.bool("udp")) network = "tcp"
+        if (proxy.tcpOnly) network = "tcp"
         var usable = true
         fun refuse(field: String, message: String, value: String = "") {
             ParseDiag.error(field, message, value)
@@ -374,13 +387,13 @@ class Shadowsocks : Outbound("shadowsocks") {
                 opts.string("mode").takeIf { it.isNotEmpty() }?.let { items.add("mode=" + shadowsocksPluginValue(it)) }
                 // mihomo's mux defaults to on, as the core's does
                 if (opts.present("mux")) items.add(if (opts.bool("mux")) "mux" else "mux=0")
-                plugin_opts = items.joinToString(";")
+                plugin_opts = QtStrings.trimmed(items.joinToString(";"))
             } else {
                 plugin = "obfs-local"
                 val items = ArrayList<String>()
                 opts.string("mode").takeIf { it.isNotEmpty() }?.let { items.add("obfs=" + shadowsocksPluginValue(it)) }
                 items.add("obfs-host=" + shadowsocksPluginValue(clashPluginHost(opts.string("host"))))
-                plugin_opts = items.joinToString(";")
+                plugin_opts = QtStrings.trimmed(items.joinToString(";"))
             }
         }
         multiplex.parseFromClash(proxy)
@@ -393,18 +406,14 @@ class Shadowsocks : Outbound("shadowsocks") {
         return usable
     }
 
-    /** shadowsocks::ParseFromJson (shadowsocks.cpp): also the DB loader, so only an import normalizes the names. */
+    /** shadowsocks::ParseFromJson (shadowsocks.cpp). */
     override fun parseFromJson(obj: JsonObject): Boolean {
         if (obj.isEmpty() || obj.string("type") != "shadowsocks") return false
         super.parseFromJson(obj)
-        if (obj.contains("method")) method = obj.string("method")
+        if (obj.contains("method")) method = shadowsocksMethodName(obj.string("method"))
         if (obj.contains("password")) password = obj.string("password")
-        if (obj.contains("plugin")) plugin = obj.string("plugin")
-        if (obj.contains("plugin_opts")) plugin_opts = obj.string("plugin_opts")
-        if (ParseDiag.active()) {
-            method = shadowsocksMethodName(method)
-            plugin = shadowsocksPluginName(plugin)
-        }
+        if (obj.contains("plugin_opts")) plugin_opts = QtStrings.trimmed(obj.string("plugin_opts"))
+        if (obj.contains("plugin")) readPlugin(obj.string("plugin"))
         if (obj.contains("udp_over_tcp")) {
             val (enabled, uotVersion) = importUdpOverTcp(obj["udp_over_tcp"], uot, uot_version)
             uot = enabled
@@ -422,8 +431,8 @@ class Shadowsocks : Outbound("shadowsocks") {
         if (obj.contains("remarks")) name = obj.string("remarks")
         if (obj.contains("method")) method = shadowsocksMethodName(obj.string("method"))
         if (obj.contains("password")) password = obj.string("password")
-        if (obj.contains("plugin")) plugin = shadowsocksPluginName(obj.string("plugin"))
         if (obj.contains("plugin_opts")) plugin_opts = QtStrings.trimmed(obj.string("plugin_opts"))
+        if (obj.contains("plugin")) readPlugin(obj.string("plugin"))
         if (obj.contains("uot")) {
             val (enabled, uotVersion) = importUdpOverTcp(obj["uot"], uot, uot_version)
             uot = enabled
@@ -473,12 +482,8 @@ class Shadowsocks : Outbound("shadowsocks") {
         return obj
     }
 
-    /** shadowsocks::Build (shadowsocks.cpp): a "name;opts" plugin is split into the two fields first (mutating the profile). */
+    /** shadowsocks::Build (shadowsocks.cpp). */
     override fun build(ctx: BuildContext): BuildResult {
-        if (plugin.contains(";")) {
-            plugin_opts = QtStrings.substrAfter(plugin, ";")
-            plugin = QtStrings.substrBefore(plugin, ";")
-        }
         val obj = JsonObject()
         obj["type"] = "shadowsocks"
         obj.merge(baseBuild(ctx))
@@ -509,16 +514,13 @@ class Shadowsocks : Outbound("shadowsocks") {
         } else {
             issues.addIssue(Severity.Error, "password", ShadowsocksChecks.shadowsocksPassword(method, password))
         }
-        // build() still splits a legacy "name;opts" plugin value
-        val pluginName = QtStrings.substrBefore(plugin, ";")
-        val opts = if (plugin.contains(';')) QtStrings.substrAfter(plugin, ";") else plugin_opts
-        val pluginMessage = Validation.oneOf(pluginName, shadowsocksPlugins)
-        if (pluginName == "shadow-tls") {
-            issues.addIssue(Severity.Error, "plugin", shadowsocksShadowTlsSteps(), pluginName)
+        val pluginMessage = Validation.oneOf(plugin, shadowsocksPlugins)
+        if (plugin == "shadow-tls") {
+            issues.addIssue(Severity.Error, "plugin", shadowsocksShadowTlsSteps(), plugin)
         } else if (pluginMessage.isNotEmpty()) {
-            issues.addIssue(Severity.Error, "plugin", pluginMessage, pluginName)
+            issues.addIssue(Severity.Error, "plugin", pluginMessage, plugin)
         } else {
-            issues.addIssue(Severity.Error, "plugin_opts", ShadowsocksChecks.shadowsocksPluginOpts(pluginName, opts), opts)
+            issues.addIssue(Severity.Error, "plugin_opts", ShadowsocksChecks.shadowsocksPluginOpts(plugin, plugin_opts), plugin_opts)
         }
         issues.addIssue(Severity.Error, "network", Validation.oneOf(network, OUTBOUND_NETWORKS), network)
         if (uot && !multiplex.unspecified && multiplex.enabled) {

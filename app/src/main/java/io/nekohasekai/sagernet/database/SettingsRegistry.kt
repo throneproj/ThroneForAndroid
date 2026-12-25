@@ -2,6 +2,7 @@ package io.nekohasekai.sagernet.database
 
 import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.SpeedTestSettings
+import io.nekohasekai.sagernet.database.SettingsRegistry.Scope.*
 import io.nekohasekai.sagernet.database.preference.SettingsStore
 import io.nekohasekai.sagernet.outbound.common.TLS_FRAGMENT_METHODS
 import io.nekohasekai.sagernet.outbound.common.TLS_FRAGMENT_RECORD
@@ -15,23 +16,47 @@ import kotlin.properties.ReadWriteProperty
 import kotlin.reflect.KProperty
 
 /**
- * Every desktop settings key the app adopts (include/database/SettingsRepo.h, the maps of SettingsRepo.cpp) with its
- * desktop type and the Android default. The log filters are not adopted yet. An entry is the DataStore property
+ * Every desktop settings key the app adopts (src/database/SettingsSchema.cpp) with its desktop type and scope and the
+ * Android default, then Android's own keys. The log filters are not adopted yet. An entry is the DataStore property
  * delegate of its key (property = lowerCamelCase of the key), gives
  * the preference screens their default through [SettingsStore], and validates restored values ([Setting.decode]):
  * a stored value its entry rejects reads as the default.
  */
 object SettingsRegistry {
 
-    sealed class Setting<T>(@JvmField val key: String, @JvmField val default: T) : ReadWriteProperty<Any?, T> {
+    /** What a backup does with a key. */
+    enum class Scope {
+        /** Every backup brings it. */
+        Portable,
+
+        /** The desktop's Host keys: a desktop backup leaves this phone's value, an Android one brings its own. */
+        Host,
+
+        /** Android's own keys: a desktop backup only brings one this phone has not set. */
+        Phone,
+
+        /** A backup carries it, a restore leaves this phone's value. */
+        Kept,
+
+        /** Never backed up, never restored. */
+        Device,
+    }
+
+    /** With [reload] a running connection takes a change over only with a reload, which the settings screens offer. */
+    class Setting<T>(
+        @JvmField val key: String,
+        @JvmField val default: T,
+        @JvmField val scope: Scope,
+        @JvmField val reload: Boolean,
+        private val toText: (T) -> String,
+        private val fromText: (String) -> T?,
+    ) : ReadWriteProperty<Any?, T> {
 
         /** [value] in the desktop encoding. */
-        abstract fun encode(value: T): String
+        fun encode(value: T): String = toText(value)
 
         /** [raw] (desktop encoding) as a value of this key, or null when the key does not accept it. */
-        abstract fun decode(raw: String): T?
-
-        fun accepts(raw: String): Boolean = decode(raw) != null
+        fun decode(raw: String): T? = fromText(raw)
 
         val encodedDefault: String by lazy { encode(default) }
 
@@ -45,56 +70,38 @@ object SettingsRegistry {
             write(DataStore.configurationStore, value)
     }
 
-    class BoolSetting(key: String, default: Boolean) : Setting<Boolean>(key, default) {
-        override fun encode(value: Boolean) = SettingsStore.encodeBoolean(value)
-        override fun decode(raw: String): Boolean? = when (raw) {
-            "true", "1" -> true
-            "false", "0" -> false
-            else -> null
-        }
-    }
-
-    class IntSetting(key: String, default: Int, private val valid: (Int) -> Boolean = { true }) :
-        Setting<Int>(key, default) {
-        override fun encode(value: Int) = value.toString()
-        override fun decode(raw: String) = SettingsStore.decodeInt(raw)?.takeIf(valid)
-    }
-
-    class LongSetting(key: String, default: Long, private val valid: (Long) -> Boolean = { true }) :
-        Setting<Long>(key, default) {
-        override fun encode(value: Long) = value.toString()
-        override fun decode(raw: String) = SettingsStore.decodeLong(raw)?.takeIf(valid)
-    }
-
-    class StringSetting(key: String, default: String, private val valid: (String) -> Boolean = { true }) :
-        Setting<String>(key, default) {
-        override fun encode(value: String) = value
-        override fun decode(raw: String) = raw.takeIf(valid)
-    }
-
-    class StringListSetting(
-        key: String,
-        default: List<String>,
-        private val valid: (List<String>) -> Boolean = { true },
-    ) : Setting<List<String>>(key, default) {
-        override fun encode(value: List<String>) = SettingsStore.encodeList(value)
-        override fun decode(raw: String) = SettingsStore.decodeList(raw)?.takeIf(valid)
-    }
-
     private val entries = ArrayList<Setting<*>>()
 
-    private fun <S : Setting<*>> add(setting: S): S = setting.also { entries.add(it) }
-    private fun bool(key: String, default: Boolean) = add(BoolSetting(key, default))
-    private fun int(key: String, default: Int, valid: (Int) -> Boolean = { true }) = add(IntSetting(key, default, valid))
-    private fun long(key: String, default: Long, valid: (Long) -> Boolean = { true }) =
-        add(LongSetting(key, default, valid))
+    private fun <T> add(setting: Setting<T>) = setting.also { entries.add(it) }
 
-    private fun string(key: String, default: String, valid: (String) -> Boolean = { true }) =
-        add(StringSetting(key, default, valid))
+    private fun bool(key: String, default: Boolean, scope: Scope = Portable, reload: Boolean = false) =
+        add(Setting(key, default, scope, reload, SettingsStore::encodeBoolean) {
+            when (it) {
+                "true", "1" -> true
+                "false", "0" -> false
+                else -> null
+            }
+        })
 
-    private fun oneOf(key: String, default: String, values: List<String>) = string(key, default) { it in values }
-    private fun stringList(key: String, default: List<String>, valid: (List<String>) -> Boolean = { true }) =
-        add(StringListSetting(key, default, valid))
+    private fun int(
+        key: String, default: Int, scope: Scope = Portable, reload: Boolean = false, valid: (Int) -> Boolean = { true },
+    ) = add(Setting(key, default, scope, reload, Int::toString) { SettingsStore.decodeInt(it)?.takeIf(valid) })
+
+    private fun long(key: String, default: Long, scope: Scope = Portable, valid: (Long) -> Boolean = { true }) =
+        add(Setting(key, default, scope, reload = false, Long::toString) { SettingsStore.decodeLong(it)?.takeIf(valid) })
+
+    private fun string(
+        key: String, default: String, scope: Scope = Portable, reload: Boolean = false, valid: (String) -> Boolean = { true },
+    ) = add(Setting(key, default, scope, reload, { it }) { it.takeIf(valid) })
+
+    private fun oneOf(
+        key: String, default: String, values: List<String>, scope: Scope = Portable, reload: Boolean = false,
+    ) = string(key, default, scope, reload) { it in values }
+
+    private fun stringList(
+        key: String, default: List<String>, scope: Scope = Portable, reload: Boolean = false,
+        valid: (List<String>) -> Boolean = { true },
+    ) = add(Setting(key, default, scope, reload, SettingsStore::encodeList) { SettingsStore.decodeList(it)?.takeIf(valid) })
 
     // ------------------------------------------------------------------------------------------------ enums
 
@@ -158,54 +165,54 @@ object SettingsRegistry {
     // ------------------------------------------------------------------------------------------------ general
 
     /** Android "Auto connect" (decision D6). */
-    @JvmField val REMEMBER_ENABLE = bool("remember_enable", false)
+    @JvmField val REMEMBER_ENABLE = bool("remember_enable", false, Host)
     @JvmField val SKIP_DELETE_CONFIRMATION = bool("skip_delete_confirmation", false)
     /** The selected group tab; resolved through GroupRepo (0 or a missing group = the first group). */
     @JvmField val CURRENT_GROUP = long("current_group", 0L) { it >= 0 }
     @JvmField val SHOW_CONFIG_SECURITY = bool("show_config_security", false)
     @JvmField val ALLOW_BETA_UPDATE = bool("allow_beta_update", false)
-    /** BackupArchive::PartNames of the parts ticked for the last backup made; empty means all (a [RESTORE_KEPT_KEYS] key). */
-    @JvmField val BACKUP_PARTS = stringList("backup_parts", emptyList())
+    /** BackupArchive::PartNames of the parts ticked for the last backup made; empty means all. */
+    @JvmField val BACKUP_PARTS = stringList("backup_parts", emptyList(), Kept)
 
     // ------------------------------------------------------------------------------------------------ inbound
 
     /** Android adds the per-user offset while unset (DataStore.userPortDefault), as for the dns-in and API ports. */
-    @JvmField val INBOUND_SOCKS_PORT = int("inbound_socks_port", 2080, SettingValidators::isPort)
-    @JvmField val INBOUND_ADDRESS = string("inbound_address", LOOPBACK_ADDRESS) { it.isNotBlank() }
-    @JvmField val DISABLE_MIXED_INBOUND = bool("disable_mixed_inbound", false)
-    @JvmField val RANDOM_INBOUND_PORT = bool("random_inbound_port", false)
-    @JvmField val INBOUND_AUTH = bool("inbound_auth", false)
-    @JvmField val INBOUND_USER = string("inbound_user", "")
-    @JvmField val INBOUND_PASS = string("inbound_pass", "")
-    @JvmField val CUSTOM_INBOUND = string("custom_inbound", "{\"inbounds\": []}")
+    @JvmField val INBOUND_SOCKS_PORT = int("inbound_socks_port", 2080, Host, reload = true, valid = SettingValidators::isPort)
+    @JvmField val INBOUND_ADDRESS = string("inbound_address", LOOPBACK_ADDRESS, Host, reload = true) { it.isNotBlank() }
+    @JvmField val DISABLE_MIXED_INBOUND = bool("disable_mixed_inbound", false, Host, reload = true)
+    @JvmField val RANDOM_INBOUND_PORT = bool("random_inbound_port", false, Host, reload = true)
+    @JvmField val INBOUND_AUTH = bool("inbound_auth", false, Host, reload = true)
+    @JvmField val INBOUND_USER = string("inbound_user", "", Host, reload = true)
+    @JvmField val INBOUND_PASS = string("inbound_pass", "", Host, reload = true)
+    @JvmField val CUSTOM_INBOUND = string("custom_inbound", "{\"inbounds\": []}", Host, reload = true)
 
     // ------------------------------------------------------------------------------------------------ tun
 
     /** Android 9000 (decision D2; desktop 1500). */
-    @JvmField val VPN_MTU = int("vpn_mtu", 9000) { it in 1000..10000 }
-    @JvmField val VPN_IPV6 = bool("vpn_ipv6", false)
-    @JvmField val VPN_TUN_IPV4_CIDR = string("vpn_tun_ipv4_cidr", DEFAULT_TUN_IPV4_CIDR) {
+    @JvmField val VPN_MTU = int("vpn_mtu", 9000, Host, reload = true) { it in 1000..10000 }
+    @JvmField val VPN_IPV6 = bool("vpn_ipv6", false, Host, reload = true)
+    @JvmField val VPN_TUN_IPV4_CIDR = string("vpn_tun_ipv4_cidr", DEFAULT_TUN_IPV4_CIDR, Host, reload = true) {
         SettingValidators.isCidr(it, ipv6 = false)
     }
-    @JvmField val VPN_TUN_IPV6_CIDR = string("vpn_tun_ipv6_cidr", DEFAULT_TUN_IPV6_CIDR) {
+    @JvmField val VPN_TUN_IPV6_CIDR = string("vpn_tun_ipv6_cidr", DEFAULT_TUN_IPV6_CIDR, Host, reload = true) {
         SettingValidators.isCidr(it, ipv6 = true)
     }
-    @JvmField val DISABLE_PRIVATE_RANGE_BYPASS = bool("disable_private_range_bypass", false)
-    @JvmField val VPN_PRIVATE_RANGES = stringList("vpn_private_ranges", DEFAULT_PRIVATE_RANGES) { ranges ->
+    @JvmField val DISABLE_PRIVATE_RANGE_BYPASS = bool("disable_private_range_bypass", false, Host, reload = true)
+    @JvmField val VPN_PRIVATE_RANGES = stringList("vpn_private_ranges", DEFAULT_PRIVATE_RANGES, Host, reload = true) { ranges ->
         ranges.all { SettingValidators.isPrivateRange(it) }
     }
-    @JvmField val ENABLE_TUN_ROUTING = bool("enable_tun_routing", false)
+    @JvmField val ENABLE_TUN_ROUTING = bool("enable_tun_routing", false, Host, reload = true)
     /** Android: a blocking VPN in the gaps of VPN mode (bg/KillSwitch), not the desktop's firewall guard. */
-    @JvmField val KILL_SWITCH = bool("kill_switch", false)
+    @JvmField val KILL_SWITCH = bool("kill_switch", false, Host)
 
     // ------------------------------------------------------------------------------------------------ routing
 
     @JvmField val CURRENT_ROUTE_ID = long("current_route_id", 1L) { it > 0 }
-    @JvmField val OUTBOUND_DOMAIN_STRATEGY = oneOf("outbound_domain_strategy", "", DOMAIN_STRATEGIES)
-    @JvmField val DOMAIN_STRATEGY = oneOf("domain_strategy", "", DOMAIN_STRATEGIES)
+    @JvmField val OUTBOUND_DOMAIN_STRATEGY = oneOf("outbound_domain_strategy", "", DOMAIN_STRATEGIES, reload = true)
+    @JvmField val DOMAIN_STRATEGY = oneOf("domain_strategy", "", DOMAIN_STRATEGIES, reload = true)
     /** 0 GitHub, 1 jsDelivr (Cloudflare), 2 Gcore, 3 Quantil, 4 Fastly, 5 CDN (Const.hpp:51-62). */
-    @JvmField val RULESET_MIRROR = int("ruleset_mirror", 1) { it in 0..5 }
-    @JvmField val ADBLOCK_ENABLE = bool("adblock_enable", false)
+    @JvmField val RULESET_MIRROR = int("ruleset_mirror", 1, reload = true) { it in 0..5 }
+    @JvmField val ADBLOCK_ENABLE = bool("adblock_enable", false, reload = true)
     /** Sign-encoded minutes: negative is off, effective only from [MIN_AUTO_UPDATE_MINUTES]. */
     @JvmField val ROUTE_AUTO_UPDATE = int("route_auto_update", -1440)
     /** Epoch seconds. */
@@ -213,73 +220,73 @@ object SettingsRegistry {
 
     // ------------------------------------------------------------------------------------------------ dns
 
-    @JvmField val REMOTE_DNS = string("remote_dns", "https://8.8.8.8/dns-query")
-    @JvmField val REMOTE_DNS_DISABLE_IPV6 = bool("remote_dns_disable_ipv6", false)
-    @JvmField val DIRECT_DNS = string("direct_dns", "localhost")
-    @JvmField val DIRECT_DNS_DISABLE_IPV6 = bool("direct_dns_disable_ipv6", false)
+    @JvmField val REMOTE_DNS = string("remote_dns", "https://8.8.8.8/dns-query", reload = true)
+    @JvmField val REMOTE_DNS_DISABLE_IPV6 = bool("remote_dns_disable_ipv6", false, reload = true)
+    @JvmField val DIRECT_DNS = string("direct_dns", "localhost", reload = true)
+    @JvmField val DIRECT_DNS_DISABLE_IPV6 = bool("direct_dns_disable_ipv6", false, reload = true)
     /** Servers typed into the remote / direct DNS fields, newest first (DnsServerHistory). */
     @JvmField val REMOTE_DNS_HISTORY = stringList("remote_dns_history", emptyList())
     @JvmField val DIRECT_DNS_HISTORY = stringList("direct_dns_history", emptyList())
-    @JvmField val CORE_BOX_UNDERLYING_DNS = string("core_box_underlying_dns", "")
-    @JvmField val DNS_FINAL_OUT = oneOf("dns_final_out", RouteDns.FINAL_AUTO, DNS_FINAL_OUTS)
+    @JvmField val CORE_BOX_UNDERLYING_DNS = string("core_box_underlying_dns", "", Host, reload = true)
+    @JvmField val DNS_FINAL_OUT = oneOf("dns_final_out", RouteDns.FINAL_AUTO, DNS_FINAL_OUTS, reload = true)
     /** Its row marks a "remote" as chosen, not left over from when that was the default ([DataStore.migrateSettings]). */
     @JvmField val DNS_FINAL_OUT_AUTO_KNOWN = bool("dns_final_out_auto_known", true)
-    @JvmField val ENABLE_DNS_ROUTING = bool("enable_dns_routing", true)
+    @JvmField val ENABLE_DNS_ROUTING = bool("enable_dns_routing", true, reload = true)
     /** Decision D4. */
-    @JvmField val FAKEDNS = bool("fakedns", false)
-    @JvmField val FAKEIP_DISABLE_IPV6 = bool("fakeip_disable_ipv6", false)
-    @JvmField val DNS_USE_HOSTS = bool("dns_use_hosts", false)
-    @JvmField val DNS_PREDEFINED_ENABLE = bool("dns_predefined_enable", true)
-    @JvmField val DNS_PREDEFINED_RULES = stringList("dns_predefined_rules", listOf("127.0.0.1 localhost")) {
+    @JvmField val FAKEDNS = bool("fakedns", false, reload = true)
+    @JvmField val FAKEIP_DISABLE_IPV6 = bool("fakeip_disable_ipv6", false, reload = true)
+    @JvmField val DNS_USE_HOSTS = bool("dns_use_hosts", false, reload = true)
+    @JvmField val DNS_PREDEFINED_ENABLE = bool("dns_predefined_enable", true, reload = true)
+    @JvmField val DNS_PREDEFINED_RULES = stringList("dns_predefined_rules", listOf("127.0.0.1 localhost"), reload = true) {
         SettingValidators.isPredefinedDns(it)
     }
-    @JvmField val DNS_CACHE_CAPACITY = int("dns_cache_capacity", 65536) { it >= 0 }
-    @JvmField val DNS_QUERY_TIMEOUT = string("dns_query_timeout", "", SettingValidators::isDurationOrEmpty)
-    @JvmField val DNS_OPTIMISTIC = bool("dns_optimistic", false)
-    @JvmField val DNS_OPTIMISTIC_TIMEOUT = string("dns_optimistic_timeout", "", SettingValidators::isDurationOrEmpty)
-    @JvmField val DNS_DISABLE_CACHE = bool("dns_disable_cache", false)
-    @JvmField val DNS_DISABLE_EXPIRE = bool("dns_disable_expire", false)
-    @JvmField val DNS_PERSIST_CACHE = bool("dns_persist_cache", false)
-    @JvmField val DNS_REVERSE_MAPPING = bool("dns_reverse_mapping", false)
-    @JvmField val USE_DNS_OBJECT = bool("use_dns_object", false)
-    @JvmField val DNS_OBJECT = string("dns_object", "")
+    @JvmField val DNS_CACHE_CAPACITY = int("dns_cache_capacity", 65536, reload = true) { it >= 0 }
+    @JvmField val DNS_QUERY_TIMEOUT = string("dns_query_timeout", "", reload = true, valid = SettingValidators::isDurationOrEmpty)
+    @JvmField val DNS_OPTIMISTIC = bool("dns_optimistic", false, reload = true)
+    @JvmField val DNS_OPTIMISTIC_TIMEOUT = string("dns_optimistic_timeout", "", reload = true, valid = SettingValidators::isDurationOrEmpty)
+    @JvmField val DNS_DISABLE_CACHE = bool("dns_disable_cache", false, reload = true)
+    @JvmField val DNS_DISABLE_EXPIRE = bool("dns_disable_expire", false, reload = true)
+    @JvmField val DNS_PERSIST_CACHE = bool("dns_persist_cache", false, reload = true)
+    @JvmField val DNS_REVERSE_MAPPING = bool("dns_reverse_mapping", false, reload = true)
+    @JvmField val USE_DNS_OBJECT = bool("use_dns_object", false, reload = true)
+    @JvmField val DNS_OBJECT = string("dns_object", "", reload = true)
 
     // ------------------------------------------------------------------------------------------------ presets
 
-    @JvmField val MUX_PROTOCOL = oneOf("mux_protocol", "smux", MUX_PROTOCOLS)
-    @JvmField val MUX_MODE = oneOf("mux_mode", "max_streams", MUX_MODES)
-    @JvmField val MUX_CONCURRENCY = int("mux_concurrency", 8) { it >= 0 }
-    @JvmField val MUX_MAX_CONNECTIONS = int("mux_max_connections", 4) { it >= 0 }
-    @JvmField val MUX_MIN_STREAMS = int("mux_min_streams", 4) { it >= 0 }
-    @JvmField val MUX_PADDING = bool("mux_padding", false)
-    @JvmField val MUX_BRUTAL = bool("mux_brutal", false)
-    @JvmField val MUX_BRUTAL_UP_MBPS = int("mux_brutal_up_mbps", 0) { it >= 0 }
-    @JvmField val MUX_BRUTAL_DOWN_MBPS = int("mux_brutal_down_mbps", 0) { it >= 0 }
-    @JvmField val MUX_DEFAULT_ON = bool("mux_default_on", false)
-    @JvmField val XRAY_MUX_CONCURRENCY = int("xray_mux_concurrency", 8) { it in -1..XRAY_MUX_MAX_COUNT }
+    @JvmField val MUX_PROTOCOL = oneOf("mux_protocol", "smux", MUX_PROTOCOLS, reload = true)
+    @JvmField val MUX_MODE = oneOf("mux_mode", "max_streams", MUX_MODES, reload = true)
+    @JvmField val MUX_CONCURRENCY = int("mux_concurrency", 8, reload = true) { it >= 0 }
+    @JvmField val MUX_MAX_CONNECTIONS = int("mux_max_connections", 4, reload = true) { it >= 0 }
+    @JvmField val MUX_MIN_STREAMS = int("mux_min_streams", 4, reload = true) { it >= 0 }
+    @JvmField val MUX_PADDING = bool("mux_padding", false, reload = true)
+    @JvmField val MUX_BRUTAL = bool("mux_brutal", false, reload = true)
+    @JvmField val MUX_BRUTAL_UP_MBPS = int("mux_brutal_up_mbps", 0, reload = true) { it >= 0 }
+    @JvmField val MUX_BRUTAL_DOWN_MBPS = int("mux_brutal_down_mbps", 0, reload = true) { it >= 0 }
+    @JvmField val MUX_DEFAULT_ON = bool("mux_default_on", false, reload = true)
+    @JvmField val XRAY_MUX_CONCURRENCY = int("xray_mux_concurrency", 8, reload = true) { it in -1..XRAY_MUX_MAX_COUNT }
     /** 0 = no limit. */
-    @JvmField val XRAY_MUX_MAX_CONNECTIONS = int("xray_mux_max_connections", 0) { it in 0..XRAY_MUX_MAX_COUNT }
-    @JvmField val XRAY_MUX_XUDP_CONCURRENCY = int("xray_mux_xudp_concurrency", 16) { it in -1..XRAY_MUX_MAX_COUNT }
-    @JvmField val XRAY_MUX_XUDP_PROXY_UDP443 = oneOf("xray_mux_xudp_proxy_udp443", "reject", xrayXudpProxyUDP443Modes)
-    @JvmField val XRAY_MUX_DEFAULT_ON = bool("xray_mux_default_on", false)
+    @JvmField val XRAY_MUX_MAX_CONNECTIONS = int("xray_mux_max_connections", 0, reload = true) { it in 0..XRAY_MUX_MAX_COUNT }
+    @JvmField val XRAY_MUX_XUDP_CONCURRENCY = int("xray_mux_xudp_concurrency", 16, reload = true) { it in -1..XRAY_MUX_MAX_COUNT }
+    @JvmField val XRAY_MUX_XUDP_PROXY_UDP443 = oneOf("xray_mux_xudp_proxy_udp443", "reject", xrayXudpProxyUDP443Modes, reload = true)
+    @JvmField val XRAY_MUX_DEFAULT_ON = bool("xray_mux_default_on", false, reload = true)
     /** What a profile's Keep default resolves to. */
-    @JvmField val FRAGMENT_DEFAULT_METHOD = oneOf("fragment_default_method", "", FRAGMENT_METHODS)
-    @JvmField val FRAGMENT_IMPLEMENTATION = oneOf("fragment_implementation", "built-in", FRAGMENT_IMPLEMENTATIONS)
-    @JvmField val FRAGMENT_SIZE = string("fragment_size", "10-100", SettingValidators::isRangeOrEmpty)
-    @JvmField val FRAGMENT_SLEEP = string("fragment_sleep", "2-5", SettingValidators::isRangeOrEmpty)
-    @JvmField val TLS_TRICKS_DEFAULT_ON = bool("tls_tricks_default_on", false)
-    @JvmField val UTLS_FINGERPRINT = string("utlsFingerprint", "")
+    @JvmField val FRAGMENT_DEFAULT_METHOD = oneOf("fragment_default_method", "", FRAGMENT_METHODS, reload = true)
+    @JvmField val FRAGMENT_IMPLEMENTATION = oneOf("fragment_implementation", "built-in", FRAGMENT_IMPLEMENTATIONS, reload = true)
+    @JvmField val FRAGMENT_SIZE = string("fragment_size", "10-100", reload = true, valid = SettingValidators::isRangeOrEmpty)
+    @JvmField val FRAGMENT_SLEEP = string("fragment_sleep", "2-5", reload = true, valid = SettingValidators::isRangeOrEmpty)
+    @JvmField val TLS_TRICKS_DEFAULT_ON = bool("tls_tricks_default_on", false, reload = true)
+    @JvmField val UTLS_FINGERPRINT = string("utlsFingerprint", "", reload = true)
     /** The spoof keys only travel through restores: the Android generator never emits `spoof` (decision D8). */
     @JvmField val TLS_SPOOF = string("tls_spoof", "")
     @JvmField val TLS_SPOOF_METHOD = oneOf("tls_spoof_method", "", TLS_SPOOF_METHODS)
     @JvmField val TLS_SPOOF_DEFAULT_ON = bool("tls_spoof_default_on", false)
-    @JvmField val H2_IDLE_TIMEOUT = string("h2_idle_timeout", "", SettingValidators::isDurationOrEmpty)
-    @JvmField val H2_KEEP_ALIVE_PERIOD = string("h2_keep_alive_period", "", SettingValidators::isDurationOrEmpty)
-    @JvmField val H2_STREAM_RECEIVE_WINDOW = string("h2_stream_receive_window", "")
-    @JvmField val H2_CONNECTION_RECEIVE_WINDOW = string("h2_connection_receive_window", "")
-    @JvmField val H2_MAX_CONCURRENT_STREAMS = int("h2_max_concurrent_streams", 0) { it >= 0 }
-    @JvmField val QUIC_INITIAL_PACKET_SIZE = int("quic_initial_packet_size", 0) { it >= 0 }
-    @JvmField val QUIC_DISABLE_PATH_MTU_DISCOVERY = bool("quic_disable_path_mtu_discovery", false)
+    @JvmField val H2_IDLE_TIMEOUT = string("h2_idle_timeout", "", reload = true, valid = SettingValidators::isDurationOrEmpty)
+    @JvmField val H2_KEEP_ALIVE_PERIOD = string("h2_keep_alive_period", "", reload = true, valid = SettingValidators::isDurationOrEmpty)
+    @JvmField val H2_STREAM_RECEIVE_WINDOW = string("h2_stream_receive_window", "", reload = true)
+    @JvmField val H2_CONNECTION_RECEIVE_WINDOW = string("h2_connection_receive_window", "", reload = true)
+    @JvmField val H2_MAX_CONCURRENT_STREAMS = int("h2_max_concurrent_streams", 0, reload = true) { it >= 0 }
+    @JvmField val QUIC_INITIAL_PACKET_SIZE = int("quic_initial_packet_size", 0, reload = true) { it >= 0 }
+    @JvmField val QUIC_DISABLE_PATH_MTU_DISCOVERY = bool("quic_disable_path_mtu_discovery", false, reload = true)
 
     // ------------------------------------------------------------------------------------------------ testing
 
@@ -287,7 +294,7 @@ object SettingsRegistry {
     @JvmField val URL_TEST_TIMEOUT_MS = int("url_test_timeout_ms", 5000) { it > 0 }
     @JvmField val URL_TEST_CHECK_STALL = bool("url_test_check_stall", true)
     @JvmField val TEST_CONCURRENT = int("test_concurrent", 10) { it > 0 }
-    @JvmField val DIRECT_TEST_URL = string("direct_test_url", "")
+    @JvmField val DIRECT_TEST_URL = string("direct_test_url", "", reload = true)
     /** The Service Check ids turned off (SettingsValues.h service_check_disabled); ids no definitions list are kept. */
     @JvmField val SERVICE_CHECK_DISABLED = stringList("service_check_disabled", emptyList())
     /** The exit country of the running connection (widget/ExitIp.kt); off never asks a lookup service on its own. */
@@ -363,38 +370,38 @@ object SettingsRegistry {
 
     // ------------------------------------------------------------------------------------------------ warp
 
-    @JvmField val WARP_MODE = oneOf("warp_mode", "wireguard", WARP_MODES)
-    @JvmField val WARP_EP = string("warp_ep", "")
-    @JvmField val WARP_PRIVATE_KEY = string("warp_private_key", "")
-    @JvmField val WARP_PUBLIC_KEY = string("warp_public_key", "")
-    @JvmField val WARP_IFC_ADDRS = stringList("warp_ifc_addrs", emptyList())
-    @JvmField val WARP_RESERVED = stringList("warp_reserved", emptyList())
+    @JvmField val WARP_MODE = oneOf("warp_mode", "wireguard", WARP_MODES, reload = true)
+    @JvmField val WARP_EP = string("warp_ep", "", reload = true)
+    @JvmField val WARP_PRIVATE_KEY = string("warp_private_key", "", reload = true)
+    @JvmField val WARP_PUBLIC_KEY = string("warp_public_key", "", reload = true)
+    @JvmField val WARP_IFC_ADDRS = stringList("warp_ifc_addrs", emptyList(), reload = true)
+    @JvmField val WARP_RESERVED = stringList("warp_reserved", emptyList(), reload = true)
     /** AmneziaWG I1-I5 of warp_mode "amnezia", generated with the identity so config builds need no core call. */
-    @JvmField val WARP_AMNEZIA_PACKETS = stringList("warp_amnezia_packets", emptyList())
+    @JvmField val WARP_AMNEZIA_PACKETS = stringList("warp_amnezia_packets", emptyList(), reload = true)
     @JvmField val WARP_TOS_ACCEPTED = bool("warp_tos_accepted", false)
-    @JvmField val WARP_MASQUE_EP = string("warp_masque_ep", "")
-    @JvmField val WARP_MASQUE_PRIVATE_KEY = string("warp_masque_private_key", "")
-    @JvmField val WARP_MASQUE_PEER_PUBLIC_KEY = string("warp_masque_peer_public_key", "")
-    @JvmField val WARP_MASQUE_IFC_ADDRS = stringList("warp_masque_ifc_addrs", emptyList())
-    @JvmField val WARP_MASQUE_SNI = string("warp_masque_sni", "consumer-masque.cloudflareclient.com")
+    @JvmField val WARP_MASQUE_EP = string("warp_masque_ep", "", reload = true)
+    @JvmField val WARP_MASQUE_PRIVATE_KEY = string("warp_masque_private_key", "", reload = true)
+    @JvmField val WARP_MASQUE_PEER_PUBLIC_KEY = string("warp_masque_peer_public_key", "", reload = true)
+    @JvmField val WARP_MASQUE_IFC_ADDRS = stringList("warp_masque_ifc_addrs", emptyList(), reload = true)
+    @JvmField val WARP_MASQUE_SNI = string("warp_masque_sni", "consumer-masque.cloudflareclient.com", reload = true)
     /** 0 HTTP/3 with fallback, 1 HTTP/3 only, 2 HTTP/2 (SettingsRepo.h:266). */
-    @JvmField val WARP_MASQUE_HTTP_MODE = int("warp_masque_http_mode", 0) { it in 0..2 }
+    @JvmField val WARP_MASQUE_HTTP_MODE = int("warp_masque_http_mode", 0, reload = true) { it in 0..2 }
     /** Registration API hosts tried in order; empty = api.cloudflareclient.com. */
     @JvmField val WARP_API_HOSTS = stringList("warp_api_hosts", emptyList())
     /** Registration ClientHello shaping; the core skips it when registration goes through the mixed inbound. */
     @JvmField val WARP_API_TLS_FRAGMENT_METHOD = oneOf("warp_api_tls_fragment_method", "", FRAGMENT_METHODS)
     /** Segment only; empty = 500ms. */
     @JvmField val WARP_API_TLS_FRAGMENT_FALLBACK_DELAY =
-        string("warp_api_tls_fragment_fallback_delay", "", SettingValidators::isDurationOrEmpty)
+        string("warp_api_tls_fragment_fallback_delay", "", valid = SettingValidators::isDurationOrEmpty)
     /** Find WARP endpoint: the node filter's text, e.g. "!DME" (NodeFilter.parse). */
     @JvmField val WARP_FINDER_NODE_FILTER = string("warp_finder_node_filter", "")
 
     // ------------------------------------------------------------------------------------------------ core
 
     /** Android "warn" (decision D9; desktop "info"). */
-    @JvmField val LOG_LEVEL = oneOf("log_level", "warn", LOG_LEVELS)
-    @JvmField val XRAY_LOG_LEVEL = oneOf("xray_log_level", "warning", XRAY_LOG_LEVELS)
-    @JvmField val ENABLE_STATS = bool("enable_stats", true)
+    @JvmField val LOG_LEVEL = oneOf("log_level", "warn", LOG_LEVELS, Host, reload = true)
+    @JvmField val XRAY_LOG_LEVEL = oneOf("xray_log_level", "warning", XRAY_LOG_LEVELS, Host, reload = true)
+    @JvmField val ENABLE_STATS = bool("enable_stats", true, reload = true)
     /**
      * The live traffic graph (SettingsRepo.h traffic_graph_*): hidden line keys ("proxy", "direct", the desktop's
      * "route:<id>" and "aux:<id>"), hidden directions (bit 0 download, bit 1 upload), the window in seconds.
@@ -435,90 +442,125 @@ object SettingsRegistry {
     val RETIRED_KEYS = listOf(
         "disable_traffic_stats", "traffic_graph_markers", LEGACY_TRAFFIC_GRAPH_RANGE, LEGACY_FRAGMENT_DEFAULT_ON,
         LEGACY_WARP_API_TLS_FRAGMENT, LEGACY_WARP_API_TLS_RECORD_FRAGMENT,
+        "serviceErrorDns", "serviceErrorGeo", "serviceErrorRuleSets",
     )
     /** Sign-encoded port: at most 0 is off. */
-    @JvmField val CORE_BOX_CLASH_API = int("core_box_clash_api", -9090) { it in -65535..65535 }
-    @JvmField val CORE_BOX_CLASH_LISTEN_ADDR = string("core_box_clash_listen_addr", LOOPBACK_ADDRESS) { it.isNotBlank() }
-    @JvmField val CORE_BOX_CLASH_API_SECRET = string("core_box_clash_api_secret", "")
+    @JvmField val CORE_BOX_CLASH_API = int("core_box_clash_api", -9090, Host, reload = true) { it in -65535..65535 }
+    @JvmField val CORE_BOX_CLASH_LISTEN_ADDR = string("core_box_clash_listen_addr", LOOPBACK_ADDRESS, Host, reload = true) { it.isNotBlank() }
+    @JvmField val CORE_BOX_CLASH_API_SECRET = string("core_box_clash_api_secret", "", Host, reload = true)
     /**
      * The sing-box API / dashboard port, sign-encoded like core_box_clash_api (at most 0 is off). Android serves the
-     * dashboard by default, where it stands in for the desktop's stats panels (desktop -9091), with the per-user
-     * offset while unset (DataStore.userPortDefault).
+     * dashboard by default, where it stands in for the desktop's stats panels (desktop -9091), so neither side's backup
+     * should flip the other's; with the per-user offset while unset (DataStore.userPortDefault).
      */
-    @JvmField val CORE_BOX_API_PORT = int("core_box_api_port", 9091) { it in -65535..65535 }
+    @JvmField val CORE_BOX_API_PORT = int("core_box_api_port", 9091, Device, reload = true) { it in -65535..65535 }
     /** Generated on first use when empty (SettingsRepo.cpp:15-19). */
-    @JvmField val CORE_BOX_API_SECRET = string("core_box_api_secret", "")
+    @JvmField val CORE_BOX_API_SECRET = string("core_box_api_secret", "", Host, reload = true)
     /** Android adds the per-user offset while unset (DataStore.userPortDefault). */
-    @JvmField val CORE_DNS_IN_PORT = int("core_dns_in_port", 5533, SettingValidators::isPort)
+    @JvmField val CORE_DNS_IN_PORT = int("core_dns_in_port", 5533, Host, reload = true, valid = SettingValidators::isPort)
     /** 0 XHTTP only, 1 XHTTP and Reality, 2 all VLESS (Const.hpp:70-75). */
     @JvmField val XRAY_VLESS_PREFERENCE = int("xray_vless_preference", 1) { it in 0..2 }
     /** Where geoip.dat / geosite.dat come from when an Xray config needs them (SettingsRepo.h:305-307). */
-    @JvmField val XRAY_GEOIP_URL = string("xray_geoip_url", "https://github.com/Loyalsoldier/v2ray-rules-dat/raw/release/geoip.dat")
-    @JvmField val XRAY_GEOSITE_URL = string("xray_geosite_url", "https://github.com/Loyalsoldier/v2ray-rules-dat/raw/release/geosite.dat")
-    @JvmField val SKIP_CERT = bool("skip_cert", false)
-    @JvmField val USE_MOZILLA_CERTS = bool("use_mozilla_certs", false)
+    @JvmField val XRAY_GEOIP_URL = string("xray_geoip_url", "https://github.com/Loyalsoldier/v2ray-rules-dat/raw/release/geoip.dat", reload = true)
+    @JvmField val XRAY_GEOSITE_URL = string("xray_geosite_url", "https://github.com/Loyalsoldier/v2ray-rules-dat/raw/release/geosite.dat", reload = true)
+    @JvmField val SKIP_CERT = bool("skip_cert", false, reload = true)
+    @JvmField val USE_MOZILLA_CERTS = bool("use_mozilla_certs", false, reload = true)
     /** Xray otherwise trusts only its built-in root certificates (SettingsRepo.h). */
-    @JvmField val XRAY_USE_SYSTEM_CA = bool("xray_use_system_ca", false)
-    @JvmField val ENABLE_NTP = bool("enable_ntp", false)
-    @JvmField val NTP_SERVER_ADDRESS = string("ntp_server_address", "")
-    @JvmField val NTP_SERVER_PORT = int("ntp_server_port", 0) { it in 0..65535 }
-    @JvmField val NTP_INTERVAL = string("ntp_interval", "", SettingValidators::isDurationOrEmpty)
-    @JvmField val NTP_OUTBOUND = oneOf("ntp_outbound", "direct", NTP_OUTBOUNDS)
+    @JvmField val XRAY_USE_SYSTEM_CA = bool("xray_use_system_ca", false, reload = true)
+    @JvmField val ENABLE_NTP = bool("enable_ntp", false, Host, reload = true)
+    @JvmField val NTP_SERVER_ADDRESS = string("ntp_server_address", "", Host, reload = true)
+    @JvmField val NTP_SERVER_PORT = int("ntp_server_port", 0, Host, reload = true) { it in 0..65535 }
+    @JvmField val NTP_INTERVAL = string("ntp_interval", "", Host, reload = true, valid = SettingValidators::isDurationOrEmpty)
+    @JvmField val NTP_OUTBOUND = oneOf("ntp_outbound", "direct", NTP_OUTBOUNDS, Host, reload = true)
 
-    /** The Android-only keys of the same table (camelCase, never read by the desktop). */
-    @JvmField
-    val ANDROID_KEYS: Set<String> = setOf(
-        Key.SERVICE_MODE, Key.PROXY_APPS, Key.BYPASS_MODE, Key.INDIVIDUAL, Key.BLOCK_EXCLUDED_APPS,
-        Key.APPEND_HTTP_PROXY, Key.HTTP_PROXY_BYPASS,
-        Key.METERED_NETWORK, Key.ALLOW_BYPASS, Key.WAKE_RESET_CONNECTIONS, Key.NETWORK_CHANGE_RESET_CONNECTIONS,
-        Key.NETWORK_ACTIONS, Key.NETWORK_ACTIONS_OWN, Key.NETWORK_ACTIONS_SEEN, Key.NETWORK_ACTIONS_HOLD,
-        Key.SHOW_DIRECT_SPEED, Key.SHOW_GROUP_IN_NOTIFICATION, Key.NOTIFICATION_ACTIONS,
-        Key.USE_SYSTEM_THEME, Key.APP_THEME, Key.NIGHT_THEME, Key.AMOLED_THEME, Key.APP_LANGUAGE,
-        Key.ALWAYS_SHOW_ADDRESS, Key.GROUP_LAYOUT_MODE, Key.COMPACT_PROFILE_ROWS, Key.COMPACT_GROUP_CARDS,
-        Key.HIDE_FROM_RECENT_APPS, Key.LOG_BUF_SIZE, Key.LOG_FONT_SIZE, Key.APP_TLS_VERSION,
-        Key.WEBDAV_SERVER, Key.WEBDAV_USERNAME, Key.WEBDAV_PASSWORD, Key.WEBDAV_PATH, Key.DEVICE_ID, Key.DEVICE_NAME,
-        Key.PROFILE_CURRENT, Key.RUNNING_PROFILES, Key.RUNNING_ROUTE, Key.PROFILE_ID, Key.PREVIEW_HINT_DISMISSED_VERSION,
-        Key.UPDATE_CHECK_AUTO, Key.UPDATE_SKIPPED_VERSION_CODE, Key.RESUME_AFTER_UPDATE, Key.BATTERY_PROMPT_SHOWN,
-        Key.LOG_EXPORT_REDACT, Key.HWID_FALLBACK, Key.WIFI_PERMISSION_ASKED, Key.SERVICE_ERROR,
-        Key.SERVICE_ERROR_DNS, Key.SERVICE_ERROR_GEO, Key.SERVICE_ERROR_RULE_SETS, Key.START_WITHOUT_RULE_SETS,
-        Key.ROOT_HIDE_INTERFACE, Key.ROOT_INTERFACE_NAME, Key.ROOT_PORT_LOCK, Key.ROOT_DNS_ALL_APPS, Key.ROOT_OTHER_USERS,
-        Key.ROOT_TETHER, Key.ROOT_HOTSPOT_ONLY, Key.ROOT_VPN_REDIRECT, Key.ROOT_TPROXY, Key.ROOT_HIDE_VPN_SERVICE,
-    )
+    // ------------------------------------------------------------------------------------------------ Android-only
+    // camelCase, never read by the desktop
 
-    /**
-     * Keys a backup never exports and a restore never overwrites (R10 §8.3). core_box_api_port is one: the desktop
-     * keeps it off by default and Android on, so neither side's backup should flip the other's dashboard.
-     */
-    @JvmField
-    val DEVICE_LOCAL_KEYS: Set<String> = setOf(
-        Key.WEBDAV_SERVER, Key.WEBDAV_USERNAME, Key.WEBDAV_PASSWORD, Key.WEBDAV_PATH, Key.DEVICE_ID, Key.DEVICE_NAME,
-        Key.BATTERY_PROMPT_SHOWN, Key.HWID_FALLBACK, Key.RESUME_AFTER_UPDATE, Key.UPDATE_SKIPPED_VERSION_CODE,
-        Key.WIFI_PERMISSION_ASKED, Key.SERVICE_ERROR, Key.SERVICE_ERROR_DNS, Key.SERVICE_ERROR_GEO,
-        Key.SERVICE_ERROR_RULE_SETS, Key.START_WITHOUT_RULE_SETS, Key.RUNNING_PROFILES, Key.RUNNING_ROUTE,
-        Key.NETWORK_ACTIONS_OWN, Key.NETWORK_ACTIONS_SEEN, Key.NETWORK_ACTIONS_HOLD,
-        CORE_BOX_API_PORT.key,
-    )
+    @JvmField val SERVICE_MODE = string("serviceMode", Key.MODE_VPN, Phone)
 
-    /** A backup carries these, but every restore keeps this device's value. */
-    @JvmField
-    val RESTORE_KEPT_KEYS: Set<String> = setOf(BACKUP_PARTS.key)
+    @JvmField val PROXY_APPS = bool("proxyApps", false, Phone)
+    @JvmField val BYPASS_MODE = bool("bypassMode", true, Phone)
+    @JvmField val INDIVIDUAL = string("individual", "", Phone)
+    @JvmField val BLOCK_EXCLUDED_APPS = bool("blockExcludedApps", true, Phone)
+    /** The VPN hands the mixed inbound to apps as the system HTTP proxy (only without inbound_auth). */
+    @JvmField val APPEND_HTTP_PROXY = bool("appendHttpProxy", false, Phone, reload = true)
+    @JvmField val HTTP_PROXY_BYPASS = string("httpProxyBypass", "", Phone, reload = true)
+    @JvmField val METERED_NETWORK = bool("meteredNetwork", false, Phone, reload = true)
+    @JvmField val ALLOW_BYPASS = bool("allowBypass", false, Phone, reload = true)
+    @JvmField val WAKE_RESET_CONNECTIONS = bool("wakeResetConnections", true, Phone)
+    @JvmField val NETWORK_CHANGE_RESET_CONNECTIONS = bool("networkChangeResetConnections", true, Phone)
 
-    /**
-     * The desktop's Host scope (SettingsSchema.cpp) among the keys Android holds; core_box_api_port is in
-     * [DEVICE_LOCAL_KEYS]. A desktop backup's values never replace this phone's, as the desktop's API restore keeps the
-     * host's against another machine's archive; an Android backup restores them, as the desktop window does its own.
-     */
-    @JvmField
-    val HOST_KEYS: Set<String> = setOf(
-        LOG_LEVEL.key, XRAY_LOG_LEVEL.key, REMEMBER_ENABLE.key,
-        DISABLE_MIXED_INBOUND.key, INBOUND_ADDRESS.key, INBOUND_SOCKS_PORT.key, RANDOM_INBOUND_PORT.key,
-        CUSTOM_INBOUND.key, INBOUND_AUTH.key, INBOUND_USER.key, INBOUND_PASS.key,
-        ENABLE_TUN_ROUTING.key, VPN_MTU.key, DISABLE_PRIVATE_RANGE_BYPASS.key, VPN_PRIVATE_RANGES.key, VPN_IPV6.key,
-        VPN_TUN_IPV4_CIDR.key, VPN_TUN_IPV6_CIDR.key, KILL_SWITCH.key,
-        ENABLE_NTP.key, NTP_SERVER_ADDRESS.key, NTP_SERVER_PORT.key, NTP_INTERVAL.key, NTP_OUTBOUND.key,
-        CORE_BOX_CLASH_API.key, CORE_BOX_CLASH_LISTEN_ADDR.key, CORE_BOX_CLASH_API_SECRET.key, CORE_BOX_API_SECRET.key,
-        CORE_BOX_UNDERLYING_DNS.key, CORE_DNS_IN_PORT.key,
-    )
+    /** Actions by network (NetworkActions): the list, and what the service remembers of it (NetworkActions.Memory). */
+    @JvmField val NETWORK_ACTIONS = string("networkActions", "", Phone)
+    @JvmField val NETWORK_ACTIONS_OWN = long("networkActionsOwn", 0L, Device)
+    @JvmField val NETWORK_ACTIONS_SEEN = long("networkActionsSeen", 0L, Device)
+    @JvmField val NETWORK_ACTIONS_HOLD = string("networkActionsHold", "", Device)
+
+    @JvmField val ROOT_HIDE_INTERFACE = bool("rootHideInterface", true, Phone, reload = true)
+    @JvmField val ROOT_INTERFACE_NAME = string("rootInterfaceName", "ifb9", Phone, reload = true)
+    @JvmField val ROOT_PORT_LOCK = bool("rootPortLock", true, Phone, reload = true)
+    @JvmField val ROOT_DNS_ALL_APPS = bool("rootDnsAllApps", true, Phone, reload = true)
+    @JvmField val ROOT_OTHER_USERS = bool("rootOtherUsers", false, Phone, reload = true)
+    @JvmField val ROOT_TETHER = bool("rootTether", true, Phone, reload = true)
+    @JvmField val ROOT_HOTSPOT_ONLY = bool("rootHotspotOnly", false, Phone, reload = true)
+    @JvmField val ROOT_VPN_REDIRECT = bool("rootVpnRedirect", false, Phone, reload = true)
+    @JvmField val ROOT_TPROXY = bool("rootTproxy", false, Phone, reload = true)
+    @JvmField val ROOT_HIDE_VPN_SERVICE = bool("rootHideVpnService", false, Phone)
+
+    @JvmField val USE_SYSTEM_THEME = bool("useSystemTheme", false, Phone)
+    @JvmField val APP_THEME = int("appTheme", 0, Phone)
+    @JvmField val NIGHT_THEME = int("nightTheme", 0, Phone)
+    @JvmField val AMOLED_THEME = bool("amoledTheme", false, Phone)
+    @JvmField val APP_LANGUAGE = string("appLanguage", "", Phone)
+    @JvmField val ALWAYS_SHOW_ADDRESS = bool("alwaysShowAddress", false, Phone)
+    @JvmField val GROUP_LAYOUT_MODE = int("groupLayoutMode", 0, Phone)
+    @JvmField val COMPACT_PROFILE_ROWS = bool("compactProfileRows", false, Phone)
+    @JvmField val COMPACT_GROUP_CARDS = bool("compactGroupCards", false, Phone)
+    @JvmField val SHOW_DIRECT_SPEED = bool("showDirectSpeed", true, Phone)
+    @JvmField val SHOW_GROUP_IN_NOTIFICATION = bool("showGroupInNotification", false, Phone)
+    /** ServiceNotification's ACTION_ values. */
+    @JvmField val NOTIFICATION_ACTIONS = stringList("notificationActions", listOf("stop", "next", "switch"), Phone)
+    @JvmField val HIDE_FROM_RECENT_APPS = bool("hideFromRecentApps", false, Phone)
+    @JvmField val LOG_BUF_SIZE = int("logBufSize", 0, Phone)
+    @JvmField val LOG_FONT_SIZE = int("logFontSize", 0, Phone)
+    @JvmField val LOG_EXPORT_REDACT = bool("logExportRedact", true, Phone)
+    @JvmField val APP_TLS_VERSION = string("appTLSVersion", "1.2", Phone)
+    @JvmField val UPDATE_CHECK_AUTO = bool("updateCheckAuto", false, Phone)
+    /** The preview version whose hint was dismissed; the hint stays hidden for that version only. */
+    @JvmField val PREVIEW_HINT_DISMISSED_VERSION = string("previewHintDismissedVersion", "", Phone)
+
+    /** The selected profile, and the one last started, which may not be running. */
+    @JvmField val PROFILE_ID = long("profileId", 0L, Phone)
+    @JvmField val PROFILE_CURRENT = long("profileCurrent", 0L, Phone)
+    /** The involvedProfileIds of the config PROFILE_CURRENT last started with, for ProfileManager.runningUses. */
+    @JvmField val RUNNING_PROFILES = stringList("runningProfiles", emptyList(), Device)
+    /** The routing profile that config was built with, 0 for a custom full config; read it through RouteManager.runningRouteId. */
+    @JvmField val RUNNING_ROUTE = long("runningRoute", 0L, Device)
+    /** The stored profile open in the editor, 0 for none; the clean-ups of :bg keep it. */
+    @JvmField val EDITED_PROFILE = long("editedProfile", 0L, Device)
+
+    @JvmField val WEBDAV_SERVER = string("webdavServer", "", Device)
+    @JvmField val WEBDAV_USERNAME = string("webdavUsername", "", Device)
+    @JvmField val WEBDAV_PASSWORD = string("webdavPassword", "", Device)
+    @JvmField val WEBDAV_PATH = string("webdavPath", "Throne", Device)
+    /** This device in the WebDAV backup list: a random UUID made on first use. */
+    @JvmField val DEVICE_ID = string("deviceId", "", Device)
+    /** The name the user gave this device for WebDAV backups; empty = [DataStore.defaultDeviceName]. */
+    @JvmField val DEVICE_NAME = string("deviceName", "", Device)
+
+    @JvmField val UPDATE_SKIPPED_VERSION_CODE = long("updateSkippedVersionCode", 0L, Device)
+    /** The install of the app whose connection is on (PackageReplacedReceiver), 0 = none. */
+    @JvmField val RESUME_AFTER_UPDATE = long("resumeAfterUpdate", 0L, Device)
+    @JvmField val BATTERY_PROMPT_SHOWN = bool("batteryPromptShown", false, Device)
+    /** The generated HWID used when ANDROID_ID is unavailable. */
+    @JvmField val HWID_FALLBACK = string("hwidFallback", "", Device)
+    @JvmField val WIFI_PERMISSION_ASKED = bool("wifiPermissionAsked", false, Device)
+    /** Why the last start failed, until the next start or until the user dismisses it. */
+    @JvmField val SERVICE_ERROR = string("serviceError", "", Device)
+    /** The name of [SERVICE_ERROR]'s BaseService.Failure. */
+    @JvmField val SERVICE_ERROR_KIND = string("serviceErrorKind", "", Device)
+    /** When (epoch ms) the user agreed to start without those rule-sets; the next start spends it, 0 = none. */
+    @JvmField val START_WITHOUT_RULE_SETS = long("startWithoutRuleSets", 0L, Device)
 
     // ------------------------------------------------------------------------------------------------ listeners
 
@@ -537,12 +579,12 @@ object SettingsRegistry {
     @JvmStatic
     fun listenerPort(listener: Listener, read: (String) -> String? = DataStore.configurationStore::getRaw): Int? {
         fun <T> value(setting: Setting<T>): T = read(setting.key)?.let(setting::decode) ?: setting.default
-        fun userPort(setting: IntSetting): Int =
+        fun userPort(setting: Setting<Int>): Int =
             read(setting.key)?.let(setting::decode) ?: DataStore.userPortDefault(setting)
         return when (listener) {
             Listener.MIXED -> {
                 // disable_mixed_inbound only applies in VPN mode (DataStore.mixedInboundDisabled).
-                val vpn = (read(Key.SERVICE_MODE) ?: Key.MODE_VPN) == Key.MODE_VPN
+                val vpn = value(SERVICE_MODE) == Key.MODE_VPN
                 if (value(DISABLE_MIXED_INBOUND) && vpn || value(RANDOM_INBOUND_PORT)) null
                 else userPort(INBOUND_SOCKS_PORT)
             }
@@ -576,14 +618,13 @@ object SettingsRegistry {
 
     // ------------------------------------------------------------------------------------------------ lookup
 
-    /** Every registered key, in declaration order. */
-    @JvmStatic
-    val all: List<Setting<*>> get() = entries
-
     private val byKey: Map<String, Setting<*>> by lazy { entries.associateBy { it.key } }
 
     @JvmStatic
     fun find(key: String): Setting<*>? = byKey[key]
+
+    @JvmStatic
+    fun keys(vararg scopes: Scope): Set<String> = entries.filter { it.scope in scopes }.mapTo(HashSet()) { it.key }
 
     /** The encoded default of a registered key, null for any other key. */
     @JvmStatic

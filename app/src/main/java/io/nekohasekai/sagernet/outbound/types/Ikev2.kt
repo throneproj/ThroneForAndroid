@@ -15,12 +15,11 @@ import io.nekohasekai.sagernet.validation.CommonChecks
 import io.nekohasekai.sagernet.validation.Empty
 import io.nekohasekai.sagernet.validation.Issue
 import io.nekohasekai.sagernet.validation.ParseDiag
-import io.nekohasekai.sagernet.validation.Rule
 import io.nekohasekai.sagernet.validation.Severity
 import io.nekohasekai.sagernet.validation.Validation
-import io.nekohasekai.sagernet.validation.acceptOptional
 import io.nekohasekai.sagernet.validation.addIssue
-import io.nekohasekai.sagernet.validation.jsonStringList
+import io.nekohasekai.sagernet.validation.jsonLines
+import io.nekohasekai.sagernet.validation.readChecked
 import io.nekohasekai.sagernet.validation.vtr
 
 /** kIKEv2Auth* (ikev2.h). */
@@ -192,35 +191,6 @@ object Ikev2Checks {
     }
 }
 
-/** Import only: an optional value the core would refuse is dropped with a warning; DB loads and clones keep it. */
-private fun ikev2ReadChecked(obj: JsonObject, key: String, current: String, rule: Rule): String {
-    if (!obj.contains(key)) return current
-    val value = QtStrings.trimmed(obj.string(key))
-    return if (!ParseDiag.active() || acceptOptional(key, rule(value), value)) value else current
-}
-
-private fun ikev2ReadCheckedInt(obj: JsonObject, key: String, current: Int, rule: Rule): Int {
-    if (!obj.contains(key)) return current
-    val value = obj.int(key)
-    val text = value.toString()
-    return if (!ParseDiag.active() || acceptOptional(key, rule(text), text)) value else current
-}
-
-/** sing-box listables accept a bare string as well as an array; the editors keep PEM as lines. */
-internal fun ikev2Pem(value: Any?, field: String): MutableList<String> {
-    val lines = ArrayList<String>()
-    for (item in jsonStringList(value, field)) {
-        for (line in item.split('\n')) {
-            val trimmed = QtStrings.trimmed(line)
-            if (trimmed.isNotEmpty()) lines.add(trimmed)
-        }
-    }
-    return lines
-}
-
-private fun ikev2Items(value: Any?, field: String): MutableList<String> =
-    jsonStringList(value, field).map { QtStrings.trimmed(it) }.filterTo(ArrayList()) { it.isNotEmpty() }
-
 /**
  * ikev2 (include/configs/outbounds/ikev2.h, src/configs/outbounds/ikev2.cpp): the sing-box `ikev2-client` endpoint.
  * [auth] picks the one sign-in method build() emits; [only_advertised_routes] and [tunnel_dns] are Throne's own.
@@ -272,19 +242,19 @@ class Ikev2 : Outbound("ikev2") {
         // An absent port is the transport's default, so the constructor's 500 must not survive a tcp import.
         serverPort = obj.int("server_port")
 
-        transport = ikev2ReadChecked(obj, "transport", transport) { Validation.oneOf(it, Ikev2Checks.TRANSPORTS) }
-        nat_traversal_port = ikev2ReadCheckedInt(obj, "nat_traversal_port", nat_traversal_port, Ikev2Checks::optionalPort)
+        transport = readChecked(obj, "transport", transport) { Validation.oneOf(it, Ikev2Checks.TRANSPORTS) }
+        nat_traversal_port = readChecked(obj, "nat_traversal_port", nat_traversal_port, rule = Ikev2Checks::optionalPort)
         if (obj.contains("tcp_fallback")) tcp_fallback = obj.bool("tcp_fallback")
-        tcp_fallback_port = ikev2ReadCheckedInt(obj, "tcp_fallback_port", tcp_fallback_port, Ikev2Checks::optionalPort)
-        local_id = ikev2ReadChecked(obj, "local_id", local_id, Ikev2Checks::ikev2Identity)
-        remote_id = ikev2ReadChecked(obj, "remote_id", remote_id, Ikev2Checks::ikev2Identity)
-        if (obj.contains("certificate")) certificate = ikev2Pem(obj["certificate"], "certificate")
+        tcp_fallback_port = readChecked(obj, "tcp_fallback_port", tcp_fallback_port, rule = Ikev2Checks::optionalPort)
+        local_id = readChecked(obj, "local_id", local_id, rule = Ikev2Checks::ikev2Identity)
+        remote_id = readChecked(obj, "remote_id", remote_id, rule = Ikev2Checks::ikev2Identity)
+        if (obj.contains("certificate")) certificate = jsonLines(obj["certificate"], "certificate")
 
         if (obj.contains("pre_shared_key")) pre_shared_key = obj.string("pre_shared_key")
         if (obj.contains("username")) username = obj.string("username")
         if (obj.contains("password")) password = obj.string("password")
-        if (obj.contains("client_certificate")) client_certificate = ikev2Pem(obj["client_certificate"], "client_certificate")
-        if (obj.contains("client_key")) client_key = ikev2Pem(obj["client_key"], "client_key")
+        if (obj.contains("client_certificate")) client_certificate = jsonLines(obj["client_certificate"], "client_certificate")
+        if (obj.contains("client_key")) client_key = jsonLines(obj["client_key"], "client_key")
         val topLevelCertificate = client_certificate.isNotEmpty() || client_key.isNotEmpty() ||
             QtStrings.trimmed(obj.string("client_certificate_path")).isNotEmpty() ||
             QtStrings.trimmed(obj.string("client_key_path")).isNotEmpty()
@@ -292,20 +262,19 @@ class Ikev2 : Outbound("ikev2") {
         val eap = obj.obj("eap_tls")
         if (hasEapTls) {
             if (eap.contains("identity")) eap_identity = QtStrings.trimmed(eap.string("identity"))
-            eap_server_name = ikev2ReadChecked(eap, "server_name", eap_server_name, CommonChecks::serverName)
-            if (eap.contains("certificate")) eap_certificate = ikev2Pem(eap["certificate"], "eap_tls.certificate")
-            if (eap.contains("client_certificate")) client_certificate = ikev2Pem(eap["client_certificate"], "eap_tls.client_certificate")
-            if (eap.contains("client_key")) client_key = ikev2Pem(eap["client_key"], "eap_tls.client_key")
+            eap_server_name = readChecked(eap, "server_name", eap_server_name, "eap_tls.", CommonChecks::serverName)
+            if (eap.contains("certificate")) eap_certificate = jsonLines(eap["certificate"], "eap_tls.certificate")
+            if (eap.contains("client_certificate")) client_certificate = jsonLines(eap["client_certificate"], "eap_tls.client_certificate")
+            if (eap.contains("client_key")) client_key = jsonLines(eap["client_key"], "eap_tls.client_key")
         }
 
-        if (obj.contains("ike_proposals")) ike_proposals = ikev2Items(obj["ike_proposals"], "ike_proposals")
-        if (obj.contains("esp_proposals")) esp_proposals = ikev2Items(obj["esp_proposals"], "esp_proposals")
-        post_quantum = ikev2ReadChecked(obj, "post_quantum", post_quantum) { Validation.oneOf(it, Ikev2Checks.POST_QUANTUM) }
-        mtu = ikev2ReadCheckedInt(obj, "mtu", mtu) { Validation.int(it, 0, 65535) }
-        val duration: Rule = { Validation.duration(it) }
-        dpd_interval = ikev2ReadChecked(obj, "dpd_interval", dpd_interval, duration)
-        ike_lifetime = ikev2ReadChecked(obj, "ike_lifetime", ike_lifetime, duration)
-        child_lifetime = ikev2ReadChecked(obj, "child_lifetime", child_lifetime, duration)
+        if (obj.contains("ike_proposals")) ike_proposals = jsonLines(obj["ike_proposals"], "ike_proposals")
+        if (obj.contains("esp_proposals")) esp_proposals = jsonLines(obj["esp_proposals"], "esp_proposals")
+        post_quantum = readChecked(obj, "post_quantum", post_quantum) { Validation.oneOf(it, Ikev2Checks.POST_QUANTUM) }
+        mtu = readChecked(obj, "mtu", mtu) { Validation.int(it, 0, 65535) }
+        dpd_interval = readChecked(obj, "dpd_interval", dpd_interval) { Validation.duration(it) }
+        ike_lifetime = readChecked(obj, "ike_lifetime", ike_lifetime) { Validation.duration(it) }
+        child_lifetime = readChecked(obj, "child_lifetime", child_lifetime) { Validation.duration(it) }
 
         // The core would read any file it is pointed at, so only inline material is taken.
         val paths = ArrayList<String>()
@@ -331,9 +300,6 @@ class Ikev2 : Outbound("ikev2") {
         if (obj.contains("tunnel_dns")) tunnel_dns = obj.string("tunnel_dns")
         return true
     }
-
-    /** ikev2::ExportToLink: there is no link format. */
-    override fun exportToLink(): String = ""
 
     /** ikev2::ExportToJson. */
     override fun exportToJson(): JsonObject {
@@ -513,15 +479,4 @@ class Ikev2 : Outbound("ikev2") {
 
     /** ikev2::GetPort. */
     override fun getPort(): String = if (serverPort > 0) serverPort.toString() else ""
-
-    /** ikev2::SupportsCredentialStrip. */
-    override fun supportsCredentialStrip(): Boolean = true
-
-    /** ikev2::StripCredentials. */
-    override fun stripCredentials() {
-        pre_shared_key = ""
-        username = ""
-        password = ""
-        client_key.clear()
-    }
 }

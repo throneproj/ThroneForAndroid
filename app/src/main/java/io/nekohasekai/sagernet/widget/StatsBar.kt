@@ -31,6 +31,7 @@ import com.google.android.material.shape.MaterialShapeDrawable
 import com.google.android.material.shape.ShapeAppearancePathProvider
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.bg.BaseService
+import io.nekohasekai.sagernet.bg.VpnAuthClient
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.ktx.*
@@ -42,6 +43,8 @@ import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -67,7 +70,7 @@ class StatsBar @JvmOverloads constructor(
     private lateinit var rxText: TextView
     private var exitText: TextView? = null
     private var lanText: TextView? = null
-    private var lanJob: Job? = null
+    private var pollJob: Job? = null
     private var statusLine: CharSequence = ""
     private var stateReported = false
     private val exitListener = { showExit() }
@@ -185,9 +188,13 @@ class StatsBar @JvmOverloads constructor(
         ExitIp.listener = exitListener
         showExit()
         val owner = context as? LifecycleOwner ?: return
-        // Polled: no public callback tells when the phone's own hotspot starts or stops.
-        lanJob = owner.lifecycleScope.launch {
+        pollJob = owner.lifecycleScope.launch {
             owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch {
+                    VpnAuthClient.state.map { it?.connected.orEmpty() }.distinctUntilChanged()
+                        .collect { if (it.isNotEmpty()) ExitIp.tunnelUp() }
+                }
+                // Polled: no public callback tells when the phone's own hotspot starts or stops.
                 while (true) {
                     showLan()
                     delay(LAN_REFRESH_MS)
@@ -200,8 +207,8 @@ class StatsBar @JvmOverloads constructor(
     override fun onDetachedFromWindow() {
         if (ExitIp.listener === exitListener) ExitIp.listener = null
         if ((context as? Activity)?.isChangingConfigurations != true) ExitIp.clear()
-        lanJob?.cancel()
-        lanJob = null
+        pollJob?.cancel()
+        pollJob = null
         super.onDetachedFromWindow()
     }
 
@@ -421,7 +428,7 @@ class StatsBar @JvmOverloads constructor(
         updateHideOnScroll()
         when {
             state == BaseService.State.Connected -> ExitIp.ensure()
-            // MainActivity.onCreate reports Idle before its service connection does: a rotation keeps the lookup.
+            // A new main window reports Idle before its service connection knows better: the lookup stays.
             state != BaseService.State.Idle || stateReported -> ExitIp.clear()
         }
         stateReported = true

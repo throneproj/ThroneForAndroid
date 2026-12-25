@@ -2,7 +2,6 @@
 <PreferenceScreen xmlns:app="http://schemas.android.com/apk/res-auto">
     <PreferenceCategory app:title="@string/cag_connection">
         <moe.matsuri.nb4a.ui.SimpleMenuPreference
-            app:defaultValue="vpn"
             app:entries="@array/service_modes"
             app:entryValues="@array/service_mode_values"
             app:icon="@drawable/ic_device_developer_mode"
@@ -39,12 +38,10 @@
 
     <PreferenceCategory app:title="@string/cag_behaviour">
         <SwitchPreference
-            app:defaultValue="true"
             app:icon="@drawable/ic_baseline_flip_camera_android_24"
             app:key="networkChangeResetConnections"
             app:title="@string/network_change_reset_connections" />
         <SwitchPreference
-            app:defaultValue="true"
             app:icon="@drawable/ic_baseline_alarm_24"
             app:key="wakeResetConnections"
             app:title="@string/wake_reset_connections" />

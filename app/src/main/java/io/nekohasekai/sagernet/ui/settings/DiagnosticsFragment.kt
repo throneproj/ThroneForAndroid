@@ -18,6 +18,7 @@ import io.nekohasekai.sagernet.databinding.LayoutDiagnosticsBinding
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.getColorAttr
 import io.nekohasekai.sagernet.ktx.onMainDispatcher
+import io.nekohasekai.sagernet.ktx.openForWrite
 import io.nekohasekai.sagernet.ktx.readableMessage
 import io.nekohasekai.sagernet.ktx.runOnIoDispatcher
 import io.nekohasekai.sagernet.ktx.safeSnackbar
@@ -43,12 +44,12 @@ class DiagnosticsFragment : Fragment(R.layout.layout_diagnostics) {
     private val listener: () -> Unit = { refresh() }
 
     private val saveArchive = registerForActivityResult(SaveDocument(DiagnosticsCapture.MIME)) { uri ->
-        val file = DiagnosticsCapture.lastFile
-        if (uri == null || file == null) return@registerForActivityResult
+        if (uri == null) return@registerForActivityResult
+        val file = File(requireArguments().getString(ARG_ARCHIVE)!!)
         val context = requireContext().applicationContext
         runOnIoDispatcher {
             val error = try {
-                context.contentResolver.openOutputStream(uri)!!.use { out ->
+                uri.openForWrite().use { out ->
                     file.inputStream().use { it.copyTo(out) }
                 }
                 null
@@ -92,7 +93,10 @@ class DiagnosticsFragment : Fragment(R.layout.layout_diagnostics) {
         binding.diagnosticsStop.setOnClickListener { DiagnosticsCapture.stop() }
         binding.diagnosticsShare.setOnClickListener { savedArchive()?.let(::share) }
         binding.diagnosticsSave.setOnClickListener {
-            savedArchive()?.let { startFilesForResult(saveArchive, it.name) }
+            val file = savedArchive() ?: return@setOnClickListener
+            // As an argument, because Android can end the app behind the file picker.
+            requireArguments().putString(ARG_ARCHIVE, file.path)
+            startFilesForResult(saveArchive, file.name)
         }
     }
 
@@ -210,6 +214,7 @@ class DiagnosticsFragment : Fragment(R.layout.layout_diagnostics) {
 
     private companion object {
         const val TICK_MS = 250L
+        const val ARG_ARCHIVE = "archive"
 
         fun clockText(ms: Long): String {
             val secs = (ms.coerceAtLeast(0) + 999) / 1000

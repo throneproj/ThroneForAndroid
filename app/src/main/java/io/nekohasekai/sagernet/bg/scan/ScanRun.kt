@@ -1,10 +1,12 @@
 package io.nekohasekai.sagernet.bg.scan
 
+import android.os.Parcelable
 import android.os.SystemClock
 import io.nekohasekai.sagernet.bg.BaseService
 import io.nekohasekai.sagernet.bg.CoreRuntime
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.scan.IpListEntry
+import kotlinx.parcelize.Parcelize
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** Scanner::StartMode. */
@@ -26,7 +28,8 @@ class StartResult(@JvmField val error: String = "", @JvmField val targetsChanged
 }
 
 /** Scanner::WarpHit: [node] is the Cloudflare data center the data check reached, e.g. "FRA"; empty when unknown. */
-data class WarpHit(@JvmField val entry: IpListEntry, @JvmField val node: String = "")
+@Parcelize
+data class WarpHit(@JvmField val entry: IpListEntry, @JvmField val node: String = "") : Parcelable
 
 /** Scanner::NodeFilter: "fra ams !dme"; a node must start with an include, if any, and with no exclude. Upper case. */
 data class NodeFilter(
@@ -61,10 +64,7 @@ data class NodeFilter(
     }
 }
 
-/**
- * Scanner::ScanLiveState, plus the core session's counters (QueryScan) and the result list a resolver run writes.
- * Copied whole under the run's lock; the lists are replaced, never changed in place.
- */
+/** Scanner::ScanLiveState. Copied whole under the run's lock; the lists are replaced, never changed in place. */
 data class ScanLiveState(
     @JvmField var running: Boolean = false,
     @JvmField var stopping: Boolean = false,
@@ -81,11 +81,6 @@ data class ScanLiveState(
     @JvmField var warpHttp2: Boolean = false,
     /** Finder runs only: confirmed endpoints, best first, those outside the node filter included. */
     @JvmField var hits: List<WarpHit> = emptyList(),
-    @JvmField var probed: Long = 0L,
-    @JvmField var probePassed: Long = 0L,
-    @JvmField var urlTested: Long = 0L,
-    @JvmField var urlPassed: Long = 0L,
-    @JvmField var resultListId: Long = -1L,
 ) {
     fun pushLog(line: String) {
         log = (log + line).takeLast(LOG_LINES)
@@ -113,12 +108,7 @@ internal interface ScanRun {
     /** The caller also sends StopScan, which ends the call in flight. */
     fun requestStop()
 
-    fun disablePersist()
-
     val isStopping: Boolean
-
-    /** The final status is stored; a later status write would overwrite it. */
-    val isFinalized: Boolean
 
     fun liveState(): ScanLiveState
 

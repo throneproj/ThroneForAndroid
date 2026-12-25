@@ -82,15 +82,15 @@ internal object SubscriptionRoute {
             if (group.routeId <= 0L || RouteManager.get(group.routeId) == null) SagerDatabase.groupDao.setRouteId(gid, fetched.id)
             Logs.i("[Routing] $groupName: created the routing profile \"${fetched.name}\" from the subscription ($counts)")
             val running = RouteManager.runningRouteId()
-            if (running > 0L && startedInGroup(gid) && RouteManager.routeIdFor(gid) != running) SubscriptionQueue.reloadNeeded(gid)
+            if (running > 0L && startedInGroup(gid) && RouteManager.routeIdFor(gid) != running) SubscriptionQueue.reloadNeeded()
             return
         }
         val updated = current.copy()
         RemoteRouteUpdater.replaceRules(updated, fetched)
-        if (RemoteRouteUpdater.routeFingerprint(updated) == RemoteRouteUpdater.routeFingerprint(current)) return
+        if (RouteManager.sameRouting(updated, current)) return
         RouteManager.save(updated)
         Logs.i("[Routing] $groupName: updated the routing profile \"${updated.name}\" from the subscription ($counts)")
-        if (updated.id == RouteManager.runningRouteId()) SubscriptionQueue.reloadNeeded(gid)
+        if (updated.id == RouteManager.runningRouteId()) SubscriptionQueue.reloadNeeded()
     }
 
     private class Counts {
@@ -118,25 +118,13 @@ internal object SubscriptionRoute {
             if (text.isEmpty()) return null
         }
 
-        val json = if (text.startsWith('{')) text else decodeLenientBase64(text)
+        // Padded or not, possibly wrapped.
+        val json = if (text.startsWith('{')) text else {
+            Base64Strict.decodeAny(text.filterNot(Char::isWhitespace).trimEnd('='))?.toString(Charsets.UTF_8)
+        }
         if (json.isNullOrEmpty()) throw RouteError("the routing profile is not valid base64")
         val obj = JsonInput.parseObjectOrNull(json) ?: throw RouteError("the routing profile is not a JSON object")
         return fromHapp(obj, counts)
-    }
-
-    /** Standard or URL-safe, padded or not, possibly wrapped. */
-    private fun decodeLenientBase64(text: String): String? {
-        val sb = StringBuilder(text.length)
-        for (c in text) {
-            when {
-                c.isWhitespace() -> {}
-                c == '-' -> sb.append('+')
-                c == '_' -> sb.append('/')
-                else -> sb.append(c)
-            }
-        }
-        val bytes = Base64Strict.decode(sb.trimEnd('=').toString()) ?: return null
-        return String(bytes, Charsets.UTF_8)
     }
 
     /** happValue: Happ keys match case-insensitively; null when absent. */

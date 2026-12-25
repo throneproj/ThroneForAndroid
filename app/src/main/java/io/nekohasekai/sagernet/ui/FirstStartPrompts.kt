@@ -48,6 +48,8 @@ class FirstStartPrompts(private val activity: MainActivity) {
                 null
             }
             val upgraded = info != null && info.lastUpdateTime > info.firstInstallTime
+            // A reinstall loses the location access, so the restored database's flag is wrong as well.
+            if (!upgraded) DataStore.wifiPermissionAsked = false
             return (DataStore.batteryPromptShown && upgraded).also { shown = it }
         }
         set(value) = prefs.edit().putBoolean(KEY_SHOWN, value).apply()

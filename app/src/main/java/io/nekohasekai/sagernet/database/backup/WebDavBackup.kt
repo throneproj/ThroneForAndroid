@@ -4,11 +4,17 @@ import android.util.Xml
 import io.nekohasekai.sagernet.BuildConfig
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
+import io.nekohasekai.sagernet.database.SettingsRegistry
+import io.nekohasekai.sagernet.database.SubTlsVersion
 import io.nekohasekai.sagernet.ktx.Logs
+import io.nekohasekai.sagernet.ktx.RequestRoute
 import io.nekohasekai.sagernet.ktx.USER_AGENT
 import io.nekohasekai.sagernet.ktx.app
-import io.nekohasekai.sagernet.ktx.newHttpClient
+import io.nekohasekai.sagernet.ktx.appHttpClient
+import io.nekohasekai.sagernet.ktx.decodeText
+import io.nekohasekai.sagernet.ktx.readCapped
 import io.nekohasekai.sagernet.ktx.readableMessage
+import io.nekohasekai.sagernet.ktx.requestRoute
 import io.nekohasekai.sagernet.outbound.json.JsonArray
 import io.nekohasekai.sagernet.outbound.json.JsonInput
 import io.nekohasekai.sagernet.outbound.json.JsonObject
@@ -21,7 +27,6 @@ import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import org.xmlpull.v1.XmlPullParser
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -75,19 +80,22 @@ class WebDavBackup private constructor(private val base: HttpUrl, private val se
 
     /** None without a user or password, as desktop: an empty pair would still go out as `Basic Og==`. */
     private val authorization: String? = run {
-        val user = DataStore.webdavUsername.orEmpty()
-        val password = DataStore.webdavPassword.orEmpty()
+        val user = DataStore.webdavUsername
+        val password = DataStore.webdavPassword
         if (user.isEmpty() && password.isEmpty()) null else Credentials.basic(user, password, Charsets.UTF_8)
     }
 
-    /** Direct; net_insecure lets self-signed and private-CA servers through, as on desktop. */
-    private val client = newHttpClient(viaProxy = false, allowInsecure = DataStore.netInsecure, timeoutSeconds = 60)
-        .newBuilder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .build()
+    /** Direct unless the kill switch is on; net_insecure lets self-signed and private-CA servers through, as on desktop. */
+    private val client by lazy {
+        val route = if (DataStore.killSwitch) requestRoute() else RequestRoute.DIRECT
+        appHttpClient(route, timeoutSeconds = 60, tlsVersion = SubTlsVersion.AUTO)
+            .newBuilder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .build()
+    }
 
     /** For PROPFIND, MKCOL, PUT and DELETE: a followed 301/302 may turn into a GET. */
-    private val direct = client.newBuilder().followRedirects(false).followSslRedirects(false).build()
+    private val direct by lazy { client.newBuilder().followRedirects(false).followSslRedirects(false).build() }
 
     /** The folder, with a collection's trailing slash. */
     val directory: HttpUrl = collection(segments.size)
@@ -116,14 +124,7 @@ class WebDavBackup private constructor(private val base: HttpUrl, private val se
             this["device_name"] = DataStore.effectiveDeviceName()
             this["platform"] = ThrBackup.PLATFORM_ANDROID
             this["app_version"] = BuildConfig.VERSION_NAME
-            this["parts"] = JsonArray().apply {
-                if (parts.profiles) add(PART_PROFILES)
-                if (parts.routes) add(PART_ROUTES)
-                if (parts.settings) add(PART_SETTINGS)
-                if (parts.otp) add(PART_OTP)
-                if (parts.ipLists) add(PART_IP_LISTS)
-                if (parts.icons) add(PART_ICONS)
-            }
+            this["parts"] = JsonArray().apply { parts.names().forEach(::add) }
         }
         val indexError = updateIndexSafely(keep = name) { entries ->
             entries.removeAll { it.string("file") == name }
@@ -242,8 +243,8 @@ class WebDavBackup private constructor(private val base: HttpUrl, private val se
             if (response.code == 404) return@use Index(JsonObject(), ArrayList(), INDEX_FORMAT, null, existed = false)
             requireOk(response)
             val etag = response.header("ETag")?.takeIf { it.isNotEmpty() && !it.startsWith("W/") }
-            val root = response.body?.byteStream()?.use { readCapped(it) }
-                ?.let { JsonInput.parseObjectOrNull(it.removePrefix("\uFEFF")) } ?: JsonObject()
+            val root = response.body?.byteStream()?.readCapped(MAX_INDEX_BYTES)
+                ?.let { JsonInput.parseObjectOrNull(decodeText(it)) } ?: JsonObject()
             val format = if (root.isNumber("format")) root.integer("format") else INDEX_FORMAT
             val seen = HashSet<String>()
             val entries = root.array("backups").mapNotNullTo(ArrayList<JsonObject>()) { item ->
@@ -251,18 +252,6 @@ class WebDavBackup private constructor(private val base: HttpUrl, private val se
             }
             Index(root, entries, format, etag, existed = true)
         }
-    }
-
-    private fun readCapped(input: InputStream): String? {
-        val out = ByteArrayOutputStream()
-        val buffer = ByteArray(64 * 1024)
-        while (true) {
-            val n = input.read(buffer)
-            if (n < 0) break
-            out.write(buffer, 0, n)
-            if (out.size() > MAX_INDEX_BYTES) return null
-        }
-        return out.toString(Charsets.UTF_8.name())
     }
 
     private fun indexed(o: JsonObject, listed: Listed, self: String): Entry {
@@ -447,19 +436,12 @@ class WebDavBackup private constructor(private val base: HttpUrl, private val se
         const val EXTENSION = ".thrbackup"
         const val INDEX_FILE = "throne_backups.json"
 
-        const val PART_PROFILES = "profiles"
-        const val PART_ROUTES = "routes"
-        const val PART_SETTINGS = "settings"
-        const val PART_OTP = "otp"
-        const val PART_IP_LISTS = "ip_lists"
-        const val PART_ICONS = "icons"
-
         private const val DAV = "DAV:"
         private const val OCTET_STREAM = "application/octet-stream"
         private const val JSON = "application/json"
         private const val INDEX_FORMAT = 1L
         private const val INDEX_ROUNDS = 4
-        private const val MAX_INDEX_BYTES = 4 shl 20
+        private const val MAX_INDEX_BYTES = 4L shl 20
         private const val MAX_ENTRIES = 1000
         private const val DISPLAY_MAX = 200
         private const val STAMP_FORMAT = "yyyyMMdd_HHmmss"
@@ -473,13 +455,13 @@ class WebDavBackup private constructor(private val base: HttpUrl, private val se
 
         /** The configured server, or null when there is none. */
         fun configured(): WebDavBackup? {
-            val server = DataStore.webdavServer?.trim().orEmpty()
+            val server = DataStore.webdavServer.trim()
             if (server.isEmpty()) return null
             if (!server.startsWith("http://", true) && !server.startsWith("https://", true)) {
                 throw IOException("Invalid server URL: must start with http:// or https://")
             }
             val base = server.toHttpUrlOrNull() ?: throw IOException("Invalid server URL: $server")
-            val path = DataStore.webdavPath?.trim('/')?.takeIf { it.isNotBlank() } ?: "Throne"
+            val path = DataStore.webdavPath.trim('/').ifBlank { SettingsRegistry.WEBDAV_PATH.default }
             return WebDavBackup(base, path.split('/').filter { it.isNotBlank() })
         }
 

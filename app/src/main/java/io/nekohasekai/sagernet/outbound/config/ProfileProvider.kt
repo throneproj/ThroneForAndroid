@@ -16,4 +16,14 @@ fun interface ProfileProvider {
 }
 
 /** A group's landing / front proxy (any id <= 0 is none) and its name, for errors. */
-class ProfileGroup(@JvmField val landingProxyId: Long, @JvmField val frontProxyId: Long, @JvmField val name: String)
+class ProfileGroup(
+    @JvmField val id: Long, @JvmField val landingProxyId: Long, @JvmField val frontProxyId: Long, @JvmField val name: String,
+) {
+    /**
+     * The path of [hopIds], exit first, through this group: the landing proxy is the exit, the front proxy dialed directly.
+     * Neither goes through itself: the two copies of a VPN tunnel would share its key and shut each other out.
+     */
+    fun wrap(hopIds: List<Long>): List<Long> =
+        listOf(landingProxyId).filter { it > 0 && it != hopIds.firstOrNull() } + hopIds +
+            listOf(frontProxyId).filter { it > 0 && it != hopIds.lastOrNull() }
+}

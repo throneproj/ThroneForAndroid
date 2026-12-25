@@ -18,11 +18,11 @@ class Direct : Outbound("direct") {
     /** direct.h: dials the destination itself, no server. */
     override fun hasServerEndpoint(): Boolean = false
 
-    /** direct.h:13-18 (the missing ": " after "Bind Addr6" is the desktop's). */
+    /** direct.h:13-18. */
     override fun displayAddress(): String {
         if (dial.bind_interface.isNotEmpty()) return "Bind NIC: " + dial.bind_interface
         if (dial.inet4_bind_address.isNotEmpty()) return "Bind Addr4: " + dial.inet4_bind_address
-        if (dial.inet6_bind_address.isNotEmpty()) return "Bind Addr6" + dial.inet6_bind_address
+        if (dial.inet6_bind_address.isNotEmpty()) return "Bind Addr6: " + dial.inet6_bind_address
         return "Empty"
     }
 

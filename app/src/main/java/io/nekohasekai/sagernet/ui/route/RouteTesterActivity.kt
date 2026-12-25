@@ -68,8 +68,11 @@ class RouteTesterActivity : ThemedActivity() {
     }
 
     class TesterModel : ViewModel() {
-        /** The selected target: a routing profile id, [TARGET_RUNNING] or [TARGET_DRAFT]; null until the first list. */
+        /** The shown target: a routing profile id, [TARGET_RUNNING] or [TARGET_DRAFT]; null until the first list. */
         var targetId: Long? = null
+
+        /** The target asked for, which the list may lack for a while: the running entry during a reload. Null follows the service. */
+        var pickedId: Long? = null
         var protocol = PROTOCOL_AUTO
         internal val state = MutableStateFlow<TestState>(TestState.Idle)
 
@@ -136,6 +139,7 @@ class RouteTesterActivity : ThemedActivity() {
         setupProtocols()
         binding.target.setOnItemClickListener { _, _, position, _ ->
             model.targetId = targets.getOrNull(position)?.id
+            model.pickedId = model.targetId
             updateHeader()
         }
         binding.test.setOnClickListener { runTest() }
@@ -153,6 +157,8 @@ class RouteTesterActivity : ThemedActivity() {
         // The service may have started or stopped meanwhile; the desktop follows statusChanged.
         refreshTargets()
     }
+
+    override fun onServiceStateChanged() = refreshTargets()
 
     override fun snackbarInternal(text: CharSequence): Snackbar =
         Snackbar.make(binding.coordinator, text, Snackbar.LENGTH_LONG)
@@ -177,7 +183,7 @@ class RouteTesterActivity : ThemedActivity() {
         binding.appLayout.error = null
     }
 
-    /** fillRouteCombo plus the running entry while connected; keeps the selection when it is still listed. */
+    /** fillRouteCombo plus the running entry while connected; shows the picked target when it is listed. */
     private fun refreshTargets(select: Long? = null, thenTest: Boolean = false) {
         lifecycleScope.launch {
             val routes = withContext(Dispatchers.IO) { RouteManager.usable() }
@@ -187,8 +193,9 @@ class RouteTesterActivity : ThemedActivity() {
             for (route in routes) list.add(Target(route.id, route.name))
             targets = list
             routeNames = routes.associate { it.id to it.name }
-            val wanted = select ?: model.targetId ?: initialTarget()
+            val wanted = select ?: model.pickedId ?: initialTarget().also { model.pickedId = it }
             val chosen = list.firstOrNull { it.id == wanted }
+                ?: list.firstOrNull { wanted == TARGET_RUNNING && it.id == DataStore.runningRouteId }
                 ?: list.firstOrNull { it.id == DataStore.currentRouteId }
                 ?: list.firstOrNull { it.id != TARGET_RUNNING }
             model.targetId = chosen?.id
@@ -199,11 +206,11 @@ class RouteTesterActivity : ThemedActivity() {
         }
     }
 
-    private fun initialTarget(): Long = when {
+    private fun initialTarget(): Long? = when {
         draftName != null -> TARGET_DRAFT
         intent.getLongExtra(EXTRA_ROUTE_ID, 0L) > 0L -> intent.getLongExtra(EXTRA_ROUTE_ID, 0L)
         DataStore.serviceState.connected -> TARGET_RUNNING
-        else -> DataStore.currentRouteId
+        else -> null
     }
 
     private fun updateHeader() {

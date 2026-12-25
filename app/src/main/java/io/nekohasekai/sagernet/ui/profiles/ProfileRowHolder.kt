@@ -30,11 +30,11 @@ import io.nekohasekai.sagernet.ui.test.LatencyColors
 import io.nekohasekai.sagernet.ui.test.RowPhase
 import io.nekohasekai.sagernet.ui.test.ServiceCheckDialog
 import io.nekohasekai.sagernet.ui.test.ServiceResults
+import io.nekohasekai.sagernet.ui.test.TestFormat
 import moe.matsuri.nb4a.Protocols
 import moe.matsuri.nb4a.Protocols.getProtocolColor
 import java.math.BigDecimal
 import java.math.RoundingMode
-import java.util.Locale
 
 /**
  * The texts of one card, computed apart from the views. The result line ([ResultLineLayout]) starts with the latency,
@@ -104,9 +104,8 @@ internal class RowContent(
             val country = profile.testCountry.orEmpty()
             val ip = profile.ipOut.orEmpty()
             if (columns and ProxyGroup.VisibleColumns.EXIT_IP != 0 && (country.isNotEmpty() || ip.isNotEmpty())) {
-                val code = country.length == 2 && country.all { it in 'A'..'Z' || it in 'a'..'z' }
-                val flag = if (code) ProxyEntity.countryFlag(country) else country
-                val spokenCountry = if (code) countryName(country) else country
+                val flag = TestFormat.flag(country).ifEmpty { country }
+                val spokenCountry = TestFormat.countryName(country)
                 if (brief) {
                     if (flag.isNotEmpty()) items += Item(flag, null, spokenCountry, ltr = true)
                 } else {
@@ -175,17 +174,11 @@ internal class RowContent(
          */
         private fun latency(context: Context, profile: ProxyEntity, colors: LatencyColors): Item? {
             val latency = profile.latency
+            if (latency == 0) return null
             val color = colors.of(latency)
-            val verdict = when {
-                latency == ProxyEntity.LATENCY_CONNECT_ONLY -> R.string.test_connect_ok
-                latency == ProxyEntity.LATENCY_INCONCLUSIVE -> R.string.test_unknown
-                latency == ProxyEntity.LATENCY_STALLED -> R.string.test_stalls
-                latency < 0 -> R.string.unavailable
-                latency > 0 -> return Item("$latency${NBSP}ms", color, "$latency ms", ltr = true)
-                else -> return null
-            }
-            val text = context.getString(verdict)
-            return Item(text, color, text, ltr = false)
+            if (latency > 0) return Item("$latency${NBSP}ms", color, "$latency ms", ltr = true)
+            val verdict = TestFormat.latency(context, latency)
+            return Item(verdict, color, verdict, ltr = false)
         }
 
         /**
@@ -221,10 +214,6 @@ internal class RowContent(
             ).joinToString(", ")
             return Item(text, color, spoken, ltr = true)
         }
-
-        private fun countryName(code: String): String =
-            runCatching { Locale.Builder().setRegion(code.uppercase(Locale.ROOT)).build().displayCountry }
-                .getOrNull()?.takeIf { it.isNotEmpty() } ?: code
     }
 }
 
@@ -310,7 +299,7 @@ internal class ProfileRowHolder(view: View, private val adapter: ProfileListAdap
             profile != null && adapter.host?.onRowLongClick(this, profile, v.isInTouchMode) == true
         }
         editButton.setOnClickListener {
-            boundProfile?.let { adapter.host?.itemMenu?.edit(it, adapter.group) }
+            boundProfile?.let { adapter.host?.itemMenu?.edit(it) }
         }
         shareButton.setOnClickListener { button ->
             boundProfile?.let { adapter.host?.itemMenu?.showShare(button, it) }

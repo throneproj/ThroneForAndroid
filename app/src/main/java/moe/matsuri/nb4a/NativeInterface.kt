@@ -15,6 +15,7 @@ import androidx.core.net.toUri
 import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.SagerNet
+import io.nekohasekai.sagernet.bg.KillSwitch
 import io.nekohasekai.sagernet.bg.RootTunService
 import io.nekohasekai.sagernet.bg.root.RootAutoRedirect
 import io.nekohasekai.sagernet.bg.root.RootClient
@@ -38,6 +39,7 @@ import io.throneproj.mobile.WIFIState
 import kotlinx.coroutines.runBlocking
 import moe.matsuri.nb4a.net.LocalResolverImpl
 import java.net.Inet6Address
+import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.InterfaceAddress
 import java.net.NetworkInterface
@@ -59,9 +61,9 @@ class NativeInterface : PlatformInterface {
     // Test boxes run in this process while no VPN service exists; their sockets then take the plain
     // dial path, which is what those tests want, so a missing service is not an error. A failed protect
     // is: the error fails the dial (sing-box and the Xray fork both abort on it) instead of the socket
-    // looping back into our own tun.
+    // looping back into our own tun. Between two cores the kill switch still holds the traffic with the old tun.
     override fun autoDetectInterfaceControl(fd: Int) {
-        val service = DataStore.vpnService ?: return
+        val service = DataStore.vpnService ?: KillSwitch.holder ?: return
         if (!service.protect(fd)) error("android: VpnService.protect failed")
     }
 
@@ -145,6 +147,7 @@ class NativeInterface : PlatformInterface {
         var index: Int = Int.MIN_VALUE
         var network: Network? = null
         var isExpensive: Boolean = false
+        var link: Any? = null
 
         // Survives clearInterface: the first network after a loss is a switch too, only the very first report is not.
         var reported = false
@@ -196,15 +199,18 @@ class NativeInterface : PlatformInterface {
             } ?: false
             val sameInterface = state.name == linkProperties.interfaceName && state.index == interfaceIndex &&
                 state.network == network
-            // Capability-change storms repeat the same interface; skip them without a JNI round trip. A metering change
-            // alone (a Wi-Fi marked metered) is still reported so the core re-reads its interfaces, but is no switch.
-            if (sameInterface && state.isExpensive == isExpensive) return
+            // As text: a LinkAddress also compares its lifetimes, which every router advertisement renews.
+            val link = linkProperties.dnsServers to linkProperties.linkAddresses.map { it.toString() }
+            // Capability-change storms repeat the same interface; skip them without a JNI round trip. A change of metering,
+            // DNS servers or addresses alone is still reported so the core re-reads its interfaces, but is no switch.
+            if (sameInterface && state.isExpensive == isExpensive && state.link == link) return
             val changed = !sameInterface && state.reported
             state.reported = true
             state.name = linkProperties.interfaceName
             state.index = interfaceIndex
             state.network = network
             state.isExpensive = isExpensive
+            state.link = link
             listener.updateDefaultInterface(linkProperties.interfaceName, interfaceIndex, isExpensive, false)
             if (changed) onDefaultInterfaceChanged(network)
             return
@@ -236,7 +242,7 @@ class NativeInterface : PlatformInterface {
             runCatching { boxInterface.mtu = networkInterface.mtu }
                 .onFailure { Logs.w("failed to get mtu for interface ${boxInterface.name}: $it") }
             boxInterface.addresses = networkInterface.interfaceAddresses.map { it.toPrefix() }.toStringIterator()
-            boxInterface.dnsServer = linkProperties.dnsServers.mapNotNull { it.hostAddress }.toStringIterator()
+            boxInterface.dnsServer = linkProperties.dnsServers.mapNotNull { it.toServer(networkInterface.index) }.toStringIterator()
             boxInterface.gateway = linkProperties.routes.filter { it.isDefaultRoute }
                 .mapNotNull { it.gateway?.hostAddress }.toStringIterator()
             boxInterface.type = when {
@@ -316,6 +322,11 @@ private fun Iterable<String>.toStringIterator(): StringIterator {
         override fun next(): String = it.next()
         override fun len(): Int = values.size
     }
+}
+
+/** Go may not look up the name in `fe80::1%wlan0`, so a link-local server names its interface by number. */
+private fun InetAddress.toServer(interfaceIndex: Int): String? = hostAddress?.let {
+    if (this is Inet6Address && isLinkLocalAddress) "${it.substringBefore('%')}%$interfaceIndex" else it
 }
 
 private fun InterfaceAddress.toPrefix(): String {

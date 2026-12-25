@@ -7,8 +7,8 @@ import io.nekohasekai.sagernet.outbound.Outbound
 import io.nekohasekai.sagernet.outbound.QtStrings
 import io.nekohasekai.sagernet.outbound.SecurityInfo
 import io.nekohasekai.sagernet.outbound.common.QuicFields
+import io.nekohasekai.sagernet.outbound.common.Reality
 import io.nekohasekai.sagernet.outbound.common.Tls
-import io.nekohasekai.sagernet.outbound.common.importTlsFingerprint
 import io.nekohasekai.sagernet.outbound.json.JsonArray
 import io.nekohasekai.sagernet.outbound.json.JsonInput
 import io.nekohasekai.sagernet.outbound.json.JsonObject
@@ -19,13 +19,17 @@ import io.nekohasekai.sagernet.outbound.link.LinkBuilder
 import io.nekohasekai.sagernet.outbound.link.LinkCodec
 import io.nekohasekai.sagernet.outbound.link.LinkParser
 import io.nekohasekai.sagernet.outbound.link.LinkQuery
+import io.nekohasekai.sagernet.outbound.link.XrayOnlyLinkLayer
+import io.nekohasekai.sagernet.outbound.link.reportXrayOnlyLinkKeys
+import io.nekohasekai.sagernet.validation.Empty
 import io.nekohasekai.sagernet.validation.Issue
 import io.nekohasekai.sagernet.validation.ParseDiag
 import io.nekohasekai.sagernet.validation.Severity
 import io.nekohasekai.sagernet.validation.Validation
-import io.nekohasekai.sagernet.validation.acceptOptional
 import io.nekohasekai.sagernet.validation.addIssue
+import io.nekohasekai.sagernet.validation.hostPrefixed
 import io.nekohasekai.sagernet.validation.jsonStringList
+import io.nekohasekai.sagernet.validation.readChecked
 import io.nekohasekai.sagernet.validation.vtr
 
 /** sing-box masque.DefaultPath. */
@@ -35,7 +39,6 @@ const val MASQUE_CLIENT_DEFAULT_MTU = 1280
 
 /** Endpoint keys of a plain sing-box masque-client that Throne decides itself. */
 private val MASQUE_CLIENT_DROPPED_KEYS = listOf("system", "name", "advertise_routes", "on_demand")
-private val MASQUE_CLIENT_TLS_PATH_KEYS = listOf("certificate_path", "client_certificate_path", "client_key_path")
 
 /** HTTP2Options, the only version fields the core takes for HTTP/2. */
 private val MASQUE_CLIENT_HTTP2_KEYS = setOf(
@@ -52,25 +55,31 @@ private fun basicCredentials(value: String): String? {
     return QtStrings.trimmed(text.substring(space + 1))
 }
 
+/** The user name and password of a Basic sign-in; null for other bytes than UTF-8, which only the header itself can carry. */
+private fun basicLogin(value: String): Pair<String, String>? {
+    val bytes = Base64Strict.decode(basicCredentials(value) ?: return null) ?: return null
+    val pair = String(bytes, Charsets.UTF_8)
+    val colon = pair.indexOf(':')
+    if (colon < 0 || !pair.toByteArray().contentEquals(bytes)) return null
+    return pair.substring(0, colon) to pair.substring(colon + 1)
+}
+
 /** The headers object of a masque:// link that signs in with Basic, else null. */
 private fun basicSignInHeaders(query: LinkQuery): JsonObject? {
     for (text in query.valueDecodings("headers", true)) {
         val headers = JsonInput.parseObject(text)
-        if (headers.keys().any { isAuthorization(it) && basicCredentials(headers.string(it)) != null }) return headers
+        if (headers.keys().any { isAuthorization(it) && basicCredentials(headerValue(headers, it)) != null }) return headers
     }
     return null
 }
 
 /** badoption.HTTPHeader: a value is a string or a list of strings. */
-private fun headerPairs(obj: JsonObject): MutableList<String> {
-    val pairs = ArrayList<String>()
-    for (key in obj.sortedKeys()) {
-        val value = obj[key]
-        pairs.add(key)
-        pairs.add(if (value is JsonArray) value.filterIsInstance<String>().joinToString(", ") else obj.string(key))
-    }
-    return pairs
+private fun headerValue(headers: JsonObject, name: String): String {
+    val value = headers[name]
+    return if (value is JsonArray) value.filterIsInstance<String>().joinToString(", ") else headers.string(name)
 }
+
+private fun headerPairs(obj: JsonObject): MutableList<String> = obj.sortedKeys().flatMapTo(ArrayList()) { listOf(it, headerValue(obj, it)) }
 
 private fun headerNames(headers: List<String>): List<String> = headers.filterIndexed { i, _ -> i % 2 == 0 }
 
@@ -93,9 +102,12 @@ object MasqueClientChecks {
             val open = rest.indexOf('{')
             if (open < 0) break
             val close = rest.indexOf('}', open)
-            if (close < 0) return vtr(R.string.validation_masque_client_path_expression)
+            if (close < 0) return vtr(R.string.validation_masque_client_path_expression, rest.substring(open))
             val body = rest.substring(open + 1, close)
-            if (body.isEmpty() || body[0] in "+#./;") return vtr(R.string.validation_masque_client_path_expression)
+            val names = body.removePrefix(if (body.startsWith('&')) "&" else "?").split(',')
+            if (names.any { it.isEmpty() || ':' in it || '*' in it } || body[0] in "+#./;") {
+                return vtr(R.string.validation_masque_client_path_expression, rest.substring(open, close + 1))
+            }
             rest = rest.substring(close + 1)
         }
         return ""
@@ -120,7 +132,7 @@ object MasqueClientChecks {
     fun headers(headers: List<String>): String {
         if (headers.size % 2 != 0) return vtr(R.string.validation_header_lines)
         for (name in headerNames(headers)) {
-            val message = Validation.httpToken(name)
+            val message = Validation.httpToken(name, Empty.Required)
             if (message.isNotEmpty()) return vtr(R.string.validation_naive_header_name, name, message)
         }
         return ""
@@ -173,6 +185,7 @@ class MasqueClient : Outbound("masque-client") {
     override fun validate(issues: MutableList<Issue>, ctx: BuildContext) {
         super.validate(issues, ctx)
         issues.addIssue(Severity.Error, "path", MasqueClientChecks.path(path), path)
+        issues.addIssue(Severity.Error, "protocol", Validation.httpToken(protocol), protocol)
         val versionText = version.toString()
         issues.addIssue(Severity.Error, "version", Validation.oneOf(versionText, MasqueClientChecks.VERSIONS), versionText)
         issues.addIssue(
@@ -207,45 +220,39 @@ class MasqueClient : Outbound("masque-client") {
         if (serverPort == 0) serverPort = 443
 
         headers = ArrayList()
-        var signedIn = false
-        for (name in signIn.keys()) {
-            val value = signIn.string(name)
-            if (!signedIn && isAuthorization(name)) {
-                val decoded = basicCredentials(value)?.let { Base64Strict.decodeToString(it) }.orEmpty()
-                val colon = decoded.indexOf(':')
-                if (colon >= 0) {
-                    username = decoded.substring(0, colon)
-                    password = decoded.substring(colon + 1)
-                    signedIn = true
-                    continue
-                }
+        for (name in signIn.sortedKeys()) {
+            val value = headerValue(signIn, name)
+            val login = if (username.isEmpty() && isAuthorization(name)) basicLogin(value) else null
+            if (login == null) {
+                headers.add(name)
+                headers.add(value)
+            } else {
+                username = login.first
+                password = login.second
             }
-            headers.add(name)
-            headers.add(value)
         }
 
-        val carriers = QtStrings.trimmed(q.valueFully("alpn")).lowercase().split(',').map { it.trim() }.filter { it.isNotEmpty() }
-        version = when (carriers) {
-            listOf("h2") -> 2
-            listOf("http/1.1") -> 1
-            else -> 0
+        val alpn = QtStrings.trimmed(q.valueFully("alpn"))
+        val carriers = alpn.lowercase().split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        version = when {
+            carriers.isEmpty() || "h3" in carriers -> 0
+            "h2" in carriers -> 2
+            "http/1.1" in carriers -> 1
+            else -> 0.also { ParseDiag.warn("alpn", vtr(R.string.validation_masque_client_alpn), alpn) }
         }
         disable_version_fallback = version != 0
-        if (q.has("path")) path = q.valueFully("path")
+        if (q.has("path")) path = QtStrings.trimmed(q.valueFully("path"))
 
+        // TLS would read alpn as its own; here it picks the HTTP version.
+        tls.parseFromLink(url)
         tls.enabled = true
-        if (q.has("sni")) tls.server_name = QtStrings.trimmed(q.valueFully("sni"))
-        for (key in listOf("allowInsecure", "insecure")) {
-            if (q.has(key)) {
-                val flag = QtStrings.trimmed(q.valueFully(key)).lowercase()
-                tls.insecure = flag == "1" || flag == "true"
-            }
-        }
-        if (q.has("fp")) {
-            tls.utls.fingerPrint = importTlsFingerprint(q.valueFully("fp"), "fp")
-            tls.utls.enabled = tls.utls.fingerPrint.isNotEmpty()
-        }
-        return server.isNotEmpty()
+        tls.alpn.clear()
+        if (tls.reality.enabled) ParseDiag.warn("pbk", vtr(R.string.validation_masque_client_reality))
+        tls.reality = Reality()
+        dropFilePaths()
+
+        val masksOk = reportXrayOnlyLinkKeys(q, if (usesQuic()) XrayOnlyLinkLayer.Quic else XrayOnlyLinkLayer.Tcp).usable
+        return masksOk && server.isNotEmpty()
     }
 
     /** Throne's stored form and plain sing-box masque-client endpoints; the keys Throne decides itself are dropped. */
@@ -255,31 +262,19 @@ class MasqueClient : Outbound("masque-client") {
         if (obj.contains("username")) username = obj.string("username")
         if (obj.contains("password")) password = obj.string("password")
         if (obj.contains("protocol")) protocol = QtStrings.trimmed(obj.string("protocol"))
-        if (obj.contains("path")) path = obj.string("path")
+        if (obj.contains("path")) path = QtStrings.trimmed(obj.string("path"))
         if (obj.isObject("headers")) headers = headerPairs(obj.obj("headers"))
-        if (obj.contains("version")) {
-            val value = obj.int("version")
-            val text = value.toString()
-            if (!ParseDiag.active() || acceptOptional("version", Validation.oneOf(text, MasqueClientChecks.VERSIONS), text)) version = value
-        }
+        version = readChecked(obj, "version", version) { Validation.oneOf(it, MasqueClientChecks.VERSIONS) }
         if (obj.contains("disable_version_fallback")) disable_version_fallback = obj.bool("disable_version_fallback")
-        if (obj.contains("connection_rotation_interval")) {
-            val value = obj.string("connection_rotation_interval").trim()
-            val problem = HttpChecks.connectionRotationInterval(value, version)
-            if (!ParseDiag.active() || acceptOptional("connection_rotation_interval", problem, value)) connection_rotation_interval = value
+        connection_rotation_interval = readChecked(obj, "connection_rotation_interval", connection_rotation_interval) {
+            HttpChecks.connectionRotationInterval(it, version)
         }
-        if (obj.contains("http2_connect_mode")) {
-            val mode = QtStrings.trimmed(obj.string("http2_connect_mode"))
-            if (!ParseDiag.active() || acceptOptional("http2_connect_mode", Validation.oneOf(mode, MasqueClientChecks.CONNECT_MODES), mode)) {
-                http2_connect_mode = mode
-            }
-        }
+        http2_connect_mode = readChecked(obj, "http2_connect_mode", http2_connect_mode) { Validation.oneOf(it, MasqueClientChecks.CONNECT_MODES) }
         // The key sing-box replaced in 1.15.0-beta.5; saved profiles may still carry it.
         if (obj.contains("capsule_include_context_id")) capsule_include_context_id = obj.bool("capsule_include_context_id")
         if (obj.contains("disable_capsule_context_id")) capsule_include_context_id = !obj.bool("disable_capsule_context_id")
         // Listable: the core accepts a bare string as well as an array.
-        if (obj.contains("address")) address = Masque.hostPrefixed(jsonStringList(obj["address"], "address"))
-        if (ParseDiag.active()) address = address.filterTo(ArrayList()) { acceptOptional("address", Validation.cidr(it), it) }
+        if (obj.contains("address")) address = hostPrefixed(jsonStringList(obj["address"], "address"))
         if (obj.contains("mtu")) mtu = obj.int("mtu")
         if (obj.contains("tls")) tls.parseFromJson(obj.obj("tls"))
         tls.enabled = true
@@ -295,18 +290,21 @@ class MasqueClient : Outbound("masque-client") {
             }
         }
         if (dropped.isNotEmpty()) ParseDiag.warn(dropped.joinToString(", "), vtr(R.string.validation_masque_client_dropped))
-        // The core would read any file it is pointed at, so only inline material is taken.
-        val paths = ArrayList<String>()
-        for (key in MASQUE_CLIENT_TLS_PATH_KEYS) {
-            if (obj.obj("tls").string(key).isNotBlank()) paths.add("tls.$key")
-        }
-        if (tls.ech.config_path.isNotBlank()) paths.add("tls.ech.config_path")
+        dropFilePaths()
+        return true
+    }
+
+    /** The core would read any file it is pointed at, so only inline material is taken. */
+    private fun dropFilePaths() {
+        val paths = listOf(
+            "tls.certificate_path" to tls.certificate_path, "tls.client_certificate_path" to tls.client_certificate_path,
+            "tls.client_key_path" to tls.client_key_path, "tls.ech.config_path" to tls.ech.config_path,
+        ).filter { it.second.isNotBlank() }
         tls.certificate_path = ""
         tls.client_certificate_path = ""
         tls.client_key_path = ""
         tls.ech.config_path = ""
-        if (paths.isNotEmpty()) ParseDiag.warn(paths.joinToString(", "), vtr(R.string.validation_ikev2_file_paths))
-        return true
+        if (paths.isNotEmpty()) ParseDiag.warn(paths.joinToString(", ") { it.first }, vtr(R.string.validation_ikev2_file_paths))
     }
 
     /** The 3x-ui form: the credentials go back into a Basic Authorization header, ahead of the extra headers. */
@@ -405,20 +403,6 @@ class MasqueClient : Outbound("masque-client") {
     override fun security(): SecurityInfo = securityFromTls("")
 
     override fun isEndpoint(): Boolean = true
-
-    override fun supportsCredentialStrip(): Boolean = true
-
-    override fun stripCredentials() {
-        username = ""
-        password = ""
-        val kept = ArrayList<String>()
-        for (i in 0 until headers.size - 1 step 2) {
-            if (isAuthorization(headers[i])) continue
-            kept.add(headers[i])
-            kept.add(headers[i + 1])
-        }
-        headers = kept
-    }
 
     companion object {
         /** A masque:// link is the generic client's when its headers carry Basic sign-in; every other one is WARP's. */

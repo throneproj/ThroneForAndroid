@@ -53,7 +53,7 @@ internal object ProfileTests {
         }
         runOnDefaultDispatcher {
             var shown = false
-            val group = GroupFields.update(groupId) {
+            val group = GroupRepo.edit(groupId) {
                 if (it.visibleColumns and bit == 0) {
                     it.updateVisibleColumns(it.visibleColumns or bit)
                     shown = true
@@ -110,8 +110,6 @@ internal object ProfileTests {
     }
 
     /** runCurrentServiceCheck: the running connection, checked through its live box and stored on its profile. */
-    fun startServiceCurrent(host: ConfigurationFragment) = startServiceCurrent(host.requireContext()) { busy(host) }
-
     fun startServiceCurrent(context: Context, onBusy: () -> Unit) {
         confirmService(context, 1, onBusy) {
             TestSessionClient.startCurrent(TestSpec.KIND_SERVICE).also {

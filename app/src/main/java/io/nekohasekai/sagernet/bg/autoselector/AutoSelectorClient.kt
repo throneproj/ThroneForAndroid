@@ -13,8 +13,8 @@ object AutoSelectorClient {
 
     val status: StateFlow<AutoSelectorStatus> = mutableStatus
 
-    fun update(json: String?) {
-        mutableStatus.value = AutoSelectorStatus.parse(json)
+    fun update(status: AutoSelectorStatus) {
+        mutableStatus.value = status
     }
 
     /** The service process went away. */

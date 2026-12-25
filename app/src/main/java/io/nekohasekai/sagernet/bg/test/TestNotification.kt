@@ -78,20 +78,20 @@ internal class TestNotification(private val session: TestSession) {
         }
     }
 
-    /** Ends the progress; [assetProblems] (profiles left untested for a geo asset) stay behind as a warning. */
-    fun finish(assetProblems: Collection<String>) {
+    /** Ends the progress; [warnings] (why profiles were left untested) stay behind. */
+    fun finish(warnings: Collection<String>) {
         receiver?.let { runCatching { app.unregisterReceiver(it) } }
         receiver = null
         CoreForeground.release(REASON)
-        if (assetProblems.isNotEmpty()) warnAssets(assetProblems)
+        if (warnings.isNotEmpty()) showWarnings(warnings)
     }
 
     @SuppressLint("MissingPermission")
-    private fun warnAssets(problems: Collection<String>) {
+    private fun showWarnings(problems: Collection<String>) {
         val text = problems.take(MAX_WARNED_PROBLEMS).joinToString("\n\n")
         val notification = NotificationCompat.Builder(app, PlatformNotifications.CHANNEL_WARNINGS)
             .setSmallIcon(R.drawable.ic_notification_warning)
-            .setContentTitle(app.getString(R.string.xray_geo_test_warning_title))
+            .setContentTitle(app.getString(R.string.test_warning_title))
             .setContentText(text.substringBefore('\n'))
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setContentIntent(SagerNet.configureIntent(app))

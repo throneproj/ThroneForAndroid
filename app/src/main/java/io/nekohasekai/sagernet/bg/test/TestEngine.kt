@@ -10,6 +10,8 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -20,6 +22,9 @@ object TestEngine {
 
     /** How long a stopped session may take to wind down before its coroutines are cancelled. */
     private const val STOP_GRACE_MS = 15_000L
+
+    /** What a cancelled [queueUrlTests] needs at most to let go of the lock. */
+    private const val RELEASE_WAIT_MS = 1_000L
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val session = Mutex()
@@ -94,26 +99,34 @@ object TestEngine {
         }
     }
 
-    /** The running session id, 0 when idle. */
-    fun runningSession(): Int = current?.id ?: 0
+    /** A session or a run of [startExclusive] is in progress. */
+    val isBusy: Boolean get() = session.isLocked
+
+    /** Waits for the running session and those already queued. */
+    suspend fun awaitFree() = session.withLock { }
+
+    /** Whether [queueUrlTests] would start at once. */
+    suspend fun isFree(): Boolean = withTimeoutOrNull(RELEASE_WAIT_MS) { awaitFree() } != null
 
     /**
      * Waits for a running session to finish, then URL-tests [ids] and persists the results (desktop queueUrlTests);
      * cancelling the caller stops the tests. [onResult] gets each stored result on a test thread, a profile possibly
-     * twice (a failure, then its Connect OK verdict), never a no-network one. False when the run was stopped or
-     * failed.
+     * twice (a failure, then its Connect OK verdict), never a no-network one. Returns the [TestSession.failures], null
+     * when the run was stopped or failed.
      */
-    suspend fun queueUrlTests(ids: List<Long>, onResult: ((ProxyEntity) -> Unit)? = null): Boolean =
+    suspend fun queueUrlTests(ids: List<Long>, onResult: ((ProxyEntity) -> Unit)? = null): Map<Long, String>? =
         queue(TestSpec.KIND_URL, ids, onResult)
 
     /**
      * Waits for a running session to finish, then IP-tests [ids] and persists the results (desktop queueIpTests);
-     * cancelling the caller stops the tests. False when the run was stopped or failed.
+     * cancelling the caller stops the tests.
      */
-    suspend fun queueIpTests(ids: List<Long>): Boolean = queue(TestSpec.KIND_IP, ids, null)
+    suspend fun queueIpTests(ids: List<Long>) {
+        queue(TestSpec.KIND_IP, ids, null)
+    }
 
-    private suspend fun queue(kind: Int, ids: List<Long>, onResult: ((ProxyEntity) -> Unit)?): Boolean {
-        if (ids.isEmpty()) return true
+    private suspend fun queue(kind: Int, ids: List<Long>, onResult: ((ProxyEntity) -> Unit)?): Map<Long, String>? {
+        if (ids.isEmpty()) return emptyMap()
         session.lock()
         val test = TestSession(sessionIds.incrementAndGet(), TestSpec(kind, ids.toLongArray()), null, onResult)
         current = test
@@ -126,7 +139,7 @@ object TestEngine {
         } finally {
             finish(test)
         }
-        return test.completed
+        return if (test.completed) test.failures else null
     }
 
     private fun finish(test: TestSession) {

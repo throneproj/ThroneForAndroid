@@ -5,14 +5,13 @@ import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
-import io.nekohasekai.sagernet.outbound.QtStrings
 import io.nekohasekai.sagernet.outbound.types.MASQUE_CLIENT_DEFAULT_MTU
 import io.nekohasekai.sagernet.outbound.types.MASQUE_CLIENT_DEFAULT_PATH
 import io.nekohasekai.sagernet.outbound.types.MASQUE_CLIENT_DEFAULT_PROTOCOL
-import io.nekohasekai.sagernet.outbound.types.Masque
 import io.nekohasekai.sagernet.outbound.types.MasqueClient
 import io.nekohasekai.sagernet.outbound.types.MasqueClientChecks
 import io.nekohasekai.sagernet.ui.ValidationForm
+import io.nekohasekai.sagernet.validation.hostPrefixed
 
 /** MASQUE IP endpoint (sing-box masque-client): sign-in, path and HTTP version up front, the rest under Advanced. */
 class MasqueClientSettingsActivity : BindingSettingsActivity<MasqueClient>() {
@@ -25,7 +24,7 @@ class MasqueClientSettingsActivity : BindingSettingsActivity<MasqueClient>() {
         pbm.text("server")
         pbm.int("serverPort")
         pbm.text("username")
-        pbm.text("password")
+        pbm.text("password", raw = true)
         pbm.text("path")
         pbm.int("version")
         pbm.bool("disable_version_fallback")
@@ -34,24 +33,21 @@ class MasqueClientSettingsActivity : BindingSettingsActivity<MasqueClient>() {
         pbm.bool("capsule_include_context_id")
         pbm.text("protocol")
         pbm.text("address")
-        pbm.int("mtu")
+        pbm.int("mtu", blankZero = true)
         pbm.text("headers")
         TlsBlock.bind(pbm)
         QuicBlock.bind(pbm)
         DialBlock.bindQuicOpener(pbm)
     }
 
-    // The menus list "" for Extended; 0 shows as empty, the core's default.
+    // The menu lists "" for Extended.
     override fun MasqueClient.writeUnboundToCache() {
-        val store = DataStore.profileCacheStore
-        store.putString("http2_connect_mode", if (http2_connect_mode == "plain") "plain" else "")
-        if (store.getString("mtu") == "0") store.putString("mtu", "")
+        DataStore.profileCacheStore.putString("http2_connect_mode", if (http2_connect_mode == "plain") "plain" else "")
     }
 
     override fun MasqueClient.readUnboundFromCache() {
-        protocol = QtStrings.trimmed(protocol)
         // Comma-separated addresses are accepted too, and bare ones are saved with /32 or /128.
-        address = Masque.hostPrefixed(address.flatMap { it.replace(" ", "").split(',') })
+        address = hostPrefixed(address.flatMap { it.replace(" ", "").split(',') })
     }
 
     override fun ValidationForm.bindValidation() {
@@ -69,11 +65,12 @@ class MasqueClientSettingsActivity : BindingSettingsActivity<MasqueClient>() {
         findPreference<EditTextPreference>("address")?.summaryProvider = Preference.SummaryProvider<EditTextPreference> {
             it.text.orEmpty().trim().ifEmpty { it.context.getString(R.string.masque_client_address_auto) }
         }
-        TlsBlock.setup(this, mustTls = true)
+        TlsBlock.setup(this, mustTls = true, without = TlsBlock.REALITY_ROWS + "tls.alpn")
         QuicBlock.setup(this)
 
-        // HTTP/1.1 reads no QUIC or HTTP/2 fields, HTTP/2 only the HTTP/2 ones.
+        // HTTP/1.1 reads no QUIC or HTTP/2 fields, HTTP/2 only the HTTP/2 ones; Auto tries HTTP/3 first.
         onMenu("version") { version ->
+            TlsBlock.setQuic(this, version != "1" && version != "2", fallback = true)
             findPreference<Preference>("http2_connect_mode")?.isEnabled = version != "1"
             findPreference<Preference>("quicCategory")?.isEnabled = version != "1"
             for (key in arrayOf("quic.initial_packet_size", "quic.disable_path_mtu_discovery", "dial.quic_opener")) {

@@ -11,9 +11,6 @@ import java.util.concurrent.Callable
  * Configs::IpScansRepo (IpScansRepo.h/.cpp), with the data side of Scanner::ScanManager and ScanWorker's list helpers.
  * Getters return fresh objects; only resolver scans load, rows of the retired kinds stay unseen. Blocking and safe from
  * any thread of either process.
- *
- * Whether a scan runs is the :bg engine's to know: the helpers that the desktop refuses while a scan runs
- * ([deleteScan], [ensureResultList]) leave that check to the caller.
  */
 object IpScansRepo {
 
@@ -127,14 +124,6 @@ object IpScansRepo {
         guard("deleteIpScan", Unit) { dao.delete(id) }
     }
 
-    /** UpdateIpScansOrder: sort_order 1, 2, ... in the given order. */
-    fun updateIpScansOrder(idsInOrder: List<Long>) {
-        if (idsInOrder.isEmpty()) return
-        guard("updateIpScansOrder", Unit) {
-            SagerDatabase.instance.runInTransaction { idsInOrder.forEachIndexed { i, id -> dao.setSortOrder(id, i + 1) } }
-        }
-    }
-
     /** NormalizeInterrupted: rows still Running become Paused. Only where no scan can run yet: the :bg engine's start. */
     fun normalizeInterrupted() {
         guard("normalizeInterrupted", Unit) { dao.normalizeInterrupted() }
@@ -188,23 +177,10 @@ object IpScansRepo {
     }
 
     /**
-     * ScanManager::EnsureResultList for a scan that is not running (a running one's engine makes the list itself): its
-     * result list, made when missing; -1 when the scan is gone or no list could be made.
+     * ScanManager::DeleteScan for a scan that is not running: the row and its snapshots; its result list becomes a user
+     * list. Blocking: the lists' rows go chunk by chunk after the row.
      */
-    fun ensureResultList(scanId: Long): Long {
-        val scan = getIpScan(scanId) ?: return -1L
-        val previous = scan.resultListId
-        val listId = ensureScanResultList(scan)
-        if (listId >= 0 && listId != previous) guard("ensureResultList", Unit) { dao.setResultList(scanId, listId) }
-        return listId
-    }
-
-    /**
-     * ScanManager::DeleteScan for a scan that is not running (the desktop refuses with "Pause the scan first"): the row,
-     * its snapshots, and its result list too with [deleteResultList], else that becomes a user list. Blocking: the lists'
-     * rows go chunk by chunk after the row.
-     */
-    fun deleteScan(scanId: Long, deleteResultList: Boolean) {
+    private fun deleteScan(scanId: Long) {
         if (scanId < 0) return
         val scan = getIpScan(scanId)
         val snapshotId = scan?.snapshotListId ?: -1L
@@ -216,13 +192,9 @@ object IpScansRepo {
             ) {
                 doomed.add(header.id)
             } else if (header.role == IpList.Role.ScanResult && header.relatedTestId == scanId) {
-                if (deleteResultList) {
-                    doomed.add(header.id)
-                } else {
-                    header.role = IpList.Role.User
-                    header.relatedTestId = -1L
-                    IpListsRepo.saveHeader(header)
-                }
+                header.role = IpList.Role.User
+                header.relatedTestId = -1L
+                IpListsRepo.saveHeader(header)
             }
         }
         for (id in doomed) IpListsRepo.detachIpList(id)
@@ -287,6 +259,6 @@ object IpScansRepo {
             IpListsRepo.detachIpList(id)
             IpListsRepo.deleteIpList(id, onlyIfDetached = true)
         }
-        for (scanId in profilelessScans()) deleteScan(scanId, deleteResultList = false)
+        for (scanId in profilelessScans()) deleteScan(scanId)
     }
 }

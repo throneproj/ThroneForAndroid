@@ -1,7 +1,5 @@
 package moe.matsuri.nb4a.proxy
 
-import androidx.preference.Preference
-import androidx.preference.PreferenceFragmentCompat
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.SettingsMapper
 import io.nekohasekai.sagernet.ktx.Logs
@@ -14,7 +12,6 @@ import java.lang.reflect.ParameterizedType
 object Type {
     const val Text = 0
     const val TextToInt = 1
-    const val Int = 2
     const val Bool = 3
 
     /**
@@ -55,12 +52,16 @@ class PreferenceBinding(
     val type: Int = Type.Text,
     var fieldName: String,
     var bean: Any? = null,
-    var pf: PreferenceFragmentCompat? = null,
     var unspecifiedField: String? = null,
 ) {
 
     var cacheName = fieldName
-    var disable = false
+
+    /** The text of a String member is kept as typed (passwords, keys), not trimmed. */
+    var raw = false
+
+    /** 0 stands for the default and shows as empty text (the desktop's EditorNumText). */
+    var blankZero = false
     var customRows: CustomRows<Any?>? = null
 
     fun readStringFromCache(): String {
@@ -69,10 +70,6 @@ class PreferenceBinding(
 
     fun readBoolFromCache(): Boolean {
         return DataStore.profileCacheStore.getBoolean(cacheName, false)
-    }
-
-    fun readIntFromCache(): Int {
-        return DataStore.profileCacheStore.getInt(cacheName, 0)
     }
 
     fun readStringToIntFromCache(): Int {
@@ -101,7 +98,7 @@ class PreferenceBinding(
     }
 
     private fun textToValue(text: String, field: Field): Any? = when {
-        field.type == String::class.java -> text
+        field.type == String::class.java -> if (raw) text else text.trim()
         field.type == Int::class.javaPrimitiveType || field.type == Integer::class.java -> text.trim().toIntOrNull() ?: 0
         field.type == Long::class.javaPrimitiveType || field.type == java.lang.Long::class.java -> text.trim().toLongOrNull() ?: 0L
         field.type == Boolean::class.javaPrimitiveType || field.type == java.lang.Boolean::class.java -> text.trim() == "true"
@@ -120,23 +117,18 @@ class PreferenceBinding(
 
     private fun valueToText(value: Any?): String = when (value) {
         null -> ""
+        0, 0L -> if (blankZero) "" else "0"
         is String -> value
         is List<*> -> value.joinToString("\n") { it.toString() }
         else -> value.toString()
     }
 
     fun fromCache() {
-        if (disable) return
         val target = resolve(fieldName) ?: return
         val f = target.field
         when (type) {
             Type.Text -> textToValue(readStringFromCache(), f)?.let { f.set(target.owner, it) }
             Type.TextToInt -> textToValue(readStringFromCache(), f)?.let { f.set(target.owner, it) }
-            Type.Int -> {
-                if (f.type == Long::class.javaPrimitiveType) f.set(target.owner, readIntFromCache().toLong())
-                else f.set(target.owner, readIntFromCache())
-            }
-
             Type.Bool -> f.set(target.owner, readBoolFromCache())
             Type.TriState -> {
                 val state = readStringToIntFromCache()
@@ -160,16 +152,10 @@ class PreferenceBinding(
     }
 
     fun writeToCache() {
-        if (disable) return
         val target = resolve(fieldName) ?: return
         val value = target.field.get(target.owner)
         when (type) {
             Type.Text, Type.TextToInt -> DataStore.profileCacheStore.putString(cacheName, valueToText(value))
-            Type.Int -> when (value) {
-                is Int -> DataStore.profileCacheStore.putInt(cacheName, value)
-                is Long -> DataStore.profileCacheStore.putInt(cacheName, value.toInt())
-            }
-
             Type.Bool -> if (value is Boolean) DataStore.profileCacheStore.putBoolean(cacheName, value)
             Type.TriState -> {
                 val enabled = value == true
@@ -186,9 +172,5 @@ class PreferenceBinding(
                 customRows?.write(model.customSettings(SettingsMapper.buildContext()))
             }
         }
-    }
-
-    val preference by lazy {
-        pf!!.findPreference<Preference>(cacheName)!!
     }
 }

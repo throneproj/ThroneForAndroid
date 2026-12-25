@@ -1,72 +1,23 @@
 package io.nekohasekai.sagernet.update
 
 import android.content.Context
-import androidx.work.Constraints
-import androidx.work.Data
-import androidx.work.ExistingPeriodicWorkPolicy
-import androidx.work.NetworkType
-import androidx.work.PeriodicWorkRequest
 import androidx.work.WorkerParameters
 import androidx.work.multiprocess.RemoteCoroutineWorker
-import androidx.work.multiprocess.RemoteListenableWorker
-import androidx.work.multiprocess.RemoteWorkManager
-import androidx.work.multiprocess.RemoteWorkerService
-import com.google.common.util.concurrent.ListenableFuture
 import io.nekohasekai.sagernet.BuildConfig
+import io.nekohasekai.sagernet.bg.PeriodicJobs
 import io.nekohasekai.sagernet.database.DataStore
-import io.nekohasekai.sagernet.ktx.Logs
-import io.nekohasekai.sagernet.ktx.app
-import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.util.concurrent.TimeUnit
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 
 /** The Android-only daily update check (updateCheckAuto): a notification when a newer release exists. */
 object UpdateScheduler {
 
     private const val WORK_NAME = "UpdateCheck"
 
-    /**
-     * (Re)schedules or cancels the daily check; [keepExisting] (app start) leaves a scheduled check alone. [enabled]
-     * overrides updateCheckAuto from a change listener, which runs before the new value is stored.
-     */
-    fun schedule(keepExisting: Boolean = false, enabled: Boolean? = null) {
-        runOnDefaultDispatcher {
-            val workManager = RemoteWorkManager.getInstance(app)
-            try {
-                if (!BuildConfig.IN_APP_UPDATER || !(enabled ?: DataStore.updateCheckAuto)) {
-                    workManager.cancelUniqueWork(WORK_NAME).await()
-                    return@runOnDefaultDispatcher
-                }
-                val request = PeriodicWorkRequest.Builder(CheckTask::class.java, 1, TimeUnit.DAYS)
-                    .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-                    .setInputData(
-                        // Runs in the :bg process like the other workers.
-                        Data.Builder()
-                            .putString(RemoteListenableWorker.ARGUMENT_PACKAGE_NAME, app.packageName)
-                            .putString(RemoteListenableWorker.ARGUMENT_CLASS_NAME, RemoteWorkerService::class.java.name)
-                            .build()
-                    )
-                    .build()
-                val policy = if (keepExisting) ExistingPeriodicWorkPolicy.KEEP else ExistingPeriodicWorkPolicy.UPDATE
-                workManager.enqueueUniquePeriodicWork(WORK_NAME, policy, request).await()
-            } catch (e: Throwable) {
-                Logs.w("UpdateScheduler: scheduling failed", e)
-            }
-        }
-    }
-
-    private suspend fun <T> ListenableFuture<T>.await(): T = suspendCancellableCoroutine { cont ->
-        addListener({
-            try {
-                cont.resume(get())
-            } catch (e: Throwable) {
-                cont.resumeWithException(e)
-            }
-        }, { it.run() })
+    /** [enabled] overrides updateCheckAuto from a change listener, which runs before the new value is stored. */
+    fun schedule(enabled: Boolean? = null) = PeriodicJobs.schedule(WORK_NAME, CheckTask::class.java) {
+        if (BuildConfig.IN_APP_UPDATER && (enabled ?: DataStore.updateCheckAuto)) PeriodicJobs.Plan(TimeUnit.DAYS.toSeconds(1)) else null
     }
 
     class CheckTask(appContext: Context, params: WorkerParameters) : RemoteCoroutineWorker(appContext, params) {

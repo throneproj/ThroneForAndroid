@@ -2,15 +2,16 @@ package io.nekohasekai.sagernet.widget
 
 import android.os.SystemClock
 import io.nekohasekai.sagernet.bg.BaseService
-import io.nekohasekai.sagernet.bg.proto.exitsThroughVpn
 import io.nekohasekai.sagernet.database.DataStore
-import io.nekohasekai.sagernet.database.ProfileManager
+import io.nekohasekai.sagernet.database.StoredProfiles
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.appHttpClient
 import io.nekohasekai.sagernet.ktx.appUserAgent
 import io.nekohasekai.sagernet.ktx.readableMessage
+import io.nekohasekai.sagernet.ktx.requestRoute
 import io.nekohasekai.sagernet.ktx.runOnMainDispatcher
 import io.nekohasekai.sagernet.ktx.tunnelNetwork
+import io.nekohasekai.sagernet.outbound.config.exitsThroughVpn
 import io.nekohasekai.sagernet.outbound.json.JsonInput
 import io.nekohasekai.sagernet.ui.test.TestFormat
 import kotlinx.coroutines.Dispatchers
@@ -111,6 +112,11 @@ object ExitIp {
         if (info == null && job == null) refresh()
     }
 
+    /** A tunnel on the path came up: nothing asked before that got through it. */
+    fun tunnelUp() {
+        if (info == null) refresh()
+    }
+
     fun refresh() {
         if (!DataStore.exitCountryLookup || DataStore.serviceState != BaseService.State.Connected) return clear()
         job?.cancel()
@@ -145,8 +151,8 @@ object ExitIp {
 
     /** Blocking; null when the running connection cannot carry the lookup or no service named a country in time. */
     private fun lookup(active: () -> Boolean): Info? {
-        // "Only route advertised network" rejects this probe.
-        if (exitsThroughVpn(ProfileManager.getProfile(DataStore.currentProfile))) return null
+        // "Only route advertised network" rejects this probe; WARP carries it.
+        if (!DataStore.isWarpExit && StoredProfiles().exitsThroughVpn(DataStore.currentProfile)) return null
         val client = client() ?: return null
         val selected = DataStore.exitLookupProvider
         val chain = PROVIDERS.find { it.id == selected }?.let { listOf(it) } ?: AUTO_CHAIN
@@ -196,6 +202,6 @@ object ExitIp {
      */
     private fun client(): OkHttpClient? {
         if (DataStore.mixedInboundDisabled && tunnelNetwork() == null) return null
-        return appHttpClient(viaProxy = true, timeoutSeconds = TIMEOUT_SECONDS)
+        return appHttpClient(requestRoute(useProxy = true), TIMEOUT_SECONDS)
     }
 }

@@ -4,13 +4,16 @@ import io.nekohasekai.sagernet.aidl.IChainStepCallback;
 import io.nekohasekai.sagernet.aidl.IScanCallback;
 import io.nekohasekai.sagernet.aidl.ISubscriptionCallback;
 import io.nekohasekai.sagernet.aidl.ITestSessionCallback;
+import io.nekohasekai.sagernet.bg.scan.ScanRunState;
 import io.nekohasekai.sagernet.bg.test.TestSpec;
 
 interface ICoreService {
   // Test sessions: returns the session id, -1 while another session runs; stopTests stops the running one.
   int startTest(in TestSpec spec, ITestSessionCallback cb);
   void stopTests();
-  int runningTestSession();
+
+  // Whether a profile is connected (see ktx serviceConnected).
+  boolean serviceConnected();
 
   // Chain editor hop test: URL-tests the unsaved hops (top first) of a chain in group gid, storing nothing; false while
   // a test session runs, else cb gets one onDone. stopChainStepTest stops it and leaves a session alone.
@@ -18,12 +21,14 @@ interface ICoreService {
   void stopChainStepTest();
 
   // Subscriptions (desktop GroupUpdater queue).
-  void refreshGroup(long gid, boolean showDiff);
-  void refreshAll(boolean onlyAllowed);
+  void refreshGroup(long gid, boolean first);
+  void refreshAll();
   long subscribeUrl(String url, String name, boolean autoUpdate);
-  void importUrl(String url, long gid);
+  // Both block until the import is done and return {title, text, actions} as ISubscriptionCallback.onReport has them;
+  // without a title the text is a status line.
+  String[] importUrl(String url, long gid);
   // One import of every file in paths; fileNames[i]: base name of the user's file paths[i] came from, "" for other text.
-  void importFiles(in String[] paths, long gid, in String[] fileNames);
+  String[] importFiles(in String[] paths, long gid, in String[] fileNames);
   String groupAction(long gid, String action);
   String resolveProfiles(in long[] ids);
   void registerSubscriptionCallback(ISubscriptionCallback cb);
@@ -60,15 +65,10 @@ interface ICoreService {
   void setWarpFinderNodeFilter(long id, String nodeFilter);
   // Pauses a saved scan or stops a finder run; the run reports through onState when it has stopped.
   void pauseScan(long id);
-  // persist false (a backup restore): no run writes to the database any more.
-  void stopAllScans(boolean persist);
   void forgetWarpFinder(long id);
-  // State JSON of one run (see ScanEngine.stateJson), "" when unknown; activeScans: a JSON array of every run's state.
-  String scanState(long id);
-  String activeScans();
-  // "" or why not.
-  String deleteScan(long scanId, boolean deleteResultList);
-  long ensureScanResultList(long scanId);
+  // The state of one run, null when unknown, and of every run.
+  ScanRunState scanState(long id);
+  List<ScanRunState> activeScans();
   // A registered callback first gets the state of every run.
   void registerScanCallback(IScanCallback cb);
   void unregisterScanCallback(IScanCallback cb);

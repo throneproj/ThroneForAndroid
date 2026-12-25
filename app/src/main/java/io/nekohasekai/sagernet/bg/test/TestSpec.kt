@@ -4,10 +4,8 @@ import android.os.Parcelable
 import kotlinx.parcelize.Parcelize
 
 /**
- * One test session request. Empty/zero/negative option fields are filled from the settings in :bg
- * (`test_url`, `url_test_timeout_ms`, `test_concurrent`, `speed_test_mode`, `speed_test_timeout_ms`, `simple_dl_url`).
- * With [testCurrent] the running instance is measured and [profileIds] is ignored. The `compound` fields are the
- * steps of a [KIND_COMPOUND] session (TestRunner::CompoundPlan).
+ * One test session request. With [testCurrent] the running instance is measured (speed or service check) and
+ * [profileIds] is ignored. The `compound` fields are the steps of a [KIND_COMPOUND] session (TestRunner::CompoundPlan).
  */
 @Parcelize
 data class TestSpec(
@@ -15,12 +13,6 @@ data class TestSpec(
     val profileIds: LongArray = LongArray(0),
     val testCurrent: Boolean = false,
     val scopeLabel: String = "",
-    val url: String = "",
-    val timeoutMs: Int = 0,
-    val concurrency: Int = 0,
-    val speedMode: Int = -1,
-    val speedTimeoutMs: Int = 0,
-    val simpleDlUrl: String = "",
     val compoundUrl: Boolean = false,
     val compoundRemoveUnavailable: Boolean = false,
     val compoundServices: Boolean = false,
@@ -30,9 +22,7 @@ data class TestSpec(
 
     override fun equals(other: Any?): Boolean = this === other ||
         other is TestSpec && kind == other.kind && profileIds.contentEquals(other.profileIds) &&
-        testCurrent == other.testCurrent && scopeLabel == other.scopeLabel && url == other.url &&
-        timeoutMs == other.timeoutMs && concurrency == other.concurrency && speedMode == other.speedMode &&
-        speedTimeoutMs == other.speedTimeoutMs && simpleDlUrl == other.simpleDlUrl &&
+        testCurrent == other.testCurrent && scopeLabel == other.scopeLabel &&
         compoundUrl == other.compoundUrl && compoundRemoveUnavailable == other.compoundRemoveUnavailable &&
         compoundServices == other.compoundServices && compoundSpeed == other.compoundSpeed &&
         compoundServiceIds == other.compoundServiceIds

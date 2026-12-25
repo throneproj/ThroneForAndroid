@@ -2,9 +2,9 @@ package io.nekohasekai.sagernet.database.preference
 
 import androidx.preference.PreferenceDataStore
 import io.nekohasekai.sagernet.database.SagerDatabase
-import io.nekohasekai.sagernet.ktx.PreferenceProxy
 import io.nekohasekai.sagernet.outbound.json.JsonArray
 import io.nekohasekai.sagernet.outbound.json.JsonInput
+import java.util.concurrent.CopyOnWriteArraySet
 
 /**
  * The configuration store: a [PreferenceDataStore] over the `settings` table of [SagerDatabase] in the desktop's
@@ -30,17 +30,6 @@ class SettingsStore(
     fun contains(key: String): Boolean = dao[key] != null
 
     fun getRaw(key: String): String? = dao[key]
-
-    /** Every stored row, sorted by key. */
-    fun all(): Map<String, String> = dao.all().associateTo(LinkedHashMap()) { it.key to it.value }
-
-    /** Upserts [values] in one transaction; listeners are not notified (bulk restores restart the app). */
-    fun putAll(values: Map<String, String>) {
-        if (values.isEmpty()) return
-        database.runInTransaction {
-            dao.putAll(values.map { (key, value) -> SettingEntry(key, value) })
-        }
-    }
 
     fun reset() = dao.reset()
 
@@ -105,36 +94,21 @@ class SettingsStore(
     fun putInt(key: String, value: Int?) = if (value == null) remove(key) else putInt(key, value)
     fun putLong(key: String, value: Long?) = if (value == null) remove(key) else putLong(key, value)
 
-    /** The JSON-array delegate next to the PreferenceDataStore ones of ktx/Preferences.kt. */
-    fun stringList(
-        name: String,
-        defaultValue: () -> List<String> = { emptyList() },
-    ) = PreferenceProxy(name, defaultValue, ::getStringList, ::putStringList)
-
     // ------------------------------------------------------------------------------------------------ listeners
 
-    private val listeners = HashSet<OnPreferenceDataStoreChangeListener>()
+    private val listeners = CopyOnWriteArraySet<OnPreferenceDataStoreChangeListener>()
 
-    private fun fireChangeListener(key: String) {
-        val listeners = synchronized(listeners) {
-            listeners.toList()
-        }
-        listeners.forEach { it.onPreferenceDataStoreChanged(this, key) }
-    }
+    private fun fireChangeListener(key: String) = listeners.forEach { it.onPreferenceDataStoreChanged(this, key) }
 
     /** The other process wrote [key]. */
     fun changedElsewhere(key: String) = fireChangeListener(key)
 
     fun registerChangeListener(listener: OnPreferenceDataStoreChangeListener) {
-        synchronized(listeners) {
-            listeners.add(listener)
-        }
+        listeners.add(listener)
     }
 
     fun unregisterChangeListener(listener: OnPreferenceDataStoreChangeListener) {
-        synchronized(listeners) {
-            listeners.remove(listener)
-        }
+        listeners.remove(listener)
     }
 
     companion object {

@@ -22,6 +22,9 @@ internal object TestTags {
      */
     const val CURRENT = "\u0000current"
 
+    /** Held by every test whose box opens a cache file, which only one box can at a time. */
+    const val CACHE_FILE = "\u0000cache"
+
     private val held = MutableStateFlow<Set<String>>(emptySet())
 
     suspend fun <T> holding(tags: Collection<String>, block: suspend () -> T): T {

@@ -11,15 +11,17 @@ import android.view.ViewGroup
 import android.widget.CompoundButton
 import android.widget.TextView
 import android.widget.Toast
-import androidx.activity.addCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.appcompat.widget.TooltipCompat
 import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.viewModelScope
 import androidx.recyclerview.widget.ConcatAdapter
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.RecyclerView
@@ -31,6 +33,7 @@ import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.DnsServerHistory
 import io.nekohasekai.sagernet.database.RouteDnsSettings
 import io.nekohasekai.sagernet.database.RouteManager
+import io.nekohasekai.sagernet.database.StoredProfiles
 import io.nekohasekai.sagernet.databinding.LayoutRouteAddRuleBinding
 import io.nekohasekai.sagernet.databinding.LayoutRouteDnsBinding
 import io.nekohasekai.sagernet.databinding.LayoutRouteProfileHeaderBinding
@@ -41,18 +44,20 @@ import io.nekohasekai.sagernet.group.RemoteRouteUpdater
 import io.nekohasekai.sagernet.ktx.FixedLinearLayoutManager
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.confirmAction
+import io.nekohasekai.sagernet.ktx.needReload
 import io.nekohasekai.sagernet.outbound.config.DnsServers
 import io.nekohasekai.sagernet.route.OutboundIds
 import io.nekohasekai.sagernet.route.RouteDns
 import io.nekohasekai.sagernet.route.RouteProfile
 import io.nekohasekai.sagernet.route.RouteRule
+import io.nekohasekai.sagernet.route.RouteShare
 import io.nekohasekai.sagernet.route.RuleEnv
 import io.nekohasekai.sagernet.route.RuleIssue
 import io.nekohasekai.sagernet.route.RuleSetCatalog
 import io.nekohasekai.sagernet.route.RuleType
 import io.nekohasekai.sagernet.ui.DnsServerListDialog
+import io.nekohasekai.sagernet.ui.EditorActivity
 import io.nekohasekai.sagernet.ui.FormIssue
-import io.nekohasekai.sagernet.ui.ThemedActivity
 import io.nekohasekai.sagernet.ui.ValidationForm
 import io.nekohasekai.sagernet.utils.PackageCache
 import io.nekohasekai.sagernet.validation.Empty
@@ -61,6 +66,8 @@ import io.nekohasekai.sagernet.validation.Validation
 import io.nekohasekai.sagernet.widget.UndoSnackbarManager
 import io.nekohasekai.sagernet.widget.applyListInsets
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.IdentityHashMap
@@ -69,9 +76,9 @@ import io.nekohasekai.sagernet.ktx.scrollToPositionAnimated
 /**
  * A route profile: name, default outbound, the remote source of a remote profile, its DNS, and the ordered rule list
  * (drag to reorder, swipe to delete, tap to edit in [RouteRuleActivity], tick to enable). Edits stay in memory until
- * Apply; the result carries the saved id as [EXTRA_SAVED_ID].
+ * Apply.
  */
-class RouteProfileActivity : ThemedActivity(R.layout.layout_route_profile) {
+class RouteProfileActivity : EditorActivity(R.layout.layout_route_profile) {
 
     companion object {
         const val EXTRA_PROFILE_ID = "id"
@@ -79,7 +86,6 @@ class RouteProfileActivity : ThemedActivity(R.layout.layout_route_profile) {
 
         /** A new, unsaved profile to start from (RouteJson), e.g. an imported rule list that still needs a name. */
         const val EXTRA_PROFILE_JSON = "profile"
-        const val EXTRA_SAVED_ID = "savedId"
 
         private const val DISABLED_ALPHA = 0.5f
     }
@@ -94,6 +100,9 @@ class RouteProfileActivity : ThemedActivity(R.layout.layout_route_profile) {
 
     class EditorModel : ViewModel() {
         var profile: RouteProfile? = null
+
+        /** [profile] as it was stored when the editor read it; null for a new one. */
+        var original: RouteProfile? = null
         var servers: Map<Long, String> = emptyMap()
         var appLabels: Map<String, String> = emptyMap()
         var warnings: List<String> = emptyList()
@@ -121,10 +130,24 @@ class RouteProfileActivity : ThemedActivity(R.layout.layout_route_profile) {
         var directRecent: List<String> = emptyList()
         var remoteDnsError = ""
         var directDnsError = ""
+
+        /** What [fetch] brought, until the screen takes it. */
+        val fetched = MutableStateFlow<RouteShare.Imported?>(null)
+
+        fun fetch(url: String) {
+            fetching = true
+            viewModelScope.launch(Dispatchers.IO) {
+                val result = RemoteRouteUpdater.fetch(url)
+                // The fetch may have downloaded a newer rule-set list.
+                catalog = RouteManager.catalog()
+                fetched.value = result
+            }
+        }
     }
 
     private class Loaded(
         val profile: RouteProfile,
+        val original: RouteProfile?,
         val servers: Map<Long, String>,
         val appLabels: Map<String, String>,
         val dnsGlobal: RouteDns,
@@ -154,21 +177,21 @@ class RouteProfileActivity : ThemedActivity(R.layout.layout_route_profile) {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setSupportActionBar(findViewById(R.id.toolbar))
-        supportActionBar?.apply {
-            setTitle(R.string.route_profile_title)
-            setDisplayHomeAsUpEnabled(true)
-            setHomeAsUpIndicator(R.drawable.ic_navigation_close)
-        }
+        setUpToolbar(getString(R.string.route_profile_title))
         list = findViewById(R.id.rule_list)
         list.layoutManager = FixedLinearLayoutManager(list)
         list.adapter = ConcatAdapter(headerAdapter, dnsAdapter, rawAdapter, titleAdapter, rulesAdapter, footerAdapter)
         list.applyListInsets(ime = true)
         undoManager = UndoSnackbarManager(this, rulesAdapter)
         touchHelper = ItemTouchHelper(TouchCallback()).also { it.attachToRecyclerView(list) }
-        onBackPressedDispatcher.addCallback(this) { close() }
         if (model.profile == null) load()
+        lifecycleScope.launch {
+            // Not before RESUMED: the rule editor's result names its rule by index, so it goes into the list first.
+            repeatOnLifecycle(Lifecycle.State.RESUMED) { model.fetched.filterNotNull().collect { applyFetched(it) } }
+        }
     }
+
+    override val unsaved get() = model.dirty
 
     override fun snackbarInternal(text: CharSequence): Snackbar =
         Snackbar.make(findViewById(R.id.coordinator), text, Snackbar.LENGTH_LONG)
@@ -191,9 +214,11 @@ class RouteProfileActivity : ThemedActivity(R.layout.layout_route_profile) {
                     json != null -> RouteJson.profileFromJson(json).apply { this.id = 0L }
                     else -> RouteProfile().apply { is_remote = remote }
                 } ?: return@withContext null
+                val original = if (id > 0L) p.copy() else null
                 nameRules(p)
                 Loaded(
                     p,
+                    original,
                     RouteServers.names(p.rules.map { it.outbound_id }),
                     appLabels(labelledPackages(p.rules)),
                     RouteDnsSettings.global(),
@@ -209,6 +234,7 @@ class RouteProfileActivity : ThemedActivity(R.layout.layout_route_profile) {
             if (model.profile != null) return@launch
             val p = loaded.profile
             model.profile = p
+            model.original = loaded.original
             model.servers = loaded.servers
             model.appLabels = loaded.appLabels
             model.dnsGlobal = loaded.dnsGlobal
@@ -252,7 +278,7 @@ class RouteProfileActivity : ThemedActivity(R.layout.layout_route_profile) {
     }
 
     private fun ruleIssues(rule: RouteRule): List<RuleIssue> = issueCache.getOrPut(rule) {
-        val env = ruleEnv ?: RuleEnv(model.catalog, RuleEnv.storedProfiles()).also { ruleEnv = it }
+        val env = ruleEnv ?: RuleEnv(model.catalog, StoredProfiles()).also { ruleEnv = it }
         try {
             rule.editorIssues(env)
         } catch (e: Exception) {
@@ -289,21 +315,12 @@ class RouteProfileActivity : ThemedActivity(R.layout.layout_route_profile) {
 
     /** routeItemNameRules(dedupe = true): unnamed custom rules become "Rule N", and a repeated name gets " (2)", " (3)". */
     private fun nameRules(p: RouteProfile) {
-        val custom = RuleType.CUSTOM.id
-        val taken = p.rules.filter { it.type != custom }.mapTo(HashSet()) { it.name }
-        var next = 1
-        for (rule in p.rules) {
-            if (rule.type != custom) continue
-            if (rule.name.isBlank()) {
-                while (getString(R.string.route_rule_default_name, next) in taken) next++
-                rule.name = getString(R.string.route_rule_default_name, next)
-            } else {
-                val base = rule.name
-                var n = 2
-                while (rule.name in taken) rule.name = "$base (${n++})"
-            }
-            taken.add(rule.name)
-        }
+        for (rule in p.rules) if (rule.type == RuleType.CUSTOM.id && rule.name.isBlank()) rule.name = nextRuleName(p.rules)
+        // The remote rules first, to keep the names an update gives them: it finds the ones switched off by name.
+        val (remote, local) = p.rules.partition { it.remote }
+        val taken = HashSet<String>()
+        RouteProfile.uniqueNames(remote, taken)
+        RouteProfile.uniqueNames(local, taken)
     }
 
     private fun appLabels(packages: Collection<String>): Map<String, String> {
@@ -384,11 +401,6 @@ class RouteProfileActivity : ThemedActivity(R.layout.layout_route_profile) {
         return true
     }
 
-    override fun onSupportNavigateUp(): Boolean {
-        close()
-        return true
-    }
-
     /** Unsaved edits travel along as a draft, so the test walks the rules on screen. */
     private fun openTester() {
         val p = model.profile ?: return
@@ -403,19 +415,6 @@ class RouteProfileActivity : ThemedActivity(R.layout.layout_route_profile) {
         startActivity(intent)
     }
 
-    private fun close() {
-        if (!model.dirty) {
-            finish()
-            return
-        }
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.unsaved_changes_prompt)
-            .setPositiveButton(R.string.save) { _, _ -> save() }
-            .setNegativeButton(R.string.discard) { _, _ -> finish() }
-            .setNeutralButton(android.R.string.cancel, null)
-            .show()
-    }
-
     private fun message(title: Int, text: String) {
         MaterialAlertDialogBuilder(this)
             .setTitle(title)
@@ -428,7 +427,7 @@ class RouteProfileActivity : ThemedActivity(R.layout.layout_route_profile) {
      * RouteItem::accept: the form's gate (name, remote URL, the custom DNS servers, every rule's errors; warnings
      * never block), then the empty-rule filter, and RouteDnsEditor::applyTo.
      */
-    private fun save() {
+    override fun save() {
         val p = model.profile ?: return
         if (p.is_raw) return
         if (model.saving) return
@@ -457,15 +456,16 @@ class RouteProfileActivity : ThemedActivity(R.layout.layout_route_profile) {
         val opened = model.dnsOpened
         val storedDns = applyDns(toSave)
         model.saving = true
-        lifecycleScope.launch {
+        // Not in the scope of this screen, which a rotation cancels.
+        model.viewModelScope.launch {
             try {
-                val id = withContext(Dispatchers.IO) {
-                    val saved = RouteManager.save(toSave)
+                val needsReload = withContext(Dispatchers.IO) {
+                    val changed = RemoteRouteUpdater.saveEdited(toSave, model.original)
                     if (storedDns != null && opened != null) {
                         if (storedDns.remoteDns != opened.remoteDns) DnsServerHistory.rememberRemote(storedDns.remoteDns)
                         if (storedDns.directDns != opened.directDns) DnsServerHistory.rememberDirect(storedDns.directDns)
                     }
-                    saved
+                    changed && toSave.id == RouteManager.activeRouteId()
                 }
                 if (removed > 0) {
                     Toast.makeText(
@@ -474,8 +474,8 @@ class RouteProfileActivity : ThemedActivity(R.layout.layout_route_profile) {
                         Toast.LENGTH_SHORT
                     ).show()
                 }
-                setResult(RESULT_OK, Intent().putExtra(EXTRA_SAVED_ID, id))
                 finish()
+                if (needsReload) needReload()
             } finally {
                 model.saving = false
             }
@@ -520,7 +520,7 @@ class RouteProfileActivity : ThemedActivity(R.layout.layout_route_profile) {
                     list.post { list.scrollToPositionAnimated(list.adapter!!.itemCount - 1) }
                 }
                 markDirty()
-                resolveNames(rule)
+                resolveNames(listOf(rule))
             }
 
             RouteRuleActivity.RESULT_DELETE -> if (index in p.rules.indices) {
@@ -533,15 +533,13 @@ class RouteProfileActivity : ThemedActivity(R.layout.layout_route_profile) {
         }
     }
 
-    /** Loads the server and app names a changed rule shows but the editor does not know yet. */
-    private fun resolveNames(rule: RouteRule) {
-        val server = rule.outbound_id.takeIf { it > 0 && it !in model.servers }
-        val packages = labelledPackages(listOf(rule)).filter { it !in model.appLabels }
-        if (server == null && packages.isEmpty()) return
+    /** Loads the server and app names changed [rules] show but the editor does not know yet. */
+    private fun resolveNames(rules: List<RouteRule>) {
+        val unknown = rules.map { it.outbound_id }.filter { it > 0 && it !in model.servers }
+        val packages = labelledPackages(rules).filter { it !in model.appLabels }
+        if (unknown.isEmpty() && packages.isEmpty()) return
         lifecycleScope.launch {
-            val (servers, labels) = withContext(Dispatchers.IO) {
-                RouteServers.names(listOfNotNull(server)) to appLabels(packages)
-            }
+            val (servers, labels) = withContext(Dispatchers.IO) { RouteServers.names(unknown) to appLabels(packages) }
             model.servers = model.servers + servers
             model.appLabels = model.appLabels + labels
             rulesAdapter.notifyItemRangeChanged(0, rulesAdapter.itemCount)
@@ -568,47 +566,34 @@ class RouteProfileActivity : ThemedActivity(R.layout.layout_route_profile) {
         ) { doFetch() }
     }
 
-    /** The editor's "Fetch" (RouteItem.cpp): the fetched rules replace the remote ones; local rules and the typed name stay. */
     private fun doFetch() {
-        val p = model.profile ?: return
-        undoManager.flush()
-        model.fetching = true
+        model.fetch(model.profile?.remote_url ?: return)
         headerAdapter.holder?.bindRemoteState()
-        lifecycleScope.launch {
-            try {
-                val copy = p.copy()
-                val warnings = ArrayList<String>()
-                val error = withContext(Dispatchers.IO) { RemoteRouteUpdater.fetchInto(copy, warnings) }
-                if (error != null) {
-                    model.fetching = false
-                    headerAdapter.holder?.bindRemoteState()
-                    message(R.string.route_profile_fetch_failed, error)
-                    return@launch
-                }
-                p.rules = copy.rules
-                p.default_outbound_id = copy.default_outbound_id
-                p.remote_last_update = copy.remote_last_update
-                if (p.name.isBlank()) p.name = copy.name
-                nameRules(p)
-                val (servers, labels) = withContext(Dispatchers.IO) {
-                    RouteServers.names(p.rules.map { it.outbound_id }) to appLabels(labelledPackages(p.rules))
-                }
-                model.servers = servers
-                model.appLabels = labels
-                model.warnings = warnings
-                model.fetching = false
-                markDirty()
-                refreshAll()
-                val loaded = getString(R.string.route_profile_fetched, p.rules.count { it.remote })
-                if (warnings.isEmpty()) {
-                    message(R.string.route_profile_fetched_title, loaded)
-                } else {
-                    message(R.string.route_profile_fetched_warnings_title, loaded + "\n\n" + warnings.joinToString("\n"))
-                }
-            } finally {
-                model.fetching = false
-            }
+    }
+
+    /** The editor's "Fetch" (RouteItem.cpp): the fetched rules replace the remote ones; local rules and the typed name stay. */
+    private fun applyFetched(fetched: RouteShare.Imported) {
+        val p = model.profile ?: return
+        model.fetched.value = null
+        model.fetching = false
+        val remote = fetched.profile
+        if (remote == null) {
+            headerAdapter.holder?.bindRemoteState()
+            message(R.string.route_profile_fetch_failed, fetched.fatal)
+            return
         }
+        undoManager.flush()
+        RemoteRouteUpdater.adopt(p, remote)
+        nameRules(p)
+        model.warnings = fetched.warnings
+        ruleEnv = null
+        issueCache.clear()
+        markDirty()
+        refreshAll()
+        resolveNames(p.rules)
+        val loaded = getString(R.string.route_profile_fetched, p.rules.count { it.remote })
+        if (fetched.warnings.isEmpty()) message(R.string.route_profile_fetched_title, loaded)
+        else message(R.string.route_profile_fetched_warnings_title, loaded + "\n\n" + fetched.warnings.joinToString("\n"))
     }
 
     private fun TextInputLayout.showError(message: String) {

@@ -16,7 +16,7 @@ class AnyTLSSettingsActivity : BindingSettingsActivity<AnyTls>() {
         pbm.text("name")
         pbm.text("server")
         pbm.int("serverPort")
-        pbm.text("password")
+        pbm.text("password", raw = true)
         pbm.text("idle_session_check_interval")
         pbm.text("idle_session_timeout")
         pbm.int("min_idle_session")
@@ -29,10 +29,6 @@ class AnyTLSSettingsActivity : BindingSettingsActivity<AnyTls>() {
         numberInput("min_idle_session")
         passwordSummary("password")
         TlsBlock.setup(this, mustTls = true)
-    }
-
-    override fun AnyTls.readUnboundFromCache() {
-        client_metadata = client_metadata.trim()
     }
 
     // edit_anytls.cpp: text the binding would read as 0

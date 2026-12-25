@@ -3,6 +3,7 @@ package io.nekohasekai.sagernet.ui.profile
 import androidx.preference.PreferenceCategory
 import androidx.preference.PreferenceFragmentCompat
 import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.outbound.Outbound
 import io.nekohasekai.sagernet.outbound.types.Trojan
 import io.nekohasekai.sagernet.outbound.types.Vless
@@ -28,7 +29,7 @@ abstract class StandardV2RaySettingsActivity<T : Outbound> : BindingSettingsActi
         pbm.text("server")
         pbm.int("serverPort")
         pbm.text("uuid")
-        pbm.text("password")
+        pbm.text("password", raw = true)
         pbm.int("alter_id")
         pbm.text("security")
         pbm.text("flow")
@@ -51,8 +52,8 @@ abstract class StandardV2RaySettingsActivity<T : Outbound> : BindingSettingsActi
         setVisible(isVmess, "alter_id", "security", "global_padding", "authenticated_length")
         setVisible(isVless, "flow")
 
-        TransportBlock.setup(this)
         TlsBlock.setup(this, mustTls = false)
+        TransportBlock.setup(this)
         MuxBlock.setup(this)
         // UI only, as on the desktop (dialog_edit_profile.cpp:397-406): the build still emits the mux state
         if (isVless) onMenu("flow") { findPreference<PreferenceCategory>("muxCategory")?.isEnabled = it != "xtls-rprx-vision" }
@@ -77,6 +78,10 @@ class VlessSettingsActivity : StandardV2RaySettingsActivity<Vless>() {
     override val isVmess = false
     override val isVless = true
     override val isTrojan = false
+
+    /** With Vision the mux rows are grey, but the config still holds them: their error belongs to no row then, and is listed. */
+    override fun issueKey(field: String): String? =
+        if (field == "multiplex.protocol" && DataStore.profileCacheStore.getString("flow") == "xtls-rprx-vision") "" else null
 }
 
 class TrojanSettingsActivity : StandardV2RaySettingsActivity<Trojan>() {

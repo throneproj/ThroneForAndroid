@@ -3,12 +3,11 @@ package io.nekohasekai.sagernet.ui.warp
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.bg.CoreServiceClient
 import io.nekohasekai.sagernet.database.DataStore
-import io.nekohasekai.sagernet.ktx.LOCALHOST
 import io.nekohasekai.sagernet.ktx.Logs
+import io.nekohasekai.sagernet.ktx.RequestRoute
 import io.nekohasekai.sagernet.ktx.app
-import io.nekohasekai.sagernet.ktx.appRequestsNeedProxy
-import io.nekohasekai.sagernet.ktx.appRequestsViaProxy
-import io.nekohasekai.sagernet.ktx.noProfileRequestError
+import io.nekohasekai.sagernet.ktx.inboundHost
+import io.nekohasekai.sagernet.ktx.requestRoute
 import io.nekohasekai.sagernet.outbound.common.TLS_FRAGMENT_SEGMENT
 import io.nekohasekai.sagernet.outbound.json.JsonInput
 import io.nekohasekai.sagernet.outbound.link.LinkCodec
@@ -92,19 +91,10 @@ object WarpClient {
         return hosts
     }
 
-    /**
-     * warpProxy (warp.cpp:10-25) with the Android app-request rule of ktx/Nets.kt httpGet: when app requests use the
-     * proxy they go through the mixed inbound, which speaks HTTP; without that inbound a VPN tunnels the request.
-     * While no profile runs only net_use_proxy fails, the proxy service mode goes direct. "" is a direct request.
-     */
-    fun proxy(): String {
-        if (!appRequestsViaProxy()) return ""
-        if (!DataStore.serviceState.connected) {
-            if (appRequestsNeedProxy()) error(noProfileRequestError(R.string.warp_proxy_not_started))
-            return ""
-        }
-        if (DataStore.mixedInboundDisabled) return ""
-        var host = DataStore.inboundAddress.let { if (it == "::") LOCALHOST else it }
+    /** MixedInboundProxyUrl (HTTPRequestHelper.cpp) for the core's own request; "" goes direct, or through the VPN. */
+    private fun proxy(): String {
+        if (requestRoute() != RequestRoute.INBOUND) return ""
+        var host = inboundHost()
         if (host.contains(':')) host = "[$host]"
         val credentials = if (DataStore.inboundAuth) {
             val user = LinkCodec.percentEncodeAll(DataStore.inboundUser)
