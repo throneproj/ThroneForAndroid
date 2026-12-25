@@ -501,7 +501,7 @@ object ProfileImport {
                     XrayKey("allowInsecure", XrayValue.Flag, true, false),
                     XrayKey("minVersion", v, false, false), XrayKey("maxVersion", v, false, false),
                     XrayKey("curvePreferences", XrayValue.TextOrList, false, false),
-                    XrayKey("certificates", XrayValue.Certificates, false, false),
+                    XrayKey("certificates", XrayValue.Certificates, false, false), XrayKey("disableSystemRoot", XrayValue.Flag, false, true),
                 ), found,
             )
         } else if (security == "reality") {

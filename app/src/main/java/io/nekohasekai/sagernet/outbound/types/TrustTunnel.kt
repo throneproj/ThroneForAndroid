@@ -110,6 +110,7 @@ class TrustTunnel : Outbound("trusttunnel") {
 
     override fun hasTls(): Boolean = true
     override fun mustTls(): Boolean = true
+    override fun dropsReality(): Boolean = quic
     override fun getTls(): Tls = tls
 
     /**

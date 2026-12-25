@@ -62,6 +62,7 @@ class Trojan : Outbound("trojan") {
             if (!q.has("host") && transport.host.isEmpty()) transport.host = tls.server_name
             transport.takeWsEarlyData()
         }
+        tls.nameFromLinkHost(server, transport.linkHost(q), true).let { if (it.isNotEmpty()) tls.server_name = it }
         multiplex.parseFromLink(url)
         // Xray reads vcn only under TLS.
         reportXrayOnlyLinkKeys(q, XrayOnlyLinkLayer.Tcp, if (tls.enabled && !tls.reality.enabled) emptyList() else listOf("vcn"))
@@ -104,6 +105,8 @@ class Trojan : Outbound("trojan") {
         if (password.isNotEmpty()) url.setUserName(password)
         // a link without security comes back with TLS on
         if (tls.enabled) url.addQueryItems(tls.exportToLink()) else url.addQueryItem("security", "none")
+        // Without a name parseFromLink would take the host, while this profile uses the server address.
+        if (tls.nameFromLinkHost(server, transport.sentHost(), true).isNotEmpty()) url.addQueryItem("sni", server)
         if (transport.type.isNotEmpty()) url.addQueryItems(transport.exportToLink(tls.enabled))
         url.addQueryItems(multiplex.exportToLink())
         url.addQueryItems(baseLinkQuery())

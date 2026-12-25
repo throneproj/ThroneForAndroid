@@ -1188,7 +1188,7 @@ class XrayTls {
     /** xrayTLS::ParseFromJson: also the DB loader, so only an import normalises or drops values. */
     fun parseFromJson(obj: JsonObject): Boolean {
         if (obj.isEmpty()) return false
-        if (obj.contains("serverName")) serverName = obj.string("serverName")
+        if (obj.contains("serverName")) serverName = QtStrings.trimmed(obj.string("serverName"))
         if (obj.contains("pinnedPeerCertSha256")) pinnedPeerCertSha256 = obj.string("pinnedPeerCertSha256")
         if (obj.contains("verifyPeerCertByName")) verifyPeerCertByName = obj.string("verifyPeerCertByName")
         val importing = ParseDiag.active()
@@ -1309,7 +1309,7 @@ class XrayReality {
     /** xrayReality::ParseFromJson: also the DB loader, so only an import drops or reports values. */
     fun parseFromJson(obj: JsonObject): Boolean {
         if (obj.isEmpty()) return false
-        if (obj.contains("serverName")) serverName = obj.string("serverName")
+        if (obj.contains("serverName")) serverName = QtStrings.trimmed(obj.string("serverName"))
         if (obj.contains("fingerprint")) {
             val value = obj.string("fingerprint")
             fingerprint = if (ParseDiag.active()) xrayKnownFingerprint(value, true, "realitySettings.fingerprint") else value
@@ -2137,6 +2137,20 @@ class XrayStreamSetting {
             }
         }
         return true
+    }
+
+    /** xrayStreamSetting::NameFromLinkHost: [linkTlsName] for a VLESS link; empty unless TLS is on without REALITY and has no name. */
+    fun nameFromLinkHost(server: String): String {
+        if (security != "tls" || tls.serverName.isNotEmpty()) return ""
+        val host = when (network) {
+            "httpupgrade" -> httpupgrade.host
+            "xhttp" -> xhttp.host
+            "grpc" -> grpc.authority
+            // An edited profile keeps a Host typed among the headers there until it is loaded again.
+            "ws" -> moveHostHeader(ArrayList(ws.headers), ws.host)
+            else -> ""
+        }
+        return linkTlsName(server, host, true)
     }
 
     /** xrayStreamSetting::ParseFromJson; false lets the importer keep the outbound as a lossless custom Xray outbound. */

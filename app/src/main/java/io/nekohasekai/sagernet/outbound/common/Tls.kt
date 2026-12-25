@@ -538,7 +538,7 @@ class Ech {
         enabled = readQueryFlag(q, "ech_enabled", enabled)
         if (q.has("ech_config")) config = normalizeConfig(tlsLinkPem(q.valueFully("ech_config")))
         if (q.has("ech_config_path")) config_path = q.valueFully("ech_config_path")
-        if (q.has("ech_server_name")) serverName = q.valueFully("ech_server_name")
+        if (q.has("ech_server_name")) serverName = QtStrings.trimmed(q.valueFully("ech_server_name"))
         return true
     }
 
@@ -548,7 +548,7 @@ class Ech {
         if (obj.contains("enabled")) enabled = obj.bool("enabled")
         if (obj.contains("config")) config = normalizeConfig(jsonLines(obj["config"], "tls.ech.config"))
         if (obj.contains("config_path")) config_path = obj.string("config_path")
-        if (obj.contains("query_server_name")) serverName = obj.string("query_server_name")
+        if (obj.contains("query_server_name")) serverName = QtStrings.trimmed(obj.string("query_server_name"))
         if (obj.contains("resolver")) resolver = obj.string("resolver")
         return true
     }
@@ -884,12 +884,16 @@ class Tls {
         return true
     }
 
+    /** TLS::NameFromLinkHost (TLS.cpp): [linkTlsName] for these settings; empty unless TLS is on without REALITY and has no name. */
+    fun nameFromLinkHost(server: String, host: String, ipServerOnly: Boolean): String =
+        if (!enabled || reality.enabled || server_name.isNotEmpty()) "" else linkTlsName(server, host, ipServerOnly)
+
     /** TLS::ParseFromJson (TLS.cpp); also the DB loader, so only an import ([ParseDiag.active]) drops values. */
     fun parseFromJson(obj: JsonObject): Boolean {
         if (obj.isEmpty()) return false
         if (obj.contains("enabled")) enabled = obj.bool("enabled")
         if (obj.contains("disable_sni")) disable_sni = obj.bool("disable_sni")
-        if (obj.contains("server_name")) server_name = obj.string("server_name")
+        if (obj.contains("server_name")) server_name = QtStrings.trimmed(obj.string("server_name"))
         if (obj.contains("insecure")) insecure = obj.bool("insecure")
         val importing = ParseDiag.active()
         if (obj.contains("alpn")) {

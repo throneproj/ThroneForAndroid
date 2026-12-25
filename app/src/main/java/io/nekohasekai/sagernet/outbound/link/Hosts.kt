@@ -11,10 +11,11 @@ import java.util.Locale
  */
 object Hosts {
 
-    /** toAceHost (utils.cpp): per element of a comma list; ASCII hosts untouched; unconvertible names untouched. */
+    /** toAceHost (utils.cpp): trimmed, per element of a comma list; ASCII and unconvertible names stay as they are. */
     @JvmStatic
-    fun toAceHost(host: String): String {
-        if (host.contains(',')) return host.split(',').joinToString(",") { toAceHost(QtStrings.trimmed(it)) }
+    fun toAceHost(text: String): String {
+        val host = QtStrings.trimmed(text)
+        if (host.contains(',')) return host.split(',').joinToString(",") { toAceHost(it) }
         if (isAscii(host)) return host
         val ace = toAce(host)
         return if (ace.isEmpty()) host else ace

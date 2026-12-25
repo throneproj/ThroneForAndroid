@@ -184,6 +184,7 @@ class XrayVless : Outbound("xrayvless") {
         encryption = importEncryption(q.valueOr("encryption", "none"))
         flow = importFlow(q.valueFully("flow"))
         if (!streamSetting.parseFromLink(url)) return false
+        streamSetting.nameFromLinkHost(server).let { if (it.isNotEmpty()) streamSetting.tls.serverName = it }
         multiplex.parseFromLink(url)
         dropUnusableFlow()
         return !(uuid.isEmpty() || server.isEmpty())
@@ -242,6 +243,8 @@ class XrayVless : Outbound("xrayvless") {
         url.addQueryItem("encryption", encryption)
         if (flow.isNotEmpty()) url.addQueryItem("flow", flow)
         url.addQueryItems(streamSetting.exportToLink())
+        // Without a name parseFromLink would take the host, while this profile uses the server address.
+        if (streamSetting.nameFromLinkHost(server).isNotEmpty()) url.addQueryItem("sni", server)
         url.addQueryItems(multiplex.exportToLink())
         if (dial.bind_interface.isNotEmpty()) url.addQueryItem("bind_interface", dial.bind_interface)
         return url.build()

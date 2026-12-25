@@ -173,6 +173,7 @@ class MasqueClient : Outbound("masque-client") {
 
     override fun hasTls(): Boolean = true
     override fun mustTls(): Boolean = true
+    override fun dropsReality(): Boolean = true
     override fun hasQuic(): Boolean = true
     override fun getTls(): Tls = tls
     override fun getQuic(): QuicFields = quic

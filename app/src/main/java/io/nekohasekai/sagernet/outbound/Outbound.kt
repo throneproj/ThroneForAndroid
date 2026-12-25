@@ -241,7 +241,7 @@ abstract class Outbound(@JvmField var type: String) {
             // TLS::Build emits nothing while TLS is off, Reality included.
             if (tls.enabled || mustTls()) {
                 return when {
-                    tls.reality.enabled -> SecurityInfo("Reality", transport, SecurityLevel.Secure)
+                    tls.reality.enabled && !dropsReality() -> SecurityInfo("Reality", transport, SecurityLevel.Secure)
                     // The core checks a pinned certificate or key in place of the CA chain, insecure or not.
                     tls.certificate_sha256.isNotEmpty() || tls.certificate_public_key_sha256.isNotEmpty() ->
                         SecurityInfo("TLS", transport, SecurityLevel.Secure)
@@ -260,6 +260,9 @@ abstract class Outbound(@JvmField var type: String) {
     open fun hasTls(): Boolean = false
     open fun mustTls(): Boolean = false
     open fun limitedTls(): Boolean = false
+
+    /** DropsReality (Outbound.h): build sends plain TLS even when the profile holds a REALITY key. */
+    open fun dropsReality(): Boolean = false
     open fun hasQuic(): Boolean = false
     open fun getTls(): Tls = Tls()
     open fun getQuic(): QuicFields = QuicFields()

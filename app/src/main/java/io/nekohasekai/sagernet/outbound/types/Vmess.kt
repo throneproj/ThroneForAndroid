@@ -114,6 +114,7 @@ class Vmess : Outbound("vmess") {
         security = vmessImportSecurity(q.valueFully("encryption"))
         transport.parseFromLink(url)
         tls.parseFromLink(url)
+        tls.nameFromLinkHost(server, transport.linkHost(q), false).let { if (it.isNotEmpty()) tls.server_name = it }
         multiplex.parseFromLink(url)
         // Xray reads vcn only under TLS.
         reportXrayOnlyLinkKeys(q, XrayOnlyLinkLayer.Tcp, if (tls.enabled && !tls.reality.enabled) emptyList() else listOf("vcn"))
@@ -123,6 +124,9 @@ class Vmess : Outbound("vmess") {
         if (q.has("packetEncoding")) packet_encoding = importPacketEncoding(q.valueFully("packetEncoding"))
         return !(uuid.isEmpty() || server.isEmpty())
     }
+
+    /** The V2RayN host field, which is the authority for gRPC. */
+    private fun v2rayNHost(): String = if (transport.type == "grpc") transport.host else transport.sentHost()
 
     /** The V2RayN object of vmess::ParseFromLink: no base parse, so the dial fields come from `throneExtra` only. */
     private fun parseV2RayN(objN: JsonObject): Boolean {
@@ -187,6 +191,8 @@ class Vmess : Outbound("vmess") {
             authenticated_length = readQueryFlag(extraQuery, "authenticatedLength", authenticated_length)
             if (extraQuery.has("packetEncoding")) packet_encoding = importPacketEncoding(extraQuery.valueFully("packetEncoding"))
         }
+        // v2rayN takes the host as the missing TLS name.
+        tls.nameFromLinkHost(server, v2rayNHost(), false).let { if (it.isNotEmpty()) tls.server_name = it }
         // The extra's own serviceName was reported by its parse.
         if (transport.type == "grpc" && !extraQuery.has("serviceName")) reportGrpcCustomPath(transport.service_name, "path")
 
@@ -273,7 +279,8 @@ class Vmess : Outbound("vmess") {
         obj["host"] = transport.host
         obj["path"] = path
         obj["tls"] = if (tls.enabled) "tls" else ""
-        obj["sni"] = tls.server_name
+        // Without a name the readers would take the host, while this profile uses the server address.
+        obj["sni"] = if (tls.nameFromLinkHost(server, v2rayNHost(), false).isEmpty()) tls.server_name else server
         obj["alpn"] = tls.alpn.joinToString(",")
         obj["fp"] = tls.utls.fingerPrint
         if (tls.cipher_suites.isNotEmpty()) obj["cs"] = tls.cipher_suites.joinToString(":")

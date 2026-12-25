@@ -125,15 +125,32 @@ internal fun readClashWsHeaders(proxy: ClashProxy, headers: MutableList<String>)
     return moveHostHeader(headers, "").ifEmpty { QtStrings.trimmed(proxy.string("servername")) }
 }
 
-/** mihomo's TLS name: servername, for VMess and VLESS over [network] ws the Host header, then the server. */
+/** ClashTlsName (utils.cpp), mihomo's TLS name: servername, for VMess and VLESS over [network] ws the Host header, then the server. */
 internal fun clashTlsName(proxy: ClashProxy, network: String): String {
-    var name = proxy.string("servername").ifEmpty { proxy.string("sni") }
-    if (name.isEmpty() && (proxy.type == "vmess" || proxy.type == "vless") && network == "ws") {
-        name = ParseDiag.scoped(ArrayList()) { readClashWsHeaders(proxy, ArrayList()) }
-        // A Host header may hold a port, which no certificate names.
-        if (CommonChecks.serverName(name).isNotEmpty()) name = ""
+    var name = QtStrings.trimmed(proxy.string("servername")).ifEmpty { QtStrings.trimmed(proxy.string("sni")) }
+    if (name.isEmpty() && (proxy.type == "vmess" || proxy.type == "vless") && network == "ws" &&
+        proxy.obj("reality-opts").string("public-key").isEmpty()
+    ) {
+        name = tlsNameFromHost(ParseDiag.scoped(ArrayList()) { readClashWsHeaders(proxy, ArrayList()) })
     }
-    return name.ifEmpty { proxy.string("server") }
+    return name.ifEmpty { QtStrings.trimmed(proxy.string("server")) }
+}
+
+/** TlsNameFromHost (utils.cpp): the first host of a Host value without its port, empty unless that is a domain name. */
+private fun tlsNameFromHost(host: String): String {
+    val first = Validation.items(host, Validation.Split.Comma).firstOrNull() ?: return ""
+    val name = if (first.count { it == ':' } == 1 && '/' !in first) first.substringBefore(':') else first
+    return if (name.isEmpty() || Hosts.isIpAddress(name) || Validation.host(name).isNotEmpty()) "" else Hosts.toAceHost(name)
+}
+
+/**
+ * LinkTlsName (utils.cpp): the TLS name a share link without one takes from its [host]; empty also when the server
+ * address is that name already. [ipServerOnly]: a link format whose missing name means the server address, so only an
+ * IP address gives way.
+ */
+internal fun linkTlsName(server: String, host: String, ipServerOnly: Boolean): String {
+    if (ipServerOnly && !Hosts.isIpAddress(server)) return ""
+    return tlsNameFromHost(host).takeUnless { it.equals(server, ignoreCase = true) }.orEmpty()
 }
 
 /** The core decodes each type strictly, so a key kept from another type in the editor would refuse to start. */
@@ -222,6 +239,17 @@ class Transport {
         max_early_data = length
         if (length > 0) early_data_header_name = XRAY_EARLY_DATA_HEADER
     }
+
+    /** Transport::SentHost (transport.cpp): the host that ws, httpupgrade and http send; empty for the other types. */
+    fun sentHost(): String = when (type) {
+        // An edited profile keeps a Host typed among the headers there until it is loaded again.
+        "ws" -> moveHostHeader(ArrayList(headers), host)
+        "httpupgrade", "http" -> host
+        else -> ""
+    }
+
+    /** Transport::LinkHost (transport.cpp): the same for the link it was read from; for gRPC the authority, which sing-box cannot send. */
+    fun linkHost(query: LinkQuery): String = if (type == "grpc") query.valueFully("authority") else sentHost()
 
     /** Transport::ParseFromLink (transport.cpp). */
     fun parseFromLink(url: ParsedLink): Boolean {
