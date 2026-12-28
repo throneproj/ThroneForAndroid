@@ -2569,7 +2569,8 @@
     <string name="validation_wg_no_endpoint">The [Peer] section has no Endpoint such as vpn.example.com:51820.</string>
     <string name="validation_wg_peers">Only the first of the %1$s peers is used.</string>
     <string name="validation_wg_address_required">At least one local address is required, for example 10.0.0.2/32.</string>
-    <string name="validation_oc_server_path_query">Remove the part from ? or #; the server takes only a path such as /vpn.</string>
+    <string name="validation_oc_server_path_fragment">Remove the part from #.</string>
+    <string name="validation_oc_server_path_query">Remove the part from ?; only AnyConnect servers take one.</string>
     <string name="validation_oc_server_path_percent" formatted="false">A % must start an escape such as %20.</string>
     <string name="validation_oc_mtu_floor">The core raises values below 576 to 576.</string>
     <string name="validation_oc_fingerprint_colons">Write the fingerprint without colons between the bytes, or as sha1:, sha256: or pin-sha256:.</string>

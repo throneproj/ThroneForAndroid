@@ -2369,7 +2369,8 @@
     <string name="validation_wg_no_endpoint">[Peer] 部分没有 Endpoint，例如 vpn.example.com:51820。</string>
     <string name="validation_wg_peers">在 %1$s 个节点中，只使用第一个。</string>
     <string name="validation_wg_address_required">至少需要一个本地地址，例如 10.0.0.2/32。</string>
-    <string name="validation_oc_server_path_query">请移除从 ? 或 # 开始的部分；服务器只接受 /vpn 这样的路径。</string>
+    <string name="validation_oc_server_path_fragment">请移除从 # 开始的部分。</string>
+    <string name="validation_oc_server_path_query">请移除从 ? 开始的部分；只有 AnyConnect 服务器接受它。</string>
     <string name="validation_oc_server_path_percent" formatted="false">% 后面必须是转义序列，例如 %20。</string>
     <string name="validation_oc_mtu_floor">核心会把低于 576 的值提高到 576。</string>
     <string name="validation_oc_fingerprint_colons">指纹的字节之间不要带冒号，或写成 sha1:、sha256: 或 pin-sha256: 形式。</string>

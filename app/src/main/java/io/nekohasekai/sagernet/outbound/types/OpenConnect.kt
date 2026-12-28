@@ -45,11 +45,17 @@ object OpenConnectChecks {
 
     private fun hexDigit(c: Char) = c in '0'..'9' || c in 'a'..'f' || c in 'A'..'F'
 
-    /** The core parses [OpenConnect.composeServer] with net/url and refuses a query or fragment. */
+    /** Only AnyConnect takes a query: the camouflage secret of ocserv, as in https://vpn.example.com/?secret (#226). */
     @JvmStatic
-    fun openConnectServerPath(text: String): String {
-        val path = VpnFileImport.trimmed(text)
-        if (path.contains('?') || path.contains('#')) return vtr(R.string.validation_oc_server_path_query)
+    fun takesServerQuery(flavor: String): Boolean = flavor.isEmpty() || flavor == "anyconnect"
+
+    /** The core parses [OpenConnect.composeServer] with net/url and refuses a fragment, and a query of the other flavors. */
+    @JvmStatic
+    fun openConnectServerPath(text: String, flavor: String): String {
+        val whole = VpnFileImport.trimmed(text)
+        if (whole.contains('#')) return vtr(R.string.validation_oc_server_path_fragment)
+        if (whole.contains('?') && !takesServerQuery(flavor)) return vtr(R.string.validation_oc_server_path_query)
+        val path = whole.substringBefore('?')
         var i = path.indexOf('%')
         while (i >= 0) {
             if (i + 2 >= path.length || !hexDigit(path[i + 1]) || !hexDigit(path[i + 2])) {
@@ -533,10 +539,11 @@ class OpenConnect : Outbound("openconnect") {
     override fun parseFromJson(obj: JsonObject): Boolean {
         if (obj.isEmpty() || obj.string("type") != "openconnect") return false
         super.parseFromJson(obj)
+        // Before the server, whose query depends on it.
+        if (obj.contains("flavor")) flavor = QtStrings.trimmed(obj.string("flavor"))
         if (obj.contains("server")) setServerUrl(obj.string("server"))
         if (obj.contains("server_path")) server_path = obj.string("server_path")
 
-        if (obj.contains("flavor")) flavor = QtStrings.trimmed(obj.string("flavor"))
         if (obj.contains("username")) username = obj.string("username")
         if (obj.contains("password")) password = obj.string("password")
         if (obj.contains("auth_group")) auth_group = obj.string("auth_group")
@@ -607,7 +614,7 @@ class OpenConnect : Outbound("openconnect") {
             issues.addIssue(severity, field, message, value)
 
         report("flavor", Validation.oneOf(flavor, OpenConnectChecks.FLAVORS), flavor)
-        report("server_path", OpenConnectChecks.openConnectServerPath(server_path), server_path)
+        report("server_path", OpenConnectChecks.openConnectServerPath(server_path, flavor), server_path)
         val mtuText = mtu.toString()
         report("mtu", Validation.int(mtuText, 0, 65535), mtuText)
         report("mtu", OpenConnectChecks.openConnectMtuFloor(mtuText), mtuText, Severity.Warning)
@@ -768,7 +775,7 @@ class OpenConnect : Outbound("openconnect") {
         return BuildResult(obj)
     }
 
-    /** openconnect::ComposeServer: `host[:port unless 443][/path]`. */
+    /** openconnect::ComposeServer: `host[:port unless 443][/path][?query]`. */
     fun composeServer(): String {
         if (server.isEmpty()) return ""
         var url = Hosts.wrapIpv6(server)
@@ -779,7 +786,7 @@ class OpenConnect : Outbound("openconnect") {
         return url
     }
 
-    /** openconnect::SetServerUrl: a URL or bare host[:port][/path]; an unparsable value leaves the fields alone. */
+    /** openconnect::SetServerUrl: a URL or bare host[:port][/path][?query]; an unparsable value leaves the fields alone. */
     fun setServerUrl(url: String) {
         var text = VpnFileImport.trimmed(url)
         if (text.isEmpty()) return
@@ -794,10 +801,13 @@ class OpenConnect : Outbound("openconnect") {
         // composeServer re-emits the path, so escaped delimiters such as %3F and %2F stay escaped.
         server_path = parsed.pathEncodeDelimiters()
         if (server_path == "/") server_path = ""
+        // As written: ocserv compares the secret with the raw query.
+        val query = text.substringBefore('#').substringAfter('?', "")
+        if (query.isNotEmpty() && OpenConnectChecks.takesServerQuery(flavor)) server_path += "?$query"
     }
 
-    /** openconnect::DisplayAddress. */
-    override fun displayAddress(): String = composeServer()
+    /** openconnect::DisplayAddress, without the camouflage secret. */
+    override fun displayAddress(): String = composeServer().substringBefore("/?").substringBefore('?')
 
     /** openconnect::DisplayType. */
     override fun displayType(): String = "OpenConnect"
@@ -856,6 +866,8 @@ class OpenConnect : Outbound("openconnect") {
             notes.add(vtr(R.string.validation_oc_no_server))
             return false
         }
+        // The protocol can stand behind the server.
+        if (!OpenConnectChecks.takesServerQuery(flavor)) server_path = server_path.substringBefore('?')
         if (name.isEmpty()) name = server
         if (token.secret.isNotEmpty()) token.secret_path = ""
         return true

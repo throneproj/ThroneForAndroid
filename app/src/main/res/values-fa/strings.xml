@@ -2407,7 +2407,8 @@
     <string name="validation_wg_no_endpoint">بخش [Peer] فاقد Endpoint مانند vpn.example.com:51820 است.</string>
     <string name="validation_wg_peers">فقط اولین همتا از %1$s همتا استفاده می‌شود.</string>
     <string name="validation_wg_address_required">حداقل یک آدرس محلی لازم است، مثلاً 10.0.0.2/32.</string>
-    <string name="validation_oc_server_path_query">بخش از ? یا # به بعد را حذف کنید؛ سرور فقط یک مسیر مانند /vpn می‌پذیرد.</string>
+    <string name="validation_oc_server_path_fragment">بخش از # به بعد را حذف کنید.</string>
+    <string name="validation_oc_server_path_query">بخش از ? به بعد را حذف کنید؛ فقط سرورهای AnyConnect آن را می‌پذیرند.</string>
     <string name="validation_oc_server_path_percent" formatted="false">علامت % باید آغاز یک escape مانند %20 باشد.</string>
     <string name="validation_oc_mtu_floor">هسته مقدارهای کمتر از 576 را به 576 افزایش می‌دهد.</string>
     <string name="validation_oc_fingerprint_colons">اثر انگشت را بدون دونقطه بین بایت‌ها بنویسید، یا با پیشوند sha1:، sha256: یا pin-sha256:.</string>

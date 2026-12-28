@@ -2453,7 +2453,8 @@
     <string name="validation_wg_no_endpoint">В разделе [Peer] нет Endpoint вида vpn.example.com:51820.</string>
     <string name="validation_wg_peers">Используется только первый из %1$s пиров.</string>
     <string name="validation_wg_address_required">Нужен хотя бы один локальный адрес, например 10.0.0.2/32.</string>
-    <string name="validation_oc_server_path_query">Удалите часть, начиная с ? или #; серверу нужен только путь вроде /vpn.</string>
+    <string name="validation_oc_server_path_fragment">Удалите часть, начиная с #.</string>
+    <string name="validation_oc_server_path_query">Удалите часть, начиная с ?; её принимают только серверы AnyConnect.</string>
     <string name="validation_oc_server_path_percent" formatted="false">Символ % должен начинать escape-последовательность вроде %20.</string>
     <string name="validation_oc_mtu_floor">Ядро повышает значения ниже 576 до 576.</string>
     <string name="validation_oc_fingerprint_colons">Записывайте отпечаток без двоеточий между байтами или с префиксом sha1:, sha256: или pin-sha256:.</string>
