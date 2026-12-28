@@ -23,6 +23,7 @@ fun settingsActivityFor(type: String): Class<out ProfileSettingsActivity<*>> =
         "naive" -> NaiveSettingsActivity::class.java
         "mieru" -> MieruSettingsActivity::class.java
         "snell" -> SnellSettingsActivity::class.java
+        "sudoku" -> SudokuSettingsActivity::class.java
         "wireguard" -> WireGuardSettingsActivity::class.java
         "trusttunnel" -> TrustTunnelSettingsActivity::class.java
         "dnstt" -> DnsttSettingsActivity::class.java

@@ -24,4 +24,10 @@
         <item>不安全原始流量</item>
     </string-array>
 
+    <string-array name="sudoku_udp_mode_entry">
+        <item>UDP 经由 QUIC</item>
+        <item>全部经由 TCP</item>
+        <item>全部经由 QUIC</item>
+    </string-array>
+
 </resources>

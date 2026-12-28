@@ -15,6 +15,8 @@ import java.io.IOException
 import java.sql.SQLException
 import java.util.concurrent.Callable
 import java.util.concurrent.CopyOnWriteArrayList
+import io.nekohasekai.sagernet.outbound.config.NO_HANDSHAKE_CARRIER_TYPES
+import io.nekohasekai.sagernet.outbound.config.routeOutboundProblem
 
 /**
  * The profile repository (the desktop's ProfilesRepo plus the list edits of Group.cpp) over `profiles`. A group's
@@ -207,6 +209,18 @@ object ProfileManager {
         val ids = others.filter { it.type in unusableTypes }.mapTo(HashSet()) { it.id }
         // Whether a custom profile is a full config only its data tells.
         return getProfiles(customs.map { it.id }).filter { !place.takes(HopKind.of(it.outbound)) }.mapTo(ids) { it.id }
+    }
+
+    /** Those of [names] that HandshakePicker.cpp hides: they cannot carry the handshakes of profile [editedId]. */
+    fun unusableHandshakeCarriers(editedId: Long, names: List<ProfileName>): Set<Long> {
+        // Whether a rule can use a custom profile or a chain only their data tells.
+        val (judged, others) = names.partition { it.type == "custom" || it.type == "chain" }
+        val unusableTypes = others.map { it.type }.distinct().filter {
+            it in NO_HANDSHAKE_CARRIER_TYPES || it == "autoselector" || OutboundFactory.newByType(it).invalid
+        }
+        val ids = others.filter { it.type in unusableTypes }.mapTo(hashSetOf(editedId)) { it.id }
+        val stored = StoredProfiles(getProfiles(judged.map { it.id }))
+        return judged.filter { HopKind.of(stored.get(it.id)) == HopKind.Direct || stored.routeOutboundProblem(it.id) != null }.mapTo(ids) { it.id }
     }
 
     // ------------------------------------------------------------------------------------------------ add

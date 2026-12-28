@@ -322,6 +322,17 @@
     <string name="snell_mode">模式</string>
     <string name="snell_reuse">复用</string>
     <string name="snell_reuse_summary">仅适用于 v4-v6</string>
+
+    <!-- Sudoku Protocol -->
+    <string name="action_sudoku">Sudoku</string>
+    <string name="sudoku_server_public_key">服务器公钥</string>
+    <string name="sudoku_udp_mode">UDP 模式</string>
+    <string name="sudoku_http_mask">HTTP 伪装</string>
+    <string name="sudoku_http_mask_host">HTTP 伪装主机</string>
+    <string name="sudoku_connections">连接数</string>
+    <string name="sudoku_padding_rate">填充率</string>
+    <string name="sudoku_padding_rate_hint">0 到 1；建议不超过 0.2。</string>
+    <string name="sudoku_table_type">表类型</string>
     <string name="wireguard_persistent_keepalive">持久保活间隔</string>
     <string name="speed_test_settings">速度测试</string>
     <string name="speed_test_mode">速度测试模式</string>
@@ -906,6 +917,8 @@
     <string name="log_saved">日志已保存</string>
     <string name="log_share">分享日志</string>
     <string name="masque_disable_version_fallback">禁用版本回退</string>
+    <string name="handshake_via">握手经由</string>
+    <string name="handshake_via_http3_only">仅适用于 HTTP/3。</string>
     <string name="masque_client_http2_connect_mode">HTTP/2 CONNECT 模式</string>
     <string name="masque_client_connect_extended">扩展</string>
     <string name="masque_client_connect_plain">普通</string>
@@ -2901,6 +2914,10 @@
     <string name="validation_group_front_proxy">分组 \"%1$s\" 不能使用 \"%2$s\" 作为前置代理；请在分组设置中选择其他代理。</string>
     <string name="validation_group_landing_proxy">分组 \"%1$s\" 不能使用 \"%2$s\" 作为落地代理；请在分组设置中选择其他代理。</string>
     <string name="validation_group_proxy_missing">分组 \"%1$s\" 的前置或落地代理已不存在。</string>
+    <string name="validation_handshake_missing">承载“%1$s”握手的配置档已被删除，请选择其他配置档。</string>
+    <string name="validation_handshake_loop">“%1$s”本身就经过“%2$s”，因此无法承载其握手。</string>
+    <string name="validation_handshake_no_udp">“%1$s”不支持 UDP，因此无法承载“%2$s”的握手。</string>
+    <string name="validation_handshake_unusable">“%1$s”无法承载“%2$s”的握手，请选择其他配置档。</string>
     <string name="validation_group_path">\"%1$s\" 无法与其分组 \"%2$s\" 的前置或落地代理一起使用：%3$s</string>
     <string name="validation_group_behind_front">\"%1$s\" 只能直接拨号，因此无法在其分组 \"%2$s\" 的前置代理之后运行。</string>
     <string name="validation_route_outbound_group_proxy">路由规则不能使用 \"%1$s\"：其分组 \"%2$s\" 的前置或落地代理缺失、是链、是自动选择或完整配置。</string>
@@ -3486,6 +3503,12 @@
     <string name="validation_uot_multiplex">开启“基于 TCP 的 UDP”时，sing-box 会忽略多路复用。</string>
     <string name="validation_snell_unsafe_raw">unsafe-raw 不加密流量；路径上的任何人都能读取或篡改它。</string>
     <string name="validation_snell_clash_mode">该模式仅被 Snell v6 使用；请将版本设为 6，或移除该模式。</string>
+    <string name="validation_http3_utls">uTLS 不用于 HTTP/3。</string>
+    <string name="validation_sudoku_padding_rate">必须是 0 到 1 之间的数字，例如 0.1。</string>
+    <string name="validation_sudoku_force_tls">启用 HTTP 伪装时，“全部经由 QUIC”即为 HTTP/3，需要 TLS。</string>
+    <string name="validation_sudoku_v1">仅支持 Sudoku v2；此配置用于 v1。</string>
+    <string name="validation_sudoku_mask_path">不支持 HTTP 伪装地址中的路径，因此已忽略。</string>
+    <string name="validation_sudoku_tls_ignored">TLS 仅与 HTTP 伪装一起使用，因此被忽略。</string>
     <string name="validation_ssh_link_private_key">该私钥既不是 PEM 块，也不是 PEM 块的 base64，因此已被忽略。</string>
     <string name="outbound_network">流量</string>
     <string name="validation_trusttunnel_tls_profile">未知的 TLS 配置文件。</string>

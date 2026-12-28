@@ -26,6 +26,7 @@ import io.nekohasekai.sagernet.scan.IpScan
 import io.nekohasekai.sagernet.scan.IpScansRepo
 import io.nekohasekai.sagernet.scan.ScanProfiles
 import io.nekohasekai.sagernet.ui.iplist.EndpointSourceSection
+import io.nekohasekai.sagernet.ui.profile.HandshakeRow
 import io.nekohasekai.sagernet.ui.profile.ProfileSettingsActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -264,6 +265,7 @@ object ScannerUi {
         try {
             val draft = ProxyEntity(id = DataStore.editingId, groupId = DataStore.editingGroup).putOutbound(outbound()).apply {
                 endpointJson = draftEndpointJson(if (DataStore.editingId == 0L) null else editor.proxyEntity?.endpointJson)
+                handshakeVia = HandshakeRow.carrierId
             }
             finder.launch(WarpFinderActivity.Request(DataStore.editingId, draft))
         } catch (e: Exception) {

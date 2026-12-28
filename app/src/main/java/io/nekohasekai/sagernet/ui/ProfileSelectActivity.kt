@@ -15,6 +15,9 @@ class ProfileSelectActivity : ThemedActivity(R.layout.layout_empty),
 
         /** The [GroupProxy] being picked; profiles that cannot be one are left out. */
         const val EXTRA_GROUP_PROXY = "groupProxy"
+
+        /** The id of the profile whose handshake carrier is being picked, 0 for a new one; profiles that cannot be it are left out. */
+        const val EXTRA_HANDSHAKE_OF = "handshakeOf"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -23,11 +26,12 @@ class ProfileSelectActivity : ThemedActivity(R.layout.layout_empty),
         if (savedInstanceState != null) return
         val selected = intent.getParcelableExtra<ProxyEntity>(EXTRA_SELECTED)
         val groupProxy = intent.getStringExtra(EXTRA_GROUP_PROXY)?.let(GroupProxy::valueOf)
+        val handshakeOf = if (intent.hasExtra(EXTRA_HANDSHAKE_OF)) intent.getLongExtra(EXTRA_HANDSHAKE_OF, 0L) else null
 
         supportFragmentManager.beginTransaction()
             .replace(
                 R.id.fragment_holder,
-                ConfigurationFragment.forSelection(selected, R.string.select_profile, groupProxy)
+                ConfigurationFragment.forSelection(selected, R.string.select_profile, groupProxy, handshakeOf)
             )
             .commitAllowingStateLoss()
     }

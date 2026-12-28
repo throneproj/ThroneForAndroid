@@ -200,5 +200,8 @@ class Http : Outbound("http") {
             Severity.Error, "connection_rotation_interval",
             HttpChecks.connectionRotationInterval(connection_rotation_interval, version), connection_rotation_interval,
         )
+        if (version == 3 && tls.utls.enabled && tls.utls.fingerPrint.isNotEmpty()) {
+            issues.addIssue(Severity.Warning, "tls.utls.fingerprint", vtr(R.string.validation_http3_utls), tls.utls.fingerPrint)
+        }
     }
 }

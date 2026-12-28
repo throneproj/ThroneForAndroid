@@ -115,6 +115,7 @@ abstract class ProfileSettingsActivity<T : Outbound>(
                 model.outbound = outbound
                 outbound.init()
                 EndpointSourceSection.load(entity, DataStore.editingGroup, outbound)
+                HandshakeRow.load(entity)
                 true
             }
             if (found) showFields() else finish()
@@ -226,8 +227,10 @@ abstract class ProfileSettingsActivity<T : Outbound>(
 
         val editingId = DataStore.editingId
         val endpointJson = EndpointSourceSection.pendingJson()
+        val handshakeVia = HandshakeRow.carrierId
         if (editingId == 0L) {
             val created = ProfileManager.createProfile(DataStore.editingGroup, outbound)
+            SagerDatabase.proxyDao.updateHandshakeVia(created.id, handshakeVia)
             if (endpointJson != null && EndpointSourceSection.store(created.id, endpointJson)) ProfileManager.postUpdate(created.id)
         } else {
             val entity = proxyEntity
@@ -240,9 +243,10 @@ abstract class ProfileSettingsActivity<T : Outbound>(
             }
             // Before updateOutbound, whose listeners then read the new source.
             val endpointChanged = endpointJson != null && EndpointSourceSection.store(entity.id, endpointJson)
+            val handshakeChanged = SagerDatabase.proxyDao.updateHandshakeVia(entity.id, handshakeVia) > 0
             // dialog_edit_profile.cpp:947-951: saving a profile the running config uses asks for a restart.
             val changed = ProfileManager.updateOutbound(entity.putOutbound(outbound))
-            if ((changed || endpointChanged) && ProfileManager.runningUses(entity.id)) needReload()
+            if ((changed || endpointChanged || handshakeChanged) && ProfileManager.runningUses(entity.id)) needReload()
         }
         return true
     }

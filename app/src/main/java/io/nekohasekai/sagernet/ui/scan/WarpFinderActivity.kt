@@ -64,6 +64,7 @@ class WarpFinderActivity : ThemedActivity() {
         private const val EXTRA_DRAFT_JSON = "draftJson"
         private const val EXTRA_DRAFT_GROUP = "draftGroup"
         private const val EXTRA_DRAFT_ENDPOINT = "draftEndpoint"
+        private const val EXTRA_DRAFT_HANDSHAKE = "draftHandshake"
         private const val EXTRA_CIDR = "cidr"
         private const val EXTRA_PORT = "port"
         private const val EXTRA_LATENCY = "latency"
@@ -119,6 +120,7 @@ class WarpFinderActivity : ThemedActivity() {
                     .putExtra(EXTRA_DRAFT_JSON, it.outboundJson)
                     .putExtra(EXTRA_DRAFT_GROUP, it.groupId)
                     .putExtra(EXTRA_DRAFT_ENDPOINT, it.endpointJson)
+                    .putExtra(EXTRA_DRAFT_HANDSHAKE, it.handshakeVia)
             }
             return intent
         }
@@ -331,6 +333,7 @@ class WarpFinderActivity : ThemedActivity() {
             groupId = intent.getLongExtra(EXTRA_DRAFT_GROUP, 0L),
             outboundJson = intent.getStringExtra(EXTRA_DRAFT_JSON).orEmpty(),
             endpointJson = intent.getStringExtra(EXTRA_DRAFT_ENDPOINT) ?: "{}",
+            handshakeVia = intent.getLongExtra(EXTRA_DRAFT_HANDSHAKE, -1L),
         )
         return Request(profileId, draft)
     }

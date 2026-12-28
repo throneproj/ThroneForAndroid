@@ -410,8 +410,10 @@ class ConfigGenerator @JvmOverloads constructor(
             }
             if (probes.isEmpty()) return ChainStepBuild(invalidHops = invalidHops, hasLanding = hasLanding)
 
-            // Without groups: the proxies of the edited chain's group are hops of the synthetic chains.
-            val probed = ProfileProvider { overrides[it] ?: profiles.get(it) }
+            // The synthetic chains have no group: the proxies of the edited chain's group are hops of theirs.
+            val probed = object : ProfileProvider by profiles {
+                override fun get(id: Long): Outbound? = overrides[id] ?: profiles.get(id)
+            }
             val build = ConfigGenerator(probed, settings, buildContext, routing, clock)
                 .buildTestLeased(probes.keys.toList(), lease, TestBuildOptions(chainPrefix = "step", validate = false))
             if (!build.ok) return ChainStepBuild(error = build.error.orEmpty(), invalidHops = invalidHops, hasLanding = hasLanding)
@@ -524,7 +526,8 @@ class ConfigGenerator @JvmOverloads constructor(
         profiles.pathProblem(id, group)?.let { return it }
         val error = chains.buildError(own)
         if (error.isNotEmpty()) return Refusal(error, if (error == chains.fragmentError) Fault.Around else Fault.Profile)
-        return chains.groupError(group).ifEmpty { null }?.let { Refusal(it, Fault.Around) }
+        val around = chains.groupError(group).ifEmpty { chains.handshakeError((group?.wrap(own) ?: own).last()) }
+        return around.ifEmpty { null }?.let { Refusal(it, Fault.Around) }
     }
 
     // ------------------------------------------------------------------------------------------------ sections
@@ -804,7 +807,7 @@ class ConfigGenerator @JvmOverloads constructor(
         val viaUpstream = request.upstreamTag.isNotEmpty()
 
         // One member the core rejects fails the whole group's start, so drop it instead.
-        val rejected = rejectedMembers(chains, reads, plan.build.associateWith(plan::hopIds))
+        val rejected = rejectedMembers(chains, reads, plan.build.associateWith(plan::hopIds), direct = !viaUpstream)
         val plannedMembers = ArrayList<Pair<SelectorMember, List<Long>>>()
         for (id in plan.build) {
             if (id in rejected) continue
@@ -903,14 +906,18 @@ class ConfigGenerator @JvmOverloads constructor(
 
     /**
      * invalidProfileIDs (:1602-1620): the profiles of [paths] (id to the hops of its path) with a path that cannot be
-     * built, or that the core check of [RoutingInput.memberCheck] refuses.
+     * built, or that the core check of [RoutingInput.memberCheck] refuses. [direct]: the last hop of a path is dialed
+     * directly, not through an upstream.
      */
-    private fun rejectedMembers(chains: ChainBuilder, reads: ProfileProvider, paths: Map<Long, List<Long>>): Map<Long, String> {
+    private fun rejectedMembers(
+        chains: ChainBuilder, reads: ProfileProvider, paths: Map<Long, List<Long>>, direct: Boolean = true,
+    ): Map<Long, String> {
         val rejected = LinkedHashMap<Long, String>()
         val valid = ArrayList<Pair<Long, Outbound>>()
         for ((id, hopIds) in paths) {
             val outbound = reads.get(id) ?: continue
-            val error = scanHops(hopIds.map { HopKind.of(reads.get(it)) }).problem?.text ?: chains.buildError(hopIds)
+            val error = scanHops(hopIds.map { HopKind.of(reads.get(it)) }).problem?.text
+                ?: chains.buildError(hopIds).ifEmpty { if (direct) chains.handshakeError(hopIds.last()) else "" }
             if (error.isNotEmpty() && error != chains.fragmentError) rejected[id] = error else valid.add(id to outbound)
         }
         val check = routing.memberCheck ?: return rejected
@@ -1576,6 +1583,8 @@ private class RecordingProfiles(private val inner: ProfileProvider) : ProfilePro
     override fun get(id: Long): Outbound? = inner.get(id)?.also { ids.add(id) }
 
     override fun groupOf(id: Long): ProfileGroup? = inner.groupOf(id)
+
+    override fun handshakeVia(id: Long): Long = inner.handshakeVia(id)
 }
 
 /** kChainStepSyntheticIdBase (generate.cpp): far below every sentinel id (-1, WarpHop.PROFILE_ID). */

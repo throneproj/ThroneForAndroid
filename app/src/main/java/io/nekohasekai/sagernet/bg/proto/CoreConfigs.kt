@@ -28,7 +28,7 @@ import io.nekohasekai.sagernet.scan.EndpointSources
 object CoreConfigs {
 
     /** [stored] for one build: a profile whose endpoint source supplies an address is a clone dialing it (generateEndpointApply). */
-    private class DialedProfiles(private val stored: StoredProfiles) : ProfileProvider {
+    internal class DialedProfiles(private val stored: StoredProfiles) : ProfileProvider {
         private val applied = HashMap<Long, Outbound?>()
 
         override fun get(id: Long): Outbound? {
@@ -37,6 +37,8 @@ object CoreConfigs {
         }
 
         override fun groupOf(id: Long): ProfileGroup? = stored.groupOf(id)
+
+        override fun handshakeVia(id: Long): Long = stored.handshakeVia(id)
     }
 
     /** [dns]: the routing profile's own DNS, null for the global one; [settings] must be mapped with the same. */

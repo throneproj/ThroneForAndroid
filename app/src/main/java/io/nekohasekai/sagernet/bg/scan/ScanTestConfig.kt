@@ -2,10 +2,11 @@ package io.nekohasekai.sagernet.bg.scan
 
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.bg.ProfileValidator
+import io.nekohasekai.sagernet.bg.proto.CoreConfigs
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.database.RouteManager
-import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.database.SettingsMapper
+import io.nekohasekai.sagernet.database.StoredProfiles
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.outbound.Outbound
@@ -71,8 +72,10 @@ internal object ScanTestConfigs {
             val error = if (targets.isNotEmpty()) app.getString(R.string.scan_error_cannot_point) else ""
             return@scope ScanTestBuild(error)
         }
-        val profiles = ProfileProvider { id ->
-            overrides[id] ?: if (id > 0) SagerDatabase.proxyDao.getById(id)?.let { EndpointSources.apply(it) } else null
+        val stored = CoreConfigs.DialedProfiles(StoredProfiles())
+        val profiles = object : ProfileProvider by stored {
+            override fun get(id: Long): Outbound? = overrides[id] ?: stored.get(id)
+            override fun handshakeVia(id: Long): Long = if (id in overrides) base!!.handshakeVia else stored.handshakeVia(id)
         }
         val dns = RouteManager.customDns(RouteManager.resolveRouteId(-1L))
         val build = ConfigGenerator(profiles, SettingsMapper.generatorSettings(dns), SettingsMapper.buildContext(dns))

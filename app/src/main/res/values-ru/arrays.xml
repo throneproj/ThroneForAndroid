@@ -24,4 +24,10 @@
         <item>Небезопасный Raw</item>
     </string-array>
 
+    <string-array name="sudoku_udp_mode_entry">
+        <item>UDP через QUIC</item>
+        <item>Всё через TCP</item>
+        <item>Всё через QUIC</item>
+    </string-array>
+
 </resources>

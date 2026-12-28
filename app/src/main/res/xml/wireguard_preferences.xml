@@ -74,6 +74,11 @@
             app:title="@string/wireguard_udp_timeout"
             app:useSimpleSummaryProvider="true" />
         <Preference
+            app:icon="@drawable/ic_baseline_compare_arrows_24"
+            app:key="handshakeVia"
+            app:persistent="false"
+            app:title="@string/handshake_via" />
+        <Preference
             app:icon="@drawable/ic_file_cloud_queue"
             app:key="warpGenerate"
             app:persistent="false"

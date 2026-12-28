@@ -54,6 +54,7 @@ object DesktopSchema {
             traffic_up INTEGER NOT NULL DEFAULT 0,
             endpoint_json TEXT NOT NULL DEFAULT '{}',
             service_checks TEXT NOT NULL DEFAULT '',
+            handshake_via INTEGER NOT NULL DEFAULT -1,
             created_at INTEGER NOT NULL DEFAULT (strftime('%s', 'now')),
             updated_at INTEGER NOT NULL DEFAULT (strftime('%s', 'now')),
             FOREIGN KEY(gid) REFERENCES groups(id) ON DELETE CASCADE

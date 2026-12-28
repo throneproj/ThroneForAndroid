@@ -70,6 +70,8 @@ data class ProxyEntity(
     @ColumnInfo(name = "service_checks", defaultValue = "") var serviceChecks: String = "",
     /** The desktop's `endpoint_json`: where the server address comes from (EndpointSource), `{}` = its own. */
     @ColumnInfo(name = "endpoint_json", defaultValue = "{}") var endpointJson: String = "{}",
+    /** The desktop's `handshake_via`: the profile that carries this one's handshakes, -1 for none; see handshakeCarrier(). */
+    @ColumnInfo(name = "handshake_via", defaultValue = "-1") var handshakeVia: Long = -1L,
 ) : Parcelable {
 
     @IgnoredOnParcel
@@ -141,7 +143,7 @@ data class ProxyEntity(
 
     /** Still in the group and with the settings of [read], an earlier copy of this profile. */
     fun isStill(read: ProxyEntity): Boolean = groupId == read.groupId && type == read.type &&
-        outboundJson == read.outboundJson && endpointJson == read.endpointJson
+        outboundJson == read.outboundJson && endpointJson == read.endpointJson && handshakeVia == read.handshakeVia
 
     // ------------------------------------------------------------------------------------------------ test results
 
@@ -334,13 +336,14 @@ data class ProxyEntity(
 
         /**
          * The group's members without their data: `type`, `outbound_json` and `service_checks` are empty,
-         * `endpoint_json` is `{}`, `name`, `test_country` and `test_error` null, so only the keys that read plain columns
-         * (test results, traffic) can be taken from them.
+         * `endpoint_json` is `{}`, `handshake_via` -1, `name`, `test_country` and `test_error` null, so only the keys that
+         * read plain columns (test results, traffic) can be taken from them.
          */
         @Query(
             "SELECT `id`, '' AS `type`, NULL AS `name`, `gid`, `user_order`, `latency`, `latency_at`, `dl_speed`, " +
                 "`ul_speed`, NULL AS `test_country`, `ip_out`, '' AS `outbound_json`, `traffic_dl`, `traffic_up`, " +
-                "NULL AS `test_error`, '' AS `service_checks`, '{}' AS `endpoint_json` FROM `profiles` WHERE `gid` = :groupId"
+                "NULL AS `test_error`, '' AS `service_checks`, '{}' AS `endpoint_json`, -1 AS `handshake_via` " +
+                "FROM `profiles` WHERE `gid` = :groupId"
         )
         fun getWithoutDataByGroup(groupId: Long): List<ProxyEntity>
 
@@ -348,7 +351,7 @@ data class ProxyEntity(
         @Query(
             "SELECT `id`, '' AS `type`, NULL AS `name`, `gid`, `user_order`, `latency`, `latency_at`, `dl_speed`, " +
                 "`ul_speed`, NULL AS `test_country`, `ip_out`, '' AS `outbound_json`, `traffic_dl`, `traffic_up`, " +
-                "NULL AS `test_error`, '' AS `service_checks`, '{}' AS `endpoint_json` FROM `profiles` " +
+                "NULL AS `test_error`, '' AS `service_checks`, '{}' AS `endpoint_json`, -1 AS `handshake_via` FROM `profiles` " +
                 "WHERE `id` IN (:proxyIds)"
         )
         fun getWithoutData(proxyIds: List<Long>): List<ProxyEntity>
@@ -385,6 +388,9 @@ data class ProxyEntity(
 
         @Query("UPDATE `profiles` SET `endpoint_json` = :endpointJson WHERE `id` = :proxyId")
         fun updateEndpointJson(proxyId: Long, endpointJson: String): Int
+
+        @Query("UPDATE `profiles` SET `handshake_via` = :carrierId WHERE `id` = :proxyId AND `handshake_via` != :carrierId")
+        fun updateHandshakeVia(proxyId: Long, carrierId: Long): Int
 
         @Query("UPDATE `profiles` SET `traffic_dl` = `traffic_dl` + :rx, `traffic_up` = `traffic_up` + :tx WHERE `id` = :proxyId")
         fun addTraffic(proxyId: Long, rx: Long, tx: Long): Int

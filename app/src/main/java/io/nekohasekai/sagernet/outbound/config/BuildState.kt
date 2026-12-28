@@ -41,6 +41,7 @@ internal object Tags {
     const val ROUTE_CHAIN_PREFIX = "route"
     const val POOL_CHAIN_PREFIX = "pool"
     const val SELECTOR_UPSTREAM_PREFIX = "upstream"
+    const val HANDSHAKE_PREFIX = "handshake"
     const val CHAIN_SELECTOR = "auto-selector"
     const val TEST_CHAIN_PREFIX = "proxy"
     const val BRIDGE_PREFIX = "bridge"
@@ -157,6 +158,9 @@ internal class BuildState(val forTest: Boolean, val ports: PortLease) {
 
     /** The hops of a built path from a VPN tunnel on, exit first -> the tag of that tunnel. */
     val tunnels = HashMap<List<Long>, String>()
+
+    /** Profile id -> the tag its path was built under to carry handshakes. */
+    val handshakeTags = HashMap<Long, String>()
 
     /** DNS tunnel domains; a loopback stub resolver forwarding them back through the Tun must not reach dns-remote. */
     val dnsTunnelDomains = ArrayList<String>()

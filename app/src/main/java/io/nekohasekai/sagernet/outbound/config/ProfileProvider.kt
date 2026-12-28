@@ -13,6 +13,9 @@ fun interface ProfileProvider {
 
     /** The group of profile [id] (GroupsRepo::GetGroup(ent->gid)); null when the profile or its group does not exist. */
     fun groupOf(id: Long): ProfileGroup? = null
+
+    /** The stored `handshake_via` of profile [id], -1 for none; [handshakeCarrier] tells whether it applies. */
+    fun handshakeVia(id: Long): Long = -1L
 }
 
 /** A group's landing / front proxy (any id <= 0 is none) and its name, for errors. */

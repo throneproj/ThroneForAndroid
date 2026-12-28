@@ -42,6 +42,8 @@ class WireGuardSettingsActivity : BindingSettingsActivity<WireGuard>() {
     override fun createEntity() = WireGuard()
     override val preferencesResource = R.xml.wireguard_preferences
 
+    private val handshake = HandshakeRow(this)
+
     init {
         pbm.text("name")
         pbm.text("peer.address")
@@ -88,6 +90,7 @@ class WireGuardSettingsActivity : BindingSettingsActivity<WireGuard>() {
         bind("peer.reserved") { WireGuardChecks.wireguardReserved(reservedText(it)) }
         for (key in listOf("mtu", "worker_count")) bind(key, Validation.Rules.int(0, Int.MAX_VALUE.toLong()))
         for (option in AMNEZIA_OPTIONS) if (option.kind == AmneziaOption.Kind.Integer) bind(option.key, option::check)
+        handshake.bindValidation(this) { validationOutbound() }
     }
 
     override fun PreferenceFragmentCompat.onPreferencesCreated() {
@@ -103,6 +106,7 @@ class WireGuardSettingsActivity : BindingSettingsActivity<WireGuard>() {
             }
 
         onSwitch("enable_amnezia") { on -> showAmnezia(this, on) }
+        handshake.setup(this)
 
         // edit_wireguard.cpp:39-51
         WarpGenerate.bindEditorRow(

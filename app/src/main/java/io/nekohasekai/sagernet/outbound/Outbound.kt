@@ -21,6 +21,7 @@ import io.nekohasekai.sagernet.outbound.types.Http
 import io.nekohasekai.sagernet.outbound.types.Masque
 import io.nekohasekai.sagernet.outbound.types.MasqueClient
 import io.nekohasekai.sagernet.outbound.types.Naive
+import io.nekohasekai.sagernet.outbound.types.Sudoku
 import io.nekohasekai.sagernet.outbound.types.TrustTunnel
 import io.nekohasekai.sagernet.validation.Issue
 import io.nekohasekai.sagernet.validation.ParseDiag
@@ -118,6 +119,7 @@ object OutboundChecks {
         if (out is Masque) return out.http_version == 2 || !out.disable_version_fallback
         if (out is MasqueClient) return out.dialsTcp()
         if (out is Http) return out.version != 3 || !out.disable_version_fallback
+        if (out is Sudoku) return out.tlsOverTcp()
         if (out.hasQuic()) return false
         if (out is TrustTunnel) return !out.quic
         if (out is Naive) return !out.quic

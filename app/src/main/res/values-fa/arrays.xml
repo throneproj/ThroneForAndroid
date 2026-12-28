@@ -24,4 +24,10 @@
         <item>Raw ناامن</item>
     </string-array>
 
+    <string-array name="sudoku_udp_mode_entry">
+        <item>UDP روی QUIC</item>
+        <item>همه چیز روی TCP</item>
+        <item>همه چیز روی QUIC</item>
+    </string-array>
+
 </resources>

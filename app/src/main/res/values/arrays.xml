@@ -217,6 +217,25 @@
         <item>unsafe-raw</item>
     </string-array>
 
+    <!-- Sudoku Protocol -->
+
+    <string-array name="sudoku_udp_mode_entry">
+        <item>UDP over QUIC</item>
+        <item>Everything over TCP</item>
+        <item>Everything over QUIC</item>
+    </string-array>
+
+    <string-array name="sudoku_udp_mode_value" translatable="false">
+        <item>on</item>
+        <item>off</item>
+        <item>force</item>
+    </string-array>
+
+    <string-array name="sudoku_table_types" translatable="false">
+        <item>prefer_ascii</item>
+        <item>prefer_entropy</item>
+    </string-array>
+
     <!-- profile editors (WP-U) -->
     <string-array name="tri_state_entry">
         <item>@string/tri_state_default</item>

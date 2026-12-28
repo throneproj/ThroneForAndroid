@@ -1,0 +1,75 @@
+<PreferenceScreen xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <EditTextPreference
+        app:icon="@drawable/ic_social_emoji_symbols"
+        app:key="name"
+        app:title="@string/profile_name"
+        app:useSimpleSummaryProvider="true" />
+
+    <PreferenceCategory
+        app:title="@string/proxy_cat">
+        <EditTextPreference
+            app:icon="@drawable/ic_hardware_router"
+            app:key="server"
+            app:title="@string/server_address"
+            app:useSimpleSummaryProvider="true" />
+        <EditTextPreference
+            app:icon="@drawable/ic_maps_directions_boat"
+            app:key="serverPort"
+            app:title="@string/server_port"
+            app:useSimpleSummaryProvider="true" />
+        <EditTextPreference
+            app:icon="@drawable/ic_baseline_vpn_key_24"
+            app:key="private_key"
+            app:title="@string/ssh_private_key"
+            app:dialogLayout="@layout/layout_password_dialog" />
+        <EditTextPreference
+            app:icon="@drawable/ic_action_copyright"
+            app:key="server_public_key"
+            app:title="@string/sudoku_server_public_key"
+            app:useSimpleSummaryProvider="true" />
+        <moe.matsuri.nb4a.ui.SimpleMenuPreference
+            app:icon="@drawable/ic_baseline_compare_arrows_24"
+            app:key="udp_mode"
+            app:title="@string/sudoku_udp_mode"
+            app:entries="@array/sudoku_udp_mode_entry"
+            app:entryValues="@array/sudoku_udp_mode_value"
+            app:defaultValue="on"
+            app:useSimpleSummaryProvider="true" />
+        <SwitchPreference
+            app:icon="@drawable/ic_baseline_http_24"
+            app:key="http_mask"
+            app:title="@string/sudoku_http_mask" />
+        <EditTextPreference
+            app:icon="@drawable/ic_baseline_domain_24"
+            app:key="http_mask_host"
+            app:title="@string/sudoku_http_mask_host"
+            app:useSimpleSummaryProvider="true" />
+    </PreferenceCategory>
+
+    <PreferenceCategory
+        app:title="@string/cag_advanced">
+        <EditTextPreference
+            app:icon="@drawable/ic_baseline_layers_24"
+            app:key="connections"
+            app:title="@string/sudoku_connections"
+            app:defaultValue="2"
+            app:useSimpleSummaryProvider="true" />
+        <EditTextPreference
+            app:icon="@drawable/baseline_developer_board_24"
+            app:key="padding_rate"
+            app:title="@string/sudoku_padding_rate"
+            app:dialogMessage="@string/sudoku_padding_rate_hint"
+            app:defaultValue="0"
+            app:useSimpleSummaryProvider="true" />
+        <moe.matsuri.nb4a.ui.SimpleMenuPreference
+            app:icon="@drawable/ic_baseline_texture_24"
+            app:key="table_type"
+            app:title="@string/sudoku_table_type"
+            app:entries="@array/sudoku_table_types"
+            app:entryValues="@array/sudoku_table_types"
+            app:defaultValue="prefer_ascii"
+            app:useSimpleSummaryProvider="true" />
+    </PreferenceCategory>
+
+</PreferenceScreen>

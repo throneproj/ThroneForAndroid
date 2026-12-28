@@ -6,6 +6,10 @@ import io.nekohasekai.sagernet.outbound.Outbound
 import io.nekohasekai.sagernet.outbound.Protocols
 import io.nekohasekai.sagernet.outbound.types.AutoSelector
 import io.nekohasekai.sagernet.outbound.types.Custom
+import io.nekohasekai.sagernet.outbound.types.Dnstt
+import io.nekohasekai.sagernet.outbound.types.Masque
+import io.nekohasekai.sagernet.outbound.types.Naive
+import io.nekohasekai.sagernet.outbound.types.WireGuard
 import io.nekohasekai.sagernet.validation.vtr
 
 /** What a build can make of a profile as one hop of a path (HopPath.h). */
@@ -221,4 +225,59 @@ fun ProfileProvider.routeOutboundProblem(id: Long): Refusal? {
         }
     }
     return pathProblem(id, group)
+}
+
+/** The profile that carries the handshakes of profile [id] while it is dialed directly, -1 when it sends them itself (HandshakeCarrier). */
+fun ProfileProvider.handshakeCarrier(id: Long): Long {
+    val carrier = handshakeVia(id)
+    if (carrier <= 0) return -1L
+    val outbound = get(id)
+    // HTTP/2 runs over TCP, which cannot move to another path.
+    val movable = outbound is WireGuard || (outbound is Masque && outbound.http_version != 2)
+    return if (movable) carrier else -1L
+}
+
+/** The hops that carry the handshakes of profile [id], and those that carry theirs; null when they lead back to one of them. */
+fun ProfileProvider.handshakeHops(id: Long): List<Long>? {
+    val hops = ArrayList<Long>()
+    val seen = HashSet<Long>()
+    var dialed = id
+    while (true) {
+        seen.add(dialed)
+        val carrier = handshakeCarrier(dialed)
+        if (carrier <= 0 || get(carrier) == null) return hops
+        val path = pathOf(carrier)
+        if (path.any { it in seen }) return null
+        hops += path
+        dialed = path.lastOrNull() ?: return hops
+    }
+}
+
+private fun carriesUdp(outbound: Outbound): Boolean = when (outbound) {
+    is Naive -> outbound.uot
+    is Dnstt -> when (outbound.backend) {
+        "socks" -> outbound.socks_udp_over_tcp
+        "shadowsocks" -> outbound.ss_udp_over_tcp
+        else -> false
+    }
+    else -> outbound.type !in TCP_ONLY_TYPES
+}
+
+/** Types that no profile can have its handshakes carried by, whatever their settings. */
+val NO_HANDSHAKE_CARRIER_TYPES = setOf("direct", "masterdns", "shadowtls", "ssh")
+
+private val TCP_ONLY_TYPES = NO_HANDSHAKE_CARRIER_TYPES - "direct"
+
+/** Why the handshakes of profile [id] cannot be carried, null when they can or need not be (HandshakeProblem). */
+fun ProfileProvider.handshakeProblem(id: Long): String? {
+    val carrierId = handshakeCarrier(id)
+    if (carrierId <= 0) return null
+    val name = get(id)?.displayName().orEmpty()
+    val carrier = get(carrierId) ?: return vtr(R.string.validation_handshake_missing, name)
+    fun refuse(@StringRes text: Int) = vtr(text, carrier.displayName(), name)
+    if (handshakeHops(id) == null) return refuse(R.string.validation_handshake_loop)
+    if (HopKind.of(carrier) == HopKind.Direct || routeOutboundProblem(carrierId) != null) return refuse(R.string.validation_handshake_unusable)
+    val path = pathOf(carrierId)
+    if (get(path.first())?.let(::carriesUdp) == false) return refuse(R.string.validation_handshake_no_udp)
+    return handshakeProblem(path.last())
 }

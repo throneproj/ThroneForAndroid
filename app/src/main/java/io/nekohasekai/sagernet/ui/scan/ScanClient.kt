@@ -120,13 +120,13 @@ object ScanClient {
      * itself is changed only by [applyWarpEndpoint].
      */
     suspend fun startWarpFinder(profileId: Long, nodeFilter: String): FinderStart =
-        finder { it.startWarpFinder(profileId, "", "", 0L, nodeFilter) }
+        finder { it.startWarpFinder(profileId, "", "", 0L, -1L, nodeFilter) }
 
     /** A WARP search for an editor's unsaved [draft]: its type, outbound, id (0 for a new profile) and group. */
     suspend fun startWarpFinder(draft: ProxyEntity, nodeFilter: String): FinderStart {
         val type = draft.type
         val json = draft.outbound.exportToJson().toCompact()
-        return finder { it.startWarpFinder(draft.id, type, json, draft.groupId, nodeFilter) }
+        return finder { it.startWarpFinder(draft.id, type, json, draft.groupId, draft.handshakeVia, nodeFilter) }
     }
 
     /** ScanManager::SetWarpFinderNodeFilter for finder run [id]; the last of quick changes is the one that stays. */

@@ -35,6 +35,7 @@ import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.GroupRepo
 import io.nekohasekai.sagernet.database.ProfileManager
+import io.nekohasekai.sagernet.database.ProfileName
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.database.ProxyGroup
 import io.nekohasekai.sagernet.database.preference.OnPreferenceDataStoreChangeListener
@@ -92,6 +93,7 @@ class ConfigurationFragment : ToolbarFragment(R.layout.layout_group_list),
         private const val ARG_PICKED_GROUP = "picked_group"
         private const val ARG_TITLE = "title"
         private const val ARG_GROUP_PROXY = "group_proxy"
+        private const val ARG_HANDSHAKE_OF = "handshake_of"
         private const val STATE_SORT_DESCENDING = "sort_descending"
 
         /** Below this height (a phone in landscape) the header hides while the list scrolls down. */
@@ -108,9 +110,9 @@ class ConfigurationFragment : ToolbarFragment(R.layout.layout_group_list),
 
         /**
          * The picker: a tap returns the profile to the activity, a [SelectCallback]; [selected] is highlighted.
-         * For a [groupProxy] the profiles that cannot be one are left out.
+         * For a [groupProxy], or to carry the handshakes of profile [handshakeOf], the profiles that cannot are left out.
          */
-        fun forSelection(selected: ProxyEntity?, @StringRes titleRes: Int, groupProxy: GroupProxy? = null) =
+        fun forSelection(selected: ProxyEntity?, @StringRes titleRes: Int, groupProxy: GroupProxy? = null, handshakeOf: Long? = null) =
             ConfigurationFragment().apply {
                 arguments = bundleOf(
                     ARG_SELECT to true,
@@ -118,12 +120,21 @@ class ConfigurationFragment : ToolbarFragment(R.layout.layout_group_list),
                     ARG_PICKED_GROUP to (selected?.groupId ?: 0L),
                     ARG_TITLE to titleRes,
                     ARG_GROUP_PROXY to groupProxy?.name,
+                    ARG_HANDSHAKE_OF to handshakeOf,
                 )
             }
     }
 
     val select: Boolean get() = arguments?.getBoolean(ARG_SELECT) == true
-    val groupProxy: GroupProxy? get() = arguments?.getString(ARG_GROUP_PROXY)?.let(GroupProxy::valueOf)
+    private val groupProxy: GroupProxy? get() = arguments?.getString(ARG_GROUP_PROXY)?.let(GroupProxy::valueOf)
+    private val handshakeOf: Long? get() = arguments?.get(ARG_HANDSHAKE_OF) as? Long
+
+    /** Which of some profiles the picker leaves out, null when it offers all; what it returns reads the database. */
+    val pickerFilter: ((List<ProfileName>) -> Set<Long>)?
+        get() {
+            groupProxy?.let { place -> return { ProfileManager.unusableGroupProxies(place, it) } }
+            return handshakeOf?.let { id -> { ProfileManager.unusableHandshakeCarriers(id, it) } }
+        }
     private val pickedId: Long get() = arguments?.getLong(ARG_PICKED_ID) ?: 0L
     private val pickedGroup: Long get() = arguments?.getLong(ARG_PICKED_GROUP) ?: 0L
 

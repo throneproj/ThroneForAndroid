@@ -130,7 +130,9 @@ object ScanProfiles {
 
     /** A deep copy of [source] with id -1; null when it cannot be made. */
     fun clone(source: ProxyEntity): ProxyEntity? =
-        EndpointSources.deepClone(source.type, source.outbound)?.let { ProxyEntity(id = -1L, groupId = source.groupId).putOutbound(it) }
+        EndpointSources.deepClone(source.type, source.outbound)?.let {
+            ProxyEntity(id = -1L, groupId = source.groupId, handshakeVia = source.handshakeVia).putOutbound(it)
+        }
 
     /** ResolveScanBase: a resolver scan's DNS tunnel profile, as a deep copy. */
     @JvmStatic

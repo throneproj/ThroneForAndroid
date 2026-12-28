@@ -236,6 +236,8 @@
                 <data android:scheme="mieru" />
                 <data android:scheme="mierus" />
                 <data android:scheme="snell" />
+                <data android:scheme="sudoku" />
+                <data android:scheme="tsudoku" />
                 <data android:scheme="wireguard" />
                 <data android:scheme="wg" />
                 <data android:scheme="awg" />
@@ -304,6 +306,9 @@
             android:configChanges="uiMode" />
         <activity
             android:name="io.nekohasekai.sagernet.ui.profile.SnellSettingsActivity"
+            android:configChanges="uiMode" />
+        <activity
+            android:name="io.nekohasekai.sagernet.ui.profile.SudokuSettingsActivity"
             android:configChanges="uiMode" />
         <activity
             android:name="io.nekohasekai.sagernet.ui.profile.AnyTLSSettingsActivity"

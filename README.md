@@ -42,6 +42,7 @@ Releases from v2.0.0 on are signed with a new key, so Android refuses to install
 - AnyTLS
 - Mieru
 - Snell
+- Sudoku (v2)
 - NaïveProxy
 - TrustTunnel
 - ShadowTLS

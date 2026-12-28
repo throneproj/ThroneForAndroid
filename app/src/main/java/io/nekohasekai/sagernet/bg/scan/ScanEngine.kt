@@ -141,18 +141,19 @@ object ScanEngine {
 
     /**
      * ScanManager::StartWarpFinder for the stored profile [profileId], or for an editor's unsaved draft when [draftType]
-     * is set ([draftJson] its outbound, in group [groupId]); [nodeFilter] is the filter's text (see [NodeFilter.parse]).
-     * Returns the run id (< 0) and "", or 0 and the error.
+     * is set ([draftJson] its outbound, in group [groupId], its handshakes through [handshakeVia]); [nodeFilter] is the
+     * filter's text (see [NodeFilter.parse]). Returns the run id (< 0) and "", or 0 and the error.
      */
     fun startWarpFinder(
         profileId: Long,
         draftType: String,
         draftJson: String,
         groupId: Long,
+        handshakeVia: Long,
         nodeFilter: String,
     ): Pair<Long, String> {
         val profile = try {
-            if (draftType.isNotEmpty()) draft(profileId, draftType, draftJson, groupId) else ProfileManager.getProfile(profileId)
+            if (draftType.isNotEmpty()) draft(profileId, draftType, draftJson, groupId, handshakeVia) else ProfileManager.getProfile(profileId)
         } catch (e: Exception) {
             Logs.w(e)
             null
@@ -160,11 +161,11 @@ object ScanEngine {
         return startWarpFinder(profile, NodeFilter.parse(nodeFilter))
     }
 
-    private fun draft(profileId: Long, type: String, json: String, groupId: Long): ProxyEntity? {
+    private fun draft(profileId: Long, type: String, json: String, groupId: Long, handshakeVia: Long): ProxyEntity? {
         val obj = JsonInput.parseObjectOrNull(json) ?: return null
         val outbound = OutboundFactory.newByType(type)
         if (outbound.invalid || !outbound.parseFromJson(obj)) return null
-        return ProxyEntity(id = if (profileId > 0) profileId else -1L, groupId = groupId).putOutbound(outbound)
+        return ProxyEntity(id = if (profileId > 0) profileId else -1L, groupId = groupId, handshakeVia = handshakeVia).putOutbound(outbound)
     }
 
     /** A one-off WARP search on a deep copy of [profile]; it writes nothing (a deleted default WARP list is put back). */

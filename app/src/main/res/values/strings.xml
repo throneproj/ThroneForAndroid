@@ -375,6 +375,17 @@
     <string name="snell_reuse">Reuse</string>
     <string name="snell_reuse_summary">v4-v6 only</string>
 
+    <!-- Sudoku Protocol -->
+    <string name="action_sudoku">Sudoku</string>
+    <string name="sudoku_server_public_key">Server public key</string>
+    <string name="sudoku_udp_mode">UDP mode</string>
+    <string name="sudoku_http_mask">HTTP mask</string>
+    <string name="sudoku_http_mask_host">HTTP mask host</string>
+    <string name="sudoku_connections">Connections</string>
+    <string name="sudoku_padding_rate">Padding rate</string>
+    <string name="sudoku_padding_rate_hint">From 0 to 1; at most 0.2 is recommended.</string>
+    <string name="sudoku_table_type">Table type</string>
+
     <string name="wireguard_persistent_keepalive">Persistent keepalive interval</string>
 
     <!-- profile editors -->
@@ -573,6 +584,8 @@
     <string name="dial_reuse_addr">Reuse address</string>
     <string name="masque_http_version">HTTP version</string>
     <string name="masque_disable_version_fallback">Disable version fallback</string>
+    <string name="handshake_via">Proxy handshake through</string>
+    <string name="handshake_via_http3_only">Works only with HTTP/3.</string>
     <string name="masque_client_http2_connect_mode">HTTP/2 CONNECT mode</string>
     <string name="masque_client_connect_extended">Extended</string>
     <string name="masque_client_connect_plain">Plain</string>
@@ -3105,6 +3118,10 @@
     <string name="validation_group_front_proxy">Group \"%1$s\" cannot use \"%2$s\" as its front proxy; pick another one in the group\'s settings.</string>
     <string name="validation_group_landing_proxy">Group \"%1$s\" cannot use \"%2$s\" as its landing proxy; pick another one in the group\'s settings.</string>
     <string name="validation_group_proxy_missing">The front or landing proxy of the group \"%1$s\" no longer exists.</string>
+    <string name="validation_handshake_missing">The profile that carries the handshake of \"%1$s\" has been deleted; pick another one.</string>
+    <string name="validation_handshake_loop">\"%1$s\" cannot carry the handshake of \"%2$s\", because it runs through that profile itself.</string>
+    <string name="validation_handshake_no_udp">\"%1$s\" cannot carry the handshake of \"%2$s\", because it does not support UDP.</string>
+    <string name="validation_handshake_unusable">\"%1$s\" cannot carry the handshake of \"%2$s\"; pick another profile.</string>
     <string name="validation_group_path">\"%1$s\" does not work with the front or landing proxy of its group \"%2$s\": %3$s</string>
     <string name="validation_group_behind_front">\"%1$s\" can only be dialed directly, so it cannot run behind the front proxy of its group \"%2$s\".</string>
     <string name="validation_route_outbound_group_proxy">Routing rules cannot use \"%1$s\": the front or landing proxy of its group \"%2$s\" is missing, a chain, an auto selector or a full config.</string>
@@ -3740,6 +3757,12 @@
     <string name="validation_uot_multiplex">sing-box ignores multiplex while UDP over TCP is on.</string>
     <string name="validation_snell_unsafe_raw">unsafe-raw does not encrypt traffic; anyone on the path can read or change it.</string>
     <string name="validation_snell_clash_mode">The mode is used only by Snell v6; set the version to 6 or remove the mode.</string>
+    <string name="validation_http3_utls">uTLS is not used with HTTP/3.</string>
+    <string name="validation_sudoku_padding_rate">Must be a number from 0 to 1, for example 0.1.</string>
+    <string name="validation_sudoku_force_tls">With the HTTP mask, everything over QUIC means HTTP/3, which needs TLS.</string>
+    <string name="validation_sudoku_v1">Only Sudoku v2 is supported; this profile is for v1.</string>
+    <string name="validation_sudoku_mask_path">The path of the HTTP mask address is not supported, so it was ignored.</string>
+    <string name="validation_sudoku_tls_ignored">TLS is used only with the HTTP mask, so it is ignored.</string>
     <string name="validation_ssh_link_private_key">The private key is neither a PEM block nor base64 of one, so it was ignored.</string>
     <string name="outbound_network">Traffic</string>
     <string name="validation_trusttunnel_tls_profile">Unknown TLS profile.</string>
