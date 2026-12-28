@@ -1,0 +1,30 @@
+name: Build Debug APK
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: build-debug-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build debug APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # sign defaults to 'false': the composite action skips the signing-key check and the debug build signs itself.
+      - name: Build
+        uses: ./.github/actions/android-build
+        with:
+          tasks: app:assembleOssDebug
+
+      - name: Upload APKs
+        uses: actions/upload-artifact@v7
+        with:
+          name: Throne-debug-apk
+          path: app/build/outputs/apk/oss/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
