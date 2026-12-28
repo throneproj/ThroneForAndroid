@@ -1,3 +1,43 @@
+#### 2.2.0
+
+* Add Tailscale, NetBird, SSTP and Sudoku profiles
+* Add experimental root support **1**
+* Add Actions by network **2**
+* Add stalling server detection to URL tests and the Auto Selector **3**
+* Add Endpoints to routing profiles **4**
+* Add Proxy handshake through to WireGuard and WARP MASQUE profiles **5**
+* Add multiple selection to the route editor
+* Add WireGuard `.conf` export
+* Allow Auto Selectors as routing rule outbounds
+* Allow filtering the Auto Selector by Service check results
+* Import certificates and keys from files
+* Support OpenConnect servers with camouflage
+* Show the LAN address in the stats bar when LAN connections are allowed
+* Make DNS follow the order of the routing rules
+* Test the running profile the same way as the URL test
+* Stop apps excluded from the VPN from reaching its tunnel
+* Update sing-box and Xray
+* Fix high CPU usage and battery drain in VPN mode
+* Fix WireGuard and WARP crashing on 32-bit ARM devices
+* Fix the kill switch letting traffic out for a second when switching profiles
+* Fix editors losing unsaved changes when the screen rotates
+* Fixes and Improvements
+
+**1**:
+On rooted devices, Root in Settings › General › Service mode replaces Android's VPN to hide it from other apps, and can cover tethered devices too.
+
+**2**:
+Pauses the VPN or switches to another profile on chosen Wi-Fi networks or mobile data. Set it in Settings › General.
+
+**3**:
+Some networks freeze a connection after about 16 KB, so a server could pass the URL test and still be unusable. Such servers now show Stalls instead of a latency. Turn it off in Settings › Testing.
+
+**4**:
+Tailscale, NetBird, OpenVPN, OpenConnect, IKEv2 and SSTP profiles that run beside the connected profile and carry the traffic to their own networks.
+
+**5**:
+Only the handshake goes through the selected profile, for networks that block it; the traffic goes straight to the server.
+
 #### 2.1.2
 
 * Add IKEv2 profiles
