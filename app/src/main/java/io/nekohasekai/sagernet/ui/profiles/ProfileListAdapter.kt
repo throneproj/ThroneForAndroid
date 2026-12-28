@@ -344,6 +344,8 @@ internal class ProfileListAdapter(private val fragment: ProfileListFragment) :
     /** The rows on screen and [PREFETCH] on either side, which also covers the view cache's cards. */
     private fun screenRows(): List<Long>? = screen()?.map { ids[it] }
 
+    fun loaded(id: Long): ProxyEntity? = cache[id]
+
     /** The loaded row [id], now the most recently used one. */
     private fun touch(id: Long): ProxyEntity? = cache.remove(id)?.also { cache[id] = it }
 

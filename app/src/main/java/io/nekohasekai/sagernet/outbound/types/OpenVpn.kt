@@ -75,22 +75,6 @@ internal object VpnFileImport {
         return s.substring(start, end)
     }
 
-    /** QString::simplified(): trimmed, inner whitespace runs collapsed to one space. */
-    private fun simplified(s: String): String {
-        val sb = StringBuilder()
-        var pendingSpace = false
-        for (c in trimmed(s)) {
-            if (isSpace(c)) {
-                pendingSpace = true
-                continue
-            }
-            if (pendingSpace) sb.append(' ')
-            pendingSpace = false
-            sb.append(c)
-        }
-        return sb.toString()
-    }
-
     // QString::toInt, toUInt and toLongLong skip ASCII whitespace only: NBSP or NEL around a number fails there.
     private fun numberText(s: String): String = s.trim { it == ' ' || it in '\t'..'\r' }
 
@@ -261,7 +245,7 @@ internal object VpnFileImport {
 
     /** QHostAddress(text) for a string containing ':' (qhostaddress.cpp parse): the 16 bytes and the scope id. */
     private fun parseHostAddressV6(text: String): Pair<ByteArray, String>? {
-        val a = simplified(text)
+        val a = QtStrings.simplified(text)
         if (a.isEmpty()) return null
         val pct = a.lastIndexOf('%')
         val scope = if (pct >= 0) a.substring(pct + 1) else ""
@@ -271,7 +255,7 @@ internal object VpnFileImport {
 
     /** QNetmask::setAddress: the prefix length of an IP-style netmask, null unless it is 1s followed by 0s. */
     private fun netmaskPrefixLength(text: String): Int? {
-        val a = simplified(text)
+        val a = QtStrings.simplified(text)
         val bytes: ByteArray = if (a.contains(':')) {
             parseHostAddressV6(a)?.first ?: return null
         } else {

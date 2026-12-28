@@ -1054,6 +1054,7 @@
     <string name="copy_deep_link">复制深度链接</string>
     <string name="deep_link">深度链接</string>
     <string name="export_config">导出配置</string>
+    <string name="export_conf">导出 %s .conf</string>
     <string name="profiles_show_out_ip">出口 IP</string>
     <string name="profiles_show_speed">速度</string>
     <string name="profiles_sort">排序</string>

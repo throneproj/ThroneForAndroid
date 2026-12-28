@@ -30,4 +30,17 @@
                 android:title="@string/action_export_file" />
         </menu>
     </item>
+    <item
+        android:id="@+id/action_group_conf"
+        android:title="@string/export_conf"
+        android:visible="false">
+        <menu>
+            <item
+                android:id="@+id/action_conf_export_clipboard"
+                android:title="@string/action_export_clipboard" />
+            <item
+                android:id="@+id/action_conf_export_file"
+                android:title="@string/action_export_file" />
+        </menu>
+    </item>
 </menu>

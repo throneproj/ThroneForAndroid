@@ -1055,6 +1055,7 @@
     <string name="copy_deep_link">کپی پیوند عمیق</string>
     <string name="deep_link">پیوند عمیق</string>
     <string name="export_config">استخراج پیکربندی</string>
+    <string name="export_conf">استخراج .conf برای %s</string>
     <string name="profiles_show_out_ip">IP خروجی</string>
     <string name="profiles_show_speed">سرعت</string>
     <string name="profiles_sort">مرتب‌سازی</string>

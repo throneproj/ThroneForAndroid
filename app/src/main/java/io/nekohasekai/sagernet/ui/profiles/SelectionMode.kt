@@ -163,6 +163,9 @@ class SelectionMode(private val host: ConfigurationFragment) {
         val menu = host.toolbar?.menu ?: return
         menu.findItem(R.id.action_selection_pin)?.setTitle(if (allPinned()) R.string.profiles_unpin else R.string.profiles_pin)
         menu.findItem(R.id.action_selection_config)?.isVisible = checked.size == 1
+        menu.findItem(R.id.action_selection_conf)?.let { item ->
+            host.itemMenu.showConfExport(item, checked.singleOrNull()?.let { host.listFor(groupId)?.adapter?.loaded(it) })
+        }
     }
 
     /** on_menu_pin_triggered. */
@@ -212,6 +215,8 @@ class SelectionMode(private val host: ConfigurationFragment) {
             R.id.action_selection_qr_throne -> showQr(ids, throne = true)
             R.id.action_selection_config_clipboard -> exportConfig(ids, toFile = false)
             R.id.action_selection_config_file -> exportConfig(ids, toFile = true)
+            R.id.action_selection_conf_clipboard -> exportConfig(ids, toFile = false, conf = true)
+            R.id.action_selection_conf_file -> exportConfig(ids, toFile = true, conf = true)
             else -> return false
         }
         return true
@@ -290,12 +295,12 @@ class SelectionMode(private val host: ConfigurationFragment) {
     }
 
     /** on_menu_export_config_triggered: only with one profile selected, like the desktop. */
-    private fun exportConfig(ids: List<Long>, toFile: Boolean) {
+    private fun exportConfig(ids: List<Long>, toFile: Boolean, conf: Boolean = false) {
         val id = ids.singleOrNull() ?: return
         finish()
         host.launchIo {
             val profile = ProfileManager.getProfile(id) ?: return@launchIo
-            host.onUi { itemMenu.exportConfiguration(profile, toFile) }
+            host.onUi { itemMenu.exportConfiguration(profile, toFile, conf) }
         }
     }
 

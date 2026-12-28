@@ -94,5 +94,19 @@
                     android:title="@string/action_export_file" />
             </menu>
         </item>
+        <item
+            android:id="@+id/action_selection_conf"
+            android:title="@string/export_conf"
+            android:visible="false"
+            app:showAsAction="never">
+            <menu>
+                <item
+                    android:id="@+id/action_selection_conf_clipboard"
+                    android:title="@string/action_export_clipboard" />
+                <item
+                    android:id="@+id/action_selection_conf_file"
+                    android:title="@string/action_export_file" />
+            </menu>
+        </item>
     </group>
 </menu>

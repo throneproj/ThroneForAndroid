@@ -344,6 +344,9 @@ class AmneziaOption(
     @Suppress("UNCHECKED_CAST")
     operator fun set(bean: WireGuard, value: Any) = (member as KMutableProperty1<WireGuard, Any>).set(bean, value)
 
+    /** header_protection_key is HeaderProtectionKey in a .conf file. */
+    val confKey: String get() = key.split('_').joinToString("") { it.replaceFirstChar(Char::uppercaseChar) }
+
     fun check(value: String): String = when (kind) {
         Kind.Integer -> Validation.int(value, 0, max)
         Kind.Flag -> ""
@@ -971,6 +974,36 @@ class WireGuard : Outbound("wireguard") {
         url.addQueryItems(baseLinkQuery())
         url.addQueryItems(peer.exportToLink())
         return url.build()
+    }
+
+    /** wireguard::ExportToConf: a wg-quick .conf holding only the keys the WireGuard and AmneziaWG apps know; they refuse a file with any other. */
+    fun exportToConf(dns: List<String>): String {
+        val conf = StringBuilder("[Interface]\n")
+        fun add(key: String, value: String) {
+            // A line break in a value must not start a line of its own.
+            if (value.isNotEmpty()) conf.append(key).append(" = ").append(QtStrings.simplified(value)).append('\n')
+        }
+        add("# Name", name)
+        add("PrivateKey", private_key)
+        add("Address", address.joinToString(", "))
+        add("DNS", dns.joinToString(", "))
+        add("MTU", wireguardMtu(mtu).toString())
+        val amnezia = amneziaToJson()
+        for (option in AMNEZIA_OPTIONS) {
+            if (!amnezia.contains(option.key)) continue
+            add(option.confKey, if (option.kind == AmneziaOption.Kind.Flag) "on" else amnezia.variantString(option.key))
+        }
+
+        conf.append("\n[Peer]\n")
+        add("PublicKey", peer.public_key)
+        add("PresharedKey", peer.pre_shared_key)
+        add("AllowedIPs", "0.0.0.0/0, ::/0")
+        add("Endpoint", Hosts.displayAddress(Hosts.toAceHost(peer.address), peer.port))
+        // Only AmneziaWG reads a range here.
+        add("PersistentKeepalive", if (enable_amnezia) peer.persistent_keepalive else peer.persistent_keepalive.substringBefore('-'))
+        // WARP's client id has no key in these files.
+        add("# Reserved", peer.reserved.joinToString(", "))
+        return conf.toString()
     }
 
     /** wireguard::ExportToJson: no server/server_port; the peer carries them. */

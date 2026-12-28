@@ -28,6 +28,15 @@ object QtStrings {
         return if (start == 0 && end == s.length) s else s.substring(start, end)
     }
 
+    /** QString::simplified(): trimmed, inner whitespace runs collapsed to one space. */
+    fun simplified(s: String): String {
+        val sb = StringBuilder()
+        for (c in trimmed(s)) {
+            if (!isSpace(c)) sb.append(c) else if (sb.last() != ' ') sb.append(' ')
+        }
+        return sb.toString()
+    }
+
     // QString::toInt skips ASCII whitespace only: "443 " is not a number there.
     private fun numberText(s: String): String = s.trim { it == ' ' || it in '\t'..'\r' }
 

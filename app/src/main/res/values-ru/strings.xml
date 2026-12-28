@@ -1035,6 +1035,7 @@
     <string name="copy_deep_link">Копировать deep link</string>
     <string name="deep_link">Deep link</string>
     <string name="export_config">Экспортировать конфиг</string>
+    <string name="export_conf">Экспортировать .conf для %s</string>
     <string name="profiles_show_out_ip">Выходной IP</string>
     <string name="profiles_show_speed">Скорость</string>
     <string name="profiles_sort">Сортировка</string>

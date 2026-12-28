@@ -1,7 +1,9 @@
 package io.nekohasekai.sagernet.ui.profiles
 
 import android.os.Bundle
+import android.view.MenuItem
 import android.view.View
+import androidx.activity.result.ActivityResultLauncher
 import io.nekohasekai.sagernet.ui.SaveDocument
 import androidx.appcompat.widget.PopupMenu
 import io.nekohasekai.sagernet.R
@@ -18,6 +20,7 @@ import io.nekohasekai.sagernet.ktx.openForWrite
 import io.nekohasekai.sagernet.ktx.readableMessage
 import io.nekohasekai.sagernet.ktx.snackbar
 import io.nekohasekai.sagernet.ktx.startFilesForResult
+import io.nekohasekai.sagernet.outbound.types.WireGuard
 import io.nekohasekai.sagernet.scan.ScanProfiles
 import io.nekohasekai.sagernet.ui.ConfigurationFragment
 import io.nekohasekai.sagernet.ui.confirmDeleteProfiles
@@ -31,15 +34,20 @@ import io.nekohasekai.sagernet.widget.showQr
 /** The actions of one profile row: edit, share, the ⋮ menu (tests, resolve, clearing results / traffic, move up/down on TV, delete). */
 class ProfileItemMenu(private val host: ConfigurationFragment) {
 
-    private val exportConfig = host.registerForActivityResult(
-        SaveDocument("application/json")
+    private val saveConfig = saver("application/json", ProfileConfigExport::export)
+
+    // No extension belongs to this type, so the picker leaves the name as it is.
+    private val saveConf = saver("application/octet-stream", ProfileConfigExport::exportConf)
+
+    private fun saver(mime: String, export: (ProxyEntity) -> Pair<String, String>) = host.registerForActivityResult(
+        SaveDocument(mime)
     ) { uri ->
         if (uri == null) return@registerForActivityResult
         val profileId = host.requireArguments().getLong(ARG_EXPORT_PROFILE)
         host.launchIo {
             try {
                 val profile = SagerDatabase.proxyDao.getById(profileId) ?: error(app.getString(R.string.autosel_note_missing))
-                val config = ProfileConfigExport.export(profile).first
+                val config = export(profile).first
                 uri.openForWrite().bufferedWriter().use { it.write(config) }
                 host.onUi { snackbar(R.string.action_export_msg).show() }
             } catch (e: Exception) {
@@ -183,6 +191,7 @@ class ProfileItemMenu(private val host: ConfigurationFragment) {
             popup.menu.findItem(R.id.action_group_qr).subMenu?.removeItem(R.id.action_standard_qr)
             popup.menu.removeItem(R.id.action_standard_clipboard)
         }
+        showConfExport(popup.menu.findItem(R.id.action_group_conf), profile)
         popup.setOnMenuItemClickListener { item ->
             try {
                 when (item.itemId) {
@@ -192,6 +201,8 @@ class ProfileItemMenu(private val host: ConfigurationFragment) {
                     R.id.action_universal_clipboard -> copy(profile.exportJsonLink())
                     R.id.action_config_export_clipboard -> exportConfiguration(profile, toFile = false)
                     R.id.action_config_export_file -> exportConfiguration(profile, toFile = true)
+                    R.id.action_conf_export_clipboard -> exportConfiguration(profile, toFile = false, conf = true)
+                    R.id.action_conf_export_file -> exportConfiguration(profile, toFile = true, conf = true)
                     else -> return@setOnMenuItemClickListener false
                 }
             } catch (e: Exception) {
@@ -203,39 +214,48 @@ class ProfileItemMenu(private val host: ConfigurationFragment) {
         popup.show()
     }
 
+    /** The .conf export of a WireGuard [profile], named after the apps that read it; hidden for the other types. */
+    fun showConfExport(item: MenuItem, profile: ProxyEntity?) {
+        val wireguard = profile?.outbound as? WireGuard
+        item.isVisible = wireguard != null
+        if (wireguard != null) item.title = app.getString(R.string.export_conf, if (wireguard.enable_amnezia) "AmneziaWG" else "WireGuard")
+    }
+
     /**
-     * Export configuration: the config is built off the main thread, then copied or, built again, written to the file
-     * the user picks. A text too large for the clipboard offers the file instead.
+     * Export configuration, or with [conf] the .conf file of a WireGuard profile: the text is built off the main
+     * thread, then copied or, built again, written to the file the user picks. A text too large for the clipboard
+     * offers the file instead.
      */
-    fun exportConfiguration(profile: ProxyEntity, toFile: Boolean) {
+    fun exportConfiguration(profile: ProxyEntity, toFile: Boolean, conf: Boolean = false) {
         // A copy parses its own outbound, so the row's cached one is only ever touched on the main thread.
         val entity = profile.copy()
         host.launchIo {
             val (config, fileName) = try {
-                ProfileConfigExport.export(entity)
+                if (conf) ProfileConfigExport.exportConf(entity) else ProfileConfigExport.export(entity)
             } catch (e: Exception) {
                 Logs.w(e)
                 host.onUi { snackbar(e.readableMessage).show() }
                 return@launchIo
             }
-            if (toFile) return@launchIo host.onUi { saveToFile(entity.id, fileName) }
+            val saver = if (conf) saveConf else saveConfig
+            if (toFile) return@launchIo host.onUi { saveToFile(saver, entity.id, fileName) }
             host.onUi {
                 if (SagerNet.trySetPrimaryClip(config)) {
                     snackbar(R.string.action_export_msg).show()
                 } else {
                     snackbar(R.string.action_export_err)
-                        .setAction(R.string.action_export_file) { saveToFile(entity.id, fileName) }
+                        .setAction(R.string.action_export_file) { saveToFile(saver, entity.id, fileName) }
                         .show()
                 }
             }
         }
     }
 
-    private fun saveToFile(profileId: Long, fileName: String) {
+    private fun saveToFile(saver: ActivityResultLauncher<String>, profileId: Long, fileName: String) {
         if (host.isStateSaved) return
         // As an argument, because Android can end the app behind the file picker.
         host.arguments = (host.arguments ?: Bundle()).apply { putLong(ARG_EXPORT_PROFILE, profileId) }
-        host.startFilesForResult(exportConfig, fileName)
+        host.startFilesForResult(saver, fileName)
     }
 
     private fun showCode(link: String, name: String) {
