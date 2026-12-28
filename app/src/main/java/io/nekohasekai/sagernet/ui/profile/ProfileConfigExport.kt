@@ -46,8 +46,9 @@ object ProfileConfigExport {
 
     /**
      * The profile stores no DNS server, and a full tunnel without one often leaves the client unable to resolve: the
-     * .conf gets those of Remote DNS that are IP addresses, the only kind it can hold.
+     * .conf gets those of Remote DNS that are IP addresses, the only kind it can hold, else Google's.
      */
     private fun confDns(): List<String> = DnsServers.splitDnsAddresses(RouteDnsSettings.current().first.remoteDns)
         .mapNotNull { DnsServers.parseDnsAddress(it).address?.server }.filter(Hosts::isIpAddress).distinct()
+        .ifEmpty { listOf("8.8.8.8", "8.8.4.4") }
 }
