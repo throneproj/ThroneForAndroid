@@ -3,12 +3,17 @@ package io.nekohasekai.sagernet.ktx
 import android.animation.ValueAnimator
 import android.os.Build
 import android.provider.Settings
+import android.view.inputmethod.InputMethodManager
+import android.widget.EditText
+import androidx.core.content.getSystemService
 import androidx.core.view.GravityCompat
 import androidx.core.view.doOnNextLayout
 import androidx.drawerlayout.widget.DrawerLayout
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.simplecityapps.recyclerview_fastscroll.interfaces.OnFastScrollStateChangeListener
+import com.simplecityapps.recyclerview_fastscroll.views.FastScrollRecyclerView
 
 /**
  * The system's "Remove animations". Animators already honour it; Scroller-driven motion (drawers, pager switches,
@@ -44,6 +49,26 @@ fun RecyclerView.scrollToPositionAnimated(position: Int) {
         scrollToPosition(landing)
         doOnNextLayout { smoothScrollToPosition(position) }
     }
+}
+
+/**
+ * Dragging the list or its fast scroll thumb puts the keyboard away. The search field also loses the focus, or a
+ * SearchView would open the keyboard again after every menu or dialog; an empty one keeps it, since it closes without.
+ */
+fun RecyclerView.hideKeyboardOnDrag() {
+    fun hide() {
+        context.getSystemService<InputMethodManager>()?.hideSoftInputFromWindow(windowToken, 0)
+        (rootView.findFocus() as? EditText)?.takeIf { it.text.isNotEmpty() }?.clearFocus()
+    }
+    addOnScrollListener(object : RecyclerView.OnScrollListener() {
+        override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
+            if (newState == RecyclerView.SCROLL_STATE_DRAGGING) hide()
+        }
+    })
+    (this as? FastScrollRecyclerView)?.setOnFastScrollStateChangeListener(object : OnFastScrollStateChangeListener {
+        override fun onFastScrollStart() = hide()
+        override fun onFastScrollStop() = Unit
+    })
 }
 
 fun DrawerLayout.openNavigation() = openDrawer(GravityCompat.START, animationsEnabled())

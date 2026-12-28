@@ -22,6 +22,7 @@ import io.nekohasekai.sagernet.database.ProfileManager
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.ktx.FixedGridLayoutManager
 import io.nekohasekai.sagernet.ktx.dp2px
+import io.nekohasekai.sagernet.ktx.hideKeyboardOnDrag
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
 import io.nekohasekai.sagernet.ui.ConfigurationFragment
 import io.nekohasekai.sagernet.ui.MainActivity
@@ -92,6 +93,7 @@ class ProfileListFragment : Fragment(R.layout.layout_profile_list) {
         super.onViewCreated(view, savedInstanceState)
         list = view.findViewById(R.id.configuration_list)
         list.applyListInsets(ime = true)
+        list.hideKeyboardOnDrag()
         emptyHint = view.findViewById(R.id.profiles_empty)
         emptyHint.applyListInsets()
         if (host?.select == true) {

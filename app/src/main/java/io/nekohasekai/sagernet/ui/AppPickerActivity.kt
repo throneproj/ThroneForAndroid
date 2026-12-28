@@ -27,6 +27,7 @@ import io.nekohasekai.sagernet.databinding.LayoutAppsBinding
 import io.nekohasekai.sagernet.databinding.LayoutAppsItemBinding
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.crossFadeFrom
+import io.nekohasekai.sagernet.ktx.hideKeyboardOnDrag
 import io.nekohasekai.sagernet.route.RouteRule
 import io.nekohasekai.sagernet.utils.PackageCache
 import io.nekohasekai.sagernet.widget.applyListInsets
@@ -142,6 +143,7 @@ abstract class AppPickerActivity(
         binding.list.adapter = adapter
         // the app bar pads the status bar and the sides itself (applyTopInset); the list pads the navigation bar and the sides
         binding.list.applyListInsets(ime = true, horizontal = true)
+        binding.list.hideKeyboardOnDrag()
         binding.search.addTextChangedListener { filter() }
         binding.showSystemApps.setOnCheckedChangeListener { _, _ -> filter() }
 
