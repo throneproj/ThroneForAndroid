@@ -35,6 +35,7 @@ import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.GroupRepo
 import io.nekohasekai.sagernet.database.RouteManager
 import io.nekohasekai.sagernet.database.RouteRepo
+import io.nekohasekai.sagernet.database.StoredProfiles
 import io.nekohasekai.sagernet.databinding.LayoutProgressListBinding
 import io.nekohasekai.sagernet.databinding.LayoutRouteProfileItemBinding
 import io.nekohasekai.sagernet.group.RemoteRouteUpdater
@@ -46,9 +47,11 @@ import io.nekohasekai.sagernet.ktx.readableMessage
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
 import io.nekohasekai.sagernet.ktx.runOnLifecycleDispatcher
 import io.nekohasekai.sagernet.ktx.snackbar
+import io.nekohasekai.sagernet.route.RouteEndpointShare
 import io.nekohasekai.sagernet.route.RouteProfile
 import io.nekohasekai.sagernet.route.RouteShare
 import io.nekohasekai.sagernet.route.RuleType
+import io.nekohasekai.sagernet.route.isEndpointRule
 import io.nekohasekai.sagernet.ui.iplist.IpListsActivity
 import io.nekohasekai.sagernet.ui.route.RouteImports
 import io.nekohasekai.sagernet.ui.route.RouteJson
@@ -253,18 +256,17 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
     }
 
     /**
-     * ToShareLink; rules whose server is gone are left out, and rules on apps, network type or metered network are
-     * Android-only (the desktop skips or never matches them), so both are pointed out.
+     * ToShareLink; rules whose server is gone and endpoints that cannot be shared are left out, and rules on apps, network
+     * type or metered network are Android-only (the desktop skips or never matches them), so all are pointed out.
      */
     private fun share(id: Long, qr: Boolean): Job = runOnLifecycleDispatcher {
         val profile = RouteManager.get(id) ?: return@runOnLifecycleDispatcher
         val names = HashMap<Long, String?>()
         val nameOf: (Long) -> String? = { server -> names.getOrPut(server) { RouteManager.profileName(server) } }
-        val link = RouteShare.toShareLink(profile, nameOf)
-        val shared = profile.rules.filter { rule ->
-            val type = RuleType.ofId(rule.type)
-            type != RuleType.ENDPOINT_PREFERRED_BY && !(type != RuleType.CUSTOM && rule.isEmpty())
-        }
+        val endpoints = RouteEndpointShare.export(profile, StoredProfiles())
+        val link = RouteShare.toShareLink(profile, endpoints, nameOf)
+        val droppedEndpoints = profile.endpointIds.size - endpoints.size
+        val shared = profile.rules.filter { !it.isEndpointRule && !(it.type != RuleType.CUSTOM.id && it.isEmpty()) }
         val dropped = shared.count { it.toRuleJson(true, null, nameOf).isEmpty() }
         val androidOnly = shared.any { rule ->
             val androidCondition = rule.package_name.any { it.isNotBlank() } || rule.package_name_regex.any { it.isNotBlank() } ||
@@ -275,6 +277,9 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
             if (!isAdded) return@onMainDispatcher
             val warnings = ArrayList<String>()
             if (dropped > 0) warnings.add(resources.getQuantityString(R.plurals.route_export_dropped, dropped, dropped))
+            if (droppedEndpoints > 0) {
+                warnings.add(resources.getQuantityString(R.plurals.route_export_endpoints_dropped, droppedEndpoints, droppedEndpoints))
+            }
             if (androidOnly) warnings.add(getString(R.string.route_export_package_note))
             if (qr) {
                 val shown = showQr(link, profile.name) { share(id, qr = false) }
@@ -333,16 +338,17 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
                 pasteDialog()
                 return@launch
             }
+            val target = RouteImports.target(activity, imported) ?: return@launch
             val what = if (imported.legacyArray) {
                 getString(R.string.route_import_clipboard_rules)
             } else {
                 getString(R.string.route_import_clipboard_profile, RouteImports.nameOf(activity, profile))
             }
-            val prompt = RouteImports.withDnsNote(activity, what, profile)
+            val prompt = RouteImports.withProfileNotes(activity, what, profile, target)
             MaterialAlertDialogBuilder(activity)
                 .setTitle(R.string.route_import_clipboard_title)
                 .setMessage(RouteImports.withNotes(activity, prompt, imported.warnings))
-                .setPositiveButton(R.string.yes) { _, _ -> applyImported(profile, imported.legacyArray) }
+                .setPositiveButton(R.string.yes) { _, _ -> applyImported(imported, target) }
                 .setNegativeButton(R.string.no) { _, _ -> pasteDialog() }
                 .show()
         }
@@ -383,20 +389,24 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
                     RouteImports.showMessage(activity, R.string.route_import_invalid_title, getString(R.string.route_import_invalid, imported.fatal))
                     return@launch
                 }
+                val target = RouteImports.target(activity, imported) ?: return@launch
                 dialog.dismiss()
-                val notes = listOfNotNull(RouteImports.dnsNote(activity, profile), imported.warnings.joinToString("\n").ifEmpty { null })
+                val notes = listOfNotNull(
+                    RouteImports.dnsNote(activity, profile), target.note, imported.warnings.joinToString("\n").ifEmpty { null },
+                )
                 if (notes.isNotEmpty()) {
                     RouteImports.showMessage(activity, R.string.route_import_warnings_title, notes.joinToString("\n\n"))
                 }
-                applyImported(profile, imported.legacyArray)
+                applyImported(imported, target)
             }
         }
     }
 
     /** A legacy rule array has no name or default outbound, so it opens in the editor as a new profile. */
-    private fun applyImported(profile: RouteProfile, legacyArray: Boolean) {
+    private fun applyImported(imported: RouteShare.Imported, target: RouteImports.Target) {
         val context = context ?: return
-        if (legacyArray) {
+        val profile = imported.profile ?: return
+        if (imported.legacyArray) {
             startActivity(Intent(context, RouteProfileActivity::class.java).putExtra(
                 RouteProfileActivity.EXTRA_PROFILE_JSON, RouteJson.profileToJson(profile)
             ))
@@ -404,9 +414,11 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
         }
         profile.name = RouteImports.nameOf(context, profile)
         runOnLifecycleDispatcher {
-            RouteManager.save(profile)
+            val refusal = RouteImports.store(imported, target)
             onMainDispatcher {
-                if (isAdded) snackbar(getString(R.string.route_imported, profile.name)).show()
+                if (!isAdded) return@onMainDispatcher
+                if (refusal != null) message(R.string.route_import_title, refusal)
+                else snackbar(getString(R.string.route_imported, profile.name)).show()
             }
         }
     }

@@ -176,7 +176,8 @@ object RouteManager {
 
     /** RouteProfile::SameRouting: whether two versions of a profile give the same routing, whatever their name or source. */
     fun sameRouting(a: RouteProfile, b: RouteProfile): Boolean = a.default_outbound_id == b.default_outbound_id &&
-        a.is_raw == b.is_raw && a.raw_route == b.raw_route && a.activeDns() == b.activeDns() && builtRules(a) == builtRules(b)
+        a.is_raw == b.is_raw && a.raw_route == b.raw_route && a.activeDns() == b.activeDns() &&
+        a.endpointIds == b.endpointIds && a.innerHopEndpointIds.toSet() == b.innerHopEndpointIds.toSet() && builtRules(a) == builtRules(b)
 
     // Older desktop versions stored a route to block or dns_out as the reject or hijack-dns rule it is built as.
     private fun builtRules(p: RouteProfile): List<RouteRuleEntity> =

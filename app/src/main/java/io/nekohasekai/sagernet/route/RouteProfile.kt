@@ -6,8 +6,8 @@ import io.nekohasekai.sagernet.validation.Severity
 
 /**
  * A RouteProfile (include/database/entities/RouteProfile.h). [id] 0 means not saved yet. The desktop's raw profile
- * ([is_raw], [raw_route], [prevent_modifications]) and endpoint lists are carried verbatim so backups give them
- * back to the desktop; Android never builds a config from them, and a raw profile is never current.
+ * ([is_raw], [raw_route], [prevent_modifications]) is carried verbatim so backups give it back to the desktop;
+ * Android never builds a config from it, and it is never current.
  */
 @Suppress("PropertyName")
 class RouteProfile {
@@ -22,7 +22,7 @@ class RouteProfile {
     @JvmField var raw_route: String = ""
     @JvmField var prevent_modifications: Boolean = false
 
-    /** Compact JSON int arrays of openvpn/openconnect profile ids. */
+    /** Compact JSON int arrays of profile ids, see [endpointIds] and [innerHopEndpointIds]. */
     @JvmField var endpoint_profile_ids: String = "[]"
     @JvmField var inner_hop_endpoint_ids: String = "[]"
 
@@ -89,8 +89,22 @@ class RouteProfile {
     /** ActiveDns: the DNS this profile imposes; null while the global settings apply. */
     fun activeDns(): RouteDns? = if (custom_dns) dns else null
 
-    /** The number of profile ids in [endpoint_profile_ids]. */
-    fun endpointCount(): Int = RULE_IDS.findAll(endpoint_profile_ids).count()
+    /** endpointProfileIDs: the VPN profiles, or chains that end in one, that start with this routing profile. */
+    var endpointIds: List<Long>
+        get() = idList(endpoint_profile_ids)
+        set(value) {
+            endpoint_profile_ids = value.joinToString(",", "[", "]")
+        }
+
+    /** innerHopEndpointIDs: those of [endpointIds] whose inner VPN hops get rules of their own too. */
+    var innerHopEndpointIds: List<Long>
+        get() = idList(inner_hop_endpoint_ids)
+        set(value) {
+            inner_hop_endpoint_ids = value.joinToString(",", "[", "]")
+        }
+
+    private fun idList(json: String): List<Long> =
+        RULE_IDS.findAll(json).mapNotNull { it.value.toLongOrNull() }.filter { it > 0 }.distinct().toList()
 
     /**
      * get_used_outbounds (RouteProfile.cpp:672-685), deduplicated (D12) and limited to the rules whose JSON

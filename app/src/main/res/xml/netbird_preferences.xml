@@ -1,0 +1,69 @@
+<PreferenceScreen xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <EditTextPreference
+        app:icon="@drawable/ic_social_emoji_symbols"
+        app:key="name"
+        app:title="@string/profile_name"
+        app:useSimpleSummaryProvider="true" />
+
+    <PreferenceCategory
+        app:title="@string/proxy_cat">
+        <EditTextPreference
+            app:icon="@drawable/ic_hardware_router"
+            app:key="management_url"
+            app:title="@string/netbird_management_url" />
+        <EditTextPreference
+            app:icon="@drawable/ic_settings_password"
+            app:key="setup_key"
+            app:title="@string/netbird_setup_key"
+            app:dialogLayout="@layout/layout_password_dialog" />
+        <EditTextPreference
+            app:icon="@drawable/ic_baseline_domain_24"
+            app:key="hostname"
+            app:title="@string/vpn_hostname" />
+        <EditTextPreference
+            app:icon="@drawable/ic_maps_directions_boat"
+            app:key="exit_node"
+            app:title="@string/vpn_exit_node"
+            app:dialogMessage="@string/netbird_exit_node_hint" />
+        <moe.matsuri.nb4a.ui.SimpleMenuPreference
+            app:icon="@drawable/ic_action_dns"
+            app:key="tunnel_dns"
+            app:title="@string/vpn_tunnel_dns"
+            app:entries="@array/vpn_tunnel_dns_entry"
+            app:entryValues="@array/vpn_tunnel_dns_value"
+            app:defaultValue="prefer"
+            app:useSimpleSummaryProvider="true" />
+    </PreferenceCategory>
+
+    <PreferenceCategory
+        app:title="@string/cag_advanced">
+        <EditTextPreference
+            app:icon="@drawable/ic_baseline_vpn_key_24"
+            app:key="pre_shared_key"
+            app:title="@string/ikev2_auth_psk"
+            app:dialogLayout="@layout/layout_password_dialog"
+            app:dialogMessage="@string/netbird_pre_shared_key_hint" />
+        <moe.matsuri.nb4a.ui.SimpleMenuPreference
+            app:icon="@drawable/ic_baseline_security_24"
+            app:key="post_quantum"
+            app:title="@string/ikev2_post_quantum"
+            app:entries="@array/ikev2_post_quantum_entry"
+            app:entryValues="@array/ikev2_post_quantum_value"
+            app:defaultValue=""
+            app:useSimpleSummaryProvider="true" />
+        <EditTextPreference
+            app:icon="@drawable/ic_action_dns"
+            app:key="extra_dns_labels"
+            app:title="@string/netbird_extra_dns_labels"
+            app:dialogMessage="@string/netbird_extra_dns_labels_hint"
+            app:useSimpleSummaryProvider="true" />
+    </PreferenceCategory>
+
+    <moe.matsuri.nb4a.ui.EditConfigPreference
+        app:icon="@drawable/ic_baseline_layers_24"
+        app:key="serverRawJson"
+        app:summary="@string/raw_json_summary"
+        app:title="@string/raw_json" />
+
+</PreferenceScreen>

@@ -25,6 +25,8 @@ internal object RouteJson {
         put("remote_last_update", p.remote_last_update)
         put("custom_dns", p.custom_dns)
         p.dns?.let { put("dns", JSONObject(it.toJson().toCompact())) }
+        put("endpoints", JSONArray(p.endpointIds))
+        put("inner_hop_endpoints", JSONArray(p.innerHopEndpointIds))
         put("rules", JSONArray().apply { for (r in p.rules) put(ruleObject(r)) })
     }.toString()
 
@@ -40,6 +42,8 @@ internal object RouteJson {
             remote_last_update = obj.optLong("remote_last_update")
             dns = obj.optJSONObject("dns")?.let { RouteDns.fromJson(JsonInput.fromOrgJson(it)) }
             custom_dns = obj.optBoolean("custom_dns") && dns != null
+            endpointIds = longs(obj.optJSONArray("endpoints"))
+            innerHopEndpointIds = longs(obj.optJSONArray("inner_hop_endpoints"))
             val arr = obj.optJSONArray("rules") ?: JSONArray()
             for (i in 0 until arr.length()) rules.add(ruleFrom(arr.optJSONObject(i) ?: continue))
         }
@@ -67,6 +71,9 @@ internal object RouteJson {
             else -> attr.set(this, value)
         }
     }
+
+    private fun longs(values: JSONArray?): List<Long> =
+        if (values == null) emptyList() else (0 until values.length()).map { values.optLong(it) }
 
     private fun lines(values: JSONArray): MutableList<String> =
         (0 until values.length()).map { values.optString(it) }.filterTo(ArrayList()) { it.isNotBlank() }

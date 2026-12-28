@@ -35,6 +35,8 @@ fun settingsActivityFor(type: String): Class<out ProfileSettingsActivity<*>> =
         "openconnect" -> OpenConnectSettingsActivity::class.java
         "ikev2" -> Ikev2SettingsActivity::class.java
         "sstp" -> SstpSettingsActivity::class.java
+        "tailscale" -> TailscaleSettingsActivity::class.java
+        "netbird" -> NetBirdSettingsActivity::class.java
         "chain" -> ChainSettingsActivity::class.java
         "autoselector" -> AutoSelectorSettingsActivity::class.java
         else -> CustomSettingsActivity::class.java

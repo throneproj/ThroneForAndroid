@@ -18,6 +18,9 @@ class ProfileSelectActivity : ThemedActivity(R.layout.layout_empty),
 
         /** The id of the profile whose handshake carrier is being picked, 0 for a new one; profiles that cannot be it are left out. */
         const val EXTRA_HANDSHAKE_OF = "handshakeOf"
+
+        /** The ids a routing profile already lists as endpoints when another one is being picked; profiles that cannot be one are left out. */
+        const val EXTRA_ROUTE_ENDPOINTS = "routeEndpoints"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -31,7 +34,9 @@ class ProfileSelectActivity : ThemedActivity(R.layout.layout_empty),
         supportFragmentManager.beginTransaction()
             .replace(
                 R.id.fragment_holder,
-                ConfigurationFragment.forSelection(selected, R.string.select_profile, groupProxy, handshakeOf)
+                ConfigurationFragment.forSelection(
+                    selected, R.string.select_profile, groupProxy, handshakeOf, intent.getLongArrayExtra(EXTRA_ROUTE_ENDPOINTS)
+                )
             )
             .commitAllowingStateLoss()
     }

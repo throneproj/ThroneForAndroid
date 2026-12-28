@@ -558,7 +558,7 @@
     <string name="autosel_skip_extra_core">پروفایل خارج از هسته</string>
     <string name="autosel_skip_full_config">پروفایل پیکربندی کامل</string>
     <string name="autosel_skip_malformed">پیکربندی تجزیه نمی‌شود</string>
-    <string name="autosel_skip_management">پروفایل OpenVPN، OpenConnect، IKEv2 یا SSTP</string>
+    <string name="autosel_skip_management">پروفایل OpenVPN، OpenConnect، IKEv2، SSTP یا NetBird</string>
     <string name="autosel_skip_meta">زنجیره یا انتخابگر خودکار</string>
     <string name="autosel_skip_missing">پروفایل مفقود</string>
     <string name="autosel_skip_name">بر اساس نام رد شده</string>
@@ -989,6 +989,33 @@
     <string name="sstp_auth_methods">روش‌های ورود</string>
     <string name="sstp_auth_methods_any">هر روشی که اطلاعات ورود اجازه دهد</string>
     <string name="sstp_inner_tls">TLS داخلی</string>
+    <string name="tailscale_control_url">نشانی سرور کنترل</string>
+    <string name="tailscale_auth_key">کلید احراز هویت</string>
+    <string name="vpn_browser_sign_in">ورود از طریق مرورگر</string>
+    <string name="vpn_hostname">نام میزبان</string>
+    <string name="tailscale_ephemeral">موقت</string>
+    <string name="vpn_exit_node">گرهٔ خروجی</string>
+    <string name="tailscale_use_exit_node">استفاده از گرهٔ خروجی</string>
+    <string name="tailscale_exit_node_lan">اجازهٔ دسترسی به LAN</string>
+    <string name="tailscale_advertise_exit_node">اعلام به‌عنوان گرهٔ خروجی</string>
+    <string name="tailscale_routes">مسیرها</string>
+    <string name="tailscale_accept_routes">پذیرش مسیرها</string>
+    <string name="tailscale_advertise_routes">اعلام مسیرها</string>
+    <string name="tailscale_advertise_routes_hint">زیرشبکه‌هایی که اعلام می‌شوند، هر خط یکی.</string>
+    <string name="tailscale_global_dns">DNS سراسری</string>
+    <string name="tailscale_global_dns_sum">استفاده از DNS Tailscale به‌عنوان DNS راه دور.</string>
+    <string name="tailscale_relay_servers">سرورهای رله</string>
+    <string name="tailscale_derp_region">منطقهٔ DERP</string>
+    <string name="tailscale_derp_region_hint">شناسهٔ منطقهٔ رله. خالی: نزدیک‌ترین منطقه.</string>
+    <string name="tailscale_derp_servers">سرورهای DERP</string>
+    <string name="tailscale_derp_servers_hint">سرورهای رلهٔ خودتان به شکل host یا host:port، هر خط یکی.</string>
+    <string name="tailscale_ignore_control_derp">نادیده گرفتن سرورهای DERP سرور کنترل</string>
+    <string name="netbird_management_url">نشانی سرور مدیریت</string>
+    <string name="netbird_setup_key">کلید راه‌اندازی</string>
+    <string name="netbird_exit_node_hint">شناسهٔ شبکه، یا نام یا نشانی یک همتا. خالی: همانی که سرور تعیین می‌کند.</string>
+    <string name="netbird_pre_shared_key_hint">باید در همهٔ همتاها یکسان باشد.</string>
+    <string name="netbird_extra_dns_labels">برچسب‌های DNS اضافی</string>
+    <string name="netbird_extra_dns_labels_hint">نام‌های DNS بیشتر برای این دستگاه، هر خط یکی.</string>
     <string name="openconnect_flavor">نوع</string>
     <string name="openconnect_server_path">مسیر سرور</string>
     <string name="openvpn_ca_certificate">گواهی CA</string>
@@ -1132,6 +1159,10 @@
     <string name="route_import_paste_hint">یک پیوند مسیر Throne، یک پیوند remoteRoute، یک blob base64، یا یک آرایه قانون JSON بچسبانید</string>
     <string name="route_import_paste_title">درون‌ریزی پروفایل مسیریابی</string>
     <string name="route_import_prompt">این پروفایل مسیریابی اضافه شود؟\n\nنام: %s</string>
+    <plurals name="route_import_endpoints">
+        <item quantity="one">نقاط پایانی آن به‌صورت %1$d نمایهٔ جدید به گروه «%2$s» افزوده می‌شوند.</item>
+        <item quantity="other">نقاط پایانی آن به‌صورت %1$d نمایهٔ جدید به گروه «%2$s» افزوده می‌شوند.</item>
+    </plurals>
     <string name="route_import_title">درون‌ریزی پروفایل مسیریابی</string>
     <string name="route_import_warnings_title">با هشدار درون‌ریزی شد</string>
     <string name="route_imported">پروفایل مسیریابی %s اضافه شد</string>
@@ -1166,6 +1197,22 @@
     <string name="route_profile_last_update">آخرین به‌روزرسانی: %s</string>
     <string name="route_profile_name">نام</string>
     <string name="route_profile_never_updated">هنوز به‌روزرسانی نشده</string>
+    <string name="route_endpoints">نقاط پایانی</string>
+    <string name="route_endpoints_sum">نمایه‌های OpenVPN، OpenConnect، IKEv2، SSTP، Tailscale و NetBird که همراه این نمایهٔ مسیریابی اجرا می‌شوند. هر کدام یک قانون نقطهٔ پایانی به فهرست اضافه می‌کند که می‌توانید جابه‌جایش کنید اما نمی‌توانید ویرایشش کنید.</string>
+    <string name="route_endpoint_add">افزودن نقطهٔ پایانی</string>
+    <string name="route_endpoint_inner_hops">اجازهٔ مسیریابی به هاپ‌های داخلی</string>
+    <string name="route_endpoint_inner_hops_hint">برای هر هاپ OpenVPN، OpenConnect، IKEv2، SSTP، Tailscale یا NetBird پشت این خروجی یک قانون اضافه می‌کند.</string>
+    <string name="route_endpoint_missing">نمایهٔ #%1$d — حذف شده، هنگام ذخیره کنار گذاشته می‌شود</string>
+    <string name="route_endpoint_unusable">به VPN ختم نمی‌شود</string>
+    <plurals name="route_endpoints_dropped">
+        <item quantity="one">%d نمایهٔ نقطهٔ پایانی دیگر وجود ندارد و از این نمایهٔ مسیریابی حذف شد.</item>
+        <item quantity="other">%d نمایهٔ نقطهٔ پایانی دیگر وجود ندارند و از این نمایهٔ مسیریابی حذف شدند.</item>
+    </plurals>
+    <string name="route_endpoint_rule_name">ترجیح مسیر %1$s</string>
+    <string name="route_endpoint_rule_sum">شبکه‌هایی که این نقطهٔ پایانی اعلام می‌کند</string>
+    <string name="route_endpoint_rule_inner">هاپ داخلی «%1$s»</string>
+    <string name="route_endpoint_rule_message">ترافیک به شبکه‌هایی که این نقطهٔ پایانی اعلام می‌کند وارد تونل آن می‌شود.</string>
+    <string name="route_endpoint_rule_note">این قانون همراه نقطهٔ پایانی خود اضافه و حذف می‌شود. اینجا فقط می‌توانید جابه‌جایش کنید تا مشخص شود کدام قوانین پیش از آن اجرا شوند.</string>
     <string name="route_profile_quick_switch">پروفایل مسیریابی</string>
     <string name="route_profile_remote_source">منبع راه دور</string>
     <string name="route_profile_remote_rules_note">هر به‌روزرسانی قوانینی را که از URL آمده‌اند جایگزین می‌کند، پس تغییرات شما در آن‌ها تا به‌روزرسانی بعدی می‌مانند. قوانینی که اینجا اضافه می‌کنید حفظ می‌شوند.</string>
@@ -1814,13 +1861,13 @@
         <item quantity="one">%d انتخاب‌شده</item>
         <item quantity="other">%d انتخاب‌شده</item>
     </plurals>
-    <plurals name="route_endpoints_notice">
-        <item quantity="one">%d پروفایل نقطه پایانی دسکتاپ (OpenVPN / OpenConnect / IKEv2 / SSTP) همراه این پروفایل مسیریابی نگه داشته می‌شود اما روی اندروید اجرا نمی‌شود.</item>
-        <item quantity="other">%d پروفایل نقطه پایانی دسکتاپ (OpenVPN / OpenConnect / IKEv2 / SSTP) همراه این پروفایل مسیریابی نگه داشته می‌شوند اما روی اندروید اجرا نمی‌شوند.</item>
-    </plurals>
     <plurals name="route_export_dropped">
         <item quantity="one">%d قانون کنار گذاشته شد چون پروفایل سرور آن دیگر وجود ندارد.</item>
         <item quantity="other">%d قانون کنار گذاشته شد چون پروفایل‌های سرور آن‌ها دیگر وجود ندارند.</item>
+    </plurals>
+    <plurals name="route_export_endpoints_dropped">
+        <item quantity="one">%d نقطهٔ پایانی کنار گذاشته شد: نمایهٔ آن وجود ندارد یا نمی‌توان کلیدهایش را از پیوند بیرون نگه داشت.</item>
+        <item quantity="other">%d نقطهٔ پایانی کنار گذاشته شد: نمایهٔ آن‌ها وجود ندارد یا نمی‌توان کلیدهایشان را از پیوند بیرون نگه داشت.</item>
     </plurals>
     <plurals name="route_item_rules">
         <item quantity="one">%d قانون</item>
@@ -2485,6 +2532,10 @@
     <string name="validation_sstp_peap_credentials">PEAP به نام کاربری و رمز عبور یا گواهی کلاینت نیاز دارد.</string>
     <string name="validation_sstp_method_password">روش‌های غیر از EAP-TLS و PEAP به نام کاربری و رمز عبور نیاز دارند.</string>
     <string name="validation_sstp_inner_tls">با گواهی کلاینت، TLS داخلی دیگر از گواهی، pin یا حالت ناامن TLS استفاده نمی‌کند؛ تنظیمات خودش را در بخش TLS داخلی وارد کنید.</string>
+    <string name="validation_tailscale_default_route">مسیر پیش‌فرض را اعلام نکنید؛ به‌جای آن «اعلام به‌عنوان گرهٔ خروجی» را روشن کنید.</string>
+    <string name="validation_tailscale_exit_node">گره‌ای که خود را گرهٔ خروجی اعلام می‌کند نمی‌تواند از گرهٔ خروجی دیگری استفاده کند؛ گرهٔ خروجی را پاک کنید یا «اعلام به‌عنوان گرهٔ خروجی» را خاموش کنید.</string>
+    <string name="validation_tailscale_derp_region">منطقهٔ DERP متعلق به سرور کنترل است؛ برای استفاده از سرورهای خودتان آن را پاک کنید.</string>
+    <string name="validation_tailscale_derp_options">این گزینه‌های سرور DERP پشتیبانی نمی‌شوند و نادیده گرفته شدند: %1$s.</string>
     <string name="validation_ovpn_interval_min">باید 0 یا حداقل 1s باشد.</string>
     <string name="validation_ovpn_cipher_colons">رمزها را با ویرگول از هم جدا کنید، نه دونقطه.</string>
     <string name="validation_ovpn_cipher_name">نام رمز OpenVPN نیست. از نامی مانند AES-256-GCM، CHACHA20-POLY1305 یا AES-256-CBC استفاده کنید.</string>
@@ -2559,6 +2610,10 @@
     <string name="validation_custom_tor_option_name">یک گزینه Tor با نام نامعتبر از پیکربندی درون‌ریزی‌شده حذف شد: نام گزینه‌ها فقط از حروف، ارقام و زیرخط تشکیل می‌شوند، مانند UseBridges.</string>
     <string name="validation_custom_tor_plugin">گزینه %1$s از Tor از پیکربندی درون‌ریزی‌شده حذف شد: باعث می‌شود Tor برنامه‌ای را روی این دستگاه اجرا کند.</string>
     <string name="validation_custom_wrapper_path">مسیر wrapper مربوط به %1$s از پیکربندی درون‌ریزی‌شده حذف شد؛ فقط در صورتی آن را برگردانید که به آن برنامه اعتماد دارید.</string>
+    <string name="validation_custom_tailscale_ssh">سرور SSH مربوط به Tailscale از پیکربندی درون‌ریزی‌شده حذف شد: به دستگاه‌های آن tailnet اجازه می‌داد روی این دستگاه پوسته باز کنند.</string>
+    <string name="validation_custom_tailscale_taildrop">پوشهٔ Taildrop از پیکربندی درون‌ریزی‌شده حذف شد: دستگاه‌های آن tailnet می‌توانستند در آن فایل بگذارند. اکنون فایل‌های دریافتی به پوشهٔ پیش‌فرض می‌روند.</string>
+    <string name="validation_custom_tailscale_state">پوشهٔ وضعیت Tailscale از پیکربندی درون‌ریزی‌شده حذف شد: ممکن بود دستگاه Tailscale پروفایل دیگری را دوباره به کار ببرد. به‌جای آن از پوشهٔ وضعیت پیش‌فرض استفاده می‌شود.</string>
+    <string name="validation_custom_netbird_state">پوشهٔ وضعیت NetBird از پیکربندی درون‌ریزی‌شده حذف شد: ممکن بود دستگاه NetBird پروفایل دیگری را دوباره به کار ببرد. به‌جای آن از پوشهٔ وضعیت پیش‌فرض استفاده می‌شود.</string>
     <string name="validation_custom_opens_port">از پیکربندی درون‌ریزی‌شده حذف شد: یک پورت روی این دستگاه باز می‌کرد که دستگاه‌های دیگر می‌توانستند به آن برسند.</string>
     <string name="validation_custom_writes_file">از پیکربندی درون‌ریزی‌شده حذف شد: فایلی را روی این دستگاه در مسیری که فرستنده انتخاب کرده بود می‌نوشت.</string>
     <string name="validation_custom_xray_reverse">پراکسی معکوس از پیکربندی درون‌ریزی‌شده حذف شد: به سرور اجازه می‌داد به این دستگاه و شبکه آن دسترسی پیدا کند.</string>
@@ -2673,6 +2728,9 @@
     <string name="validation_route_matches_all">این قانون شرط تطبیق ندارد، بنابراین با همه ترافیک مطابقت می‌یابد.</string>
     <string name="validation_route_catch_all">این قانون هیچ شرطی ندارد، پس همهٔ ترافیک را می‌گیرد. یک شرط اضافه کنید یا قانون را خاموش کنید.</string>
     <string name="validation_route_issue">%1$s: %2$s</string>
+    <string name="validation_route_endpoint_refused">نقطهٔ پایانی اشتراکی %1$s وارد نشد: %2$s</string>
+    <string name="validation_route_endpoint_warning">نقطهٔ پایانی اشتراکی %1$s با هشدار وارد شد: %2$s</string>
+    <string name="validation_route_endpoint_secrets">%1$s نقاط پایانی اشتراکی بدون کلید و گذرواژه می‌رسند.</string>
     <string name="validation_route_issue_value">%1$s (\"%2$s\"): %3$s</string>
     <string name="validation_route_rule_warning">قانون \"%1$s\": %2$s</string>
     <string name="validation_route_rule_dropped">قانون \"%1$s\" کنار گذاشته شد: %2$s</string>
@@ -2818,6 +2876,7 @@
     <string name="route_tester_dns_hijack">ربایش DNS (Throne)</string>
     <string name="route_tester_dns_in_guard">محافظ ورودی DNS (Throne)</string>
     <string name="route_tester_excluded_apps">برنامه‌های مستثنا (Throne)</string>
+    <string name="route_tester_endpoint_gate">نقطه پایانی: %1$s</string>
     <string name="route_tester_tunnel_gate">دروازهٔ تونل (Throne)</string>
     <string name="route_tester_block_final">مسدود کردن بقیه (Throne)</string>
     <string name="route_tester_action_route_to">مسیر به %1$s</string>
@@ -2968,8 +3027,17 @@
     <string name="chain_step_selector">زنجیره‌های دارای انتخابگر خودکار را نمی‌توان گام به گام آزمایش کرد؛ به‌جای آن اعضای آن را آزمایش کنید</string>
     <string name="autosel_status_paused_upstream">انتخابگر خودکار متوقف — بدون اتصال شبکه، یا گام‌های زنجیره در جلوی آن از کار افتاده‌اند (%d پروفایل نگه داشته شد)</string>
     <string name="autosel_notice_exhausted_upstream">همه پروفایل‌های در حال اجرا از طریق گام‌های جلوی آن از کار افتادند — بازسازی با نامزدهای بعدی.</string>
-    <string name="validation_route_outbound_selector">پروفایل‌های انتخابگر خودکار را نمی‌توان به‌عنوان خروجی قانون مسیریابی استفاده کرد. این پروفایل‌ها ذاتاً سنگین‌تر از آن هستند که به‌عنوان خروجی کمکی استفاده شوند.</string>
     <string name="validation_route_outbound_chain_selector">قوانین مسیریابی نمی‌توانند از زنجیره \"%1$s\" استفاده کنند: این زنجیره یک انتخابگر خودکار دارد، پس فقط قابل اجراست. خروجی دیگری انتخاب کنید.</string>
+    <string name="validation_node_twice">%1$s در این پیکربندی دو بار اجرا می‌شود، اما یک پروفایل Tailscale یا NetBird فقط یک بار می‌تواند اجرا شود.</string>
+    <string name="validation_route_endpoint_missing">پروفایل مسیریابی یک پروفایل نقطه پایانی (شناسه %1$s) دارد که دیگر وجود ندارد.</string>
+    <string name="validation_route_endpoint_empty">%1$s یک نقطه پایانی پروفایل مسیریابی است، اما خالی یا خراب است.</string>
+    <string name="validation_route_endpoint_hop_missing">%1$s یک نقطه پایانی پروفایل مسیریابی است، اما یکی از گام‌های آن دیگر وجود ندارد.</string>
+    <string name="validation_route_endpoint_not_vpn">%1$s یک نقطه پایانی پروفایل مسیریابی است، بنابراین آخرین گام آن باید پروفایل OpenVPN، OpenConnect، IKEv2، SSTP، Tailscale یا NetBird باشد.</string>
+    <string name="validation_route_endpoint_hop_kind">یکی از گام‌های نقطه پایانی %1$s در پروفایل مسیریابی، پیکربندی کامل، زنجیره یا انتخابگر خودکار است که آنجا قابل استفاده نیست.</string>
+    <string name="validation_route_endpoint_xray">گام‌های نقطه پایانی %1$s در پروفایل مسیریابی نمی‌توانند روی هسته Xray اجرا شوند.</string>
+    <string name="validation_route_endpoint_used">%1$s هم‌زمان به‌عنوان نقطه پایانی پروفایل مسیریابی و در پروفایل اجراشده یا یک قانون مسیریابی استفاده می‌شود؛ آن را از یکی حذف کنید.</string>
+    <string name="validation_route_endpoint_twice">%1$s در نقطه‌های پایانی پروفایل مسیریابی دو بار استفاده شده است.</string>
+    <string name="test_skip_node">پروفایل‌های Tailscale و NetBird قابل آزمایش نیستند</string>
     <string name="xray_full_config_tag_clash">پیکربندی سفارشی Xray از برچسب «%1$s» استفاده می‌کند که Throne آن را برای یک پروفایل Xray دیگر هم می‌سازد؛ نام آن را در پیکربندی سفارشی تغییر دهید</string>
     <string name="xray_full_config_selector_clash">انتخابگر «%1$s» در پیکربندی سفارشی Xray با «%2$s» هم تطبیق دارد که Throne آن را برای یک پروفایل Xray دیگر می‌سازد؛ انتخابگر را در پیکربندی سفارشی دقیق‌تر کنید</string>
     <string name="grp_filter_countries">کشورها</string>
@@ -2993,6 +3061,7 @@
     <string name="vpn_auth_notification_title">%1$s: ورود لازم است</string>
     <string name="vpn_auth_notification_text">برای ورود ضربه بزنید.</string>
     <string name="vpn_auth_refused_title">%1$s: ورود رد شد</string>
+    <string name="vpn_auth_waiting_title">%1$s: در انتظار تأیید</string>
     <string name="vpn_auth_refused_text">سرور ورود را رد کرد.</string>
     <string name="vpn_auth_title">ورود لازم است</string>
     <string name="vpn_auth_answer">پاسخ</string>
@@ -3000,10 +3069,15 @@
     <string name="vpn_auth_server_message">سرور VPN پیامی فرستاد.</string>
     <string name="vpn_auth_open_url_hint">ورود را در نشانی زیر کامل کنید. پس از پذیرش سرور، اتصال خودبه‌خود ادامه می‌یابد.</string>
     <string name="vpn_auth_open_browser">باز کردن در مرورگر</string>
+    <string name="vpn_auth_login_hint">در نشانی زیر وارد شوید. این پنجره پس از پذیرش سرور بسته می‌شود.</string>
+    <string name="vpn_auth_login_expired">کد ورود منقضی شد.</string>
+    <string name="vpn_auth_code">کد: %1$s</string>
+    <string name="vpn_auth_new_code">دریافت کد جدید</string>
     <string name="vpn_auth_done">انجام شد</string>
     <string name="vpn_auth_browser_unsupported">این سرور ورود یکپارچه (SSO) در مرورگر می‌خواهد که هنوز پشتیبانی نمی‌شود. اینجا لغو کنید و از اطلاعات ورود مستقیم استفاده کنید، یا یک کوکی احراز هویت در پروفایل تنظیم کنید.</string>
     <string name="vpn_auth_unsupported">درخواست ورود پشتیبانی‌نشده: %1$s</string>
     <string name="vpn_auth_refused">ورود رد شد</string>
+    <string name="vpn_auth_waiting">در انتظار تأیید</string>
     <string name="vpn_auth_failed">اتصال ناموفق بود</string>
     <string name="vpn_auth_refused_hint">این نقطهٔ پایانی تا راه‌اندازی دوبارهٔ پروفایل قطع می‌ماند. راه‌اندازی دوباره همهٔ اتصال‌های باز را قطع می‌کند.</string>
     <string name="vpn_auth_close">بستن</string>
@@ -3654,4 +3728,14 @@
     <string name="lan_network_hotspot">هات‌اسپات</string>
     <string name="lan_network_usb">USB</string>
     <string name="lan_network_bluetooth">بلوتوث</string>
+    <string name="autosel_status_rule_blocked">«%1$s» هیچ پروفایل قابل استفاده‌ای ندارد، پس قوانین مسیریابی که از آن استفاده می‌کنند ترافیک خود را مسدود می‌کنند</string>
+    <string name="autosel_status_idle">«%1$s» بیکار است — بررسی‌ها با اتصال بعدی از سر گرفته می‌شوند</string>
+    <string name="autosel_status_searching">«%1$s» بین %2$d پروفایل دنبال یک پروفایل سالم می‌گردد</string>
+    <string name="autosel_status_rule_on">«%1$s» روی %2$s است (%3$d سالم)</string>
+    <plurals name="autosel_status_rules">
+        <item quantity="one">قوانین مسیریابی از %1$d انتخابگر خودکار استفاده می‌کنند که %2$d تای آن‌ها پروفایل سالم دارند</item>
+        <item quantity="other">قوانین مسیریابی از %1$d انتخابگر خودکار استفاده می‌کنند که %2$d تای آن‌ها پروفایل سالم دارند</item>
+    </plurals>
+    <string name="autosel_stats_for_rules">%1$s (قوانین مسیریابی)</string>
+    <string name="autosel_footer_rule_pool">فقط قوانین مسیریابی از این انتخابگر استفاده می‌کنند، پس هر بار %1$d پروفایل را زیر نظر دارد و وقتی همه از کار بیفتند سراغ بعدی‌ها می‌رود.</string>
 </resources>

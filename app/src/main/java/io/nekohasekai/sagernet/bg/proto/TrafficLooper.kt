@@ -161,10 +161,8 @@ class TrafficLooper(val data: BaseService.Data, private val sc: CoroutineScope) 
         for (profile in ProfileManager.getProfiles(credited.values.flatten().distinct())) {
             profiles[profile.id] = ProfileTraffic(profile.id, profile.rx, profile.tx)
         }
-        for ((tag, ids) in credited) {
-            tagProfiles[tag] = ids.mapNotNull { profiles[it] }
-            Logs.d("traffic count $tag to ${ids.joinToString()}")
-        }
+        for ((tag, ids) in credited) tagProfiles[tag] = ids.mapNotNull { profiles[it] }
+        Logs.d("counting the traffic of ${credited.size} outbounds for ${profiles.size} profiles")
         totalTags = tagProfiles.keys - proxy.config.carriedTags
         return TrafficUpdater(proxy.box, tagProfiles.keys + CoreConfig.TAG_DIRECT).also { trafficUpdater = it }
     }

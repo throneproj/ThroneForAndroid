@@ -537,7 +537,7 @@
     <string name="autosel_skip_extra_core">профиль с дополнительным ядром</string>
     <string name="autosel_skip_full_config">профиль полной конфигурации</string>
     <string name="autosel_skip_malformed">конфигурация не разбирается</string>
-    <string name="autosel_skip_management">профиль OpenVPN, OpenConnect, IKEv2 или SSTP</string>
+    <string name="autosel_skip_management">профиль OpenVPN, OpenConnect, IKEv2, SSTP или NetBird</string>
     <string name="autosel_skip_meta">цепочка или автовыбор</string>
     <string name="autosel_skip_missing">профиль отсутствует</string>
     <string name="autosel_skip_name">отфильтровано по имени</string>
@@ -969,6 +969,33 @@
     <string name="sstp_auth_methods">Методы входа</string>
     <string name="sstp_auth_methods_any">Все методы, которые допускают учётные данные</string>
     <string name="sstp_inner_tls">Внутренний TLS</string>
+    <string name="tailscale_control_url">URL сервера управления</string>
+    <string name="tailscale_auth_key">Ключ авторизации</string>
+    <string name="vpn_browser_sign_in">Вход через браузер</string>
+    <string name="vpn_hostname">Имя хоста</string>
+    <string name="tailscale_ephemeral">Эфемерный узел</string>
+    <string name="vpn_exit_node">Выходной узел</string>
+    <string name="tailscale_use_exit_node">Использовать выходной узел</string>
+    <string name="tailscale_exit_node_lan">Разрешить доступ к LAN</string>
+    <string name="tailscale_advertise_exit_node">Объявлять выходной узел</string>
+    <string name="tailscale_routes">Маршруты</string>
+    <string name="tailscale_accept_routes">Принимать маршруты</string>
+    <string name="tailscale_advertise_routes">Объявлять маршруты</string>
+    <string name="tailscale_advertise_routes_hint">Объявляемые подсети, по одной в строке.</string>
+    <string name="tailscale_global_dns">Глобальный DNS</string>
+    <string name="tailscale_global_dns_sum">Использовать DNS Tailscale в качестве удалённого DNS.</string>
+    <string name="tailscale_relay_servers">Серверы ретрансляции</string>
+    <string name="tailscale_derp_region">Регион DERP</string>
+    <string name="tailscale_derp_region_hint">ID региона ретрансляции. Пусто: ближайший.</string>
+    <string name="tailscale_derp_servers">Серверы DERP</string>
+    <string name="tailscale_derp_servers_hint">Собственные серверы ретрансляции в виде host или host:port, по одному в строке.</string>
+    <string name="tailscale_ignore_control_derp">Игнорировать серверы DERP управляющего сервера</string>
+    <string name="netbird_management_url">URL сервера управления</string>
+    <string name="netbird_setup_key">Ключ установки</string>
+    <string name="netbird_exit_node_hint">ID сети либо имя или адрес узла. Пусто: узел, который назначает сервер.</string>
+    <string name="netbird_pre_shared_key_hint">Должен совпадать на всех узлах.</string>
+    <string name="netbird_extra_dns_labels">Дополнительные DNS-имена</string>
+    <string name="netbird_extra_dns_labels_hint">Другие DNS-имена этого устройства, по одному в строке.</string>
     <string name="openconnect_flavor">Вариант</string>
     <string name="openconnect_server_path">Путь сервера</string>
     <string name="openvpn_ca_certificate">Сертификат CA</string>
@@ -1112,6 +1139,12 @@
     <string name="route_import_paste_hint">Вставьте ссылку маршрута Throne, ссылку remoteRoute, блок base64 или массив правил JSON</string>
     <string name="route_import_paste_title">Импорт маршрутизирующего профиля</string>
     <string name="route_import_prompt">Добавить этот маршрутизирующий профиль?\n\nИмя: %s</string>
+    <plurals name="route_import_endpoints">
+        <item quantity="one">Его конечные точки будут добавлены как %1$d новый профиль в группу «%2$s».</item>
+        <item quantity="few">Его конечные точки будут добавлены как %1$d новых профиля в группу «%2$s».</item>
+        <item quantity="many">Его конечные точки будут добавлены как %1$d новых профилей в группу «%2$s».</item>
+        <item quantity="other">Его конечные точки будут добавлены как %1$d нового профиля в группу «%2$s».</item>
+    </plurals>
     <string name="route_import_title">Импорт маршрутизирующего профиля</string>
     <string name="route_import_warnings_title">Импортировано с предупреждениями</string>
     <string name="route_imported">Добавлен маршрутизирующий профиль %s</string>
@@ -1146,6 +1179,24 @@
     <string name="route_profile_last_update">Последнее обновление: %s</string>
     <string name="route_profile_name">Имя</string>
     <string name="route_profile_never_updated">Ещё не обновлялся</string>
+    <string name="route_endpoints">Конечные точки</string>
+    <string name="route_endpoints_sum">Профили OpenVPN, OpenConnect, IKEv2, SSTP, Tailscale и NetBird, которые запускаются вместе с этим профилем маршрутизации. Каждый из них добавляет в список правило конечной точки: его можно перемещать, но не изменять.</string>
+    <string name="route_endpoint_add">Добавить конечную точку</string>
+    <string name="route_endpoint_inner_hops">Разрешить маршрутизацию на внутренние звенья</string>
+    <string name="route_endpoint_inner_hops_hint">Добавить правило для каждого звена OpenVPN, OpenConnect, IKEv2, SSTP, Tailscale или NetBird перед этим выходом.</string>
+    <string name="route_endpoint_missing">Профиль #%1$d — удалён, будет убран при сохранении</string>
+    <string name="route_endpoint_unusable">Не заканчивается VPN</string>
+    <plurals name="route_endpoints_dropped">
+        <item quantity="one">%d профиль конечной точки больше не существует и удалён из этого профиля маршрутизации.</item>
+        <item quantity="few">%d профиля конечных точек больше не существуют и удалены из этого профиля маршрутизации.</item>
+        <item quantity="many">%d профилей конечных точек больше не существуют и удалены из этого профиля маршрутизации.</item>
+        <item quantity="other">%d профиля конечных точек больше не существуют и удалены из этого профиля маршрутизации.</item>
+    </plurals>
+    <string name="route_endpoint_rule_name">%1$s — предпочтительный маршрут</string>
+    <string name="route_endpoint_rule_sum">Сети, которые объявляет эта конечная точка</string>
+    <string name="route_endpoint_rule_inner">Внутреннее звено «%1$s»</string>
+    <string name="route_endpoint_rule_message">Трафик в сети, которые объявляет эта конечная точка, идёт в её туннель.</string>
+    <string name="route_endpoint_rule_note">Правило добавляется и удаляется вместе со своей конечной точкой. Здесь его можно только перемещать, чтобы выбрать, какие правила проверяются раньше него.</string>
     <string name="route_profile_quick_switch">Маршрутизирующий профиль</string>
     <string name="route_profile_remote_source">Удалённый источник</string>
     <string name="route_profile_remote_rules_note">Каждое обновление заменяет правила, полученные по URL, поэтому правки в них сохранятся только до следующего. Добавленные здесь правила сохраняются.</string>
@@ -1834,17 +1885,17 @@
         <item quantity="many">Удалено %d элементов</item>
         <item quantity="other">Удалено %d элементов</item>
     </plurals>
-    <plurals name="route_endpoints_notice">
-        <item quantity="one">Десктопный профиль конечной точки (OpenVPN / OpenConnect / IKEv2 / SSTP) %d сохранён с этим маршрутизирующим профилем, но на Android не запускается.</item>
-        <item quantity="few">Десктопных профилей конечной точки (OpenVPN / OpenConnect / IKEv2 / SSTP) %d сохранено с этим маршрутизирующим профилем, но на Android не запускаются.</item>
-        <item quantity="many">Десктопных профилей конечной точки (OpenVPN / OpenConnect / IKEv2 / SSTP) %d сохранено с этим маршрутизирующим профилем, но на Android не запускаются.</item>
-        <item quantity="other">%d десктопных профилей конечной точки (OpenVPN / OpenConnect / IKEv2 / SSTP) сохранено с этим маршрутизирующим профилем, но на Android не запускаются.</item>
-    </plurals>
     <plurals name="route_export_dropped">
         <item quantity="one">%d правило пропущено, поскольку его серверный профиль больше не существует.</item>
         <item quantity="few">%d правила пропущено, поскольку их серверные профили больше не существуют.</item>
         <item quantity="many">%d правил пропущено, поскольку их серверные профили больше не существуют.</item>
         <item quantity="other">%d правил пропущено, поскольку их серверные профили больше не существуют.</item>
+    </plurals>
+    <plurals name="route_export_endpoints_dropped">
+        <item quantity="one">Пропущена %d конечная точка: её профиль удалён или её ключи нельзя убрать из ссылки.</item>
+        <item quantity="few">Пропущены %d конечные точки: их профили удалены или их ключи нельзя убрать из ссылки.</item>
+        <item quantity="many">Пропущено %d конечных точек: их профили удалены или их ключи нельзя убрать из ссылки.</item>
+        <item quantity="other">Пропущено %d конечной точки: их профили удалены или их ключи нельзя убрать из ссылки.</item>
     </plurals>
     <plurals name="route_item_rules">
         <item quantity="one">%d правило</item>
@@ -2531,6 +2582,10 @@
     <string name="validation_sstp_peap_credentials">Для PEAP нужны имя пользователя и пароль или сертификат клиента.</string>
     <string name="validation_sstp_method_password">Для методов, кроме EAP-TLS и PEAP, нужны имя пользователя и пароль.</string>
     <string name="validation_sstp_inner_tls">С сертификатом клиента внутренний TLS больше не использует сертификат, пины или небезопасный режим TLS; задайте его собственные настройки в разделе «Внутренний TLS».</string>
+    <string name="validation_tailscale_default_route">Не объявляйте маршрут по умолчанию; вместо этого включите «Объявлять выходной узел».</string>
+    <string name="validation_tailscale_exit_node">Узел, который объявляет себя выходным, не может использовать другой выходной узел; очистите выходной узел или отключите «Объявлять выходной узел».</string>
+    <string name="validation_tailscale_derp_region">Регион DERP относится к управляющему серверу; очистите его, чтобы использовать свои серверы.</string>
+    <string name="validation_tailscale_derp_options">Эти параметры сервера DERP не поддерживаются и были проигнорированы: %1$s.</string>
     <string name="validation_ovpn_interval_min">Должно быть 0 или не менее 1s.</string>
     <string name="validation_ovpn_cipher_colons">Разделяйте шифры запятыми, а не двоеточиями.</string>
     <string name="validation_ovpn_cipher_name">Это не имя шифра OpenVPN. Используйте имя вроде AES-256-GCM, CHACHA20-POLY1305 или AES-256-CBC.</string>
@@ -2605,6 +2660,10 @@
     <string name="validation_custom_tor_option_name">Параметр Tor с недопустимым именем удалён из импортированной конфигурации: имена параметров состоят только из букв, цифр и подчёркиваний, например UseBridges.</string>
     <string name="validation_custom_tor_plugin">Параметр Tor %1$s удалён из импортированной конфигурации: он заставляет Tor запускать программу на этом устройстве.</string>
     <string name="validation_custom_wrapper_path">Путь к обёртке %1$s удалён из импортированной конфигурации; возвращайте его, только если доверяете этой программе.</string>
+    <string name="validation_custom_tailscale_ssh">SSH-сервер Tailscale удалён из импортированной конфигурации: он позволил бы устройствам этой сети tailnet открывать командную оболочку на этом устройстве.</string>
+    <string name="validation_custom_tailscale_taildrop">Папка Taildrop удалена из импортированной конфигурации: устройства этой сети tailnet могли бы помещать в неё файлы. Полученные файлы теперь сохраняются в папку по умолчанию.</string>
+    <string name="validation_custom_tailscale_state">Папка состояния Tailscale удалена из импортированной конфигурации: из-за неё могло бы повторно использоваться устройство Tailscale другого профиля. Вместо неё используется папка состояния по умолчанию.</string>
+    <string name="validation_custom_netbird_state">Папка состояния NetBird удалена из импортированной конфигурации: из-за неё могло бы повторно использоваться устройство NetBird другого профиля. Вместо неё используется папка состояния по умолчанию.</string>
     <string name="validation_custom_opens_port">Удалено из импортированной конфигурации: это открывало бы на устройстве порт, доступный другим устройствам.</string>
     <string name="validation_custom_writes_file">Удалено из импортированной конфигурации: это записывало бы файл на устройство по пути, который выбрал отправитель.</string>
     <string name="validation_custom_xray_reverse">Обратный прокси удалён из импортированной конфигурации: он позволил бы серверу обращаться к этому устройству и его сети.</string>
@@ -2719,6 +2778,9 @@
     <string name="validation_route_matches_all">У этого правила нет условий, поэтому оно совпадает со всем трафиком.</string>
     <string name="validation_route_catch_all">У этого правила нет условий, поэтому оно перехватит весь трафик. Добавьте условие или отключите правило.</string>
     <string name="validation_route_issue">%1$s: %2$s</string>
+    <string name="validation_route_endpoint_refused">Переданная конечная точка %1$s не импортирована: %2$s</string>
+    <string name="validation_route_endpoint_warning">Переданная конечная точка %1$s импортирована с предупреждением: %2$s</string>
+    <string name="validation_route_endpoint_secrets">%1$s Переданные конечные точки приходят без ключей и паролей.</string>
     <string name="validation_route_issue_value">%1$s («%2$s»): %3$s</string>
     <string name="validation_route_rule_warning">Правило «%1$s»: %2$s</string>
     <string name="validation_route_rule_dropped">Правило «%1$s» отброшено: %2$s</string>
@@ -2955,6 +3017,7 @@
     <string name="route_tester_dns_hijack">Перехват DNS (Throne)</string>
     <string name="route_tester_dns_in_guard">Защита входящего DNS (Throne)</string>
     <string name="route_tester_excluded_apps">Исключённые приложения (Throne)</string>
+    <string name="route_tester_endpoint_gate">Конечная точка: %1$s</string>
     <string name="route_tester_tunnel_gate">Фильтр туннеля (Throne)</string>
     <string name="route_tester_block_final">Блокировать остальное (Throne)</string>
     <string name="route_tester_action_route_to">Маршрут на %1$s</string>
@@ -3020,8 +3083,17 @@
     <string name="chain_step_selector">Цепочки с автовыбором нельзя проверить по звеньям; проверьте вместо этого его участников</string>
     <string name="autosel_status_paused_upstream">Автовыбор на паузе — нет сетевого соединения или звенья цепочки перед ним не работают (удерживается %d проф.)</string>
     <string name="autosel_notice_exhausted_upstream">Все запущенные профили перестали работать через звенья перед ним — пересборка со следующими кандидатами.</string>
-    <string name="validation_route_outbound_selector">Профили автовыбора нельзя использовать как outbound правила маршрутизации. Они по своей природе слишком тяжелые для вспомогательных outbound.</string>
     <string name="validation_route_outbound_chain_selector">Правила маршрутизации не могут использовать цепочку «%1$s»: в ней есть автовыбор, поэтому её можно только запустить. Выберите другой исходящий.</string>
+    <string name="validation_node_twice">%1$s запустился бы в этой конфигурации дважды, но профиль Tailscale или NetBird может работать только в одном экземпляре.</string>
+    <string name="validation_route_endpoint_missing">В профиле маршрутизации указан профиль конечной точки (id %1$s), который больше не существует.</string>
+    <string name="validation_route_endpoint_empty">%1$s указан как конечная точка профиля маршрутизации, но он пуст или повреждён.</string>
+    <string name="validation_route_endpoint_hop_missing">%1$s указан как конечная точка профиля маршрутизации, но одно из его звеньев больше не существует.</string>
+    <string name="validation_route_endpoint_not_vpn">%1$s указан как конечная точка профиля маршрутизации, поэтому его последним звеном должен быть профиль OpenVPN, OpenConnect, IKEv2, SSTP, Tailscale или NetBird.</string>
+    <string name="validation_route_endpoint_hop_kind">Одно из звеньев конечной точки %1$s профиля маршрутизации — полная конфигурация, цепочка или автовыбор, а их там использовать нельзя.</string>
+    <string name="validation_route_endpoint_xray">Звенья конечной точки профиля маршрутизации %1$s не могут работать на ядре Xray.</string>
+    <string name="validation_route_endpoint_used">%1$s одновременно используется как конечная точка профиля маршрутизации и запущенным профилем или правилом маршрутизации; удалите его из одного из них.</string>
+    <string name="validation_route_endpoint_twice">%1$s используется в конечных точках профиля маршрутизации дважды.</string>
+    <string name="test_skip_node">Профили Tailscale и NetBird нельзя протестировать</string>
     <string name="xray_full_config_tag_clash">Пользовательская конфигурация Xray использует тег «%1$s», который Throne также создаёт для другого профиля Xray; переименуйте его в пользовательской конфигурации</string>
     <string name="xray_full_config_selector_clash">Селектор «%1$s» пользовательской конфигурации Xray также совпадает с «%2$s», который Throne создаёт для другого профиля Xray; уточните селектор в пользовательской конфигурации</string>
     <string name="grp_filter_countries">Страны</string>
@@ -3047,6 +3119,7 @@
     <string name="vpn_auth_notification_title">%1$s: требуется вход</string>
     <string name="vpn_auth_notification_text">Нажмите, чтобы войти.</string>
     <string name="vpn_auth_refused_title">%1$s: вход отклонён</string>
+    <string name="vpn_auth_waiting_title">%1$s: ожидает одобрения</string>
     <string name="vpn_auth_refused_text">Сервер отклонил вход.</string>
     <string name="vpn_auth_title">Требуется вход</string>
     <string name="vpn_auth_answer">Ответ</string>
@@ -3054,10 +3127,15 @@
     <string name="vpn_auth_server_message">VPN-сервер прислал сообщение.</string>
     <string name="vpn_auth_open_url_hint">Завершите вход по адресу ниже. Подключение продолжится само, как только сервер его примет.</string>
     <string name="vpn_auth_open_browser">Открыть в браузере</string>
+    <string name="vpn_auth_login_hint">Войдите по адресу ниже. Это окно закроется, как только сервер примет вход.</string>
+    <string name="vpn_auth_login_expired">Срок действия кода входа истёк.</string>
+    <string name="vpn_auth_code">Код: %1$s</string>
+    <string name="vpn_auth_new_code">Получить новый код</string>
     <string name="vpn_auth_done">Готово</string>
     <string name="vpn_auth_browser_unsupported">Этот сервер требует единого входа (SSO) в браузере, который пока не поддерживается. Отмените здесь и используйте прямые учётные данные или укажите cookie аутентификации в профиле.</string>
     <string name="vpn_auth_unsupported">Неподдерживаемый запрос входа: %1$s</string>
     <string name="vpn_auth_refused">Вход отклонён</string>
+    <string name="vpn_auth_waiting">Ожидает одобрения</string>
     <string name="vpn_auth_failed">Ошибка подключения</string>
     <string name="vpn_auth_refused_hint">Конечная точка не работает до перезапуска профиля. Перезапуск разрывает все открытые соединения.</string>
     <string name="vpn_auth_close">Закрыть</string>
@@ -3792,4 +3870,16 @@
     <string name="lan_network_hotspot">Точка доступа</string>
     <string name="lan_network_usb">USB</string>
     <string name="lan_network_bluetooth">Bluetooth</string>
+    <string name="autosel_status_rule_blocked">В «%1$s» нет пригодных профилей, поэтому правила маршрутизации с ним блокируют свой трафик</string>
+    <string name="autosel_status_idle">«%1$s» простаивает — проверки возобновятся со следующим подключением</string>
+    <string name="autosel_status_searching">«%1$s» ищет рабочий профиль среди %2$d</string>
+    <string name="autosel_status_rule_on">«%1$s»: %2$s (работает %3$d)</string>
+    <plurals name="autosel_status_rules">
+        <item quantity="one">Правила маршрутизации используют %1$d автовыбор, с рабочим профилем: %2$d</item>
+        <item quantity="few">Правила маршрутизации используют %1$d автовыбора, с рабочим профилем: %2$d</item>
+        <item quantity="many">Правила маршрутизации используют %1$d автовыборов, с рабочим профилем: %2$d</item>
+        <item quantity="other">Правила маршрутизации используют %1$d автовыбора, с рабочим профилем: %2$d</item>
+    </plurals>
+    <string name="autosel_stats_for_rules">%1$s (правила маршрутизации)</string>
+    <string name="autosel_footer_rule_pool">Этот автовыбор используют только правила маршрутизации, поэтому он следит сразу за %1$d профилями и переходит к следующим, когда все они перестают работать.</string>
 </resources>

@@ -5,6 +5,7 @@ import android.database.sqlite.SQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.SagerNet
+import io.nekohasekai.sagernet.bg.CoreRuntime
 import io.nekohasekai.sagernet.bg.NetworkActions
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.GroupSort
@@ -34,6 +35,7 @@ import io.nekohasekai.sagernet.scan.EndpointSources
 import io.nekohasekai.sagernet.scan.IpListUpdater
 import io.nekohasekai.sagernet.scan.ScannerStartup
 import io.nekohasekai.sagernet.ktx.app
+import io.nekohasekai.sagernet.outbound.config.NodeState
 import io.nekohasekai.sagernet.outbound.json.JsonArray
 import io.nekohasekai.sagernet.outbound.json.JsonInput
 import io.nekohasekai.sagernet.outbound.json.JsonValues
@@ -482,6 +484,9 @@ object BackupRestore {
         warnings: MutableList<String>,
     ) {
         val lanWasOn = DataStore.allowLanAccess
+        val coreDir = File(app.filesDir, CoreRuntime.WORKING_DIR)
+        // Another device's ids name other profiles, which must not sign in as the ones they replace.
+        var replacedNodes = emptyList<Long>()
         SagerDatabase.instance.runInTransaction {
             val db = SagerDatabase.instance.openHelper.writableDatabase
             db.execSQL("PRAGMA defer_foreign_keys = ON")
@@ -495,6 +500,7 @@ object BackupRestore {
             if (foreign != null && choice.profiles != choice.routes) resetRouteOutbounds(db, foreign, warnings)
             if (foreign != null && choice.profiles != choice.ipLists) resetScanProfiles(db, foreign, staged.ipScans)
             if (choice.profiles) {
+                if (foreign != null) replacedNodes = NodeState.profileIds(coreDir).filterNot { sameProfile(db, foreign, it) }
                 db.execSQL("DELETE FROM `$PROFILES`")
                 db.execSQL("DELETE FROM `$GROUPS`")
                 insertRows(db, GROUPS, staged.groups!!)
@@ -528,6 +534,7 @@ object BackupRestore {
                 if (c.moveToFirst()) throw RestoreException(app.getString(R.string.backup_error_foreign_key, c.getString(0)))
             }
         }
+        NodeState.delete(coreDir, replacedNodes)
     }
 
     /**

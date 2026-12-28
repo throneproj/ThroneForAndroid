@@ -4,13 +4,19 @@ import android.database.sqlite.SQLiteCantOpenDatabaseException
 import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.aidl.TrafficData
 import io.nekohasekai.sagernet.bg.BaseService
+import io.nekohasekai.sagernet.bg.CoreRuntime
 import io.nekohasekai.sagernet.bg.NetworkActions
 import io.nekohasekai.sagernet.ktx.Logs
+import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.ktx.needReload
 import io.nekohasekai.sagernet.outbound.Outbound
 import io.nekohasekai.sagernet.outbound.OutboundFactory
+import io.nekohasekai.sagernet.outbound.Protocols
 import io.nekohasekai.sagernet.outbound.config.GroupProxy
 import io.nekohasekai.sagernet.outbound.config.HopKind
+import io.nekohasekai.sagernet.outbound.config.NodeState
+import io.nekohasekai.sagernet.outbound.config.canBeRouteEndpoint
+import java.io.File
 import java.io.IOException
 import java.sql.SQLException
 import java.util.concurrent.Callable
@@ -223,6 +229,14 @@ object ProfileManager {
         return judged.filter { HopKind.of(stored.get(it.id)) == HopKind.Direct || stored.routeOutboundProblem(it.id) != null }.mapTo(ids) { it.id }
     }
 
+    /** Those of [names] that RouteEndpointPanel.cpp hides: no VPN, nor a chain that ends in one, or among the [listed] ones already. */
+    fun unusableRouteEndpoints(listed: Set<Long>, names: List<ProfileName>): Set<Long> {
+        val (chains, others) = names.partition { it.type == "chain" }
+        val ids = others.filterNot { Protocols.isVpnEndpoint(it.type) }.mapTo(HashSet(listed)) { it.id }
+        val stored = StoredProfiles(getProfiles(chains.map { it.id }))
+        return chains.map { it.id }.filterNot(stored::canBeRouteEndpoint).toCollection(ids)
+    }
+
     // ------------------------------------------------------------------------------------------------ add
 
     /** ProfilesRepo::AddProfile: appended to group [groupId], the current group when it is not a group id (<= 0). */
@@ -358,11 +372,35 @@ object ProfileManager {
         }
         val deletedSet = deleted.toHashSet()
         val stops = settleDeleted()
+        deleteNodeStates(deleted)
         for (gid in groups) GroupRepo.postReload(gid)
         val clearedHops = GroupRepo.clearHopReferences(deleted)
         if (!stops && runningUsesOther(deletedSet)) needReload()
         val stopped = started?.takeIf { stops }
         return DeleteOutcome(ok, deleted, if (ok) requested.filter(kept::contains) else requested, stopped, clearedHops)
+    }
+
+    private val coreDir: File get() = File(app.filesDir, CoreRuntime.WORKING_DIR)
+
+    /** The sign-ins of deleted Tailscale and NetBird profiles; what a running core may still use is left to [tidyNodeStates]. */
+    fun deleteNodeStates(profileIds: Collection<Long>) {
+        val deleted = NodeState.profileIds(coreDir).intersect(profileIds.toSet())
+        if (deleted.isEmpty()) return
+        val state = DataStore.serviceState
+        val inUse = if (!state.canStop && state != BaseService.State.Stopping) emptySet()
+        else DataStore.runningProfiles.mapNotNullTo(hashSetOf(DataStore.currentProfile)) { it.toLongOrNull() }
+        NodeState.delete(coreDir, deleted - inUse)
+    }
+
+    /** For a new :bg process, where no core runs yet. */
+    fun tidyNodeStates() {
+        val ids = NodeState.profileIds(coreDir)
+        if (ids.isEmpty()) return
+        try {
+            NodeState.delete(coreDir, ids - ids.chunked(CHUNK).flatMap(dao::existingIds).toSet())
+        } catch (e: Exception) {
+            Logs.w(e)
+        }
     }
 
     // ------------------------------------------------------------------------------------------------ order

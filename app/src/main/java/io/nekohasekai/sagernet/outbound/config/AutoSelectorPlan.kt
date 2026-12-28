@@ -229,8 +229,33 @@ class AutoSelectorPlanner @JvmOverloads constructor(
      * mode the members are stable-sorted by tier and both caps keep each tier a share ([AutoSelectorPlan.tierOf]).
      */
     fun plan(selectorId: Long, selector: AutoSelector): AutoSelectorPlan {
-        val plan = AutoSelectorPlan()
         selector.normalize()
+        return plan(selectorId, selector, selector.pool, selector.buildLimit)
+    }
+
+    /**
+     * PlanRuleAutoSelector: for a selector that routing rules use. Every eligible member goes into the build, best stored
+     * result first, as the core looks for the working ones itself; in priority mode each [AutoSelector.RULE_POOL_SIZE] in
+     * a row keep a share of every tier.
+     */
+    fun planForRule(selectorId: Long, selector: AutoSelector): AutoSelectorPlan {
+        selector.normalize()
+        val plan = plan(selectorId, selector, emptyList(), AutoSelector.POOL_CAP)
+        if (!selector.prioritized) return plan
+        var rest = plan.build
+        val build = ArrayList<Long>(rest.size)
+        while (rest.isNotEmpty()) {
+            val next = capByTier(rest, AutoSelector.RULE_POOL_SIZE, plan.tiers, selector.tiers.size)
+            build += next
+            val taken = next.toHashSet()
+            rest = rest.filter { it !in taken }
+        }
+        plan.build = build
+        return plan
+    }
+
+    private fun plan(selectorId: Long, selector: AutoSelector, pool: List<Long>, buildLimit: Int): AutoSelectorPlan {
+        val plan = AutoSelectorPlan()
         val now = clock()
         val tracked = track(selector)
         plan.missingGroups = tracked.missing
@@ -250,7 +275,7 @@ class AutoSelectorPlanner @JvmOverloads constructor(
             return plan
         }
 
-        var ordered = orderMembers(members, selector.pool, selector, tracked, now)
+        var ordered = orderMembers(members, pool, selector, tracked, now)
         val noTier = selector.tiers.size
         plan.truncated = ordered.size > AutoSelector.POOL_CAP
         if (selector.prioritized) {
@@ -259,14 +284,14 @@ class AutoSelectorPlanner @JvmOverloads constructor(
             plan.tierEligible = tierCounts(ordered, plan.tiers, noTier)
             ordered = capByTier(ordered, AutoSelector.POOL_CAP, plan.tiers, noTier)
             plan.pool = ordered
-            plan.build = capByTier(ordered, selector.buildLimit, plan.tiers, noTier)
+            plan.build = capByTier(ordered, buildLimit, plan.tiers, noTier)
             plan.tierBuilt = tierCounts(plan.build, plan.tiers, noTier)
         } else {
             if (plan.truncated) ordered = ordered.take(AutoSelector.POOL_CAP)
             plan.pool = ordered
-            plan.build = ordered.take(selector.buildLimit)
+            plan.build = ordered.take(buildLimit)
         }
-        if (ordered.size > selector.buildLimit) {
+        if (ordered.size > buildLimit) {
             plan.needsRanking = plan.build.any { effectiveLatency(tracked.byId[it], now) == 0 }
         }
         return plan

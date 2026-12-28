@@ -11,7 +11,9 @@ import io.nekohasekai.sagernet.outbound.json.JsonArray
 import io.nekohasekai.sagernet.outbound.json.JsonObject
 import io.nekohasekai.sagernet.outbound.json.jsonObjectOf
 import io.nekohasekai.sagernet.outbound.types.Custom
+import io.nekohasekai.sagernet.outbound.types.NetBird
 import io.nekohasekai.sagernet.outbound.types.Socks
+import io.nekohasekai.sagernet.outbound.types.Tailscale
 import io.nekohasekai.sagernet.validation.vtr
 
 /** ChainBuildRequest (generate.cpp:1413-1428). */
@@ -35,7 +37,7 @@ internal data class ChainRequest(
     val path: List<Long> get() = hopIds + tailIds
 }
 
-/** hopChainOptions (generate.cpp:1310-1319) without the auxiliary-endpoint members. */
+/** hopChainOptions (generate.cpp:1310-1319). */
 internal class HopChainOptions(
     val prefix: String,
     /** The hops of the path from the first of these on. */
@@ -92,7 +94,6 @@ internal fun xraySocksInbound(tag: String, bridge: BridgeConfig): JsonObject = j
 /**
  * The hop-list machinery of generate_chain.cpp: the sing-box and Xray chain builders, the loopback bridges between the
  * two cores and the built-in WARP hop ([warp], resolved for [WarpHop.PROFILE_ID]).
- * Auxiliary VPN endpoints are not generated on Android.
  */
 internal class ChainBuilder(
     private val profiles: ProfileProvider,
@@ -331,6 +332,13 @@ internal class ChainBuilder(
             val obj = result.json
             // A system interface needs a TUN only the VpnService may open; the userspace stack runs the same endpoint.
             if (TypeAccess.asCustom(hop.outbound) != null) SYSTEM_STACK_ENDPOINTS[obj.string("type")]?.let { obj.remove(it) }
+            if (obj.string("type") in NODE_ENDPOINT_TYPES) {
+                if (!state.nodes.add(hop.id)) {
+                    state.error = vtr(R.string.validation_node_twice, hop.outbound.displayTypeAndName())
+                    return
+                }
+                addNodeIdentity(obj, hop.id)
+            }
             // The core refuses to dial through a direct outbound whose settings are all defaults; naming this one is enough.
             if (obj.string("type") == "direct" && !obj.contains("udp_fragment")) obj["udp_fragment"] = true
             obj["tag"] = tag
@@ -351,6 +359,10 @@ internal class ChainBuilder(
             if (tail) obj["detour"] = opts.tailDetour
             if (opts.warpWrap && idx == 0) obj["detour"] = Tags.WARP_BYPASS
             if (nextTag.isEmpty() && opts.handshakeTag.isNotEmpty()) obj["handshake_detour"] = opts.handshakeTag
+            if (obj.contains("detour")) {
+                (hop.outbound as? Tailscale)?.detourTraffic(obj)
+                (hop.outbound as? NetBird)?.detourTraffic(obj)
+            }
             // A detour gets the server hostname unresolved; endpoints look it up via DNS rules, which end at dns-remote over the proxy.
             val detourResolvesViaDns = if (tail) opts.tailResolvesViaDns
             else nextTag.isNotEmpty() && opts.link && resolvesHostnamesViaDnsRules(hops[idx + 1].outbound)
@@ -364,6 +376,17 @@ internal class ChainBuilder(
                 state.outbounds.add(obj)
             }
         }
+    }
+
+    /**
+     * One state folder per profile ([NodeState]): it holds the sign-in, and the core refuses a second node on it. The core
+     * would name the device after the system, which on Android is always "localhost".
+     */
+    private fun addNodeIdentity(obj: JsonObject, profileId: Long) {
+        obj["state_directory"] = NodeState.folder(obj.string("type"), profileId)
+        // Of a custom outbound: other devices of its network could write to any folder of the app.
+        obj.remove("taildrop_directory")
+        if (obj.string("hostname").isBlank() && ctx.deviceName.isNotEmpty()) obj["hostname"] = ctx.deviceName
     }
 
     /**

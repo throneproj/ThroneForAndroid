@@ -35,6 +35,8 @@ import io.nekohasekai.sagernet.database.RouteManager
 import io.nekohasekai.sagernet.database.StoredProfiles
 import io.nekohasekai.sagernet.databinding.LayoutRouteAddRuleBinding
 import io.nekohasekai.sagernet.databinding.LayoutRouteDnsBinding
+import io.nekohasekai.sagernet.databinding.LayoutRouteEndpointItemBinding
+import io.nekohasekai.sagernet.databinding.LayoutRouteEndpointsBinding
 import io.nekohasekai.sagernet.databinding.LayoutRouteProfileHeaderBinding
 import io.nekohasekai.sagernet.databinding.LayoutRouteRawBinding
 import io.nekohasekai.sagernet.databinding.LayoutRouteRuleItemBinding
@@ -46,6 +48,8 @@ import io.nekohasekai.sagernet.ktx.confirmAction
 import io.nekohasekai.sagernet.ktx.needReload
 import io.nekohasekai.sagernet.ktx.pickedSurface
 import io.nekohasekai.sagernet.outbound.config.DnsServers
+import io.nekohasekai.sagernet.outbound.config.canBeRouteEndpoint
+import io.nekohasekai.sagernet.outbound.config.routeEndpointInnerHops
 import io.nekohasekai.sagernet.route.OutboundIds
 import io.nekohasekai.sagernet.route.RouteDns
 import io.nekohasekai.sagernet.route.RouteProfile
@@ -55,9 +59,14 @@ import io.nekohasekai.sagernet.route.RuleEnv
 import io.nekohasekai.sagernet.route.RuleIssue
 import io.nekohasekai.sagernet.route.RuleSetCatalog
 import io.nekohasekai.sagernet.route.RuleType
+import io.nekohasekai.sagernet.route.innerHopOwner
+import io.nekohasekai.sagernet.route.isEndpointRule
+import io.nekohasekai.sagernet.route.nameEndpointRules
+import io.nekohasekai.sagernet.route.syncEndpointRules
 import io.nekohasekai.sagernet.ui.DnsServerListDialog
 import io.nekohasekai.sagernet.ui.EditorActivity
 import io.nekohasekai.sagernet.ui.FormIssue
+import io.nekohasekai.sagernet.ui.ProfileSelectActivity
 import io.nekohasekai.sagernet.ui.ValidationForm
 import io.nekohasekai.sagernet.utils.PackageCache
 import io.nekohasekai.sagernet.validation.Empty
@@ -75,9 +84,9 @@ import java.util.IdentityHashMap
 import io.nekohasekai.sagernet.ktx.scrollToPositionAnimated
 
 /**
- * A route profile: name, default outbound, the remote source of a remote profile, its DNS, and the ordered rule list
- * (drag to reorder, swipe to delete, tap to edit in [RouteRuleActivity], tick to enable, long press to select several).
- * Edits stay in memory until Apply.
+ * A route profile: name, default outbound, the remote source of a remote profile, its DNS, its endpoints, and the ordered
+ * rule list (drag to reorder, swipe to delete, tap to edit in [RouteRuleActivity], tick to enable, long press to select
+ * several). Edits stay in memory until Apply.
  */
 class RouteProfileActivity : EditorActivity(R.layout.layout_route_profile) {
 
@@ -167,6 +176,7 @@ class RouteProfileActivity : EditorActivity(R.layout.layout_route_profile) {
     private lateinit var list: RecyclerView
     private val headerAdapter = HeaderAdapter()
     private val dnsAdapter = DnsAdapter()
+    private val endpointsAdapter = EndpointsAdapter()
     private val titleAdapter = TitleAdapter()
     private val rulesAdapter = RulesAdapter()
     private val footerAdapter = FooterAdapter()
@@ -187,6 +197,14 @@ class RouteProfileActivity : EditorActivity(R.layout.layout_route_profile) {
 
     private var drag: Drag? = null
 
+    /** The profiles the endpoints and their rules name, as they were when first shown. */
+    private var profiles = StoredProfiles()
+
+    private val endpointPicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        val id = it.data?.getLongExtra(ProfileSelectActivity.EXTRA_PROFILE_ID, 0L) ?: 0L
+        if (it.resultCode == RESULT_OK && id > 0L) addEndpoint(id)
+    }
+
     private val ruleEditor = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         onRuleResult(it.resultCode, it.data)
     }
@@ -196,7 +214,9 @@ class RouteProfileActivity : EditorActivity(R.layout.layout_route_profile) {
         setUpToolbar(getString(R.string.route_profile_title))
         list = findViewById(R.id.rule_list)
         list.layoutManager = FixedLinearLayoutManager(list)
-        list.adapter = ConcatAdapter(headerAdapter, dnsAdapter, rawAdapter, titleAdapter, rulesAdapter, footerAdapter)
+        list.adapter = ConcatAdapter(
+            headerAdapter, dnsAdapter, rawAdapter, endpointsAdapter, titleAdapter, rulesAdapter, footerAdapter
+        )
         list.applyListInsets(ime = true)
         undoManager = UndoSnackbarManager(this, rulesAdapter)
         touchHelper = ItemTouchHelper(TouchCallback()).also { it.attachToRecyclerView(list) }
@@ -232,6 +252,7 @@ class RouteProfileActivity : EditorActivity(R.layout.layout_route_profile) {
                     else -> RouteProfile().apply { is_remote = remote }
                 } ?: return@withContext null
                 val original = if (id > 0L) p.copy() else null
+                p.syncEndpointRules(profiles)
                 nameRules(p)
                 Loaded(
                     p,
@@ -298,9 +319,6 @@ class RouteProfileActivity : EditorActivity(R.layout.layout_route_profile) {
 
     private fun selectedRules(): List<RouteRule> = model.profile?.rules.orEmpty().filter { it in model.selected }
 
-    /** Endpoint rules cannot be turned off (RouteItem.cpp:766-771). */
-    private val RouteRule.switchable get() = type != RuleType.ENDPOINT_PREFERRED_BY.id
-
     private fun toggleSelected(rule: RouteRule) {
         if (!model.selected.remove(rule)) model.selected.add(rule)
         selectionChanged()
@@ -334,7 +352,7 @@ class RouteProfileActivity : EditorActivity(R.layout.layout_route_profile) {
 
     private fun setSelectedDisabled(disabled: Boolean) {
         for (rule in selectedRules()) {
-            if (!rule.switchable) continue
+            if (rule.isEndpointRule) continue
             rule.disabled = disabled
             issueCache.remove(rule)
         }
@@ -354,9 +372,10 @@ class RouteProfileActivity : EditorActivity(R.layout.layout_route_profile) {
         list.post { list.scrollToPositionAnimated(rulePosition(if (toTop) 0 else rules.lastIndex)) }
     }
 
+    /** Endpoint rules stay: only removing the endpoint takes its rule away. */
     private fun deleteSelected() {
         val rules = model.profile?.rules ?: return
-        val picked = rules.indices.filter { rules[it] in model.selected }
+        val picked = rules.indices.filter { rules[it] in model.selected && !rules[it].isEndpointRule }
         endSelection()
         removeRules(picked)
     }
@@ -420,10 +439,11 @@ class RouteProfileActivity : EditorActivity(R.layout.layout_route_profile) {
     }
 
     private fun rulePosition(index: Int) =
-        headerAdapter.itemCount + dnsAdapter.itemCount + rawAdapter.itemCount + titleAdapter.itemCount + index
+        headerAdapter.itemCount + dnsAdapter.itemCount + rawAdapter.itemCount + endpointsAdapter.itemCount + titleAdapter.itemCount + index
 
     /** routeItemNameRules(dedupe = true): unnamed custom rules become "Rule N", and a repeated name gets " (2)", " (3)". */
     private fun nameRules(p: RouteProfile) {
+        p.nameEndpointRules(profiles)
         for (rule in p.rules) if (rule.type == RuleType.CUSTOM.id && rule.name.isBlank()) rule.name = nextRuleName(p.rules)
         // The remote rules first, to keep the names an update gives them: it finds the ones switched off by name.
         val (remote, local) = p.rules.partition { it.remote }
@@ -446,6 +466,7 @@ class RouteProfileActivity : EditorActivity(R.layout.layout_route_profile) {
     private fun refreshAll() {
         headerAdapter.notifyDataSetChanged()
         dnsAdapter.notifyDataSetChanged()
+        endpointsAdapter.notifyDataSetChanged()
         titleAdapter.notifyDataSetChanged()
         rulesAdapter.notifyDataSetChanged()
         footerAdapter.notifyDataSetChanged()
@@ -508,7 +529,8 @@ class RouteProfileActivity : EditorActivity(R.layout.layout_route_profile) {
     private fun bindSelectionActions(menu: Menu) {
         val rules = model.profile?.rules ?: return
         val picked = rules.indices.filter { rules[it] in model.selected }
-        val switchable = picked.map { rules[it] }.filter { it.switchable }
+        val switchable = picked.map { rules[it] }.filterNot { it.isEndpointRule }
+        menu.findItem(R.id.action_selection_delete).isEnabled = switchable.isNotEmpty()
         menu.findItem(R.id.action_selection_enable).isEnabled = switchable.any { it.disabled }
         menu.findItem(R.id.action_selection_disable).isEnabled = switchable.any { !it.disabled }
         menu.findItem(R.id.action_selection_move_top).isEnabled = picked.last() >= picked.size
@@ -586,7 +608,14 @@ class RouteProfileActivity : EditorActivity(R.layout.layout_route_profile) {
         // A turned-off custom rule is kept even without conditions; on, the form refused it as catching all traffic.
         val kept = p.rules.filterNot { it.isEmpty() && !(it.disabled && it.type == RuleType.CUSTOM.id) }
         val removed = p.rules.size - kept.size
-        val toSave = p.copy().apply { rules = kept.toMutableList() }
+        val stored = StoredProfiles()
+        val gone = p.endpointIds.filter { stored.get(it) == null }
+        val toSave = p.copy().apply {
+            rules = kept.toMutableList()
+            endpointIds = endpointIds - gone.toSet()
+            innerHopEndpointIds = innerHopEndpointIds.filter { it in endpointIds }
+            syncEndpointRules(stored)
+        }
         val opened = model.dnsOpened
         val storedDns = applyDns(toSave)
         model.saving = true
@@ -601,19 +630,74 @@ class RouteProfileActivity : EditorActivity(R.layout.layout_route_profile) {
                     }
                     changed && toSave.id == RouteManager.activeRouteId()
                 }
-                if (removed > 0) {
-                    Toast.makeText(
-                        this@RouteProfileActivity,
-                        resources.getQuantityString(R.plurals.route_profile_empty_rules_removed, removed, removed),
-                        Toast.LENGTH_SHORT
-                    ).show()
-                }
+                val notes = ArrayList<String>()
+                if (removed > 0) notes.add(resources.getQuantityString(R.plurals.route_profile_empty_rules_removed, removed, removed))
+                if (gone.isNotEmpty()) notes.add(resources.getQuantityString(R.plurals.route_endpoints_dropped, gone.size, gone.size))
+                if (notes.isNotEmpty()) Toast.makeText(this@RouteProfileActivity, notes.joinToString("\n"), Toast.LENGTH_SHORT).show()
                 finish()
                 if (needsReload) needReload()
             } finally {
                 model.saving = false
             }
         }
+    }
+
+    private fun pickEndpoint() {
+        val listed = model.profile?.endpointIds ?: return
+        endpointPicker.launch(
+            Intent(this, ProfileSelectActivity::class.java).putExtra(ProfileSelectActivity.EXTRA_ROUTE_ENDPOINTS, listed.toLongArray())
+        )
+    }
+
+    private fun addEndpoint(id: Long) {
+        // The picker may show a profile that was changed since this screen first read it.
+        profiles = StoredProfiles()
+        changeEndpoints { if (id !in endpointIds) endpointIds = endpointIds + id }
+        endpointsAdapter.notifyItemChanged(0, IN_PLACE)
+    }
+
+    private fun removeEndpoint(id: Long) {
+        changeEndpoints {
+            endpointIds = endpointIds - id
+            innerHopEndpointIds = innerHopEndpointIds - id
+        }
+        endpointsAdapter.notifyItemChanged(0, IN_PLACE)
+    }
+
+    /** RouteItem::syncEndpointRules: [change] to the endpoints, and the same to their rules in the list. */
+    private fun changeEndpoints(change: RouteProfile.() -> Unit) {
+        val p = model.profile ?: return
+        undoManager.flush()
+        endSelection()
+        p.change()
+        val before = p.rules
+        p.syncEndpointRules(profiles)
+        p.nameEndpointRules(profiles)
+        val targets = p.rules.filter { it.isEndpointRule }.map { it.outbound_id }
+        model.servers = model.servers + targets.mapNotNull { id -> profiles.get(id)?.let { id to it.displayName() } }
+        val now = p.rules.toHashSet()
+        for (i in before.indices.reversed()) if (before[i] !in now) rulesAdapter.notifyItemRemoved(i)
+        val kept = before.count { it in now }
+        if (p.rules.size > kept) rulesAdapter.notifyItemRangeInserted(kept, p.rules.size - kept)
+        rulesAdapter.rebind()
+        countChanged()
+        markDirty()
+    }
+
+    /** RouteEndpointPanel.cpp: an endpoint rule has nothing to edit. */
+    private fun showEndpointRule(rule: RouteRule) {
+        val p = model.profile ?: return
+        val owner = p.innerHopOwner(rule.outbound_id, profiles)
+        val text = listOfNotNull(
+            getString(R.string.route_endpoint_rule_message),
+            owner?.let { getString(R.string.route_endpoint_rule_inner, RouteTexts.outboundName(this, it, model.servers)) },
+            getString(R.string.route_endpoint_rule_note),
+        )
+        MaterialAlertDialogBuilder(this)
+            .setTitle(rule.name)
+            .setMessage(text.joinToString("\n\n"))
+            .setPositiveButton(android.R.string.ok, null)
+            .show()
     }
 
     private fun addRule() {
@@ -629,6 +713,7 @@ class RouteProfileActivity : EditorActivity(R.layout.layout_route_profile) {
 
     private fun editRule(index: Int) {
         val rule = model.profile?.rules?.getOrNull(index) ?: return
+        if (rule.isEndpointRule) return showEndpointRule(rule)
         undoManager.flush()
         ruleEditor.launch(Intent(this, RouteRuleActivity::class.java).apply {
             putExtra(RouteRuleActivity.EXTRA_RULE, RouteJson.ruleToJson(rule))
@@ -962,25 +1047,58 @@ class RouteProfileActivity : EditorActivity(R.layout.layout_route_profile) {
         }
     }
 
-    /** The desktop raw route, read-only, or a note on the desktop endpoints Android does not run. */
-    private inner class RawAdapter : RecyclerView.Adapter<RawHolder>() {
-        override fun getItemCount(): Int {
-            val p = model.profile ?: return 0
-            return if (p.is_raw || p.endpointCount() > 0) 1 else 0
+    /** RouteEndpointPanel.cpp: the profiles started together with this routing profile. */
+    private inner class EndpointsAdapter : RecyclerView.Adapter<EndpointsHolder>() {
+        override fun getItemCount() = if (model.profile == null || model.profile?.is_raw == true) 0 else 1
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
+            EndpointsHolder(LayoutRouteEndpointsBinding.inflate(layoutInflater, parent, false))
+
+        override fun onBindViewHolder(holder: EndpointsHolder, position: Int) = holder.bind()
+    }
+
+    private inner class EndpointsHolder(val binding: LayoutRouteEndpointsBinding) : RecyclerView.ViewHolder(binding.root) {
+        init {
+            binding.add.setOnClickListener { pickEndpoint() }
         }
+
+        fun bind() {
+            val p = model.profile ?: return
+            binding.items.removeAllViews()
+            for (id in p.endpointIds) {
+                val item = LayoutRouteEndpointItemBinding.inflate(layoutInflater, binding.items, true)
+                val outbound = profiles.get(id)
+                val usable = profiles.canBeRouteEndpoint(id)
+                item.endpointName.text = outbound?.displayName() ?: getString(R.string.route_endpoint_missing, id)
+                item.endpointType.isVisible = outbound != null
+                item.endpointType.text = listOfNotNull(
+                    outbound?.displayType(), getString(R.string.route_endpoint_unusable).takeIf { !usable }
+                ).joinToString(" · ")
+                val shown = if (outbound == null) item.endpointName else item.endpointType
+                if (!usable) shown.setTextColor(ValidationForm.colorOf(this@RouteProfileActivity, Severity.Error))
+                item.remove.setOnClickListener { removeEndpoint(id) }
+                item.innerHops.isVisible = profiles.routeEndpointInnerHops(id).isNotEmpty()
+                item.innerHops.isChecked = id in p.innerHopEndpointIds
+                TooltipCompat.setTooltipText(item.innerHops, getString(R.string.route_endpoint_inner_hops_hint))
+                item.innerHops.setOnCheckedChangeListener { _, on ->
+                    changeEndpoints { innerHopEndpointIds = if (on) innerHopEndpointIds + id else innerHopEndpointIds - id }
+                }
+            }
+        }
+    }
+
+    /** The desktop raw route, read-only. */
+    private inner class RawAdapter : RecyclerView.Adapter<RawHolder>() {
+        override fun getItemCount() = if (model.profile?.is_raw == true) 1 else 0
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
             RawHolder(LayoutRouteRawBinding.inflate(layoutInflater, parent, false))
 
         override fun onBindViewHolder(holder: RawHolder, position: Int) {
             val p = model.profile ?: return
-            holder.binding.notice.text = if (p.is_raw) {
-                getString(R.string.route_raw_notice)
-            } else {
-                resources.getQuantityString(R.plurals.route_endpoints_notice, p.endpointCount(), p.endpointCount())
-            }
-            holder.binding.rawScroll.isVisible = p.is_raw
-            holder.binding.rawRoute.text = if (p.is_raw) p.raw_route else ""
+            holder.binding.notice.setText(R.string.route_raw_notice)
+            holder.binding.rawScroll.isVisible = true
+            holder.binding.rawRoute.text = p.raw_route
         }
     }
 
@@ -1032,6 +1150,8 @@ class RouteProfileActivity : EditorActivity(R.layout.layout_route_profile) {
     private inner class RuleHolder(val binding: LayoutRouteRuleItemBinding) : RecyclerView.ViewHolder(binding.root) {
         private val surface = binding.root.cardBackgroundColor.defaultColor
 
+        val removable get() = model.profile?.rules?.getOrNull(bindingAdapterPosition)?.isEndpointRule == false
+
         init {
             binding.root.setOnClickListener {
                 val index = bindingAdapterPosition
@@ -1064,11 +1184,17 @@ class RouteProfileActivity : EditorActivity(R.layout.layout_route_profile) {
         fun bind(rule: RouteRule) {
             binding.ruleName.text = rule.name
             binding.ruleAction.text = RouteTexts.ruleAction(this@RouteProfileActivity, rule, model.servers)
-            binding.ruleSummary.text = RouteTexts.ruleConditions(this@RouteProfileActivity, rule, model.appLabels)
+            binding.ruleSummary.text = if (rule.isEndpointRule) {
+                val owner = model.profile?.innerHopOwner(rule.outbound_id, profiles)
+                    ?.let { RouteTexts.outboundName(this@RouteProfileActivity, it, model.servers) }
+                RouteTexts.endpointConditions(this@RouteProfileActivity, owner)
+            } else {
+                RouteTexts.ruleConditions(this@RouteProfileActivity, rule, model.appLabels)
+            }
             binding.ruleEnabled.visibility = when {
                 selecting -> View.GONE
-                rule.switchable -> View.VISIBLE
-                else -> View.INVISIBLE
+                rule.isEndpointRule -> View.INVISIBLE
+                else -> View.VISIBLE
             }
             binding.ruleEnabled.isChecked = !rule.disabled
             bindDisabled(rule)
@@ -1087,7 +1213,7 @@ class RouteProfileActivity : EditorActivity(R.layout.layout_route_profile) {
 
         /** routeItemShowDisabled: a disabled rule is muted and says what that means. */
         private fun bindDisabled(rule: RouteRule) {
-            val disabled = rule.disabled && rule.switchable
+            val disabled = rule.disabled && !rule.isEndpointRule
             val alpha = if (disabled) DISABLED_ALPHA else 1f
             binding.ruleName.alpha = alpha
             binding.ruleAction.alpha = alpha
@@ -1136,7 +1262,7 @@ class RouteProfileActivity : EditorActivity(R.layout.layout_route_profile) {
             if (viewHolder is RuleHolder) super.getDragDirs(recyclerView, viewHolder) else 0
 
         override fun getSwipeDirs(recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder) =
-            if (viewHolder is RuleHolder && !selecting) super.getSwipeDirs(recyclerView, viewHolder) else 0
+            if (viewHolder is RuleHolder && !selecting && viewHolder.removable) super.getSwipeDirs(recyclerView, viewHolder) else 0
 
         override fun onSelectedChanged(viewHolder: RecyclerView.ViewHolder?, actionState: Int) {
             super.onSelectedChanged(viewHolder, actionState)

@@ -17,6 +17,8 @@ class RoutingInput @JvmOverloads constructor(
     @JvmField val selectors: SelectorStore = SelectorStore.NONE,
     /** Null skips the core check: members are then checked structurally only. */
     @JvmField val memberCheck: MemberCheck? = null,
+    /** For the Rule Tester, which never connects: the auto-selectors of rules take only as many members as run at a time. */
+    @JvmField val ruleTest: Boolean = false,
 ) {
     companion object {
         /** The built-in Default profile (RouteProfile::GetDefaultChain) and no rule-set names. */

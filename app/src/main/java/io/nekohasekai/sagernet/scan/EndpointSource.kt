@@ -135,7 +135,7 @@ object EndpointSources {
     @JvmStatic
     fun serverlessReason(type: String, outbound: Outbound?): Serverless {
         if (outbound == null) return Serverless.Missing
-        // Before the invalid check: tailscale and extracore load as invalid here yet are serverless on the desktop.
+        // Before the invalid check: extracore loads as invalid here yet is serverless on the desktop.
         if (Protocols.find(type)?.serverless == true) return Serverless.NoServer
         if (outbound.invalid) return Serverless.Missing
         if (outbound.isXrayFullConfig()) return Serverless.NoServer

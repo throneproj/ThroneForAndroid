@@ -9,11 +9,14 @@ import io.nekohasekai.sagernet.outbound.types.Custom
 import io.nekohasekai.sagernet.outbound.types.Dnstt
 import io.nekohasekai.sagernet.outbound.types.Ikev2
 import io.nekohasekai.sagernet.outbound.types.MasterDns
+import io.nekohasekai.sagernet.outbound.types.NetBird
 import io.nekohasekai.sagernet.outbound.types.OpenConnect
 import io.nekohasekai.sagernet.outbound.types.OpenVpn
 import io.nekohasekai.sagernet.outbound.types.Sstp
 import io.nekohasekai.sagernet.outbound.types.TUNNEL_DNS_NONE
+import io.nekohasekai.sagernet.outbound.types.TUNNEL_DNS_PREFER
 import io.nekohasekai.sagernet.outbound.types.TUNNEL_DNS_STRICT
+import io.nekohasekai.sagernet.outbound.types.Tailscale
 import java.util.TreeMap
 
 /** The tag vocabulary of generate.cpp:43-74. */
@@ -28,6 +31,7 @@ internal object Tags {
     const val DNS_LOCAL = "dns-local"
     const val DNS_FAKE = "dns-fake"
     const val DNS_HOSTS = "dns-hosts"
+    const val DNS_TAILSCALE = "dns-tailscale"
     const val DNS_VPN_PREFIX = "dns-vpn"
     const val DNS_ECH_PREFIX = "dns-ech"
 
@@ -42,6 +46,7 @@ internal object Tags {
     const val POOL_CHAIN_PREFIX = "pool"
     const val SELECTOR_UPSTREAM_PREFIX = "upstream"
     const val HANDSHAKE_PREFIX = "handshake"
+    const val ENDPOINT_PREFIX = "aux"
     const val CHAIN_SELECTOR = "auto-selector"
     const val TEST_CHAIN_PREFIX = "proxy"
     const val BRIDGE_PREFIX = "bridge"
@@ -102,8 +107,8 @@ internal class DnsSites(val direct: Boolean, val conditions: JsonObject) {
 }
 
 /**
- * BuildPrerequisites (generate.cpp:137-171) as far as Android generates them: no DNS-server hijack selectors, no
- * auxiliary endpoints and no address sets. Test builds leave it empty.
+ * BuildPrerequisites (generate.cpp:137-171) as far as Android generates them: no DNS-server hijack selectors and no
+ * address sets. Test builds leave it empty.
  */
 internal class Prerequisites {
     /** The sites of the route rules in rule order, neighbours with the same server and network conditions merged. */
@@ -118,11 +123,11 @@ internal class Prerequisites {
     /** vpn_private_ranges minus every range a non-direct rule takes away from direct (#1741). */
     val bypassedPrivateRanges = ArrayList<String>()
 
-    /** -1 proxy, -2 direct, -5 warp-bypass (proxy without WARP) and, once built, every route outbound profile id -> its tag. */
+    /** -1 proxy, -2 direct, -5 warp-bypass (proxy without WARP) and, once built, every route outbound and endpoint by profile id -> its tag. */
     val outboundMap = HashMap<Long, String>()
 
     /** Route outbound profile id -> its hops, exit first, wrapped in the landing / front proxy of its own group. */
-    val routeChains = LinkedHashMap<Long, List<Long>>()
+    val routeChains = LinkedHashMap<Long, StartPath>()
 
     /** route.rule_set: tag -> download URL, first-seen order. */
     val ruleSets = LinkedHashMap<String, String>()
@@ -141,6 +146,12 @@ internal fun hopEchResolver(hop: Outbound): String {
     val parsed = DnsServers.parseDnsAddress(resolver).address ?: return ""
     return if (parsed.type == "dhcp") "" else resolver
 }
+
+/** An endpoint of the routing profile: the tags that rules can name, its own first, each with the hops from there on, exit first. */
+internal class RouteEndpoint(val profileId: Long, val tags: Map<String, List<Long>>)
+
+/** The auto selector of a routing rule: its hops from the landing proxy of its group to the front one, exit first. */
+internal class RuleSelector(val path: StartPath, val plan: AutoSelectorPlan, val build: AutoSelectorBuild)
 
 /** The per-build state of generate.cpp:180-207 that the sections share; [ports] takes every bridge port reserved. */
 internal class BuildState(val forTest: Boolean, val ports: PortLease) {
@@ -162,6 +173,17 @@ internal class BuildState(val forTest: Boolean, val ports: PortLease) {
     /** Profile id -> the tag its path was built under to carry handshakes. */
     val handshakeTags = HashMap<Long, String>()
 
+    /** The Tailscale and NetBird profiles built so far. */
+    val nodes = HashSet<Long>()
+
+    val routeEndpoints = ArrayList<RouteEndpoint>()
+
+    /** The tags of [routeEndpoints] by priority: two of them may claim the same address or name. */
+    var endpointTags: List<String> = emptyList()
+
+    /** The DNS server of the Tailscale network that the started profile exits through. */
+    var tailscaleDns: JsonObject? = null
+
     /** DNS tunnel domains; a loopback stub resolver forwarding them back through the Tun must not reach dns-remote. */
     val dnsTunnelDomains = ArrayList<String>()
 
@@ -169,8 +191,8 @@ internal class BuildState(val forTest: Boolean, val ports: PortLease) {
     val echResolvers = TreeMap<String, String>()
 
     /**
-     * VPN endpoint hop tag -> "openvpn" | "openconnect" | "ikev2" | "sstp", which is also its DNS server type, while its
-     * tunnel DNS is on; key-sorted like the desktop's QMap.
+     * VPN endpoint hop tag -> its type ("openvpn", "tailscale", ...), which is also its DNS server type, while its tunnel
+     * DNS is on; key-sorted like the desktop's QMap.
      */
     val vpnEndpointTags = TreeMap<String, String>()
 
@@ -187,6 +209,9 @@ internal class BuildState(val forTest: Boolean, val ports: PortLease) {
     var tunIPv4Cidr: String? = null
     val xrayFullConfigs = ArrayList<String>()
     var autoSelector: AutoSelectorBuild? = null
+
+    /** Those that only routing rules use, with what they were planned from. */
+    val ruleSelectors = ArrayList<RuleSelector>()
     val routeRuleOrigins = ArrayList<RouteRuleOrigin>()
 
     val failed: Boolean get() = error.isNotEmpty()
@@ -205,13 +230,15 @@ internal class BuildState(val forTest: Boolean, val ports: PortLease) {
         }
     }
 
-    /** buildSingboxChain's VPN-endpoint collection (generate_chain.cpp) for a hop rules can name; no auxiliary hops on Android. */
+    /** noteNamedVpn (generate_chain.cpp): what DNS and route have to know about a VPN whose tag a rule can name. */
     fun collectVpnEndpoint(tag: String, hop: Outbound) {
         val (tunnelDns, gated) = when (hop) {
             is OpenVpn -> hop.tunnel_dns to hop.only_advertised_routes
             is OpenConnect -> hop.tunnel_dns to hop.only_advertised_routes
             is Ikev2 -> hop.tunnel_dns to hop.only_advertised_routes
             is Sstp -> hop.tunnel_dns to hop.only_advertised_routes
+            is NetBird -> hop.tunnel_dns to false
+            is Tailscale -> TUNNEL_DNS_PREFER to false
             else -> return
         }
         if (tunnelDns != TUNNEL_DNS_NONE) vpnEndpointTags[tag] = hop.type

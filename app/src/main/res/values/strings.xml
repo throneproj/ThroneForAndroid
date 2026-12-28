@@ -636,6 +636,33 @@
     <string name="sstp_auth_methods">Sign-in methods</string>
     <string name="sstp_auth_methods_any">Every method the credentials allow</string>
     <string name="sstp_inner_tls">Inner TLS</string>
+    <string name="tailscale_control_url">Control URL</string>
+    <string name="tailscale_auth_key">Auth key</string>
+    <string name="vpn_browser_sign_in">Sign in through the browser</string>
+    <string name="vpn_hostname">Hostname</string>
+    <string name="tailscale_ephemeral">Ephemeral</string>
+    <string name="vpn_exit_node">Exit node</string>
+    <string name="tailscale_use_exit_node">Use exit node</string>
+    <string name="tailscale_exit_node_lan">Allow LAN access</string>
+    <string name="tailscale_advertise_exit_node">Advertise exit node</string>
+    <string name="tailscale_routes">Routes</string>
+    <string name="tailscale_accept_routes">Accept routes</string>
+    <string name="tailscale_advertise_routes">Advertise routes</string>
+    <string name="tailscale_advertise_routes_hint">Subnets to advertise, one per line.</string>
+    <string name="tailscale_global_dns">Global DNS</string>
+    <string name="tailscale_global_dns_sum">Use Tailscale DNS as the remote DNS.</string>
+    <string name="tailscale_relay_servers">Relay servers</string>
+    <string name="tailscale_derp_region">DERP region</string>
+    <string name="tailscale_derp_region_hint">ID of the relay region to use. Empty: the nearest one.</string>
+    <string name="tailscale_derp_servers">DERP servers</string>
+    <string name="tailscale_derp_servers_hint">Your own relay servers as host or host:port, one per line.</string>
+    <string name="tailscale_ignore_control_derp">Ignore the control server\'s DERP servers</string>
+    <string name="netbird_management_url">Management URL</string>
+    <string name="netbird_setup_key">Setup key</string>
+    <string name="netbird_exit_node_hint">Network ID, or a peer\'s name or address. Empty: the one the server applies.</string>
+    <string name="netbird_pre_shared_key_hint">Must be the same on every peer.</string>
+    <string name="netbird_extra_dns_labels">Extra DNS labels</string>
+    <string name="netbird_extra_dns_labels_hint">More DNS names for this device, one per line.</string>
     <string name="custom_config_type">Config type</string>
     <string name="action_vless">VLESS</string>
     <string name="action_vless_xray">VLESS (Xray)</string>
@@ -686,6 +713,8 @@
     <string name="action_openconnect">OpenConnect</string>
     <string name="action_ikev2" translatable="false">IKEv2</string>
     <string name="action_sstp" translatable="false">SSTP</string>
+    <string name="action_tailscale" translatable="false">Tailscale</string>
+    <string name="action_netbird" translatable="false">NetBird</string>
     <string name="edit_as_json">Edit as JSON</string>
     <string name="raw_json_invalid">The JSON is not a valid profile of this type</string>
     <string name="project_website">Project website</string>
@@ -948,9 +977,17 @@
         <item quantity="one">%d rule was left out because its server profile no longer exists.</item>
         <item quantity="other">%d rules were left out because their server profiles no longer exist.</item>
     </plurals>
+    <plurals name="route_export_endpoints_dropped">
+        <item quantity="one">%d endpoint was left out: its profile is gone, or its keys cannot be kept out of the link.</item>
+        <item quantity="other">%d endpoints were left out: their profiles are gone, or their keys cannot be kept out of the link.</item>
+    </plurals>
     <string name="route_export_package_note">Some rules use conditions only Android supports. The desktop skips rules with network type, metered network or package name regex when it imports this link, and rules that match apps never match there.</string>
     <string name="route_import_title">Import routing profile</string>
     <string name="route_import_prompt">Add this routing profile?\n\nName: %s</string>
+    <plurals name="route_import_endpoints">
+        <item quantity="one">Its endpoints will be added as %1$d new profile to the group \"%2$s\".</item>
+        <item quantity="other">Its endpoints will be added as %1$d new profiles to the group \"%2$s\".</item>
+    </plurals>
     <string name="route_import_note">Note:</string>
     <string name="route_import_parse_failed">The link could not be parsed:\n%s</string>
     <string name="route_imported">Added routing profile %s</string>
@@ -1011,6 +1048,22 @@
     <string name="route_profile_fetching">Fetching…</string>
     <string name="route_profile_last_update">Last updated: %s</string>
     <string name="route_profile_never_updated">Not updated yet</string>
+    <string name="route_endpoints">Endpoints</string>
+    <string name="route_endpoints_sum">OpenVPN, OpenConnect, IKEv2, SSTP, Tailscale and NetBird profiles started together with this routing profile. Each one adds an endpoint rule to the list, which you can move but not edit.</string>
+    <string name="route_endpoint_add">Add endpoint</string>
+    <string name="route_endpoint_inner_hops">Allow routing to inner hops</string>
+    <string name="route_endpoint_inner_hops_hint">Add a rule for each OpenVPN, OpenConnect, IKEv2, SSTP, Tailscale or NetBird hop behind this exit.</string>
+    <string name="route_endpoint_missing">Profile #%1$d — deleted, dropped when you save</string>
+    <string name="route_endpoint_unusable">Does not end in a VPN</string>
+    <plurals name="route_endpoints_dropped">
+        <item quantity="one">%d endpoint profile no longer exists and was removed from this routing profile.</item>
+        <item quantity="other">%d endpoint profiles no longer exist and were removed from this routing profile.</item>
+    </plurals>
+    <string name="route_endpoint_rule_name">%1$s route prefer</string>
+    <string name="route_endpoint_rule_sum">Networks this endpoint advertises</string>
+    <string name="route_endpoint_rule_inner">Inner hop of %1$s</string>
+    <string name="route_endpoint_rule_message">Traffic to the networks this endpoint advertises goes into its tunnel.</string>
+    <string name="route_endpoint_rule_note">The rule is added and removed with its endpoint. Here you can only move it, to choose which rules run before it.</string>
     <string name="route_profile_rules">Rules (%d)</string>
     <string name="route_profile_add_rule">Add rule</string>
     <string name="route_profile_invalid_title">Invalid operation</string>
@@ -1546,7 +1599,7 @@
     <string name="autosel_skip_full_config">full config profile</string>
     <string name="autosel_skip_malformed">config does not parse</string>
     <string name="autosel_skip_tailscale">Tailscale profile</string>
-    <string name="autosel_skip_management">OpenVPN, OpenConnect, IKEv2 or SSTP profile</string>
+    <string name="autosel_skip_management">OpenVPN, OpenConnect, IKEv2, SSTP or NetBird profile</string>
     <string name="autosel_skip_name">filtered out by name</string>
     <string name="autosel_skip_country">filtered out by country</string>
     <string name="autosel_skip_service">filtered out by service</string>
@@ -1887,10 +1940,6 @@
     <string name="route_raw_not_usable">Raw routing profiles from Throne desktop cannot be used on Android.</string>
     <string name="route_raw_notice">This raw routing profile was made on Throne desktop. It is kept unchanged so that backups give it back to the desktop; Android cannot edit or use it.</string>
     <string name="route_raw_fallback_log">The raw routing profile \"%1$s\" from Throne desktop cannot be used on Android; routing with \"%2$s\" instead.</string>
-    <plurals name="route_endpoints_notice">
-        <item quantity="one">%d desktop endpoint profile (OpenVPN / OpenConnect / IKEv2 / SSTP) is kept with this routing profile but not run on Android.</item>
-        <item quantity="other">%d desktop endpoint profiles (OpenVPN / OpenConnect / IKEv2 / SSTP) are kept with this routing profile but not run on Android.</item>
-    </plurals>
 
     <!-- updater and logs -->
     <!-- About / updater -->
@@ -2649,6 +2698,10 @@
     <string name="validation_sstp_peap_credentials">PEAP needs a username and password or a client certificate.</string>
     <string name="validation_sstp_method_password">Methods other than EAP-TLS and PEAP need a username and password.</string>
     <string name="validation_sstp_inner_tls">With a client certificate the inner TLS no longer uses the TLS certificate, pin or insecure settings; set its own under Inner TLS.</string>
+    <string name="validation_tailscale_default_route">Do not advertise the default route; turn on Advertise exit node instead.</string>
+    <string name="validation_tailscale_exit_node">A node that advertises itself as an exit node cannot use another one; clear the exit node or turn off Advertise exit node.</string>
+    <string name="validation_tailscale_derp_region">A DERP region is one of the control server\'s; clear it to use your own servers.</string>
+    <string name="validation_tailscale_derp_options">These DERP server options are not supported and were ignored: %1$s.</string>
     <string name="validation_ovpn_interval_min">Must be 0 or at least 1s.</string>
     <string name="validation_ovpn_cipher_colons">Separate the ciphers with commas, not colons.</string>
     <string name="validation_ovpn_cipher_name">Not an OpenVPN cipher name. Use a name such as AES-256-GCM, CHACHA20-POLY1305 or AES-256-CBC.</string>
@@ -2723,6 +2776,10 @@
     <string name="validation_custom_tor_option_name">Removed a Tor option with an invalid name from the imported configuration: option names use only letters, digits and underscores, like UseBridges.</string>
     <string name="validation_custom_tor_plugin">Removed the Tor option %1$s from the imported configuration: it makes Tor start a program on this device.</string>
     <string name="validation_custom_wrapper_path">Removed the %1$s wrapper path from the imported configuration; add it back only if you trust that program.</string>
+    <string name="validation_custom_tailscale_ssh">Removed the Tailscale SSH server from the imported configuration: it would let devices on that tailnet open a shell on this device.</string>
+    <string name="validation_custom_tailscale_taildrop">Removed the Taildrop folder from the imported configuration: devices on that tailnet could place files there. Received files now go to the default folder.</string>
+    <string name="validation_custom_tailscale_state">Removed the Tailscale state folder from the imported configuration: it could reuse the Tailscale device of another profile. The default state folder is used instead.</string>
+    <string name="validation_custom_netbird_state">Removed the NetBird state folder from the imported configuration: it could reuse the NetBird device of another profile. The default state folder is used instead.</string>
     <string name="validation_custom_opens_port">Removed from the imported configuration: it would open a port on this device that other devices could reach.</string>
     <string name="validation_custom_writes_file">Removed from the imported configuration: it would write a file on this device at a path the sender chose.</string>
     <string name="validation_custom_xray_reverse">Removed the reverse proxy from the imported configuration: it would let the server reach this device and its network.</string>
@@ -2837,6 +2894,9 @@
     <string name="validation_route_matches_all">This rule has no match conditions, so it matches all traffic.</string>
     <string name="validation_route_catch_all">This rule has no conditions, so it would catch all traffic. Add a condition, or turn the rule off.</string>
     <string name="validation_route_issue">%1$s: %2$s</string>
+    <string name="validation_route_endpoint_refused">The shared endpoint %1$s was not imported: %2$s</string>
+    <string name="validation_route_endpoint_warning">The shared endpoint %1$s was imported with a warning: %2$s</string>
+    <string name="validation_route_endpoint_secrets">%1$s Shared endpoints arrive without their keys and passwords.</string>
     <string name="validation_route_issue_value">%1$s (\"%2$s\"): %3$s</string>
     <string name="validation_route_rule_warning">Rule \"%1$s\": %2$s</string>
     <string name="validation_route_rule_dropped">Rule \"%1$s\" was dropped: %2$s</string>
@@ -2981,6 +3041,7 @@
     <string name="route_tester_dns_in_guard">DNS inbound guard (Throne)</string>
     <string name="route_tester_excluded_apps">Excluded apps (Throne)</string>
     <string name="route_tester_adblock" translatable="false">AdBlock</string>
+    <string name="route_tester_endpoint_gate">Endpoint: %1$s</string>
     <string name="route_tester_tunnel_gate">Tunnel gate (Throne)</string>
     <string name="route_tester_block_final">Block the rest (Throne)</string>
     <string name="route_tester_action_route_to">Route to %1$s</string>
@@ -3133,8 +3194,17 @@
     <string name="chain_step_selector">Chains with an auto selector cannot be tested hop by hop; test its members instead</string>
     <string name="autosel_status_paused_upstream">Auto selector paused — no network connection, or the chain hops in front of it are down (%d profiles held)</string>
     <string name="autosel_notice_exhausted_upstream">Every running profile stopped working through the hops in front of it — rebuilding with the next candidates.</string>
-    <string name="validation_route_outbound_selector">Autoselector profiles cannot be used as route rule outbound. They are inherently too heavy to be used as auxiliary outbounds.</string>
     <string name="validation_route_outbound_chain_selector">Routing rules cannot use the chain \"%1$s\": it holds an auto selector, so it can only be started. Pick another outbound.</string>
+    <string name="validation_node_twice">%1$s would run twice in this configuration, but a Tailscale or NetBird profile can only run once.</string>
+    <string name="validation_route_endpoint_missing">The routing profile lists an endpoint profile (id %1$s) that no longer exists.</string>
+    <string name="validation_route_endpoint_empty">%1$s is an endpoint of the routing profile, but it is empty or corrupted.</string>
+    <string name="validation_route_endpoint_hop_missing">%1$s is an endpoint of the routing profile, but a hop of it no longer exists.</string>
+    <string name="validation_route_endpoint_not_vpn">%1$s is an endpoint of the routing profile, so its last hop must be an OpenVPN, OpenConnect, IKEv2, SSTP, Tailscale or NetBird profile.</string>
+    <string name="validation_route_endpoint_hop_kind">A hop of the routing profile endpoint %1$s is a full config, a chain or an auto selector, which cannot be used there.</string>
+    <string name="validation_route_endpoint_xray">Hops of the routing profile endpoint %1$s cannot run on the Xray core.</string>
+    <string name="validation_route_endpoint_used">%1$s is used as an endpoint of the routing profile and by the started profile or a routing rule at the same time; remove it from one of them.</string>
+    <string name="validation_route_endpoint_twice">%1$s is used twice in the endpoints of the routing profile.</string>
+    <string name="test_skip_node">Tailscale and NetBird profiles cannot be tested</string>
     <string name="xray_full_config_tag_clash">The custom Xray config uses the tag \"%1$s\", which Throne also generates for another Xray profile; rename it in the custom config</string>
     <string name="xray_full_config_selector_clash">The custom Xray config\'s selector \"%1$s\" also matches \"%2$s\", which Throne generates for another Xray profile; make the selector more specific in the custom config</string>
     <string name="grp_filter_countries">Countries</string>
@@ -3158,6 +3228,7 @@
     <string name="vpn_auth_notification_title">%1$s: sign-in required</string>
     <string name="vpn_auth_notification_text">Tap to sign in.</string>
     <string name="vpn_auth_refused_title">%1$s: sign-in refused</string>
+    <string name="vpn_auth_waiting_title">%1$s: waiting for approval</string>
     <string name="vpn_auth_refused_text">The server refused the sign-in.</string>
     <string name="vpn_auth_title">Sign-in required</string>
     <string name="vpn_auth_answer">Answer</string>
@@ -3165,10 +3236,15 @@
     <string name="vpn_auth_server_message">The VPN server sent a message.</string>
     <string name="vpn_auth_open_url_hint">Finish signing in at the address below. The connection continues on its own once the server accepts it.</string>
     <string name="vpn_auth_open_browser">Open in browser</string>
+    <string name="vpn_auth_login_hint">Sign in at the address below. This window closes once the server accepts it.</string>
+    <string name="vpn_auth_login_expired">The sign-in code expired.</string>
+    <string name="vpn_auth_code">Code: %1$s</string>
+    <string name="vpn_auth_new_code">Get a new code</string>
     <string name="vpn_auth_done">Done</string>
     <string name="vpn_auth_browser_unsupported">This server asks for single sign-on in a browser, which is not supported yet. Cancel here and use direct credentials, or set an authentication cookie in the profile.</string>
     <string name="vpn_auth_unsupported">Unsupported sign-in request: %1$s</string>
     <string name="vpn_auth_refused">Sign-in refused</string>
+    <string name="vpn_auth_waiting">Waiting for approval</string>
     <string name="vpn_auth_failed">Connection failed</string>
     <string name="vpn_auth_refused_hint">The endpoint stays down until the profile restarts. Restarting drops every open connection.</string>
     <string name="vpn_auth_close">Close</string>
@@ -3826,4 +3902,14 @@
     <string name="lan_network_hotspot">Hotspot</string>
     <string name="lan_network_usb">USB</string>
     <string name="lan_network_bluetooth">Bluetooth</string>
+    <string name="autosel_status_rule_blocked">\"%1$s\" has no usable profile, so the routing rules that use it block their traffic</string>
+    <string name="autosel_status_idle">\"%1$s\" is idle — checks resume with the next connection</string>
+    <string name="autosel_status_searching">\"%1$s\" is looking for a working profile among %2$d</string>
+    <string name="autosel_status_rule_on">\"%1$s\" is on %2$s (%3$d working)</string>
+    <plurals name="autosel_status_rules">
+        <item quantity="one">Routing rules use %1$d auto selector, %2$d with a working profile</item>
+        <item quantity="other">Routing rules use %1$d auto selectors, %2$d with a working profile</item>
+    </plurals>
+    <string name="autosel_stats_for_rules">%1$s (routing rules)</string>
+    <string name="autosel_footer_rule_pool">Only routing rules use this selector, so it keeps up with %1$d profiles at a time and moves on to the next ones when all of them fail.</string>
 </resources>

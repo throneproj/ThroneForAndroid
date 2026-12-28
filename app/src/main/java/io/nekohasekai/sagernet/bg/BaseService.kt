@@ -311,11 +311,13 @@ class BaseService {
         private fun ruleSetUpdateJson(updated: Int, error: String): String =
             jsonObjectOf("updated" to updated, "error" to error).toCompact()
 
-        override fun autoSelectorStatus(withMembers: Boolean) = AutoSelectorRuntime.status(withMembers)
+        override fun autoSelectors() = AutoSelectorRuntime.report()
 
-        override fun autoSelectorRecheck() = AutoSelectorRuntime.recheck()
+        override fun autoSelectorStatus(groupTag: String) = AutoSelectorRuntime.status(groupTag)
 
-        override fun autoSelectorSelect(memberProfileId: Long) = AutoSelectorRuntime.select(memberProfileId)
+        override fun autoSelectorRecheck(groupTag: String) = AutoSelectorRuntime.recheck(groupTag)
+
+        override fun autoSelectorSelect(groupTag: String, memberProfileId: Long) = AutoSelectorRuntime.select(groupTag, memberProfileId)
 
         override fun liveStats(session: Long, afterSerial: Long): LiveStatsBatch = LiveStatsRecorder.batch(session, afterSerial)
 

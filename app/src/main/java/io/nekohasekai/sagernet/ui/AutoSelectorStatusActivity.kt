@@ -10,6 +10,7 @@ import android.view.LayoutInflater
 import android.view.Menu
 import android.view.MenuItem
 import android.view.ViewGroup
+import android.widget.ArrayAdapter
 import androidx.annotation.ColorInt
 import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
@@ -25,6 +26,7 @@ import io.nekohasekai.sagernet.bg.BaseService
 import io.nekohasekai.sagernet.bg.SagerConnection
 import io.nekohasekai.sagernet.bg.autoselector.AutoSelectorClient
 import io.nekohasekai.sagernet.bg.autoselector.AutoSelectorProfiles
+import io.nekohasekai.sagernet.bg.autoselector.AutoSelectorReport
 import io.nekohasekai.sagernet.bg.autoselector.AutoSelectorStatus
 import io.nekohasekai.sagernet.database.ProfileManager
 import io.nekohasekai.sagernet.database.ProxyEntity
@@ -32,6 +34,7 @@ import io.nekohasekai.sagernet.databinding.LayoutAutoSelectorMemberBinding
 import io.nekohasekai.sagernet.databinding.LayoutAutoSelectorStatusBinding
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
+import io.nekohasekai.sagernet.outbound.types.AutoSelector
 import io.nekohasekai.sagernet.ui.profile.profileSettingsIntent
 import io.nekohasekai.sagernet.ui.profiles.ProfilesDbWatcher
 import io.nekohasekai.sagernet.ui.test.LatencyColors
@@ -47,12 +50,15 @@ import kotlinx.coroutines.withContext
 /**
  * Auto Selector Stats (DialogAutoSelector, dialog_auto_selector.cpp): the headline, detail and footer of the running
  * selector, the core's member table in rank order with the selected and pinned ones marked, and Use this profile /
- * Back to automatic / Check all now. Without a running selector the last build is listed with its URL-test results.
+ * Back to automatic / Check all now. While others run, a list above picks which. Without a running selector the
+ * last build is listed with its URL-test results.
  */
 class AutoSelectorStatusActivity : ThemedActivity(), SagerConnection.Callback {
 
     companion object {
         const val EXTRA_SELECTOR_ID = "selectorId"
+        private const val STATE_SELECTOR_ID = "selectorId"
+        private const val STATE_FOR_RULE = "forRule"
         private const val STATE_ONLY_PROBLEMS = "onlyProblems"
 
         /** The service's poll interval while the screen is on. */
@@ -85,6 +91,12 @@ class AutoSelectorStatusActivity : ThemedActivity(), SagerConnection.Callback {
     private val reloads = Channel<Unit>(Channel.CONFLATED)
 
     private var selectorId = -1L
+
+    /** Whether the shown one belongs to a routing rule: the started chain may run the same selector. */
+    private var forRule = false
+
+    /** The labels in the list of running selectors. */
+    private var labels: List<String> = emptyList()
     private var onlyProblems = false
     private var status = AutoSelectorStatus.IDLE
     private var stored: Stored? = null
@@ -111,8 +123,11 @@ class AutoSelectorStatusActivity : ThemedActivity(), SagerConnection.Callback {
             setHomeAsUpIndicator(R.drawable.baseline_arrow_back_24)
         }
         onlyProblems = savedInstanceState?.getBoolean(STATE_ONLY_PROBLEMS) ?: false
-        val current = AutoSelectorClient.status.value
-        selectorId = intent.getLongExtra(EXTRA_SELECTOR_ID, -1L).takeIf { it > 0 } ?: current.selectorId
+        val current = AutoSelectorClient.report.value
+        val first = current.selectors.firstOrNull()
+        selectorId = savedInstanceState?.getLong(STATE_SELECTOR_ID)
+            ?: intent.getLongExtra(EXTRA_SELECTOR_ID, -1L).takeIf { it > 0 } ?: first?.selectorId ?: -1L
+        forRule = savedInstanceState?.getBoolean(STATE_FOR_RULE) ?: (first?.selectorId == selectorId && first.forRule)
         // A notice from before the screen opened is not news.
         shownNoticeAt = current.noticeAtMs
 
@@ -121,15 +136,19 @@ class AutoSelectorStatusActivity : ThemedActivity(), SagerConnection.Callback {
         binding.header.applyInsetPadding(horizontal = true)
         binding.empty.applyInsetPadding(horizontal = true)
         binding.list.applyListInsets()
-        binding.recheck.setOnClickListener { withService { it.autoSelectorRecheck() } }
-        binding.automatic.setOnClickListener { withService { it.autoSelectorSelect(-1) } }
+        binding.recheck.setOnClickListener { withService { it.autoSelectorRecheck(status.groupTag) } }
+        binding.automatic.setOnClickListener { withService { it.autoSelectorSelect(status.groupTag, -1) } }
+        binding.selector.setOnItemClickListener { _, _, position, _ ->
+            AutoSelectorClient.report.value.selectors.getOrNull(position)?.let(::show)
+            reloads.trySend(Unit)
+        }
         connection.connect(this, this)
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 // Nothing watched the database while the screen was stopped.
                 storedStale = true
-                launch { AutoSelectorClient.status.collect { onStatus(it) } }
+                launch { AutoSelectorClient.report.collect { onReport(it) } }
                 launch {
                     while (true) {
                         reloads.trySend(Unit)
@@ -150,6 +169,8 @@ class AutoSelectorStatusActivity : ThemedActivity(), SagerConnection.Callback {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
+        outState.putLong(STATE_SELECTOR_ID, selectorId)
+        outState.putBoolean(STATE_FOR_RULE, forRule)
         outState.putBoolean(STATE_ONLY_PROBLEMS, onlyProblems)
     }
 
@@ -225,12 +246,18 @@ class AutoSelectorStatusActivity : ThemedActivity(), SagerConnection.Callback {
     private fun liveFor(status: AutoSelectorStatus) =
         status.active && status.selectorId == selectorId && status.members.isNotEmpty()
 
-    /** The client's status (no member table): the notice, the selector to show, and a reload. */
-    private fun onStatus(next: AutoSelectorStatus) {
-        if (selectorId <= 0 && next.selectorId > 0) {
-            selectorId = next.selectorId
-            storedStale = true
-        }
+    private fun show(status: AutoSelectorStatus) {
+        forRule = status.forRule
+        if (selectorId == status.selectorId) return
+        selectorId = status.selectorId
+        storedStale = true
+    }
+
+    /** The client's report: the notice, the selector to show while there is none, and a reload. */
+    private fun onReport(next: AutoSelectorReport) {
+        (next.selectors.firstOrNull { it.selectorId == selectorId && it.forRule == forRule }
+            ?: next.selectors.firstOrNull { it.selectorId == selectorId }
+            ?: next.selectors.firstOrNull().takeIf { selectorId <= 0 })?.let(::show)
         if (next.notice.isNotEmpty() && next.noticeAtMs > shownNoticeAt) {
             shownNoticeAt = next.noticeAtMs
             snackbar(next.notice).show()
@@ -240,7 +267,7 @@ class AutoSelectorStatusActivity : ThemedActivity(), SagerConnection.Callback {
 
     private suspend fun load() {
         val id = selectorId
-        status = pull(id)
+        status = pull()
         if (storedStale) {
             storedStale = false
             profileIds = null
@@ -262,14 +289,15 @@ class AutoSelectorStatusActivity : ThemedActivity(), SagerConnection.Callback {
             .onFailure { Logs.w(it) }
     }
 
-    /** The status with the member table the callbacks leave out, while this selector is the one running. */
-    private suspend fun pull(id: Long): AutoSelectorStatus {
-        val current = AutoSelectorClient.status.value
+    /** The status with the member table the callbacks leave out, while the selector runs. */
+    private suspend fun pull(): AutoSelectorStatus {
+        val current = AutoSelectorClient.report.value.selectors.firstOrNull { it.selectorId == selectorId && it.forRule == forRule }
+            ?: return AutoSelectorStatus.IDLE
         val service = connection.service
-        if (!current.active || current.selectorId != id || service == null) return current
+        if (current.groupTag.isEmpty() || service == null) return current
         return withContext(Dispatchers.IO) {
             try {
-                service.autoSelectorStatus(true)
+                service.autoSelectorStatus(current.groupTag)?.copy(phase = current.phase, measuring = current.measuring) ?: current
             } catch (e: Exception) {
                 Logs.w(e)
                 current
@@ -292,7 +320,7 @@ class AutoSelectorStatusActivity : ThemedActivity(), SagerConnection.Callback {
                 )
             }
         }
-        val stored = stored ?: return emptyList()
+        val stored = stored.takeUnless { status.forRule } ?: return emptyList()
         return stored.lastBuilt.mapIndexed { index, id ->
             Row(id, index + 1, profiles[id]?.displayName() ?: "#$id", false, id == stored.pinnedId, null, profiles[id])
         }
@@ -305,7 +333,24 @@ class AutoSelectorStatusActivity : ThemedActivity(), SagerConnection.Callback {
         val live = liveFor(status)
         val ours = status.active && status.selectorId == selectorId
         val stored = stored
-        supportActionBar?.subtitle = if (ours) status.selectorName else stored?.name
+        val running = AutoSelectorClient.report.value.selectors
+        val choose = running.size > if (ours) 1 else 0
+        supportActionBar?.subtitle = when {
+            !ours -> stored?.name
+            choose -> null
+            else -> status.selectorName
+        }
+        binding.selectorLayout.isVisible = choose
+        if (choose) {
+            val next = running.map { if (it.forRule) getString(R.string.autosel_stats_for_rules, it.selectorName) else it.selectorName }
+            // Every status update comes through here: a new adapter would close the open list.
+            if (next != labels) {
+                labels = next
+                binding.selector.setAdapter(ArrayAdapter(this, android.R.layout.simple_list_item_1, next))
+            }
+            val shown = next.getOrNull(running.indexOfFirst { it.selectorId == selectorId && it.forRule == forRule }).orEmpty()
+            if (binding.selector.text.toString() != shown) binding.selector.setText(shown, false)
+        }
 
         binding.headline.text = if (ours) {
             AutoSelectorTexts.summary(this, status)
@@ -346,7 +391,7 @@ class AutoSelectorStatusActivity : ThemedActivity(), SagerConnection.Callback {
         val now = System.currentTimeMillis()
         if (status.suspended) {
             parts.add(getString(R.string.autosel_footer_suspended))
-        } else {
+        } else if (status.corePhase != "idle") {
             if (status.roundsCompleted > 0) {
                 parts.add(getString(R.string.autosel_footer_last_round, AutoSelectorTexts.ago(this, status.lastRoundMs, now)))
             }
@@ -375,6 +420,9 @@ class AutoSelectorStatusActivity : ThemedActivity(), SagerConnection.Callback {
         if (status.lastSwitchReason.isNotEmpty() && status.lastSwitchMs > 0) {
             val ago = AutoSelectorTexts.ago(this, status.lastSwitchMs, now)
             parts.add(getString(R.string.autosel_footer_last_switch_reason, ago, status.lastSwitchReason))
+        }
+        if (status.forRule && status.membersTotal > AutoSelector.RULE_POOL_SIZE) {
+            parts.add(getString(R.string.autosel_footer_rule_pool, AutoSelector.RULE_POOL_SIZE))
         }
         if (status.exhaustedSinceMs > 0) parts.add(getString(R.string.autosel_footer_exhausted))
         return parts.joinToString(" ")
@@ -506,10 +554,11 @@ class AutoSelectorStatusActivity : ThemedActivity(), SagerConnection.Callback {
         val builder = MaterialAlertDialogBuilder(this).setTitle(row.name)
         val actionable = liveFor(status) && status.phase != AutoSelectorStatus.PHASE_MEASURING
         if (actionable) {
+            val groupTag = status.groupTag
             if (row.pinned) {
-                builder.setPositiveButton(R.string.autosel_back_to_automatic) { _, _ -> withService { it.autoSelectorSelect(-1) } }
+                builder.setPositiveButton(R.string.autosel_back_to_automatic) { _, _ -> withService { it.autoSelectorSelect(groupTag, -1) } }
             } else {
-                builder.setPositiveButton(R.string.autosel_use_this) { _, _ -> withService { it.autoSelectorSelect(row.id) } }
+                builder.setPositiveButton(R.string.autosel_use_this) { _, _ -> withService { it.autoSelectorSelect(groupTag, row.id) } }
                 lines.add(getString(R.string.autosel_use_this_tip))
             }
         }

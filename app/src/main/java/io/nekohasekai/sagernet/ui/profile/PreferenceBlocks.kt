@@ -44,10 +44,10 @@ fun PreferenceFragmentCompat.setVisible(visible: Boolean, vararg keys: String) {
     for (key in keys) findPreference<Preference>(key)?.isVisible = visible
 }
 
-fun PreferenceFragmentCompat.passwordSummary(vararg keys: String) {
+fun PreferenceFragmentCompat.passwordSummary(vararg keys: String, @StringRes empty: Int = androidx.preference.R.string.not_set) {
     for (key in keys) findPreference<EditTextPreference>(key)?.summaryProvider = Preference.SummaryProvider<EditTextPreference> {
         val text = it.text
-        if (text.isNullOrBlank()) it.context.getString(androidx.preference.R.string.not_set) else "•".repeat(text.length)
+        if (text.isNullOrBlank()) it.context.getString(empty) else "•".repeat(text.length)
     }
 }
 
@@ -72,6 +72,10 @@ fun PreferenceFragmentCompat.multilineInput(vararg keys: String) {
         editText.setSelection(editText.text.length)
     }
 }
+
+/** The items of a [multilineInput] list that also takes them separated by commas, as the desktop's fields do. */
+fun commaItems(lines: List<String>): MutableList<String> =
+    lines.flatMap { it.split(',') }.map { it.trim() }.filterTo(ArrayList()) { it.isNotEmpty() }
 
 /** [multilineInput] for rows holding PEM text, whose dialog also takes it from a file ([PemPreferenceDialog]). */
 fun PreferenceFragmentCompat.pemInput(kind: Pem.Kind, vararg keys: String) {

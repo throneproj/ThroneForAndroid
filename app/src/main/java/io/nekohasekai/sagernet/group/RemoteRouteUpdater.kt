@@ -8,6 +8,7 @@ import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.RouteManager
 import io.nekohasekai.sagernet.database.RouteRepo
 import io.nekohasekai.sagernet.database.SagerDatabase
+import io.nekohasekai.sagernet.database.StoredProfiles
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.fetchText
 import io.nekohasekai.sagernet.ktx.needReload
@@ -18,6 +19,7 @@ import io.nekohasekai.sagernet.route.RouteRule
 import io.nekohasekai.sagernet.route.RouteShare
 import io.nekohasekai.sagernet.route.RuleSets
 import io.nekohasekai.sagernet.route.RuleType
+import io.nekohasekai.sagernet.route.syncEndpointRules
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.concurrent.Callable
@@ -164,9 +166,10 @@ object RemoteRouteUpdater {
 
     /**
      * replaceRules (RouteUpdater.cpp): [fetched]'s rules become [p]'s remote ones, [p] takes its default outbound and
-     * stops being raw. Local rules (endpoint rules included) stay put; the fetched rules take the old remote slots in
-     * order, extras follow the last slot (the top when there was none: remote takes precedence), and slots left over
-     * close up. Rules switched off locally stay off, matched by name. [fetched] is left as it is.
+     * stops being raw. Local rules stay put, [p]'s endpoints with theirs too, since a remote source never brings any; the
+     * fetched rules take the old remote slots in order, extras follow the last slot (the top when there was none: remote
+     * takes precedence), and slots left over close up. Rules switched off locally stay off, matched by name. [fetched] is
+     * left as it is.
      */
     internal fun replaceRules(p: RouteProfile, fetched: RouteProfile) {
         val remoteAt = ArrayList<Int>()
@@ -196,6 +199,7 @@ object RemoteRouteUpdater {
         }
         p.rules = rules
         p.default_outbound_id = fetched.default_outbound_id
+        p.syncEndpointRules(StoredProfiles())
     }
 
     /** The periodic update follows route_auto_update; there is none below [MIN_INTERVAL_MINUTES]. */

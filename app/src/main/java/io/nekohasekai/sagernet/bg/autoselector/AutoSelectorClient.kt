@@ -4,21 +4,21 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * The UI's copy of the service's auto-selector status without its member table, fed by every
+ * The UI's copy of the service's auto-selector report, fed by every
  * [io.nekohasekai.sagernet.bg.SagerConnection].
  */
 object AutoSelectorClient {
 
-    private val mutableStatus = MutableStateFlow(AutoSelectorStatus.IDLE)
+    private val mutableReport = MutableStateFlow(AutoSelectorReport.IDLE)
 
-    val status: StateFlow<AutoSelectorStatus> = mutableStatus
+    val report: StateFlow<AutoSelectorReport> = mutableReport
 
-    fun update(status: AutoSelectorStatus) {
-        mutableStatus.value = status
+    fun update(report: AutoSelectorReport) {
+        mutableReport.value = report
     }
 
     /** The service process went away. */
     fun reset() {
-        mutableStatus.value = AutoSelectorStatus.IDLE
+        mutableReport.value = AutoSelectorReport.IDLE
     }
 }

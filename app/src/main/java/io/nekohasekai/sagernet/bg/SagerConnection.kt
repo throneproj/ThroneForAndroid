@@ -13,7 +13,7 @@ import io.nekohasekai.sagernet.aidl.ISagerNetServiceCallback
 import io.nekohasekai.sagernet.aidl.SpeedDisplayData
 import io.nekohasekai.sagernet.aidl.TrafficDataBatch
 import io.nekohasekai.sagernet.bg.autoselector.AutoSelectorClient
-import io.nekohasekai.sagernet.bg.autoselector.AutoSelectorStatus
+import io.nekohasekai.sagernet.bg.autoselector.AutoSelectorReport
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
@@ -106,7 +106,7 @@ class SagerConnection(
             }
         }
 
-        override fun cbAutoSelectorUpdate(status: AutoSelectorStatus) = AutoSelectorClient.update(status)
+        override fun cbAutoSelectorUpdate(report: AutoSelectorReport) = AutoSelectorClient.update(report)
 
         override fun cbVpnAuthUpdate(state: VpnAuthState) {
             VpnAuthClient.update(state)
@@ -146,7 +146,7 @@ class SagerConnection(
             e.printStackTrace()
         }
         runOnDefaultDispatcher {
-            runCatching { service.autoSelectorStatus(false) }.onSuccess(AutoSelectorClient::update)
+            runCatching { service.autoSelectors() }.onSuccess(AutoSelectorClient::update)
             runCatching { service.vpnAuthState() }.onSuccess {
                 VpnAuthClient.update(it)
                 callback?.also { callback -> runOnMainDispatcher { callback.cbVpnAuthUpdate() } }

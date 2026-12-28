@@ -7,12 +7,16 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.database.GroupRepo
+import io.nekohasekai.sagernet.database.ProfileManager
 import io.nekohasekai.sagernet.database.RouteManager
 import io.nekohasekai.sagernet.databinding.LayoutRouteRemotePromptBinding
 import io.nekohasekai.sagernet.group.RemoteRouteUpdater
+import io.nekohasekai.sagernet.group.SubscriptionClient
 import io.nekohasekai.sagernet.route.RouteProfile
 import io.nekohasekai.sagernet.route.RouteShare
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -63,7 +67,32 @@ object RouteImports {
 
     /** FromShareInput off the main thread, with rule outbound names resolved against the server profiles. */
     suspend fun parse(text: String): RouteShare.Imported = withContext(Dispatchers.IO) {
-        RouteShare.fromShareInput(text, RouteManager.profileIdResolver())
+        RouteShare.fromShareInput(text, RouteManager.profileIdResolver(), adoptEndpoints = true)
+    }
+
+    /** The group that takes the new endpoint profiles of an import, and [note] about them for its prompt; both unset when it brings none. */
+    class Target(val groupId: Long = 0L, val note: String? = null)
+
+    /** Where the endpoints of [imported] go: the current group; null after showing why it takes none (importTargetAccepted). */
+    suspend fun target(context: Context, imported: RouteShare.Imported): Target? {
+        val count = imported.endpoints?.newProfiles ?: 0
+        if (count == 0) return Target()
+        val (group, refusal) = withContext(Dispatchers.IO) { GroupRepo.currentId().let { GroupRepo.get(it) to ProfileManager.checkTarget(it) } }
+        if (group == null || refusal != null) {
+            val reason = SubscriptionClient.refusalText(refusal ?: ProfileManager.TargetRefusal.NOT_FOUND)
+            showMessage(context, R.string.route_import_title, reason)
+            return null
+        }
+        return Target(group.id, context.resources.getQuantityString(R.plurals.route_import_endpoints, count, count, group.displayName()))
+    }
+
+    /** Saves the imported profile and what its endpoints need; why not when the group of [target] has gone meanwhile, else null. */
+    suspend fun store(imported: RouteShare.Imported, target: Target): String? = withContext(Dispatchers.IO + NonCancellable) {
+        val profile = imported.profile ?: return@withContext imported.fatal
+        if (target.groupId > 0L) ProfileManager.checkTarget(target.groupId)?.let { return@withContext SubscriptionClient.refusalText(it) }
+        imported.endpoints?.adopt(profile, target.groupId)
+        RouteManager.save(profile)
+        null
     }
 
     /** The imported profile's name, or "Imported profile" when it has none (handle_import_route). */
@@ -87,14 +116,18 @@ object RouteImports {
                 showMessage(activity, R.string.route_import_title, activity.getString(R.string.route_import_parse_failed, imported.fatal))
                 return@launch
             }
+            val target = target(activity, imported) ?: return@launch
             profile.name = nameOf(activity, profile)
-            val prompt = withDnsNote(activity, activity.getString(R.string.route_import_prompt, profile.name), profile)
+            val prompt = withProfileNotes(activity, activity.getString(R.string.route_import_prompt, profile.name), profile, target)
             MaterialAlertDialogBuilder(activity)
                 .setTitle(R.string.route_import_title)
                 .setMessage(withNotes(activity, prompt, imported.warnings))
                 .setPositiveButton(R.string.yes) { _, _ ->
                     activity.lifecycleScope.launch {
-                        withContext(Dispatchers.IO) { RouteManager.save(profile) }
+                        store(imported, target)?.let {
+                            showMessage(activity, R.string.route_import_title, it)
+                            return@launch
+                        }
                         Toast.makeText(activity, activity.getString(R.string.route_imported, profile.name), Toast.LENGTH_SHORT).show()
                         onAdded()
                     }
@@ -111,8 +144,9 @@ object RouteImports {
     fun dnsNote(context: Context, p: RouteProfile): String? =
         p.activeDns()?.let { context.getString(R.string.route_dns_own_servers, it.remoteDns, it.directDns) }
 
-    fun withDnsNote(context: Context, prompt: String, p: RouteProfile): String =
-        dnsNote(context, p)?.let { prompt + "\n\n" + it } ?: prompt
+    /** [prompt] with what [p] brings along: its own DNS servers and the profiles of its endpoints. */
+    fun withProfileNotes(context: Context, prompt: String, p: RouteProfile, target: Target): String =
+        listOfNotNull(prompt, dnsNote(context, p), target.note).joinToString("\n\n")
 
     /** [prompt] followed by the desktop's "Note:" block when there are warnings. */
     fun withNotes(context: Context, prompt: String, warnings: List<String>): String =

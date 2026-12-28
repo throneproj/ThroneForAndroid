@@ -182,7 +182,7 @@ class Custom : Outbound("custom") {
 
     /**
      * Custom::StripForeignState (custom.cpp): what would expose this device, write files where the sender chose or start
-     * a program. Tailscale's SSH server and Taildrop folder are not stripped: Tailscale is not on Android.
+     * a program.
      */
     override fun stripForeignState(issues: MutableList<Issue>) {
         val root = strictConfigObject()
@@ -569,7 +569,10 @@ private fun isTorOptionName(key: String): Boolean =
 private fun isTorPluginOption(key: String): Boolean = key.length >= 4 &&
     ("ClientTransportPlugin".startsWith(key, ignoreCase = true) || "ServerTransportPlugin".startsWith(key, ignoreCase = true))
 
-/** custom.cpp stripLaunchers: removes what would make the core start a program; true when anything went. */
+/**
+ * custom.cpp stripLaunchers: removes what would make the core start a program, let a tailnet into this device or share
+ * another profile's device; true when anything went.
+ */
 private fun stripLaunchers(o: JsonObject, at: String, issues: MutableList<Issue>): Boolean {
     var removed = false
     fun report(key: String, message: String, value: String = "") {
@@ -614,6 +617,20 @@ private fun stripLaunchers(o: JsonObject, at: String, issues: MutableList<Issue>
                 }
             }
         }
+
+        "tailscale" -> {
+            for (key in keysNamed(o, "ssh_server")) {
+                val ssh = o[key]
+                val enabled = if (ssh is JsonObject) keysNamed(ssh, "enabled").any { ssh.bool(it) } else JsonValues.toBool(ssh)
+                if (!enabled) continue
+                report(key, vtr(R.string.validation_custom_tailscale_ssh))
+                o.remove(key)
+            }
+            strip("taildrop_directory", vtr(R.string.validation_custom_tailscale_taildrop), true)
+            strip("state_directory", vtr(R.string.validation_custom_tailscale_state), true)
+        }
+
+        "netbird" -> strip("state_directory", vtr(R.string.validation_custom_netbird_state), true)
     }
     return removed
 }
@@ -661,7 +678,7 @@ private val LOCAL_INBOUND_TYPES = listOf("mixed", "socks", "http", "direct", "re
 
 private val ENDPOINT_TYPES = setOf(
     "wireguard", "tailscale", "masque", "masque-client", "masque-server", "openvpn-client", "openvpn-server", "openconnect",
-    "ikev2-client", "ikev2-server", "sstp-client", "sstp-server",
+    "ikev2-client", "ikev2-server", "sstp-client", "sstp-server", "netbird",
 )
 
 /** QHostAddress(text).isLoopback(): 127.0.0.0/8, ::1 and the v4-mapped 127.0.0.0/8, a scope id allowed. */

@@ -135,6 +135,7 @@ object GroupRepo {
         val name = dao.getById(id)?.displayName()
         dao.deleteById(id)
         ProfileManager.settleDeleted()
+        ProfileManager.deleteNodeStates(members)
         SubscriptionCountryVerdicts.clear(id)
         // GroupService.cpp:160-164: the routing profiles its subscription provided go with it.
         if (RouteManager.deleteOwnedBy(id) > 0) {

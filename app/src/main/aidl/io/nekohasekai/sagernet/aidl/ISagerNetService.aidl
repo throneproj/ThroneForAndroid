@@ -3,6 +3,7 @@ package io.nekohasekai.sagernet.aidl;
 import io.nekohasekai.sagernet.aidl.ISagerNetServiceCallback;
 import io.nekohasekai.sagernet.aidl.LiveStatsBatch;
 import io.nekohasekai.sagernet.bg.VpnAuthState;
+import io.nekohasekai.sagernet.bg.autoselector.AutoSelectorReport;
 import io.nekohasekai.sagernet.bg.autoselector.AutoSelectorStatus;
 
 interface ISagerNetService {
@@ -21,17 +22,18 @@ interface ISagerNetService {
   // Refreshes the running instance's remote rule-sets; blocks up to about 60 s. Returns {"updated":n,"error":"text"}.
   String updateRuleSets();
 
-  // The running auto-selector (the member table only withMembers, which cbAutoSelectorUpdate never carries); re-probe
-  // every running member; pin a member profile (-1 = automatic). Both actions return at once and report through
-  // cbAutoSelectorUpdate.
-  AutoSelectorStatus autoSelectorStatus(boolean withMembers);
-  void autoSelectorRecheck();
-  void autoSelectorSelect(long memberProfileId);
+  // The running auto-selectors; one of them with its member table, which cbAutoSelectorUpdate never carries, null when
+  // it does not run; re-probe its members; pin a member profile (-1 = automatic). Both actions return at once and report
+  // through cbAutoSelectorUpdate.
+  AutoSelectorReport autoSelectors();
+  AutoSelectorStatus autoSelectorStatus(String groupTag);
+  void autoSelectorRecheck(String groupTag);
+  void autoSelectorSelect(String groupTag, long memberProfileId);
 
   // The live graphs' points after afterSerial of session (bg.LiveStatsRecorder); another session returns them all.
   LiveStatsBatch liveStats(long session, long afterSerial);
 
-  // OpenVPN/OpenConnect sign-in of the running instance (bg.VpnAuthRuntime): its pending challenges and refused
+  // Sign-in of the running instance's VPN endpoints (bg.VpnAuthRuntime): its pending challenges and refused
   // sign-ins, also pushed through cbVpnAuthUpdate. Submit and cancel return "" or the core's error; answerJson is
   // {"username","password","secret","form_values":{submission_key: value}} and is never logged.
   VpnAuthState vpnAuthState();

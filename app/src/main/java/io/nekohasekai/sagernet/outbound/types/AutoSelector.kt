@@ -268,6 +268,10 @@ class AutoSelector : Outbound("autoselector") {
         const val SITE_MEMORY_MINS = 60
         const val BALANCE_INTERVAL_SEC = 30
         const val CLOSE_MARGIN = 5
+
+        /** For a routing rule the core holds every member and keeps up with this many, moving on to the next ones when all fail. */
+        const val RULE_POOL_SIZE = 50
+        const val RULE_IDLE_MINS = 10
         const val STRATEGY_LATENCY = "latency"
         const val STRATEGY_PRIORITY = "priority"
 

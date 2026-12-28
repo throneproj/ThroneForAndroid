@@ -74,6 +74,19 @@
                 android:typeface="monospace"
                 android:visibility="gone" />
 
+            <TextView
+                android:id="@+id/code"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="8dp"
+                android:background="?attr/selectableItemBackground"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:minHeight="48dp"
+                android:textAppearance="?attr/textAppearanceHeadline6"
+                android:visibility="gone" />
+
             <LinearLayout
                 android:id="@+id/fields"
                 android:layout_width="match_parent"

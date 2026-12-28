@@ -7,9 +7,9 @@ import io.nekohasekai.sagernet.outbound.json.JsonObject
 import kotlinx.parcelize.Parcelize
 
 /**
- * The sign-in side of the running instance's OpenVPN/OpenConnect/IKEv2/SSTP endpoints that [VpnAuthRuntime] reports to the UI
- * (ISagerNetService.vpnAuthState, cbVpnAuthUpdate): the challenges left to a person (the desktop's VpnAuthChallenge)
- * and the endpoints stopped on an error, each with the name of the profile behind it.
+ * The sign-in side of the running instance's OpenVPN/OpenConnect/IKEv2/SSTP/Tailscale/NetBird endpoints that
+ * [VpnAuthRuntime] reports to the UI (ISagerNetService.vpnAuthState, cbVpnAuthUpdate): the challenges left to a person
+ * (the desktop's VpnAuthChallenge) and the endpoints stopped on an error, each with the name of the profile behind it.
  */
 @Parcelize
 data class VpnAuthState(
@@ -38,13 +38,15 @@ data class VpnAuthState(
         val tag: String,
         val name: String,
         val id: String,
-        /** openvpn: credentials | secret | message | open-url; openconnect: form | browser */
+        /** openvpn: credentials | secret | message | open-url; openconnect: form | browser; tailscale, netbird: login */
         val kind: String,
         val username: String,
         val message: String,
         val banner: String,
         val error: String,
+        /** Empty in a login: its code expired, and an empty answer asks for a new one. */
         val url: String,
+        val userCode: String,
         /** False: the answer is a secret and is masked. */
         val echo: Boolean,
         /** Unix seconds, 0 = none. */
@@ -53,12 +55,20 @@ data class VpnAuthState(
     ) : Parcelable {
         val key: String get() = "$tag\u001f$id"
 
-        fun expired(nowMs: Long = System.currentTimeMillis()): Boolean = deadline > 0 && deadline * 1000 <= nowMs
+        /** The deadline of a login is its code's: the sign-in goes on under the same id with the next one. */
+        val expires: Boolean get() = deadline > 0 && kind != KIND_LOGIN
+
+        fun expired(nowMs: Long = System.currentTimeMillis()): Boolean = expires && deadline * 1000 <= nowMs
     }
 
-    /** An endpoint stopped on [error]; [authFailed]: the server refused the sign-in, which only a restart tries again. */
+    /**
+     * An endpoint stopped on [error]; [authFailed]: the server refused the sign-in, which only a restart tries again;
+     * [waiting]: it goes on once someone else acts, as when an admin of the tailnet has to approve this device.
+     */
     @Parcelize
-    data class Failure(val tag: String, val name: String, val error: String, val authFailed: Boolean) : Parcelable
+    data class Failure(
+        val tag: String, val name: String, val error: String, val authFailed: Boolean, val waiting: Boolean = false,
+    ) : Parcelable
 
     fun challenge(tag: String): Challenge? = challenges.firstOrNull { it.tag == tag }
 
@@ -71,12 +81,14 @@ data class VpnAuthState(
         const val KIND_OPEN_URL = "open-url"
         const val KIND_FORM = "form"
         const val KIND_BROWSER = "browser"
+        const val KIND_LOGIN = "login"
 
         const val FIELD_PASSWORD = "password"
         const val FIELD_SELECT = "select"
         const val FIELD_HIDDEN = "hidden"
 
         private const val STATE_ERROR = "error"
+        private const val STATE_AUTH_PENDING = "auth-pending"
 
         @JvmField
         val EMPTY = VpnAuthState()
@@ -97,6 +109,8 @@ data class VpnAuthState(
                         ?.let { challenges.add(if (it.tag.isEmpty()) it.copy(tag = tag) else it) }
                 } else if (endpoint.string("state") == STATE_ERROR) {
                     failures.add(Failure(tag, nameOf(tag), endpoint.string("error"), endpoint.bool("auth_failed")))
+                } else if (endpoint.string("state") == STATE_AUTH_PENDING) {
+                    failures.add(Failure(tag, nameOf(tag), endpoint.string("error"), authFailed = false, waiting = true))
                 }
             }
             return VpnAuthState(challenges, failures, connected)
@@ -112,6 +126,7 @@ data class VpnAuthState(
             banner = obj.string("banner"),
             error = obj.string("error"),
             url = obj.string("url"),
+            userCode = obj.string("user_code"),
             echo = obj.bool("echo"),
             deadline = obj.integer("deadline"),
             fields = obj.array("fields").mapNotNull { item ->

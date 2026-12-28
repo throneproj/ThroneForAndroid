@@ -436,7 +436,7 @@ class RouteTesterActivity : ThemedActivity() {
 
     private fun outboundLabel(tag: String, names: RuleNames): String = names.outbounds[tag]?.takeIf { it.isNotEmpty() } ?: tag
 
-    private fun originLabel(origin: RouteRuleOrigin): String = when (origin.kind) {
+    private fun originLabel(origin: RouteRuleOrigin, names: RuleNames): String = when (origin.kind) {
         RouteRuleOriginKind.PROFILE_RULE -> if (origin.name.isEmpty()) getString(R.string.route_tester_rule, origin.profileRule + 1)
         else getString(R.string.route_tester_rule_named, origin.name)
 
@@ -447,12 +447,13 @@ class RouteTesterActivity : ThemedActivity() {
         RouteRuleOriginKind.DNS_INBOUND_REJECT -> getString(R.string.route_tester_dns_in_guard)
         RouteRuleOriginKind.EXCLUDED_APPS -> getString(R.string.route_tester_excluded_apps)
         RouteRuleOriginKind.AD_BLOCK -> getString(R.string.route_tester_adblock)
+        RouteRuleOriginKind.ENDPOINT_GATE -> getString(R.string.route_tester_endpoint_gate, outboundLabel(origin.name, names))
         RouteRuleOriginKind.TUNNEL_GATE -> getString(R.string.route_tester_tunnel_gate)
         RouteRuleOriginKind.BLOCK_FINAL -> getString(R.string.route_tester_block_final)
     }
 
     private fun ruleLabel(index: Int, ruleText: String, names: RuleNames): String {
-        if (index >= 0 && index < names.origins.size) return originLabel(names.origins[index])
+        if (index >= 0 && index < names.origins.size) return originLabel(names.origins[index], names)
         return ruleText.ifEmpty { "route.rules[$index]" }
     }
 

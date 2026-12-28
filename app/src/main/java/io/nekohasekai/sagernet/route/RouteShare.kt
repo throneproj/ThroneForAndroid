@@ -8,6 +8,7 @@ import io.nekohasekai.sagernet.outbound.json.JsonInput
 import io.nekohasekai.sagernet.outbound.json.JsonObject
 import io.nekohasekai.sagernet.outbound.json.JsonValues
 import io.nekohasekai.sagernet.outbound.json.JsonWriter
+import io.nekohasekai.sagernet.outbound.json.jsonObjectOf
 import io.nekohasekai.sagernet.outbound.link.Base64Strict
 import io.nekohasekai.sagernet.validation.Severity
 import io.nekohasekai.sagernet.validation.vtr
@@ -22,22 +23,35 @@ object RouteShare {
     private val RULE_KEYS = setOf("name", "type", "disabled", "sniffers", "reject_method", "tls_record_fragment") +
         RouteRule.ATTRIBUTES.map { it.key }
 
-    class Imported(val profile: RouteProfile?, val fatal: String, val warnings: List<String>, val legacyArray: Boolean)
+    /** [endpoints]: what the profile's endpoint rules name, until [SharedEndpoints.adopt] gives it to the profile; null for none. */
+    class Imported(
+        val profile: RouteProfile?, val fatal: String, val warnings: List<String>, val legacyArray: Boolean,
+        val endpoints: SharedEndpoints? = null,
+    )
 
     class RemoteEntry(val url: String, val name: String)
 
-    /** ToShareObject for a structured profile; rules whose server is missing are left out. */
-    fun toShareObject(p: RouteProfile, profileName: (Long) -> String?): JsonObject {
+    /**
+     * ToShareObject for a structured profile with [endpoints], see [RouteEndpointShare.export]; rules whose server or
+     * endpoint is missing are left out.
+     */
+    fun toShareObject(p: RouteProfile, endpoints: JsonArray, profileName: (Long) -> String?): JsonObject {
         val root = JsonObject()
         root["kind"] = KIND
         root["v"] = 1
         root["name"] = p.name
         p.activeDns()?.let { root["dns"] = it.toJson() }
         root["default_outbound"] = OutboundIds.toName(p.default_outbound_id)
+        if (endpoints.isNotEmpty()) root["endpoints"] = endpoints
+        val endpointTargets = RouteEndpointShare.ruleTargets(endpoints)
         val rules = JsonArray()
         for (rule in p.rules) {
             val type = RuleType.ofId(rule.type)
-            if (type == RuleType.ENDPOINT_PREFERRED_BY) continue
+            if (type == RuleType.ENDPOINT_PREFERRED_BY) {
+                if (rule.outbound_id !in endpointTargets) continue
+                rules.add(jsonObjectOf("name" to rule.name, "type" to type.token, "outbound" to rule.outbound_id))
+                continue
+            }
             if (type != RuleType.CUSTOM && rule.isEmpty()) continue
             val obj = rule.toRuleJson(true, null, profileName)
             if (obj.isEmpty()) continue
@@ -51,18 +65,20 @@ object RouteShare {
     }
 
     /** ToShareLink: compact key-sorted JSON, base64url without padding. */
-    fun toShareLink(p: RouteProfile, profileName: (Long) -> String?): String =
-        ROUTE_LINK_PREFIX + Base64Strict.encode(JsonWriter.write(toShareObject(p, profileName)), urlSafe = true, padding = false)
+    fun toShareLink(p: RouteProfile, endpoints: JsonArray, profileName: (Long) -> String?): String =
+        ROUTE_LINK_PREFIX + Base64Strict.encode(JsonWriter.write(toShareObject(p, endpoints, profileName)), urlSafe = true, padding = false)
 
     /**
      * FromShareInput: a throne://route link (any case), share JSON, base64url or standard base64 of it with or without
-     * padding, or a legacy rule array. Raw profiles are refused; endpoints and endpoint rules are dropped with a
-     * warning (D11), as are rules with fields Android does not support ([parseRuleObject]); a root `dns` object is
-     * adopted as the profile's own DNS when the core could use it ([adoptDns]). Rule outbound names
-     * resolve through [profileIdByName]; [env] gives the rule-set list and the profiles the rules are validated
-     * against (the default reads them, so call this off the main thread).
+     * padding, or a legacy rule array. Raw profiles are refused; rules with fields Android does not support are dropped
+     * with a warning ([parseRuleObject]); a root `dns` object is adopted as the profile's own DNS when the core could use
+     * it ([adoptDns]). Rule outbound names resolve through [profileIdByName]; [env] gives the rule-set list and the
+     * profiles the rules are validated against (the default reads them, so call this off the main thread). Endpoints and
+     * their rules are left out unless [adoptEndpoints]: only an import the user confirms may add profiles.
      */
-    fun fromShareInput(text: String, profileIdByName: (String) -> Long?, env: RuleEnv = RuleEnv.stored()): Imported {
+    fun fromShareInput(
+        text: String, profileIdByName: (String) -> Long?, env: RuleEnv = RuleEnv.stored(), adoptEndpoints: Boolean = false,
+    ): Imported {
         var input = text.trim()
         if (input.isEmpty()) return failure("Empty input")
         if (input.startsWith(ROUTE_LINK_PREFIX, ignoreCase = true)) {
@@ -75,7 +91,7 @@ object RouteShare {
             ?: return failure("Input is not valid JSON, base64, or a Throne route link")
         val warnings = ArrayList<String>()
         return when (doc) {
-            is JsonObject -> fromObject(doc, warnings, profileIdByName, env)
+            is JsonObject -> fromObject(doc, warnings, profileIdByName, env, adoptEndpoints)
             is JsonArray -> fromLegacyArray(doc, warnings, profileIdByName, env)
             else -> failure("Unsupported input")
         }
@@ -115,7 +131,9 @@ object RouteShare {
         return if (value is JsonObject || value is JsonArray) value else null
     }
 
-    private fun fromObject(root: JsonObject, warnings: MutableList<String>, profileIdByName: (String) -> Long?, env: RuleEnv): Imported {
+    private fun fromObject(
+        root: JsonObject, warnings: MutableList<String>, profileIdByName: (String) -> Long?, env: RuleEnv, adoptEndpoints: Boolean,
+    ): Imported {
         if (root.string("kind") != KIND) return failure("Unrecognized route object")
         if (root.bool("raw")) return failure("raw routing profiles are not supported on Android")
         val profile = RouteProfile()
@@ -125,7 +143,8 @@ object RouteShare {
         if (defaultOutbound.isNotEmpty() && OutboundIds.toName(profile.default_outbound_id) != defaultOutbound) {
             warnings.add(vtr(R.string.validation_route_default_outbound, defaultOutbound))
         }
-        if (root.array("endpoints").isNotEmpty()) warnings.add("endpoints are not supported on Android and were dropped")
+        val entries = root.array("endpoints")
+        val endpoints = if (adoptEndpoints && entries.isNotEmpty()) SharedEndpoints(entries, warnings) else null
         var fallbackNum = 1
         for ((i, value) in root.array("rules").withIndex()) {
             if (value !is JsonObject) {
@@ -135,7 +154,12 @@ object RouteShare {
             val type = RuleType.ofToken(value.string("type"))
             val name = value.string("name")
             if (type == RuleType.ENDPOINT_PREFERRED_BY) {
-                warnings.add("endpoint rule \"$name\" dropped: endpoints are not supported on Android")
+                val target = endpoints?.ruleTarget(value.integer("outbound")) ?: continue
+                profile.rules.add(RouteRule().apply {
+                    this.type = type.id
+                    this.name = name
+                    outbound_id = target
+                })
                 continue
             }
             val rule = parseRuleObject(value, name.ifEmpty { "#${i + 1}" }, warnings, profileIdByName, env) ?: continue
@@ -144,7 +168,7 @@ object RouteShare {
         }
         RouteProfile.uniqueNames(profile.rules)
         adoptDns(profile, root, warnings)
-        return Imported(profile, "", warnings, false)
+        return Imported(profile, "", warnings, false, endpoints)
     }
 
     /** routeProfileAdoptDns: a usable `dns` object becomes the profile's own DNS; another is dropped with a warning. */

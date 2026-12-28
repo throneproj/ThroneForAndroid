@@ -3,19 +3,38 @@ package io.nekohasekai.sagernet.bg.autoselector
 import android.os.Parcelable
 import kotlinx.parcelize.Parcelize
 
+/** The auto-selectors that the service runs (AutoSelectorMonitor::Snapshots), without their member tables. */
+@Parcelize
+data class AutoSelectorReport(
+    /** The started profile's, or the one being measured for its start, comes first, then those of the routing rules. */
+    val selectors: List<AutoSelectorStatus> = emptyList(),
+    /** The runtime's last notice (a refused pin, a rebuild), "" = none. */
+    val notice: String = "",
+    val noticeAtMs: Long = 0,
+) : Parcelable {
+
+    companion object {
+        @JvmField
+        val IDLE = AutoSelectorReport()
+    }
+}
+
 /**
- * What the service reports about the auto-selector it runs (AutoSelectorView, AutoSelectorMonitor.hpp). [members] is
- * the core's member table in rank order; only a status asked for with its members carries it, so the callbacks stay
- * small.
+ * What the service reports about one auto-selector (AutoSelectorView, AutoSelectorMonitor.hpp). [members] is the core's
+ * member table in rank order; only a status asked for by its [groupTag] carries it, so the callbacks stay small.
  */
 @Parcelize
 data class AutoSelectorStatus(
     val phase: String = PHASE_IDLE,
+    /** Its outbound in the running config, "" while there is none. */
+    val groupTag: String = "",
+    /** Only routing rules use it: it keeps up with a part of its profiles at a time and rests while unused. */
+    val forRule: Boolean = false,
     val selectorId: Long = -1,
     val selectorName: String = "",
     /** Profiles URL-tested before a (re)build ([PHASE_MEASURING]). */
     val measuring: Int = 0,
-    /** While running: starting | probing | ready | suspended ("starting" until the core first reports). */
+    /** While running: starting | probing | searching | ready | idle | suspended ("starting" until the core first reports). */
     val corePhase: String = "",
     val selectedId: Long = -1,
     val selectedName: String = "",
@@ -54,9 +73,6 @@ data class AutoSelectorStatus(
     /** Sites holding the member that last answered them. */
     val sitesRemembered: Int = 0,
     val members: List<Member> = emptyList(),
-    /** The runtime's last notice (a refused pin, a rebuild), "" = none. */
-    val notice: String = "",
-    val noticeAtMs: Long = 0,
 ) : Parcelable {
 
     /** AutoSelectorMemberView. */

@@ -94,6 +94,7 @@ class ConfigurationFragment : ToolbarFragment(R.layout.layout_group_list),
         private const val ARG_TITLE = "title"
         private const val ARG_GROUP_PROXY = "group_proxy"
         private const val ARG_HANDSHAKE_OF = "handshake_of"
+        private const val ARG_ROUTE_ENDPOINTS = "route_endpoints"
         private const val STATE_SORT_DESCENDING = "sort_descending"
 
         /** Below this height (a phone in landscape) the header hides while the list scrolls down. */
@@ -110,9 +111,13 @@ class ConfigurationFragment : ToolbarFragment(R.layout.layout_group_list),
 
         /**
          * The picker: a tap returns the profile to the activity, a [SelectCallback]; [selected] is highlighted.
-         * For a [groupProxy], or to carry the handshakes of profile [handshakeOf], the profiles that cannot are left out.
+         * For a [groupProxy], to carry the handshakes of profile [handshakeOf], or for one more endpoint of a routing profile
+         * besides [routeEndpoints], the profiles that cannot are left out.
          */
-        fun forSelection(selected: ProxyEntity?, @StringRes titleRes: Int, groupProxy: GroupProxy? = null, handshakeOf: Long? = null) =
+        fun forSelection(
+            selected: ProxyEntity?, @StringRes titleRes: Int, groupProxy: GroupProxy? = null, handshakeOf: Long? = null,
+            routeEndpoints: LongArray? = null,
+        ) =
             ConfigurationFragment().apply {
                 arguments = bundleOf(
                     ARG_SELECT to true,
@@ -121,6 +126,7 @@ class ConfigurationFragment : ToolbarFragment(R.layout.layout_group_list),
                     ARG_TITLE to titleRes,
                     ARG_GROUP_PROXY to groupProxy?.name,
                     ARG_HANDSHAKE_OF to handshakeOf,
+                    ARG_ROUTE_ENDPOINTS to routeEndpoints,
                 )
             }
     }
@@ -133,6 +139,7 @@ class ConfigurationFragment : ToolbarFragment(R.layout.layout_group_list),
     val pickerFilter: ((List<ProfileName>) -> Set<Long>)?
         get() {
             groupProxy?.let { place -> return { ProfileManager.unusableGroupProxies(place, it) } }
+            arguments?.getLongArray(ARG_ROUTE_ENDPOINTS)?.toSet()?.let { listed -> return { ProfileManager.unusableRouteEndpoints(listed, it) } }
             return handshakeOf?.let { id -> { ProfileManager.unusableHandshakeCarriers(id, it) } }
         }
     private val pickedId: Long get() = arguments?.getLong(ARG_PICKED_ID) ?: 0L

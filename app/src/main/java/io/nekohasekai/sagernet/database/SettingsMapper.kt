@@ -18,6 +18,7 @@ import io.nekohasekai.sagernet.outbound.config.SelectorStore
 import io.nekohasekai.sagernet.outbound.types.AutoSelector
 import io.nekohasekai.sagernet.route.RouteDns
 import io.nekohasekai.sagernet.route.RouteProfile
+import java.util.Locale
 
 /**
  * DataStore -> the config generator's settings and build-time globals, and RouteManager / the profile tables -> its
@@ -32,11 +33,12 @@ object SettingsMapper {
      * [profile] (by default that of current_route_id, the first profile when it is gone), the rule-set list, the
      * tracked groups of auto-selectors and, in :bg, the core's member check.
      */
-    fun routingInput(profile: RouteProfile = RouteManager.current()): RoutingInput = RoutingInput(
+    fun routingInput(profile: RouteProfile = RouteManager.current(), ruleTest: Boolean = false): RoutingInput = RoutingInput(
         profile,
         RouteManager.catalog(),
         selectorStore(),
         memberCheck(),
+        ruleTest,
     )
 
     /** GroupsRepo / ProfilesRepo for the auto-selector plan; each group is read once per store. */
@@ -195,7 +197,16 @@ object SettingsMapper {
         directDnsDisableIpv6 = dns?.directDnsDisableIpv6 ?: DataStore.directDnsDisableIpv6,
         useDnsObject = DataStore.useDnsObject,
         routeOwnsDns = dns != null,
+        deviceName = deviceHostName,
     )
+
+    private val deviceHostName: String by lazy {
+        val given = runCatching { Settings.Global.getString(app.contentResolver, "device_name") }.getOrNull()
+        listOf(given.orEmpty(), Build.MODEL).map(::hostLabel).firstOrNull { it.isNotEmpty() } ?: "android"
+    }
+
+    private fun hostLabel(name: String): String =
+        name.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), "-").trim('-').take(63).trimEnd('-')
 
     /** xray_vless_preference for link and subscription imports (utils.cpp:50-70). */
     fun xrayVlessPreference(): OutboundFactory.XrayVlessPreference =

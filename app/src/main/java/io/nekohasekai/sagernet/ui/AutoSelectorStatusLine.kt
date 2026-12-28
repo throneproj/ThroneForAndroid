@@ -17,8 +17,8 @@ import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.withContext
 
 /**
- * The profiles screen's status line (the Data view summary, mainwindow_view.cpp:89-97): what the running auto-selector
- * does, or "stopped" while the selected profile runs a selector (itself or a chain's selector hop) and nothing runs.
+ * The profiles screen's status line (the Data view summary, mainwindow_view.cpp:89-97): what the running auto-selectors
+ * do, or "stopped" while the selected profile runs a selector (itself or a chain's selector hop) and nothing runs.
  * A tap opens [AutoSelectorStatusActivity].
  */
 object AutoSelectorStatusLine {
@@ -48,11 +48,11 @@ object AutoSelectorStatusLine {
                     delay(TICK_MS)
                 }
             }
-            combine(AutoSelectorClient.status, selectedSelector, ticks) { status, selectorId, _ ->
+            combine(AutoSelectorClient.report, selectedSelector, ticks) { report, selectorId, _ ->
                 val context = fragment.context ?: return@combine null
-                val text = AutoSelectorTexts.summary(context, status)
+                val text = AutoSelectorTexts.summary(context, report)
                 when {
-                    text != null -> text to status.selectorId
+                    text != null -> text to report.selectors.first().selectorId
                     selectorId != null && !DataStore.serviceState.started ->
                         context.getString(R.string.autosel_status_stopped) to selectorId
 

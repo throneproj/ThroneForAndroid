@@ -249,6 +249,7 @@
                 <data android:scheme="hysteria2+realm+http" />
                 <data android:scheme="hy2+realm+http" />
                 <data android:scheme="tt" />
+                <data android:scheme="ts" />
                 <data android:scheme="dnst" />
                 <data android:scheme="slipnet" />
                 <data android:scheme="masterdns" />
@@ -345,6 +346,12 @@
             android:configChanges="uiMode" />
         <activity
             android:name="io.nekohasekai.sagernet.ui.profile.SstpSettingsActivity"
+            android:configChanges="uiMode" />
+        <activity
+            android:name="io.nekohasekai.sagernet.ui.profile.TailscaleSettingsActivity"
+            android:configChanges="uiMode" />
+        <activity
+            android:name="io.nekohasekai.sagernet.ui.profile.NetBirdSettingsActivity"
             android:configChanges="uiMode" />
         <activity
             android:name="io.nekohasekai.sagernet.ui.profile.ChainSettingsActivity"

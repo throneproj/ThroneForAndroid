@@ -105,7 +105,7 @@ object RouteTester {
             val entity = SagerDatabase.proxyDao.getById(id) ?: continue
             if (!canBuildRoutes(entity)) continue
             try {
-                return RuleTestBuild(CoreConfigs.buildMain(entity, route = route), entity)
+                return RuleTestBuild(CoreConfigs.buildMain(entity, route = route, ruleTest = true), entity)
             } catch (e: Exception) {
                 if (firstError.isEmpty()) firstError = e.readableMessage
             }

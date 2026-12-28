@@ -4,26 +4,27 @@ import io.throneproj.mobile.Instance
 import io.throneproj.mobile.AutoSelectorStatus as CoreStatus
 
 /**
- * The running core's auto-selector [groupTag] (the desktop's QueryAutoSelectors / AutoSelectorAction RPC,
+ * The auto-selectors of the running core (the desktop's QueryAutoSelectors / AutoSelectorAction RPC,
  * core/mobile/autoselector.go). Every call blocks: run it off the main thread.
  */
-class AutoSelectorCore(val box: Instance, private val groupTag: String) {
+class AutoSelectorCore(val box: Instance) {
 
-    /** The group's state now, null when the core does not run it. */
-    fun sample(): Sample? {
-        val statuses = box.queryAutoSelectors() ?: return null
+    /** The state of every group now, by its tag. */
+    fun samples(): Map<String, Sample> {
+        val samples = HashMap<String, Sample>()
+        val statuses = box.queryAutoSelectors() ?: return samples
         while (statuses.hasNext()) {
             val status = statuses.next() ?: continue
-            if (status.tag == groupTag) return status.toSample()
+            samples[status.tag] = status.toSample()
         }
-        return null
+        return samples
     }
 
     /** Pins [memberTag], "" hands the group back to automatic selection; throws the core's error. */
-    fun select(memberTag: String) = box.autoSelectorAction(groupTag, "select", memberTag)
+    fun select(groupTag: String, memberTag: String) = box.autoSelectorAction(groupTag, "select", memberTag)
 
-    /** Re-probes every member now, in the background; throws the core's error. */
-    fun recheck() = box.autoSelectorAction(groupTag, "recheck", "")
+    /** Re-probes the members now, in the background; throws the core's error. */
+    fun recheck(groupTag: String) = box.autoSelectorAction(groupTag, "recheck", "")
 
     /** One reading: the core's part of [status], its members in rank order by tag (id and name unset). */
     class Sample(

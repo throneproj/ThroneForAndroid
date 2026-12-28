@@ -1,0 +1,95 @@
+<PreferenceScreen xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <EditTextPreference
+        app:icon="@drawable/ic_social_emoji_symbols"
+        app:key="name"
+        app:title="@string/profile_name"
+        app:useSimpleSummaryProvider="true" />
+
+    <PreferenceCategory
+        app:title="@string/cag_authentication">
+        <EditTextPreference
+            app:icon="@drawable/ic_hardware_router"
+            app:key="control_url"
+            app:title="@string/tailscale_control_url" />
+        <EditTextPreference
+            app:icon="@drawable/ic_settings_password"
+            app:key="auth_key"
+            app:title="@string/tailscale_auth_key"
+            app:dialogLayout="@layout/layout_password_dialog" />
+        <EditTextPreference
+            app:icon="@drawable/ic_baseline_domain_24"
+            app:key="hostname"
+            app:title="@string/vpn_hostname" />
+        <SwitchPreference
+            app:icon="@drawable/ic_baseline_timelapse_24"
+            app:key="ephemeral"
+            app:title="@string/tailscale_ephemeral" />
+    </PreferenceCategory>
+
+    <PreferenceCategory
+        app:title="@string/vpn_exit_node">
+        <EditTextPreference
+            app:icon="@drawable/ic_maps_directions_boat"
+            app:key="exit_node"
+            app:title="@string/tailscale_use_exit_node"
+            app:useSimpleSummaryProvider="true" />
+        <SwitchPreference
+            app:icon="@drawable/ic_communication_phonelink_ring"
+            app:key="exit_node_allow_lan_access"
+            app:title="@string/tailscale_exit_node_lan" />
+        <SwitchPreference
+            app:icon="@drawable/baseline_public_24"
+            app:key="advertise_exit_node"
+            app:title="@string/tailscale_advertise_exit_node" />
+    </PreferenceCategory>
+
+    <PreferenceCategory
+        app:title="@string/tailscale_routes">
+        <SwitchPreference
+            app:icon="@drawable/ic_maps_directions"
+            app:key="accept_routes"
+            app:title="@string/tailscale_accept_routes" />
+        <EditTextPreference
+            app:icon="@drawable/ic_social_share"
+            app:key="advertise_routes"
+            app:title="@string/tailscale_advertise_routes"
+            app:dialogMessage="@string/tailscale_advertise_routes_hint"
+            app:useSimpleSummaryProvider="true" />
+    </PreferenceCategory>
+
+    <PreferenceCategory
+        app:title="@string/settings_dns">
+        <SwitchPreference
+            app:icon="@drawable/ic_action_dns"
+            app:key="globalDNS"
+            app:title="@string/tailscale_global_dns"
+            app:summary="@string/tailscale_global_dns_sum" />
+    </PreferenceCategory>
+
+    <PreferenceCategory
+        app:title="@string/tailscale_relay_servers">
+        <EditTextPreference
+            app:icon="@drawable/ic_maps_360"
+            app:key="derp_region"
+            app:title="@string/tailscale_derp_region"
+            app:dialogMessage="@string/tailscale_derp_region_hint" />
+        <EditTextPreference
+            app:icon="@drawable/ic_file_cloud_queue"
+            app:key="derp_servers"
+            app:title="@string/tailscale_derp_servers"
+            app:dialogMessage="@string/tailscale_derp_servers_hint"
+            app:useSimpleSummaryProvider="true" />
+        <SwitchPreference
+            app:icon="@drawable/ic_baseline_filter_list_24"
+            app:key="disable_control_derp_servers"
+            app:title="@string/tailscale_ignore_control_derp" />
+    </PreferenceCategory>
+
+    <moe.matsuri.nb4a.ui.EditConfigPreference
+        app:icon="@drawable/ic_baseline_layers_24"
+        app:key="serverRawJson"
+        app:summary="@string/raw_json_summary"
+        app:title="@string/raw_json" />
+
+</PreferenceScreen>

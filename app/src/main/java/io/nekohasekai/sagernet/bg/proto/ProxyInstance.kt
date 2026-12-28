@@ -34,7 +34,9 @@ class ProxyInstance(profile: ProxyEntity, var service: BaseService.Interface? = 
         DataStore.runningRouteId = routeId
         Logs.d(config.coreConfig)
         if (config.needXray) Logs.d(config.xrayConfig ?: "")
-        config.autoSelector?.rejected?.forEach { (id, reason) -> Logs.w("auto selector: member $id left out: $reason") }
+        for (selector in config.allSelectors) {
+            selector.rejected.forEach { (id, reason) -> Logs.w("auto selector: member $id left out: $reason") }
+        }
     }
 
     override suspend fun init() {

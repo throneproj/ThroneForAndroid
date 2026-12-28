@@ -29,6 +29,8 @@ object ProfileJson {
         "ikev2" to rootKeys("auth", "only_advertised_routes", "tunnel_dns"),
         "sstp" to rootKeys("only_advertised_routes", "tunnel_dns"),
         "openvpn" to rootKeys("only_advertised_routes", "otp_profile_id", "tunnel_dns"),
+        "tailscale" to rootKeys("globalDNS"),
+        "netbird" to rootKeys("tunnel_dns"),
     )
 
     private fun rootKeys(vararg keys: String) = keys.map { ExtraKey("", it) }

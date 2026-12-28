@@ -69,6 +69,11 @@ object Protocols {
         Protocol("openconnect", ::OpenConnect, R.string.action_openconnect, 23, singbox = listOf("openconnect"), vpnEndpoint = true),
         Protocol("ikev2", ::Ikev2, R.string.action_ikev2, 24, singbox = listOf("ikev2-client"), alias = "ikev2-client", vpnEndpoint = true),
         Protocol("sstp", ::Sstp, R.string.action_sstp, 25, singbox = listOf("sstp-client"), alias = "sstp-client", vpnEndpoint = true),
+        Protocol(
+            "tailscale", ::Tailscale, R.string.action_tailscale, 26,
+            listOf("ts://"), listOf("tailscale"), listOf("tailscale"), serverless = true, vpnEndpoint = true,
+        ),
+        Protocol("netbird", ::NetBird, R.string.action_netbird, 27, singbox = listOf("netbird"), serverless = true, vpnEndpoint = true),
         // dnst:// links of the masterdns transport go to masterdns, see ProfileImport.linkBody.
         Protocol(
             "dnstt", ::Dnstt, R.string.action_dnstt, 20,
@@ -76,9 +81,8 @@ object Protocols {
         ),
         Protocol("masterdns", ::MasterDns, R.string.action_masterdns, 21, listOf("masterdns://", "stormdns://"), listOf("masterdns"), serverless = true),
         Protocol("direct", ::Direct, R.string.action_direct, serverless = true),
-        Protocol("custom", ::Custom, R.string.custom_config, 26, serverless = true),
+        Protocol("custom", ::Custom, R.string.custom_config, 28, serverless = true),
         Protocol("chain", ::Chain, R.string.proxy_chain, serverless = true, refusal = R.string.validation_refused_chain),
-        Protocol("tailscale", null, serverless = true),
         Protocol("extracore", null, serverless = true, refusal = R.string.validation_refused_extracore),
     )
 

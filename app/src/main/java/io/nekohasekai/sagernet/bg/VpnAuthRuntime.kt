@@ -18,10 +18,10 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 
 /**
- * The sign-in prompts of the running instance's OpenVPN/OpenConnect/IKEv2/SSTP endpoints (the desktop's VpnAuthController
- * without the OTP auto-answer); IKEv2 and SSTP never ask, they only fail. The core pushes every status change of those
- * endpoints; a new challenge or a refused sign-in posts a notification that opens [VpnAuthActivity], and the UI
- * follows [VpnAuthState] through cbVpnAuthUpdate.
+ * The sign-in prompts of the running instance's OpenVPN/OpenConnect/IKEv2/SSTP/Tailscale/NetBird endpoints (the
+ * desktop's VpnAuthController without the OTP auto-answer); IKEv2 and SSTP never ask, they only fail. The core pushes
+ * every status change of those endpoints; a new challenge or a refused sign-in posts a notification that opens
+ * [VpnAuthActivity], and the UI follows [VpnAuthState] through cbVpnAuthUpdate.
  */
 object VpnAuthRuntime {
 
@@ -30,6 +30,9 @@ object VpnAuthRuntime {
     private const val NOTIFICATION_TAG = "vpn-auth:"
     private const val NOTIFICATION_ID = 1
     private const val POSTED_FAILURE = "\u001ffailed"
+    private const val POSTED_WAITING = "\u001fwaiting"
+
+    private data class Notice(val key: String, val title: String, val text: String)
 
     private class Session(val proxy: ProxyInstance, val service: BaseService.Interface) : VPNStatusListener {
         val box: Instance = proxy.box
@@ -39,8 +42,8 @@ object VpnAuthRuntime {
         var raw: String? = null
         var state = VpnAuthState.EMPTY
 
-        /** Endpoint tag -> what its notification shows: a challenge key or [POSTED_FAILURE]. */
-        val posted = HashMap<String, String>()
+        /** Endpoint tag -> its notification, keyed by a challenge key, [POSTED_FAILURE] or [POSTED_WAITING]. */
+        val posted = HashMap<String, Notice>()
         var expiry: Job? = null
 
         override fun onVPNStatus(statusJSON: String?) {
@@ -125,7 +128,7 @@ object VpnAuthRuntime {
     // The core drops an expired challenge itself, but not necessarily the moment it expires.
     private fun scheduleExpiry(session: Session, state: VpnAuthState, now: Long) {
         session.expiry?.cancel()
-        val first = state.challenges.filter { it.deadline > 0 }.minOfOrNull { it.deadline * 1000 } ?: return
+        val first = state.challenges.filter { it.expires }.minOfOrNull { it.deadline * 1000 } ?: return
         session.expiry = runOnDefaultDispatcher {
             delay(first - now)
             synchronized(VpnAuthRuntime) {
@@ -136,30 +139,35 @@ object VpnAuthRuntime {
 
     private fun post(session: Session, state: VpnAuthState) {
         val context = session.service as Context
-        val shown = LinkedHashMap<String, String>()
-        for (challenge in state.challenges) shown[challenge.tag] = challenge.key
+        val shown = LinkedHashMap<String, Notice>()
+        for (challenge in state.challenges) {
+            shown[challenge.tag] = Notice(
+                challenge.key, context.getString(R.string.vpn_auth_notification_title, challenge.name),
+                challenge.error.ifEmpty { challenge.message }.ifEmpty { context.getString(R.string.vpn_auth_notification_text) },
+            )
+        }
         for (failure in state.failures) {
-            if (failure.authFailed && failure.tag !in shown) shown[failure.tag] = POSTED_FAILURE
+            if (failure.tag in shown) continue
+            if (failure.waiting) {
+                shown[failure.tag] = Notice(
+                    POSTED_WAITING, context.getString(R.string.vpn_auth_waiting_title, failure.name), failure.error,
+                )
+                continue
+            }
+            if (!failure.authFailed) continue
+            shown[failure.tag] = Notice(
+                POSTED_FAILURE, context.getString(R.string.vpn_auth_refused_title, failure.name),
+                failure.error.ifEmpty { context.getString(R.string.vpn_auth_refused_text) },
+            )
         }
         for (tag in session.posted.keys - shown.keys) cancelNotification(context, tag)
         // The prompt opens by itself over a screen of the app, so the notification only stays as a way back to it.
         val quiet = session.service.data.binder.uiForeground()
-        for ((tag, key) in shown) {
-            if (session.posted[tag] == key) continue
-            if (key == POSTED_FAILURE) {
-                val failure = state.failure(tag) ?: continue
-                notify(
-                    context, tag, context.getString(R.string.vpn_auth_refused_title, failure.name),
-                    failure.error.ifEmpty { context.getString(R.string.vpn_auth_refused_text) }, quiet,
-                )
-            } else {
-                val challenge = state.challenge(tag) ?: continue
-                notify(
-                    context, tag, context.getString(R.string.vpn_auth_notification_title, challenge.name),
-                    challenge.error.ifEmpty { challenge.message }.ifEmpty { context.getString(R.string.vpn_auth_notification_text) },
-                    quiet,
-                )
-            }
+        for ((tag, notice) in shown) {
+            val before = session.posted[tag]
+            if (before == notice) continue
+            // A login changes under its id: the same request, so it does not alert again.
+            notify(context, tag, notice.title, notice.text, quiet || before?.key == notice.key)
         }
         session.posted.clear()
         session.posted.putAll(shown)

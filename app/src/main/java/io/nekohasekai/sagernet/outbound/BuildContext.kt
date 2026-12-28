@@ -62,6 +62,8 @@ data class BuildContext(
     val useDnsObject: Boolean = false,
     /** generate.cpp BuildContext::routeOwnsDns: the routing profile has its own DNS, which also beats [useDnsObject]. */
     val routeOwnsDns: Boolean = false,
+    /** The host name of a Tailscale or NetBird device whose profile sets none. */
+    val deviceName: String = "",
 ) {
     /** getDirectDomainStrategy (xrayStreamSetting.cpp:1342-1349). */
     fun directDomainStrategy(): String =
