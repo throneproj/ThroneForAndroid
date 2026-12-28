@@ -17,8 +17,8 @@
         android:paddingBottom="80dp"
         android:scrollbarSize="0dp"
         app:fastScrollAutoHide="true"
-        app:fastScrollThumbColor="?colorPrimary"
-        app:fastScrollThumbInactiveColor="?colorPrimary"
+        app:fastScrollThumbColor="?primaryOrTextSecondary"
+        app:fastScrollThumbInactiveColor="?primaryOrTextSecondary"
         tools:listitem="@layout/layout_profile" />
 
     <!-- fillViewport lets gravity="center" centre the block; taller content stays scrollable. -->

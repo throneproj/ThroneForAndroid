@@ -4,6 +4,7 @@ import android.animation.ValueAnimator
 import android.os.Build
 import android.provider.Settings
 import androidx.core.view.GravityCompat
+import androidx.core.view.doOnNextLayout
 import androidx.drawerlayout.widget.DrawerLayout
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -19,8 +20,30 @@ fun animationsEnabled(): Boolean = if (Build.VERSION.SDK_INT >= Build.VERSION_CO
     Settings.Global.getFloat(app.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) != 0f
 }
 
+/**
+ * A smooth scroll passes every row on its way at a fixed speed, seconds in a long list: a target more than two screens
+ * away is approached with a jump, and only the last two screens are animated.
+ */
 fun RecyclerView.scrollToPositionAnimated(position: Int) {
-    if (animationsEnabled()) smoothScrollToPosition(position) else scrollToPosition(position)
+    val rows = layoutManager as? LinearLayoutManager
+    val first = rows?.findFirstVisibleItemPosition() ?: RecyclerView.NO_POSITION
+    val last = rows?.findLastVisibleItemPosition() ?: RecyclerView.NO_POSITION
+    if (!animationsEnabled() || first == RecyclerView.NO_POSITION) {
+        scrollToPosition(position)
+        return
+    }
+    val near = 2 * (last - first + 1)
+    val landing = when {
+        position > last + near -> position - near
+        position < first - near -> position + near
+        else -> null
+    }
+    if (landing == null) {
+        smoothScrollToPosition(position)
+    } else {
+        scrollToPosition(landing)
+        doOnNextLayout { smoothScrollToPosition(position) }
+    }
 }
 
 fun DrawerLayout.openNavigation() = openDrawer(GravityCompat.START, animationsEnabled())

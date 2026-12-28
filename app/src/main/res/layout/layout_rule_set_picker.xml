@@ -104,8 +104,8 @@
         android:visibility="gone"
         app:fastScrollAutoHide="true"
         app:fastScrollPopupTextColor="?colorPrimary"
-        app:fastScrollThumbColor="?colorPrimary"
-        app:fastScrollThumbInactiveColor="?colorPrimary"
+        app:fastScrollThumbColor="?primaryOrTextSecondary"
+        app:fastScrollThumbInactiveColor="?primaryOrTextSecondary"
         app:layout_behavior="@string/appbar_scrolling_view_behavior"
         tools:listitem="@layout/layout_rule_set_item" />
 
