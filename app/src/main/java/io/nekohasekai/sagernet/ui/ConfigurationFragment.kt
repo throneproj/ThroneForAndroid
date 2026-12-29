@@ -280,13 +280,15 @@ class ConfigurationFragment : ToolbarFragment(R.layout.layout_group_list),
         pager.adapter = pagerAdapter
         pager.offscreenPageLimit = 2
         applyGroups(GroupRepo.all(), initialGroupId())
-        mediator = TabLayoutMediator(tabLayout, pager, true, animationsEnabled()) { tab, position ->
+        mediator = TabLayoutMediator(tabLayout, pager) { tab, position ->
             pagerAdapter.groups.getOrNull(position)?.let { tab.text = tabLabel(it) }
             tab.view.setOnLongClickListener {
                 if (!select) pagerAdapter.groups.getOrNull(tab.position)?.let { GroupSettingsActivity.start(requireContext(), it.id) }
                 true
             }
         }.also { it.attach() }
+        // after attach: TabLayout calls the listener added last first, so the mediator then finds the pager there already
+        tabLayout.addOnTabSelectedListener(tabJump)
         pager.registerOnPageChangeCallback(pageCallback)
         onPageShown()
 
@@ -627,6 +629,20 @@ class ConfigurationFragment : ToolbarFragment(R.layout.layout_group_list),
             if (view != null && index >= 0) pager.setCurrentItem(index, false)
         }.also { it.show() }
         header?.show()
+    }
+
+    /**
+     * With "Remove animations" a tapped tab's page shows at once. Not during a swipe: a jump there can end without a last
+     * onPageScrolled, which leaves the underline between two tabs.
+     */
+    private val tabJump = object : TabLayout.OnTabSelectedListener {
+        override fun onTabSelected(tab: TabLayout.Tab) {
+            if (pager.scrollState == ViewPager2.SCROLL_STATE_IDLE && !animationsEnabled()) pager.setCurrentItem(tab.position, false)
+        }
+
+        override fun onTabUnselected(tab: TabLayout.Tab) = Unit
+
+        override fun onTabReselected(tab: TabLayout.Tab) = Unit
     }
 
     private val pageCallback = object : ViewPager2.OnPageChangeCallback() {

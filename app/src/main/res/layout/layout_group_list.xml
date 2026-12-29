@@ -31,6 +31,7 @@
             app:tabIndicatorColor="?tabIndicatorColor"
             app:tabIndicatorFullWidth="false"
             app:tabMode="scrollable"
+            app:tabPaddingEnd="16dp"
             app:tabPaddingStart="16dp"
             app:tabRippleColor="?tabRippleColor"
             app:tabSelectedTextColor="?tabSelectedTextColor"
