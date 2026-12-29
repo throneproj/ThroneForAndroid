@@ -1,0 +1,67 @@
+name: 'Bug Report'
+description: 'Please troubleshoot server-side issues and upgrade to the latest client before raising a question.'
+title: 'BUG: '
+body:
+  - type: checkboxes
+    attributes:
+      label: Checked with AI first
+      description: |-
+        Many problems come from the server, the network or the settings, and an AI assistant can often find the cause from your description and logs. Do that before you take a maintainer's time.
+      options:
+        - label: I asked an AI assistant (ChatGPT, Claude, Gemini, ...) about this problem, and it did not solve it.
+          required: true
+  - type: input
+    attributes:
+      label: Throne version
+      description: The exact version, from `About` in the drawer. Not "latest".
+      placeholder: "2.2.0"
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Android version
+      description: Also the vendor's system, if it has one.
+      placeholder: "Android 16, One UI 8"
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Device
+      placeholder: "Samsung Galaxy S24"
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Service mode and profile type
+      description: For connection problems. Do not post the link.
+      placeholder: "VPN, VLESS with REALITY"
+  - type: textarea
+    attributes:
+      label: Describe the problem
+      description: What happens, and what you expected instead. Screenshots and videos help.
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: How to reproduce
+      description: The steps that cause the problem, one by one.
+      placeholder: |-
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Logs and crash reports
+      description: |-
+        Reproduce the problem, open `Logs` in the drawer, tap `Share logs` or `Save logs…` with `Hide sensitive data` on, and attach the file here. See [how to collect logs](https://throneproj.github.io/android/troubleshooting/#logs).
+        If Throne crashed, attach the file it offers to share after the crash. If it offered none, open Throne again and share the logs the same way: the file includes the last crash of the core.
+        If logs cannot help, for example with a typo or a layout problem, say so here.
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Profile config
+      description: Optional. The JSON of the profile with the problem. **Issues are public:** remove passwords, UUIDs, keys and server addresses first, and never post subscription links.
+      render: json

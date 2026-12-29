@@ -1,0 +1,34 @@
+name: '功能请求'
+description: '对软件的新功能提出建议。'
+body:
+  - type: checkboxes
+    attributes:
+      label: 已先询问 AI
+      description: |-
+        Throne 可能已经支持该功能，或有其他实现方式。请先询问 AI，再占用维护者的时间。
+      options:
+        - label: 我已询问过 AI 助手（ChatGPT、Claude、Gemini 等）Throne 是否已支持该功能，并确认没有可行的方法。
+          required: true
+  - type: input
+    attributes:
+      label: Throne 版本
+      description: 侧边栏 `关于` 中显示的准确版本号，请勿填写“最新版”。
+      placeholder: "2.2.0"
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: 描述建议
+      description: 希望 Throne 做什么，以及能解决什么问题。
+    validations:
+      required: true
+  - type: dropdown
+    attributes:
+      label: 建议的重要程度
+      options:
+        - 紧急
+        - 高
+        - 中
+        - 低
+    validations:
+      required: true
