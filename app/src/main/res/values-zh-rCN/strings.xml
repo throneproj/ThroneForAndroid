@@ -2378,6 +2378,7 @@
     <string name="validation_naive_extra_headers_format">请将每个请求头写成 Name=\"value\"，例如 X-Username=\"user\" X-Password=\"pass\"。</string>
     <string name="validation_naive_header_name">请求头名称 \"%1$s\"：%2$s</string>
     <string name="validation_naive_header_line">没有名称和冒号的请求头行已被忽略；请将每行写成 Name: value。</string>
+    <string name="validation_naive_protocol">只支持 https 和 quic 协议，因此无法访问这个服务器。</string>
     <string name="validation_trusttunnel_client_random">请使用 1 到 32 字节的十六进制，可后接相同长度的 /mask，例如 a0b0/f0f0。</string>
     <string name="validation_trusttunnel_credentials">TrustTunnel 需要同时设置用户名和密码。</string>
     <string name="validation_trusttunnel_client_random_ech">客户端随机值不能与 ECH 同时使用。</string>

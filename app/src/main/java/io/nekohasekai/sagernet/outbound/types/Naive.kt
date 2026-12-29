@@ -8,9 +8,12 @@ import io.nekohasekai.sagernet.outbound.QtStrings
 import io.nekohasekai.sagernet.outbound.SecurityInfo
 import io.nekohasekai.sagernet.outbound.common.TLS_FRAGMENT_SEGMENT
 import io.nekohasekai.sagernet.outbound.common.Tls
+import io.nekohasekai.sagernet.outbound.common.clashTlsName
 import io.nekohasekai.sagernet.outbound.common.memoryBytesJson
+import io.nekohasekai.sagernet.outbound.common.readClashEch
 import io.nekohasekai.sagernet.outbound.common.readMemoryBytes
 import io.nekohasekai.sagernet.outbound.common.tlsLinkPem
+import io.nekohasekai.sagernet.outbound.import.ClashProxy
 import io.nekohasekai.sagernet.outbound.json.JsonObject
 import io.nekohasekai.sagernet.outbound.json.JsonValues
 import io.nekohasekai.sagernet.outbound.json.jsonObjectOf
@@ -119,6 +122,41 @@ class Naive : Outbound("naive") {
         }
         tls.ech.parseFromLink(url)
         return server.isNotEmpty()
+    }
+
+    /** naive::ParseFromClash. */
+    override fun parseFromClash(node: JsonObject): Boolean {
+        val proxy = ClashProxy(node)
+        if (proxy.type != "naive") return false
+        baseParseFromClash(proxy)
+        username = proxy.string("username")
+        password = proxy.string("password")
+        val protocol = QtStrings.trimmed(proxy.string("protocol")).lowercase()
+        // mihomo's http is naive without TLS, which the core refuses.
+        if (protocol !in listOf("", "https", "quic")) {
+            ParseDiag.error("protocol", vtr(R.string.validation_naive_protocol), protocol)
+            return false
+        }
+        quic = protocol == "quic"
+        insecure_concurrency = maxOf(0, proxy.int("insecure-concurrency"))
+        extra_headers = parseHeaderLines(proxy.string("extra-headers"))
+        val tunnelTimeout = proxy.int("tunnel-timeout")
+        if (tunnelTimeout > 0) connection_rotation_interval = "${tunnelTimeout}s"
+        uot = proxy.bool("udp-over-tcp") && !proxy.tcpOnly
+
+        val dropped = ArrayList<String>()
+        if (proxy.int("idle-timeout") > 0) dropped.add("idle-timeout")
+        // The core's default is version 2.
+        if (uot && proxy.int("udp-over-tcp-version") == 1) dropped.add("udp-over-tcp-version")
+        if (dropped.isNotEmpty()) {
+            val keys = dropped.joinToString(", ")
+            ParseDiag.warn(keys, vtr(R.string.validation_import_singbox_unstorable, keys))
+        }
+
+        tls.server_name = clashTlsName(proxy, "")
+        tls.certificate = ArrayList(Validation.items(proxy.string("ca"), Validation.Split.Newline))
+        readClashEch(tls, proxy)
+        return true
     }
 
     /** naive::ParseFromJson. */
@@ -253,8 +291,11 @@ class Naive : Outbound("naive") {
         // naive.cpp parseExtraHeaders reads the FullyEncoded item, turns every '+' into a space (form encoding, as Husi
         // writes it) and percent-decodes; on the PrettyDecoded item the same '+' rule holds because a %2B escape is kept
         // there while a literal '+' is not, so decoding that form is equivalent
-        private fun parseExtraHeaders(q: LinkQuery): MutableList<String> {
-            val text = LinkCodec.decodeFully(q.value("extra-headers").replace('+', ' '))
+        private fun parseExtraHeaders(q: LinkQuery): MutableList<String> =
+            parseHeaderLines(LinkCodec.decodeFully(q.value("extra-headers").replace('+', ' ')))
+
+        /** naive.cpp parseHeaderLines: Name: value lines, split by CRLF (naive's own form, mihomo) or LF (Husi). */
+        private fun parseHeaderLines(text: String): MutableList<String> {
             val pairs = ArrayList<String>()
             for (rawLine in QtStrings.splitSkipEmpty(text, "\n")) {
                 val line = if (rawLine.endsWith('\r')) rawLine.dropLast(1) else rawLine

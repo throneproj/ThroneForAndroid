@@ -42,7 +42,7 @@ object Protocols {
         Protocol("xrayvless", ::XrayVless, R.string.action_vless_xray, filterAs = "vless"),
         same("trojan", ::Trojan, R.string.action_trojan, 4),
         Protocol("mieru", ::Mieru, R.string.action_mieru, 14, listOf("mierus://", "mieru://"), listOf("mieru"), listOf("mieru")),
-        Protocol("naive", ::Naive, R.string.action_naive, 16, listOf("naive+https://", "naive+quic://"), listOf("naive")),
+        Protocol("naive", ::Naive, R.string.action_naive, 16, listOf("naive+https://", "naive+quic://"), listOf("naive"), listOf("naive")),
         Protocol(
             "hysteria", ::Hysteria, R.string.action_hysteria, 5,
             listOf("hysteria://", "hysteria2://", "hy2://", "hysteria2+realm://", "hy2+realm://", "hysteria2+realm+http://", "hy2+realm+http://"),

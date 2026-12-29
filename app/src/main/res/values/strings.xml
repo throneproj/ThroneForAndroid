@@ -2581,6 +2581,7 @@
     <string name="validation_naive_extra_headers_format">Write each header as Name=\"value\", for example X-Username=\"user\" X-Password=\"pass\".</string>
     <string name="validation_naive_header_name">Header name \"%1$s\": %2$s</string>
     <string name="validation_naive_header_line">A header line without a name and a colon was ignored; write each line as Name: value.</string>
+    <string name="validation_naive_protocol">Only the https and quic protocols are supported, so this server cannot be reached.</string>
     <string name="validation_trusttunnel_client_random">Use 1 to 32 bytes in hex, optionally followed by /mask of the same length, for example a0b0/f0f0.</string>
     <string name="validation_trusttunnel_credentials">TrustTunnel needs both a username and a password.</string>
     <string name="validation_trusttunnel_client_random_ech">Client random cannot be combined with ECH.</string>

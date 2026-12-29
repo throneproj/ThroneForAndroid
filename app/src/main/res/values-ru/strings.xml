@@ -2463,6 +2463,7 @@
     <string name="validation_naive_extra_headers_format">Записывайте каждый заголовок как Name=\"value\", например X-Username=\"user\" X-Password=\"pass\".</string>
     <string name="validation_naive_header_name">Заголовок «%1$s»: %2$s</string>
     <string name="validation_naive_header_line">Строка заголовка без имени и двоеточия проигнорирована; записывайте каждую строку как Name: value.</string>
+    <string name="validation_naive_protocol">Поддерживаются только протоколы https и quic, поэтому к этому серверу нельзя подключиться.</string>
     <string name="validation_trusttunnel_client_random">Используйте от 1 до 32 байт в hex, при желании с /маской той же длины, например a0b0/f0f0.</string>
     <string name="validation_trusttunnel_credentials">TrustTunnel нужны и имя пользователя, и пароль.</string>
     <string name="validation_trusttunnel_client_random_ech">Случайное значение клиента нельзя сочетать с ECH.</string>

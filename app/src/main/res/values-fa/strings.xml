@@ -2415,6 +2415,7 @@
     <string name="validation_naive_extra_headers_format">هر سرآیند را به‌صورت Name=\"value\" بنویسید، مثلاً X-Username=\"user\" X-Password=\"pass\".</string>
     <string name="validation_naive_header_name">نام سرآیند \"%1$s\": %2$s</string>
     <string name="validation_naive_header_line">خط سرآیندی که نام و دونقطه نداشت نادیده گرفته شد؛ هر خط را به‌صورت Name: value بنویسید.</string>
+    <string name="validation_naive_protocol">فقط پروتکل‌های https و quic پشتیبانی می‌شوند، بنابراین نمی‌توان به این سرور متصل شد.</string>
     <string name="validation_trusttunnel_client_random">از 1 تا 32 بایت به‌صورت hex استفاده کنید، با /mask اختیاری هم‌طول، مثلاً a0b0/f0f0.</string>
     <string name="validation_trusttunnel_credentials">TrustTunnel هم نام کاربری و هم رمز عبور لازم دارد.</string>
     <string name="validation_trusttunnel_client_random_ech">«تصادفی کلاینت» را نمی‌توان با ECH ترکیب کرد.</string>

@@ -154,8 +154,8 @@ private fun xrayFingerprintFamily(name: String): String =
 
 private val CLASH_ECH_BASE64 = Regex("(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?")
 
-/** clashEch (TLS.cpp): mihomo takes ECH only with enable on and decodes config as padded standard base64; its http proxy has no ech-opts. */
-private fun clashEch(tls: Tls, proxy: ClashProxy) {
+/** ReadClashEch (TLS.cpp): mihomo takes ECH only with enable on and decodes config as padded standard base64; its http proxy has no ech-opts. */
+internal fun readClashEch(tls: Tls, proxy: ClashProxy) {
     if (!proxy.present("ech-opts") || proxy.type == "http") return
     val opts = proxy.obj("ech-opts")
     if (!opts.bool("enable")) return
@@ -984,7 +984,7 @@ class Tls {
         reality.parseFromClash(proxy)
         if (!tlsOn || reality.enabled) return true
         clashClientCertificate(this, proxy)
-        clashEch(this, proxy)
+        readClashEch(this, proxy)
         clashNameCertVerify(this, proxy)
         return true
     }
