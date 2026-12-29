@@ -1,5 +1,6 @@
 package io.nekohasekai.sagernet.ui.profile
 
+import androidx.preference.EditTextPreference
 import androidx.preference.ListPreference
 import androidx.preference.PreferenceCategory
 import androidx.preference.PreferenceFragmentCompat
@@ -13,6 +14,7 @@ import io.nekohasekai.sagernet.outbound.common.XrayChecks
 import io.nekohasekai.sagernet.outbound.common.XrayKcp
 import io.nekohasekai.sagernet.outbound.common.XrayMuxSettings
 import io.nekohasekai.sagernet.outbound.common.XrayXDrive
+import io.nekohasekai.sagernet.outbound.common.XrayXhttp
 import io.nekohasekai.sagernet.outbound.common.normalizeXrayNetwork
 import io.nekohasekai.sagernet.outbound.common.upgradeXrayFinalmask
 import io.nekohasekai.sagernet.outbound.common.xrayFinalmaskHasXdns
@@ -26,6 +28,7 @@ import io.nekohasekai.sagernet.ui.scan.ScannerUi
 import io.nekohasekai.sagernet.validation.CommonChecks
 import io.nekohasekai.sagernet.validation.Severity
 import io.nekohasekai.sagernet.validation.Validation
+import moe.matsuri.nb4a.ui.EditConfigPreference
 
 /** The Xray-core VLESS outbound: uuid / encryption / flow, the Xray stream settings and the Xray mux. */
 class XrayVlessSettingsActivity : BindingSettingsActivity<XrayVless>() {
@@ -61,7 +64,7 @@ class XrayVlessSettingsActivity : BindingSettingsActivity<XrayVless>() {
         pbm.text("$STREAM.xhttp.host")
         pbm.text("$STREAM.xhttp.path")
         pbm.text("$STREAM.xhttp.mode")
-        pbm.text("$STREAM.xhttp.headers")
+        pbm.text(XHTTP_HEADERS)
 
         for ((name, _) in XrayKcp.VALUES) pbm.int("$STREAM.kcp.$name")
         pbm.text("$STREAM.xdnsResolvers.lines", XDNS_RESOLVERS)
@@ -93,9 +96,7 @@ class XrayVlessSettingsActivity : BindingSettingsActivity<XrayVless>() {
 
         XrayMuxBlock.bind(pbm)
 
-        jsonObjectText(XHTTP_DOWNLOAD, { streamSetting.xhttp.extra.obj("downloadSettings") }, {
-            streamSetting.xhttp.extra.run { if (it.isEmpty()) remove("downloadSettings") else set("downloadSettings", it) }
-        })
+        jsonObjectText(XHTTP_EXTRA, { streamSetting.xhttp.extra }, { streamSetting.xhttp.setExtra(it) })
         // dialog_edit_profile_xray.cpp: the editor keeps the finalmask in the spellings Xray reads now.
         jsonObjectText(FINALMASK, { streamSetting.finalmask.copy().also { upgradeXrayFinalmask(it) } }, {
             streamSetting.finalmask = it.also { upgradeXrayFinalmask(it) }
@@ -115,9 +116,6 @@ class XrayVlessSettingsActivity : BindingSettingsActivity<XrayVless>() {
             if (property.get(streamSetting.kcp) == XrayKcp.DEFAULTS[name]) store.putString("$STREAM.kcp.$name", "")
         }
         xdnsResolverList.write(streamSetting.xdnsResolvers.ipListId)
-        for (name in XHTTP_TEXTS) store.putString(xhttpRow(name), streamSetting.xhttp.text(name))
-        for (name in XHTTP_NUMBERS) store.putString(xhttpRow(name), streamSetting.xhttp.text(name).ifEmpty { "0" })
-        for (name in XHTTP_FLAGS) store.putBoolean(xhttpRow(name), streamSetting.xhttp.extra.bool(name))
     }
 
     override fun XrayVless.readUnboundFromCache() {
@@ -126,9 +124,6 @@ class XrayVlessSettingsActivity : BindingSettingsActivity<XrayVless>() {
             if (cached("$STREAM.kcp.$name").isEmpty()) property.set(streamSetting.kcp, XrayKcp.DEFAULTS.getValue(name))
         }
         streamSetting.xdnsResolvers.ipListId = xdnsResolverList.read()
-        val store = DataStore.profileCacheStore
-        for (name in XHTTP_TEXTS + XHTTP_NUMBERS) streamSetting.xhttp.set(name, store.getString(xhttpRow(name)).orEmpty())
-        for (name in XHTTP_FLAGS) streamSetting.xhttp.set(name, store.getBoolean(xhttpRow(name), false))
         if (normalizeXrayNetwork(streamSetting.network) != "xdrive") return
         val xdrive = streamSetting.xdrive
         xdrive.secrets = secretsFromUi(xdrive.service, xdrive.secrets)
@@ -152,13 +147,13 @@ class XrayVlessSettingsActivity : BindingSettingsActivity<XrayVless>() {
         }
     }
 
-    /** Set once the screen exists: re-reads the finalmask the JSON editor may have changed. */
-    private var finalmaskEdited: (() -> Unit)? = null
+    /** Set once the screen exists: re-reads the rows the JSON editor may have changed. */
+    private var jsonEdited: (() -> Unit)? = null
 
     private val xdnsResolverList = ResolverListRow(XDNS_RESOLVER_LIST, ResolverFlavor.Xdns)
 
     override fun onResume() {
-        finalmaskEdited?.invoke()
+        jsonEdited?.invoke()
         super.onResume()
         ScannerUi.takeResolverList(DataStore.editingId).let { if (it >= 0) xdnsResolverList.select(it) }
     }
@@ -168,13 +163,9 @@ class XrayVlessSettingsActivity : BindingSettingsActivity<XrayVless>() {
     override fun PreferenceFragmentCompat.onPreferencesCreated() {
         portInput("serverPort")
         passwordSummary("uuid")
-        numberInput(
-            "$STREAM.ws.ed", "$STREAM.ws.heartbeatPeriod", "$STREAM.httpupgrade.ed",
-            "$STREAM.xhttp.scMaxBufferedPosts", "$STREAM.xhttp.hKeepAlivePeriod",
-        )
-        multilineInput(
-            "$STREAM.ws.headers", "$STREAM.httpupgrade.headers", "$STREAM.xhttp.headers", "$STREAM.tls.alpn",
-        )
+        numberInput("$STREAM.ws.ed", "$STREAM.ws.heartbeatPeriod", "$STREAM.httpupgrade.ed")
+        multilineInput("$STREAM.ws.headers", "$STREAM.httpupgrade.headers", XHTTP_HEADERS, "$STREAM.tls.alpn")
+        findPreference<EditConfigPreference>(XHTTP_EXTRA)?.hint = getString(R.string.xhttp_extra_hint) + "\n" + XHTTP_EXTRA_KEYS
         // empty inherits the uTLS preset (xrayStreamSetting.cpp:312, 377)
         presetMenuSummary("$STREAM.tls.fingerprint", DataStore.utlsFingerprint)
         presetMenuSummary("$STREAM.reality.fingerprint", DataStore.utlsFingerprint)
@@ -199,9 +190,19 @@ class XrayVlessSettingsActivity : BindingSettingsActivity<XrayVless>() {
             if (upgradeXrayFinalmask(finalmask)) store.putString(FINALMASK, ProfileJson.text(finalmask))
             xdns = xrayFinalmaskHasXdns(finalmask)
         }
+        // on_xray_xhttp_extra_edit_clicked (dialog_edit_profile_xhttp.cpp): headers typed into the extra go to their own row
+        fun readXhttpExtra() {
+            val store = DataStore.profileCacheStore
+            val typed = JsonInput.parseObject(store.getString(XHTTP_EXTRA).orEmpty())
+            val extra = XrayXhttp.canonicalExtra(typed)
+            XrayXhttp.takeHeaders(extra)?.let { findPreference<EditTextPreference>(XHTTP_HEADERS)?.text = it.joinToString("\n") }
+            if (extra.toCompact() != typed.toCompact()) store.putString(XHTTP_EXTRA, ProfileJson.text(extra))
+        }
         readFinalmask()
-        finalmaskEdited = {
+        readXhttpExtra()
+        jsonEdited = {
             readFinalmask()
+            readXhttpExtra()
             xdnsRow()
             form?.refresh()
         }
@@ -286,11 +287,9 @@ class XrayVlessSettingsActivity : BindingSettingsActivity<XrayVless>() {
         val section = XRAY_SECTIONS[rest.substringBefore('.')]
         if (section != null) {
             rest = rest.substringAfter('.', "")
-            if (section == "xhttp") {
+            if (section == "xhttp" && rest.startsWith("extra.")) {
                 rest = rest.removePrefix("extra.")
-                // the download leg's address, port and network are all edited in its JSON row
-                if (rest.startsWith("downloadSettings")) return XHTTP_DOWNLOAD
-                if (rest in XHTTP_TEXTS || rest in XHTTP_NUMBERS) return xhttpRow(rest)
+                if (rest != "headers") return XHTTP_EXTRA
             }
             rest = "$section.$rest"
         }
@@ -298,15 +297,20 @@ class XrayVlessSettingsActivity : BindingSettingsActivity<XrayVless>() {
         return key.takeIf { k -> pbm.items.any { it.cacheName == k } }
     }
 
-    // dialog_edit_profile_xray.cpp bindXrayStream / bindXrayXHTTP: what validate cannot see in the parsed model.
+    override fun issueDetail(field: String): String = if (issueKey(field) == XHTTP_EXTRA) field.substringAfter(".extra.") else ""
+
+    /** The extra is checked as typed: storing it already drops what Xray would refuse. */
+    override fun validationOutbound(): XrayVless = super.validationOutbound().apply {
+        streamSetting.xhttp.setExtraAsTyped(JsonInput.parseObject(DataStore.profileCacheStore.getString(XHTTP_EXTRA).orEmpty()))
+    }
+
+    // dialog_edit_profile_xray.cpp bindXrayStream: what validate cannot see in the parsed model.
     override fun ValidationForm.bindValidation() {
         for (key in listOf("$STREAM.ws.host", "$STREAM.httpupgrade.host", "$STREAM.xhttp.host", "$STREAM.grpc.authority")) {
             bind(key) { CommonChecks.hostHeader(it, false) }.warning()
         }
-        for (key in listOf("$STREAM.ws.headers", "$STREAM.httpupgrade.headers", "$STREAM.xhttp.headers")) bind(key, ::headerLines)
+        for (key in listOf("$STREAM.ws.headers", "$STREAM.httpupgrade.headers", XHTTP_HEADERS)) bind(key, ::headerLines)
         for (key in listOf("$STREAM.ws.ed", "$STREAM.httpupgrade.ed")) bind(key, Validation.Rules.int(0, Int.MAX_VALUE.toLong()))
-        bind("$STREAM.xhttp.scMaxBufferedPosts", Validation.Rules.int(0, Long.MAX_VALUE))
-        bind("$STREAM.xhttp.hKeepAlivePeriod", Validation.Rules.int(Long.MIN_VALUE, Long.MAX_VALUE))
 
         // dialog_edit_profile_xdrive.cpp bindXrayXDrive, edit_xrayvless.cpp; the cross rules mark every row they read
         for ((name, _) in XrayXDrive.TUNING) bind("$STREAM.xdrive.$name", XrayChecks::xrayXDriveTuning)
@@ -370,17 +374,17 @@ class XrayVlessSettingsActivity : BindingSettingsActivity<XrayVless>() {
         private const val FINALMASK = "$STREAM.finalmask"
         private const val XDNS_RESOLVERS = "$STREAM.xdnsResolvers"
         private const val XDNS_RESOLVER_LIST = "$STREAM.xdnsResolverList"
-        private const val XHTTP_DOWNLOAD = "$STREAM.xhttp.downloadSettings"
+        private const val XHTTP_HEADERS = "$STREAM.xhttp.headers"
+        private const val XHTTP_EXTRA = "$STREAM.xhttp.extra"
 
-        /** The XHTTP settings with a row, by their name in the extra object. */
-        private val XHTTP_TEXTS = listOf(
-            "xPaddingBytes", "scMaxEachPostBytes", "scMinPostsIntervalMs", "scStreamUpServerSecs", "xmux.maxConcurrency",
-            "xmux.maxConnections", "xmux.cMaxReuseTimes", "xmux.hMaxRequestTimes", "xmux.hMaxReusableSecs",
-        )
-        private val XHTTP_NUMBERS = listOf("scMaxBufferedPosts", "xmux.hKeepAlivePeriod")
-        private val XHTTP_FLAGS = listOf("noGRPCHeader", "noSSEHeader")
-
-        private fun xhttpRow(name: String) = "$STREAM.xhttp." + name.removePrefix("xmux.")
+        /** The client's keys, as the desktop's editor lists them: the server-only ones are kept but do nothing here. */
+        private const val XHTTP_EXTRA_KEYS =
+            "xPaddingBytes, xPaddingObfsMode, xPaddingKey, xPaddingHeader, xPaddingPlacement, xPaddingMethod, " +
+                "uplinkHTTPMethod, uplinkDataPlacement, uplinkDataKey, uplinkChunkSize, noGRPCHeader, " +
+                "sessionIDPlacement, sessionIDKey, sessionIDTable, sessionIDLength, seqPlacement, seqKey, " +
+                "scMaxEachPostBytes, scMinPostsIntervalMs, " +
+                "xmux: {maxConcurrency, maxConnections, cMaxReuseTimes, hMaxRequestTimes, hMaxReusableSecs, hKeepAlivePeriod}, " +
+                "downloadSettings"
 
         /** No fields of their own: secrets[0..2] while the service is google-drive. */
         private val GOOGLE_DRIVE_SECRETS = arrayOf(

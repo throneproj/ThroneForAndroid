@@ -309,6 +309,8 @@
     <string name="xhttp_host">XHTTP Host</string>
     <string name="xhttp_path">XHTTP Path</string>
     <string name="xhttp_mode">XHTTP Mode</string>
+    <string name="xhttp_extra">تنظیمات اضافی (Extra)</string>
+    <string name="xhttp_extra_hint">هیچ تنظیم اضافه‌ای مشخص نشده است. کلیدهای موجود:</string>
     <string name="xhttp_settings">تنظیمات XHTTP</string>
     <string name="vless_encryption">رمزنگاری</string>
     <string name="vless_encryption_hint">mlkem768x25519plus.native.0rtt.KEY1.KEY2...</string>
@@ -1706,7 +1708,6 @@
     <string name="wireguard_udp_timeout">مهلت UDP</string>
     <string name="wireguard_worker_count">تعداد کارگران</string>
     <string name="ws_heartbeat_period">بازه ضربان قلب</string>
-    <string name="xhttp_download_settings">تنظیمات دانلود (JSON)</string>
     <string name="xdrive_settings">تنظیمات XDRIVE</string>
     <string name="xdrive_tuning">تنظیم دقیق XDRIVE</string>
     <string name="xdrive_service">سرویس</string>
@@ -1766,19 +1767,6 @@
     <string name="xray_kcp_max_sending_window_hint">بیشترین داده‌ای که منتظر ارسال یا تأیید است؛ دست‌کم برابر MTU.</string>
     <string name="xray_xdns_resolvers">ریزالورها</string>
     <string name="xray_xdns_resolvers_hint">هر خط یکی. جایگزین ریزالورهای Finalmask می‌شود؛ اگر خالی باشد، همان‌ها حفظ می‌شوند.</string>
-    <string name="xhttp_no_grpc_header">بدون سرآیند gRPC</string>
-    <string name="xhttp_no_sse_header">بدون سرآیند SSE</string>
-    <string name="xhttp_padding_bytes">بایت‌های padding</string>
-    <string name="xhttp_sc_max_buffered_posts">حداکثر POSTهای بافرشده</string>
-    <string name="xhttp_sc_max_each_post_bytes">حداکثر بایت در هر POST</string>
-    <string name="xhttp_sc_min_posts_interval_ms">حداقل فاصله POST (ms)</string>
-    <string name="xhttp_sc_stream_up_server_secs">ثانیه‌های stream-up سرور</string>
-    <string name="xhttp_xmux_c_max_reuse_times">حداکثر دفعات استفاده مجدد XMUX</string>
-    <string name="xhttp_xmux_h_keep_alive_period">بازه نگهداری اتصال XMUX</string>
-    <string name="xhttp_xmux_h_max_request_times">حداکثر دفعات درخواست XMUX</string>
-    <string name="xhttp_xmux_h_max_reusable_secs">حداکثر ثانیه‌های قابل استفاده مجدد XMUX</string>
-    <string name="xhttp_xmux_max_concurrency">حداکثر همزمانی XMUX</string>
-    <string name="xhttp_xmux_max_connections">حداکثر اتصال‌های XMUX</string>
     <string name="xray_finalmask">Finalmask</string>
     <string name="xray_log_level">سطح گزارش Xray</string>
     <string name="xray_mux_concurrency">همزمانی</string>
@@ -2178,6 +2166,7 @@
     <string name="validation_regex">عبارت باقاعده نامعتبر: %1$s.</string>
     <string name="validation_json">JSON معتبر نیست: %1$s (خط %2$s، ستون %3$s).</string>
     <string name="validation_json_object">باید یک شیء JSON باشد.</string>
+    <string name="validation_string">باید یک رشته باشد.</string>
     <string name="validation_item">مورد %1$s: %2$s</string>
     <string name="validation_item_echo">مورد %1$s (\"%2$s\"): %3$s</string>
     <string name="validation_value_ignored">%1$s مقدار نادیده گرفته شد.</string>

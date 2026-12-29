@@ -1474,7 +1474,7 @@ class XrayXhttp {
         }
 
         /** CanonicalXHTTPExtra (xrayStreamSetting.cpp). */
-        private fun canonicalExtra(extra: JsonObject): JsonObject {
+        fun canonicalExtra(extra: JsonObject): JsonObject {
             val obj = canonicalKeys(extra, EXTRA_NAMES)
             // Names from before Xray 26.6.22; the current one wins.
             for ((legacy, name) in listOf("sessionPlacement" to "sessionIDPlacement", "sessionKey" to "sessionIDKey")) {
@@ -1515,6 +1515,13 @@ class XrayXhttp {
             val leg = if (download is String) JsonInput.parseObject(download) else download as? JsonObject ?: JsonObject()
             if (leg.isEmpty()) extra.remove("downloadSettings") else extra["downloadSettings"] = leg
             return extra
+        }
+
+        /** Takes the headers out of [extra], each name followed by its value; null when it has none. */
+        fun takeHeaders(extra: JsonObject): MutableList<String>? = when (val given = extra.remove("headers")) {
+            is JsonObject -> JsonValues.objectToPairList(given)
+            is JsonArray -> if (given.size % 2 == 0) given.strings() else null
+            else -> null
         }
 
         /** pythonReprToJson (xrayStreamSetting.cpp): a Python dict repr (str() instead of json.dumps); quotes and True/False/None are rewritten outside strings only. */
@@ -1562,15 +1569,25 @@ class XrayXhttp {
     /** The setting [name] as text, "xmux." marking one of the xmux object; empty when unset. */
     fun text(name: String): String = JsonValues.variantToString(value(extra, name))
 
-    fun set(name: String, value: Any?) = setValue(extra, KEYS.first { it.name == name }, value)
+    /** xrayXHTTP::SetExtra: replaces [extra] with what [source] holds, read as a link's extra is; headers in it are ignored. */
+    fun setExtra(source: JsonObject) {
+        extra = storedExtra(source)
+        extra.remove("headers")
+    }
+
+    /** [setExtra] for a check only: a value of the wrong type stays for [validateExtra] to report, where storing drops it. */
+    fun setExtraAsTyped(source: JsonObject) {
+        val download = storedExtra(source)["downloadSettings"]
+        extra = canonicalExtra(source)
+        extra.remove("headers")
+        if (download != null) extra["downloadSettings"] = download
+        else if (extra.isObject("downloadSettings")) extra.remove("downloadSettings")
+    }
 
     /** parseXHTTPExtraObject (xrayStreamSetting.cpp). */
     private fun parseExtraObject(source: JsonObject) {
         extra = storedExtra(source)
-        when (val given = extra.remove("headers")) {
-            is JsonObject -> headers = JsonValues.objectToPairList(given)
-            is JsonArray -> if (given.size % 2 == 0) headers = given.strings()
-        }
+        takeHeaders(extra)?.let { headers = it }
     }
 
     /** dropUnusableXHTTPValues (xrayStreamSetting.cpp): Xray refuses these at start but picks its own default for an empty one. */
@@ -1718,23 +1735,52 @@ class XrayXhttp {
         return obj
     }
 
-    /** Checks::XrayXHTTPExtra (xrayStreamSetting.cpp). */
+    /** Checks::XrayXHTTPExtra (xrayStreamSetting.cpp): each value as the importer stores it, so a type it would drop is reported instead. */
     fun validateExtra(issues: MutableList<Issue>, at: String) {
+        fun add(name: String, message: String, value: String = "", severity: Severity = Severity.Error) =
+            issues.addIssue(severity, at + name, message, value)
+        fun range(name: String) = rangeText(value(extra, name))
+
         for (key in KEYS) {
-            val text = text(key.name)
-            if (key.check != null) issues.addIssue(Severity.Error, at + key.name, key.check.invoke(text), text)
-            else if (key.kind == Kind.Int32) issues.addIssue(Severity.Error, at + key.name, Validation.int(text, 0, Int.MAX_VALUE.toLong()))
+            val value = value(extra, key.name)
+            when (key.kind) {
+                Kind.Flag -> {}
+                Kind.Text -> {
+                    if (!xrayUnset(value) && value !is String) add(key.name, vtr(R.string.validation_string))
+                    else if (key.check != null) (value as? String).orEmpty().let { add(key.name, key.check.invoke(it), it) }
+                }
+                Kind.Range -> {
+                    if (value is JsonArray || (value is JsonObject && !value.contains("from") && !value.contains("to"))) {
+                        add(key.name, vtr(R.string.validation_int_or_range_format))
+                    } else if (key.check != null) {
+                        rangeText(value).let { add(key.name, key.check.invoke(it), it) }
+                    }
+                }
+                Kind.Int32, Kind.Int64 -> {
+                    val wide = key.kind == Kind.Int64
+                    if (value is JsonArray || value is JsonObject) add(key.name, vtr(R.string.validation_whole_number))
+                    else add(
+                        key.name,
+                        Validation.int(
+                            JsonValues.variantToString(value),
+                            if (wide) Long.MIN_VALUE else 0, if (wide) Long.MAX_VALUE else Int.MAX_VALUE.toLong(),
+                        ),
+                    )
+                }
+            }
         }
-        val method = text("uplinkHTTPMethod")
-        val placement = text("uplinkDataPlacement")
-        issues.addIssue(Severity.Error, at + "uplinkHTTPMethod", XrayChecks.xrayUplinkMethod(method, mode), method)
-        issues.addIssue(Severity.Warning, at + "uplinkHTTPMethod", Validation.httpToken(method), method)
-        issues.addIssue(Severity.Error, at + "uplinkDataPlacement", XrayChecks.xrayUplinkDataMode(placement, mode), placement)
-        issues.addIssue(Severity.Error, at + "sessionIDTable", XrayChecks.xraySessionId(text("sessionIDTable"), text("sessionIDLength")))
-        issues.addIssue(
-            Severity.Error, at + "xmux.maxConnections",
-            XrayChecks.xrayXmuxExclusive(text("xmux.maxConnections"), text("xmux.maxConcurrency")),
-        )
+        val method = extra.string("uplinkHTTPMethod")
+        val placement = extra.string("uplinkDataPlacement")
+        add("uplinkHTTPMethod", XrayChecks.xrayUplinkMethod(method, mode), method)
+        add("uplinkHTTPMethod", Validation.httpToken(method), method, Severity.Warning)
+        add("uplinkDataPlacement", XrayChecks.xrayUplinkDataMode(placement, mode), placement)
+        add("sessionIDTable", XrayChecks.xraySessionId(extra.string("sessionIDTable"), range("sessionIDLength")))
+        add("xmux.maxConnections", XrayChecks.xrayXmuxExclusive(range("xmux.maxConnections"), range("xmux.maxConcurrency")))
+        if (!xrayUnset(extra["xmux"]) && !extra.isObject("xmux")) add("xmux", vtr(R.string.validation_json_object))
+        // Stream-one drops the download leg unchecked.
+        if (mode != "stream-one" && !xrayUnset(extra["downloadSettings"]) && !extra.isObject("downloadSettings")) {
+            add("downloadSettings", vtr(R.string.validation_json_object))
+        }
     }
 }
 

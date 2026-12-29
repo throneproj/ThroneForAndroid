@@ -305,6 +305,8 @@
     <string name="xhttp_host">XHTTP 主机</string>
     <string name="xhttp_path">XHTTP 路径</string>
     <string name="xhttp_mode">XHTTP 模式</string>
+    <string name="xhttp_extra">额外（Extra）</string>
+    <string name="xhttp_extra_hint">未设定额外设置。可用键：</string>
     <string name="xhttp_settings">XHTTP 设置</string>
     <string name="vless_encryption">加密方式</string>
     <string name="vless_encryption_hint">mlkem768x25519plus.native.0rtt.KEY1.KEY2...</string>
@@ -1705,7 +1707,6 @@
     <string name="wireguard_udp_timeout">UDP 超时</string>
     <string name="wireguard_worker_count">工作线程数</string>
     <string name="ws_heartbeat_period">心跳周期</string>
-    <string name="xhttp_download_settings">下载设置（JSON）</string>
     <string name="xdrive_settings">XDRIVE 设置</string>
     <string name="xdrive_tuning">XDRIVE 调优</string>
     <string name="xdrive_service">服务</string>
@@ -1765,19 +1766,6 @@
     <string name="xray_kcp_max_sending_window_hint">等待发送或等待确认的最大数据量；不小于 MTU。</string>
     <string name="xray_xdns_resolvers">解析器</string>
     <string name="xray_xdns_resolvers_hint">每行一个。将替换最终掩码中的解析器；留空则保留它们。</string>
-    <string name="xhttp_no_grpc_header">无 gRPC 头</string>
-    <string name="xhttp_no_sse_header">无 SSE 头</string>
-    <string name="xhttp_padding_bytes">填充字节</string>
-    <string name="xhttp_sc_max_buffered_posts">最大缓冲 POST 数</string>
-    <string name="xhttp_sc_max_each_post_bytes">每次 POST 最大字节数</string>
-    <string name="xhttp_sc_min_posts_interval_ms">POST 最小间隔（毫秒）</string>
-    <string name="xhttp_sc_stream_up_server_secs">Stream-up 服务器秒数</string>
-    <string name="xhttp_xmux_c_max_reuse_times">XMUX 最大复用次数</string>
-    <string name="xhttp_xmux_h_keep_alive_period">XMUX 保活周期</string>
-    <string name="xhttp_xmux_h_max_request_times">XMUX 最大请求次数</string>
-    <string name="xhttp_xmux_h_max_reusable_secs">XMUX 最大可复用秒数</string>
-    <string name="xhttp_xmux_max_concurrency">XMUX 最大并发数</string>
-    <string name="xhttp_xmux_max_connections">XMUX 最大连接数</string>
     <string name="log_level">日志级别</string>
     <string name="xray_finalmask">Finalmask</string>
     <string name="xray_log_level">Xray 日志级别</string>
@@ -2147,6 +2135,7 @@
     <string name="validation_regex">无效的正则表达式：%1$s。</string>
     <string name="validation_json">不是有效的 JSON：%1$s（第 %2$s 行，第 %3$s 列）。</string>
     <string name="validation_json_object">必须是 JSON 对象。</string>
+    <string name="validation_string">必须是一个字符串。</string>
     <string name="validation_item">第 %1$s 项：%2$s</string>
     <string name="validation_item_echo">第 %1$s 项（\"%2$s\"）：%3$s</string>
     <string name="validation_value_ignored">%1$s 该值已被忽略。</string>

@@ -15,6 +15,7 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -73,6 +74,9 @@ class JsonEditorActivity : EditorActivity() {
         const val EXTRA_RELAXATIONS = "relaxations"
         const val EXTRA_TITLE = "title"
 
+        /** Shown over the editor while the document is blank. */
+        const val EXTRA_HINT = "hint"
+
         private const val STATE_TEXT = "text"
         private const val STATE_BASELINE = "baseline"
         private const val MAX_SAVED_CHARS = 256 * 1024
@@ -92,6 +96,7 @@ class JsonEditorActivity : EditorActivity() {
             requireObject: Boolean = true,
             relaxations: JsonRelaxations? = null,
             title: CharSequence? = null,
+            hint: CharSequence? = null,
         ): Intent = Intent(context, JsonEditorActivity::class.java).apply {
             putExtra(EXTRA_KEY, key)
             putExtra(EXTRA_USE_CONFIG_STORE, useConfigStore)
@@ -100,6 +105,7 @@ class JsonEditorActivity : EditorActivity() {
             putExtra(EXTRA_REQUIRE_OBJECT, requireObject)
             if (relaxations != null) putExtra(EXTRA_RELAXATIONS, relaxations)
             if (title != null) putExtra(EXTRA_TITLE, title)
+            if (hint != null) putExtra(EXTRA_HINT, hint)
         }
     }
 
@@ -140,10 +146,11 @@ class JsonEditorActivity : EditorActivity() {
         setUpToolbar(intent.getCharSequenceExtra(EXTRA_TITLE) ?: getString(R.string.json_editor))
         // the keyboard or the navigation bar below the symbol bar; the app bar pads the top itself
         binding.jsonRoot.applyInsetPadding(bottom = true, ime = true)
-        binding.editor.applyInsetMargin(horizontal = true)
+        binding.editorFrame.applyInsetMargin(horizontal = true)
         binding.status.applyInsetPadding(horizontal = true)
         binding.symbolScroll.applyInsetPadding(horizontal = true)
 
+        binding.hint.text = intent.getCharSequenceExtra(EXTRA_HINT)
         setupEditor()
         setupSymbols()
         binding.status.setOnClickListener { showProblems() }
@@ -156,6 +163,7 @@ class JsonEditorActivity : EditorActivity() {
             baseline = load()
             editor.setText(baseline)
         }
+        updateHint()
 
         validate()
         loadSchema()
@@ -206,6 +214,7 @@ class JsonEditorActivity : EditorActivity() {
             handler.removeCallbacks(revalidate)
             handler.postDelayed(revalidate, DEBOUNCE_MS)
             updateUndoRedo()
+            updateHint()
         }
         editor.subscribeEvent(SelectionChangeEvent::class.java) { _, _ -> updateStatus() }
     }
@@ -499,6 +508,10 @@ class JsonEditorActivity : EditorActivity() {
             else -> return super.onOptionsItemSelected(item)
         }
         return true
+    }
+
+    private fun updateHint() {
+        binding.hint.isVisible = binding.hint.text.isNotEmpty() && editor.text.isBlank()
     }
 
     private fun updateUndoRedo() {

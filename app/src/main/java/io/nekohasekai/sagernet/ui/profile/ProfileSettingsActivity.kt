@@ -144,6 +144,9 @@ abstract class ProfileSettingsActivity<T : Outbound>(
     /** Issue.field (the desktop key) → this screen's preference key, where [ValidationForm.keyFor] cannot tell. */
     protected open fun issueKey(field: String): String? = null
 
+    /** The setting [field] names inside a row that edits a whole JSON object; empty for any other row. */
+    protected open fun issueDetail(field: String): String = ""
+
     /**
      * The editor's own checks (the desktop's bindValidation): text the model no longer sees once parsed, and the
      * editor-only rules. [validationOutbound]'s Validate already covers everything the model checks.
@@ -184,7 +187,7 @@ abstract class ProfileSettingsActivity<T : Outbound>(
         val validation = ValidationForm(fragment)
         // As on the desktop, an error on a field without a row still blocks saving; the JSON editor reaches it.
         if (supportsRawJson) validation.unplacedFix = getString(R.string.edit_as_json)
-        validation.addModelIssues(::modelIssues, ::issueKey)
+        validation.addModelIssues(::modelIssues, ::issueKey, ::issueDetail)
         validation.bindProfileBlocks(ensureEditingOutbound())
         validation.bindValidation()
         validation.start()

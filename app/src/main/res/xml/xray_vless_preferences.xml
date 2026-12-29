@@ -166,76 +166,11 @@
             app:title="@string/transport_headers"
             app:dialogMessage="@string/headers_hint"
             app:useSimpleSummaryProvider="true" />
-        <EditTextPreference
-            app:icon="@drawable/ic_baseline_tune_24"
-            app:key="streamSetting.xhttp.xPaddingBytes"
-            app:title="@string/xhttp_padding_bytes"
-            app:useSimpleSummaryProvider="true" />
-        <SwitchPreference
-            app:icon="@drawable/ic_action_settings"
-            app:key="streamSetting.xhttp.noGRPCHeader"
-            app:title="@string/xhttp_no_grpc_header" />
-        <SwitchPreference
-            app:icon="@drawable/ic_action_settings"
-            app:key="streamSetting.xhttp.noSSEHeader"
-            app:title="@string/xhttp_no_sse_header" />
-        <EditTextPreference
-            app:icon="@drawable/ic_baseline_tune_24"
-            app:key="streamSetting.xhttp.scMaxEachPostBytes"
-            app:title="@string/xhttp_sc_max_each_post_bytes"
-            app:useSimpleSummaryProvider="true" />
-        <EditTextPreference
-            app:icon="@drawable/ic_baseline_timelapse_24"
-            app:key="streamSetting.xhttp.scMinPostsIntervalMs"
-            app:title="@string/xhttp_sc_min_posts_interval_ms"
-            app:useSimpleSummaryProvider="true" />
-        <EditTextPreference
-            app:icon="@drawable/ic_baseline_tune_24"
-            app:key="streamSetting.xhttp.scMaxBufferedPosts"
-            app:title="@string/xhttp_sc_max_buffered_posts"
-            app:defaultValue="0"
-            app:useSimpleSummaryProvider="true" />
-        <EditTextPreference
-            app:icon="@drawable/ic_baseline_timelapse_24"
-            app:key="streamSetting.xhttp.scStreamUpServerSecs"
-            app:title="@string/xhttp_sc_stream_up_server_secs"
-            app:useSimpleSummaryProvider="true" />
-        <EditTextPreference
-            app:icon="@drawable/ic_baseline_low_priority_24"
-            app:key="streamSetting.xhttp.maxConcurrency"
-            app:title="@string/xhttp_xmux_max_concurrency"
-            app:useSimpleSummaryProvider="true" />
-        <EditTextPreference
-            app:icon="@drawable/ic_baseline_low_priority_24"
-            app:key="streamSetting.xhttp.maxConnections"
-            app:title="@string/xhttp_xmux_max_connections"
-            app:useSimpleSummaryProvider="true" />
-        <EditTextPreference
-            app:icon="@drawable/ic_baseline_low_priority_24"
-            app:key="streamSetting.xhttp.cMaxReuseTimes"
-            app:title="@string/xhttp_xmux_c_max_reuse_times"
-            app:useSimpleSummaryProvider="true" />
-        <EditTextPreference
-            app:icon="@drawable/ic_baseline_low_priority_24"
-            app:key="streamSetting.xhttp.hMaxRequestTimes"
-            app:title="@string/xhttp_xmux_h_max_request_times"
-            app:useSimpleSummaryProvider="true" />
-        <EditTextPreference
-            app:icon="@drawable/ic_baseline_timelapse_24"
-            app:key="streamSetting.xhttp.hMaxReusableSecs"
-            app:title="@string/xhttp_xmux_h_max_reusable_secs"
-            app:useSimpleSummaryProvider="true" />
-        <EditTextPreference
-            app:icon="@drawable/ic_baseline_timelapse_24"
-            app:key="streamSetting.xhttp.hKeepAlivePeriod"
-            app:title="@string/xhttp_xmux_h_keep_alive_period"
-            app:defaultValue="0"
-            app:useSimpleSummaryProvider="true" />
         <moe.matsuri.nb4a.ui.EditConfigPreference
-            app:icon="@drawable/ic_baseline_download_24"
+            app:icon="@drawable/ic_baseline_tune_24"
             app:jsonAllowEmpty="true"
-            app:key="streamSetting.xhttp.downloadSettings"
-            app:title="@string/xhttp_download_settings" />
+            app:key="streamSetting.xhttp.extra"
+            app:title="@string/xhttp_extra" />
     </PreferenceCategory>
 
     <PreferenceCategory

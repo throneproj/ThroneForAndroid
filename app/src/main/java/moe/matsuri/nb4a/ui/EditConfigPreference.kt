@@ -14,7 +14,8 @@ import io.nekohasekai.sagernet.ui.json.JsonRelaxations
  * Opens the JSON editor on a profile-cache entry: the preference's own key by default (`serverConfig` when it has
  * none), or a configuration-store key through [useConfigStore]. `app:jsonSchema` (`|`-separated schema pointers, `#` =
  * the whole config), `app:jsonAllowEmpty` and `app:jsonRequireObject` configure the editor; [schemaProvider] replaces
- * the schema when it depends on other fields. The Intent is built at click time. The summary is the line count.
+ * the schema when it depends on other fields, and [hint] shows while the document is blank. The Intent is built at click
+ * time. The summary is the line count.
  */
 class EditConfigPreference : Preference {
 
@@ -41,6 +42,7 @@ class EditConfigPreference : Preference {
     var allowEmpty = false
     var requireObject = true
     var relaxations: JsonRelaxations? = null
+    var hint: CharSequence? = null
 
     // A provider rather than a getSummary() override, so ValidationForm can wrap it with the row's problems.
     init {
@@ -75,6 +77,7 @@ class EditConfigPreference : Preference {
             requireObject = requireObject,
             relaxations = relaxations,
             title = title,
+            hint = hint,
         )
     }
 

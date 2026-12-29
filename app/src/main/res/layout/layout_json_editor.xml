@@ -10,11 +10,31 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content" />
 
-    <io.nekohasekai.sagernet.ui.json.JsonCodeEditor
-        android:id="@+id/editor"
+    <FrameLayout
+        android:id="@+id/editor_frame"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_weight="1" />
+        android:layout_weight="1">
+
+        <io.nekohasekai.sagernet.ui.json.JsonCodeEditor
+            android:id="@+id/editor"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+
+        <!-- Below the first line and right of the line number, which the editor draws on the left in any language -->
+        <TextView
+            android:id="@+id/hint"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layoutDirection="ltr"
+            android:paddingStart="40dp"
+            android:paddingTop="32dp"
+            android:paddingEnd="16dp"
+            android:textAppearance="?attr/textAppearanceBody2"
+            android:textColor="?android:attr/textColorSecondary"
+            android:visibility="gone" />
+
+    </FrameLayout>
 
     <TextView
         android:id="@+id/status"

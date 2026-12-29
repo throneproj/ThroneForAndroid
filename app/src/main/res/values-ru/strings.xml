@@ -287,6 +287,8 @@
     <string name="xhttp_host">XHTTP Host</string>
     <string name="xhttp_path">XHTTP Path</string>
     <string name="xhttp_mode">XHTTP Mode</string>
+    <string name="xhttp_extra">Дополнительно (Extra)</string>
+    <string name="xhttp_extra_hint">Дополнительные настройки не заданы. Доступные ключи:</string>
     <string name="xhttp_settings">Настройки XHTTP</string>
     <string name="vless_encryption">Шифрование</string>
     <string name="vless_encryption_hint">mlkem768x25519plus.native.0rtt.KEY1.KEY2...</string>
@@ -1695,7 +1697,6 @@
     <string name="wireguard_udp_timeout">Тайм-аут UDP</string>
     <string name="wireguard_worker_count">Число рабочих потоков</string>
     <string name="ws_heartbeat_period">Период heartbeat</string>
-    <string name="xhttp_download_settings">Настройки загрузки (JSON)</string>
     <string name="xdrive_settings">Настройки XDRIVE</string>
     <string name="xdrive_tuning">Тонкая настройка XDRIVE</string>
     <string name="xdrive_service">Сервис</string>
@@ -1755,19 +1756,6 @@
     <string name="xray_kcp_max_sending_window_hint">Наибольший объём данных, ожидающих отправки или подтверждения; не меньше MTU.</string>
     <string name="xray_xdns_resolvers">Резолверы</string>
     <string name="xray_xdns_resolvers_hint">По одному в строке. Заменяют резолверы в Finalmask; если пусто, они сохраняются.</string>
-    <string name="xhttp_no_grpc_header">Без заголовка gRPC</string>
-    <string name="xhttp_no_sse_header">Без заголовка SSE</string>
-    <string name="xhttp_padding_bytes">Байты заполнения</string>
-    <string name="xhttp_sc_max_buffered_posts">Макс. буферизируемых POST</string>
-    <string name="xhttp_sc_max_each_post_bytes">Макс. байт на POST</string>
-    <string name="xhttp_sc_min_posts_interval_ms">Мин. интервал POST (мс)</string>
-    <string name="xhttp_sc_stream_up_server_secs">Секунды сервера stream-up</string>
-    <string name="xhttp_xmux_c_max_reuse_times">Макс. повторных использований XMUX</string>
-    <string name="xhttp_xmux_h_keep_alive_period">Период keep-alive XMUX</string>
-    <string name="xhttp_xmux_h_max_request_times">Макс. запросов XMUX</string>
-    <string name="xhttp_xmux_h_max_reusable_secs">Макс. секунд повторного использования XMUX</string>
-    <string name="xhttp_xmux_max_concurrency">Макс. одновременных XMUX</string>
-    <string name="xhttp_xmux_max_connections">Макс. соединений XMUX</string>
     <string name="xray_finalmask">Finalmask</string>
     <string name="xray_log_level">Уровень журнала Xray</string>
     <string name="xray_mux_concurrency">Одновременных запросов</string>
@@ -2214,6 +2202,7 @@
     <string name="validation_regex">Недопустимое регулярное выражение: %1$s.</string>
     <string name="validation_json">Недопустимый JSON: %1$s (строка %2$s, столбец %3$s).</string>
     <string name="validation_json_object">Должен быть объект JSON.</string>
+    <string name="validation_string">Должно быть строкой.</string>
     <string name="validation_item">Элемент %1$s: %2$s</string>
     <string name="validation_item_echo">Элемент %1$s («%2$s»): %3$s</string>
     <string name="validation_value_ignored">%1$s Значение проигнорировано.</string>

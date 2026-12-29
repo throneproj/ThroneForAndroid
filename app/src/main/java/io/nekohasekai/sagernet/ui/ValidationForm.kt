@@ -134,8 +134,11 @@ class ValidationForm(private val fragment: PreferenceFragmentCompat) : OnPrefere
     /** Where a model issue that no row shows can be fixed (the "Edit as JSON" action); named in its label. */
     var unplacedFix: String? = null
 
-    /** Model issues ([Issue.field] is the desktop key), placed on rows by [alias] first and then by [keyFor]. */
-    fun addModelIssues(collect: () -> List<Issue>, alias: (String) -> String? = { null }) {
+    /**
+     * Model issues ([Issue.field] is the desktop key), placed on rows by [alias] first and then by [keyFor]. [detail]
+     * names the setting within a row that edits several; its message starts with that.
+     */
+    fun addModelIssues(collect: () -> List<Issue>, alias: (String) -> String?, detail: (String) -> String) {
         addIssueSource {
             val keys = screenKeys()
             collect().mapNotNull { issue ->
@@ -143,7 +146,9 @@ class ValidationForm(private val fragment: PreferenceFragmentCompat) : OnPrefere
                 // The config leaves out what a greyed row holds; a warning may say just that.
                 val unused = fragment.findPreference<Preference>(key)?.isEnabled == false
                 if (unused && issue.severity == Severity.Error) return@mapNotNull null
-                FormIssue(issue.severity, if (key.isEmpty()) unplacedLabel(issue.field) else titleOf(key), issue.message, key)
+                val setting = if (key.isEmpty()) "" else detail(issue.field)
+                val message = if (setting.isEmpty()) issue.message else vtr(R.string.validation_form_issue, setting, issue.message)
+                FormIssue(issue.severity, if (key.isEmpty()) unplacedLabel(issue.field) else titleOf(key), message, key)
             }
         }
     }

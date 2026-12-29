@@ -357,6 +357,8 @@
     <string name="xhttp_host">XHTTP host</string>
     <string name="xhttp_path">XHTTP path</string>
     <string name="xhttp_mode">XHTTP mode</string>
+    <string name="xhttp_extra">Extra</string>
+    <string name="xhttp_extra_hint">No extra settings are set. Available keys:</string>
     <string name="xhttp_settings">XHTTP settings</string>
     <string name="vless_encryption">Encryption</string>
     <string name="vless_encryption_hint">mlkem768x25519plus.native.0rtt.KEY1.KEY2...</string>
@@ -427,20 +429,6 @@
     <string name="grpc_settings">gRPC settings</string>
     <string name="grpc_authority">Authority</string>
     <string name="grpc_multi_mode">Multi mode</string>
-    <string name="xhttp_padding_bytes">Padding bytes</string>
-    <string name="xhttp_no_grpc_header">No gRPC header</string>
-    <string name="xhttp_no_sse_header">No SSE header</string>
-    <string name="xhttp_sc_max_each_post_bytes">Max bytes per POST</string>
-    <string name="xhttp_sc_min_posts_interval_ms">Min POST interval (ms)</string>
-    <string name="xhttp_sc_max_buffered_posts">Max buffered POSTs</string>
-    <string name="xhttp_sc_stream_up_server_secs">Stream-up server seconds</string>
-    <string name="xhttp_xmux_max_concurrency">XMUX max concurrency</string>
-    <string name="xhttp_xmux_max_connections">XMUX max connections</string>
-    <string name="xhttp_xmux_c_max_reuse_times">XMUX max reuse times</string>
-    <string name="xhttp_xmux_h_max_request_times">XMUX max request times</string>
-    <string name="xhttp_xmux_h_max_reusable_secs">XMUX max reusable seconds</string>
-    <string name="xhttp_xmux_h_keep_alive_period">XMUX keep-alive period</string>
-    <string name="xhttp_download_settings">Download settings (JSON)</string>
     <string name="xdrive_settings">XDRIVE settings</string>
     <string name="xdrive_tuning">XDRIVE tuning</string>
     <string name="xdrive_service">Service</string>
@@ -2344,6 +2332,7 @@
     <string name="validation_regex">Invalid regular expression: %1$s.</string>
     <string name="validation_json">Not valid JSON: %1$s (line %2$s, column %3$s).</string>
     <string name="validation_json_object">Must be a JSON object.</string>
+    <string name="validation_string">Must be a string.</string>
     <string name="validation_item">Item %1$s: %2$s</string>
     <string name="validation_item_echo">Item %1$s (\"%2$s\"): %3$s</string>
     <string name="validation_value_ignored">%1$s The value was ignored.</string>
