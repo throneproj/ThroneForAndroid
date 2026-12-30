@@ -50,12 +50,10 @@
 
     </androidx.core.widget.NestedScrollView>
 
-    <LinearLayout
+    <io.nekohasekai.sagernet.widget.DialogButtonBar
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:layout_marginTop="8dp">
 
         <Button
             android:id="@+id/neutral"
@@ -83,6 +81,6 @@
             android:layout_height="wrap_content"
             android:visibility="gone" />
 
-    </LinearLayout>
+    </io.nekohasekai.sagernet.widget.DialogButtonBar>
 
 </LinearLayout>
