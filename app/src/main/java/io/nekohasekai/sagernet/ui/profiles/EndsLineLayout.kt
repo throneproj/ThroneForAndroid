@@ -11,7 +11,7 @@ import kotlin.math.max
 
 /**
  * Two texts on one baseline, one at the start and one at the end. The first gives way (ellipsized) to the second until
- * too little of it is left; the second then takes a line of its own.
+ * too little of it is left, or not at all without an ellipsis; the second then takes a line of its own.
  */
 class EndsLineLayout @JvmOverloads constructor(
     context: Context,
@@ -44,7 +44,7 @@ class EndsLineLayout @JvmOverloads constructor(
         if (!start.isGone && !end.isGone) {
             val left = content - end.measuredWidth - gap
             if (left < start.measuredWidth) {
-                split = left < least
+                split = start.ellipsize == null || left < least
                 if (!split) start.upTo(left)
             }
         }

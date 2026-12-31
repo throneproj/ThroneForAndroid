@@ -6,6 +6,7 @@ import android.graphics.drawable.Drawable
 import android.graphics.drawable.DrawableWrapper
 import android.text.SpannableStringBuilder
 import android.text.Spanned
+import android.text.TextUtils
 import android.text.format.Formatter
 import android.text.style.ForegroundColorSpan
 import android.view.View
@@ -41,10 +42,10 @@ import java.math.RoundingMode
 
 /**
  * The texts of one row, computed apart from the views, as far as the group's visible_columns show them: the latency or
- * the live test phase beside the name (Profile::DisplayLatency), the type and address with the exit IP (DisplayExitIP)
- * or the traffic at the end, the speeds (DisplaySpeed) with the traffic the exit IP displaced, the service icons of
- * show_services, and the Android-only `test_error` of a failed test. A [brief] row (compactProfileRows) is one line, the
- * name with the latency and the exit flag, until there are speeds or services to show: its result still opens the error.
+ * the live test phase beside the name (Profile::DisplayLatency), the exit IP (DisplayExitIP), the speeds (DisplaySpeed),
+ * the service icons of show_services, the Android-only `test_error` of a failed test, the type, address and traffic. A
+ * [brief] row (compactProfileRows) is one line, the name with the latency and the exit flag, until there are speeds or
+ * services to show: its result still opens the error.
  */
 internal class RowContent(
     val result: CharSequence,
@@ -273,14 +274,16 @@ internal class ProfileRowHolder(view: View, private val adapter: ProfileListAdap
     private val moreButton: View = view.findViewById(R.id.more)
     private val result: TextView = view.findViewById(R.id.profile_result)
     private val testProgress: View? = view.findViewById(R.id.test_progress)
-    private val typeLine: View = view.findViewById(R.id.type_line)
-    private val type: TextView = view.findViewById(R.id.profile_type)
-    private val end: TextView = view.findViewById(R.id.profile_end)
-    private val detailLine: View = view.findViewById(R.id.detail_line)
-    private val speed: TextView = view.findViewById(R.id.profile_speed)
-    private val detailEnd: TextView = view.findViewById(R.id.profile_detail_end)
+    /** The type of a tile, beside the latency. */
+    private val tileType: TextView? = view.findViewById(R.id.profile_type)
+    private val upperLine: View = view.findViewById(R.id.upper_line)
+    private val upperStart: TextView = view.findViewById(R.id.upper_start)
+    private val upperEnd: TextView = view.findViewById(R.id.upper_end)
     private val services: TextView = view.findViewById(R.id.profile_services)
     private val error: TextView = view.findViewById(R.id.profile_error)
+    private val lowerLine: View = view.findViewById(R.id.lower_line)
+    private val lowerStart: TextView = view.findViewById(R.id.lower_start)
+    private val lowerEnd: TextView = view.findViewById(R.id.lower_end)
 
     /** For [RowDecor]: the selected profile, or while ticking rows a ticked one. */
     var washed = false
@@ -362,7 +365,10 @@ internal class ProfileRowHolder(view: View, private val adapter: ProfileListAdap
         bindState()
     }
 
-    /** The type and address, results, service icons, traffic and error texts. */
+    /**
+     * The type and address, results, service icons, traffic and error texts. The traffic keeps the end of the last line.
+     * The type goes beside it, or beside an exit IP, which has the end of the line under the name.
+     */
     fun bindContent() {
         val content = RowContent.of(itemView.context, profile, adapter)
         val alpha = if (content.dimmed) 0.5f else 1f
@@ -374,14 +380,25 @@ internal class ProfileRowHolder(view: View, private val adapter: ProfileListAdap
         }
         result.show(content.result, content.resultDescription, alpha)
         testProgress?.isVisible = content.testing
-        type.text = if (content.address.isEmpty()) TypeLabel.of(profile) else "${TypeLabel.of(profile)} · ${content.address}"
-        type.isVisible = !content.brief
-        val displaced = content.exitIp.isNotEmpty()
-        if (displaced) end.show(content.exitIp, content.exitIpDescription, alpha) else end.show(content.traffic, content.trafficDescription)
-        typeLine.isVisible = !content.brief || typeLine === result.parent && content.result.isNotEmpty()
-        speed.show(content.speeds, content.speedsDescription, alpha)
-        if (displaced) detailEnd.show(content.traffic, content.trafficDescription) else detailEnd.show("", null)
-        detailLine.isVisible = speed.isVisible || (if (end.parent === detailLine) end else detailEnd).isVisible
+        val type = when {
+            content.brief -> ""
+            content.address.isEmpty() -> TypeLabel.of(profile)
+            else -> "${TypeLabel.of(profile)} · ${content.address}"
+        }
+        val typeAbove = tileType == null && content.exitIp.isNotEmpty()
+        tileType?.text = type
+        (if (typeAbove) lowerStart else upperStart).run {
+            ellipsize = null
+            show(content.speeds, content.speedsDescription, alpha)
+        }
+        (if (typeAbove) upperStart else lowerStart).run {
+            ellipsize = TextUtils.TruncateAt.MIDDLE
+            show(if (tileType == null) type else "", null)
+        }
+        upperEnd.show(content.exitIp, content.exitIpDescription, alpha)
+        lowerEnd.show(content.traffic, content.trafficDescription)
+        upperLine.isVisible = upperStart.isVisible || upperEnd.isVisible
+        lowerLine.isVisible = lowerStart.isVisible || lowerEnd.isVisible
         services.show(content.services, content.servicesDescription, alpha)
         error.text = content.error?.let(Protocols::genFriendlyMsg)
         error.maxLines = if (adapter.isCompact) 1 else 2
@@ -399,13 +416,18 @@ internal class ProfileRowHolder(view: View, private val adapter: ProfileListAdap
         placeholder = true
         detail = null
         name.text = ""
-        type.text = ""
         name.setCompoundDrawablesRelative(null, null, null, null)
         name.contentDescription = null
-        for (view in arrayOf(result, end, testProgress, detailLine, services, error, selectCheck, moreButton)) {
+        for (view in arrayOf(result, testProgress, upperLine, services, error, lowerLine, lowerEnd, selectCheck, moreButton)) {
             view?.isVisible = false
         }
-        typeLine.isVisible = !adapter.isCompactRow
+        if (tileType != null) {
+            tileType.text = ""
+        } else {
+            lowerStart.text = ""
+            lowerStart.isVisible = true
+            lowerLine.isVisible = !adapter.isCompactRow
+        }
         washed = false
         light = 0
         onRecycled()

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- layout_profile as the narrow card of the double column: the latency stands under the name. -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<io.nekohasekai.sagernet.ui.profiles.ProfileRowLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/content"
@@ -33,6 +33,7 @@
     </FrameLayout>
 
     <LinearLayout
+        android:id="@+id/texts"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_weight="1"
@@ -57,7 +58,6 @@
             tools:text="Frankfurt 1" />
 
         <io.nekohasekai.sagernet.ui.profiles.EndsLineLayout
-            android:id="@+id/type_line"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp">
@@ -85,7 +85,7 @@
         </io.nekohasekai.sagernet.ui.profiles.EndsLineLayout>
 
         <io.nekohasekai.sagernet.ui.profiles.EndsLineLayout
-            android:id="@+id/detail_line"
+            android:id="@+id/upper_line"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
@@ -93,33 +93,22 @@
             tools:visibility="visible">
 
             <TextView
-                android:id="@+id/profile_speed"
+                android:id="@+id/upper_start"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:ellipsize="end"
                 android:singleLine="true"
                 android:textAppearance="@style/TextAppearance.SagerNet.RowDetail"
                 tools:text="↓312 ↑48.1 Mbps" />
 
             <TextView
-                android:id="@+id/profile_end"
+                android:id="@+id/upper_end"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
                 android:singleLine="true"
                 android:textAppearance="@style/TextAppearance.SagerNet.RowDetail"
-                tools:text="↓3.2 GB ↑182 MB" />
+                tools:text="🇩🇪 203.0.113.10" />
         </io.nekohasekai.sagernet.ui.profiles.EndsLineLayout>
-
-        <TextView
-            android:id="@+id/profile_detail_end"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
-            android:ellipsize="end"
-            android:singleLine="true"
-            android:textAppearance="@style/TextAppearance.SagerNet.RowDetail"
-            android:visibility="gone" />
 
         <TextView
             android:id="@+id/profile_services"
@@ -141,6 +130,36 @@
             android:visibility="gone"
             tools:text="context deadline exceeded"
             tools:visibility="visible" />
+
+        <Space
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
+
+        <io.nekohasekai.sagernet.ui.profiles.EndsLineLayout
+            android:id="@+id/lower_line"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:visibility="gone"
+            tools:visibility="visible">
+
+            <TextView
+                android:id="@+id/lower_start"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:singleLine="true"
+                android:textAppearance="@style/TextAppearance.SagerNet.RowDetail" />
+
+            <TextView
+                android:id="@+id/lower_end"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:singleLine="true"
+                android:textAppearance="@style/TextAppearance.SagerNet.RowDetail"
+                tools:text="↓3.2 GB ↑182 MB" />
+        </io.nekohasekai.sagernet.ui.profiles.EndsLineLayout>
     </LinearLayout>
 
     <androidx.appcompat.widget.AppCompatImageView
@@ -154,4 +173,4 @@
         android:scaleType="center"
         app:srcCompat="@drawable/ic_line_more" />
 
-</LinearLayout>
+</io.nekohasekai.sagernet.ui.profiles.ProfileRowLayout>
