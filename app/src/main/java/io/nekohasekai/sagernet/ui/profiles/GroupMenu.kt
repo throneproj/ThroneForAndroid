@@ -118,6 +118,7 @@ class GroupMenu(private val host: ConfigurationFragment) {
             menu.findItem(R.id.action_show_out_ip)?.isChecked = columns and ProxyGroup.VisibleColumns.EXIT_IP != 0
             menu.findItem(R.id.action_show_speed)?.isChecked = columns and ProxyGroup.VisibleColumns.SPEED != 0
             menu.findItem(R.id.action_show_traffic)?.isChecked = columns and ProxyGroup.VisibleColumns.TRAFFIC != 0
+            menu.findItem(R.id.action_show_traffic)?.isEnabled = !host.compactRows
             menu.findItem(R.id.action_show_services)?.isChecked = group.showServices
         }
         // results still arriving from the running test would fill the rows again

@@ -104,7 +104,7 @@ internal class ProfileListAdapter(private val fragment: ProfileListFragment) :
     /** The compact card of double column mode. */
     val isCompact: Boolean get() = fragment.isCompact
 
-    /** The one-line rows of compactProfileRows (layout_profile_compact). */
+    /** The one-line rows of compactProfileRows. */
     val isCompactRow: Boolean get() = fragment.isCompactRow
 
     /** Cards side by side: a grid row pairs their heights. */
@@ -135,7 +135,7 @@ internal class ProfileListAdapter(private val fragment: ProfileListFragment) :
     /** The group's pins (Group::pinned), which head [memberIds]. */
     private var pinned: Set<Long> = emptySet()
 
-    /** The shown row the pinned block ends with, when an unpinned one follows it: [PinnedDivider] goes under it. */
+    /** The shown row the pinned block ends with, when an unpinned one follows it: [RowDecor] draws a line under it. */
     var pinEdge = 0L
         private set
 
@@ -222,7 +222,7 @@ internal class ProfileListAdapter(private val fragment: ProfileListFragment) :
     override fun getItemId(position: Int) = ids[position]
 
     override fun getItemViewType(position: Int) =
-        if (isCompactRow) R.layout.layout_profile_compact else R.layout.layout_profile
+        if (isCompact && !isCompactRow) R.layout.layout_profile_tile else R.layout.layout_profile
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = ProfileRowHolder(
         LayoutInflater.from(parent.context).inflate(viewType, parent, false), this

@@ -19,8 +19,7 @@ import kotlin.math.abs
 /**
  * The toolbar, the group tabs, the status line and the subscription card above the profile lists. With [autoHide] (a
  * compact height, e.g. a phone in landscape) they go away while the list scrolls down and come back when it scrolls up,
- * like the stats bar, and the list and the test panel get their height. The app bar itself stays: it keeps covering
- * the status bar.
+ * and the list and the test panel get their height. The app bar itself stays: it keeps covering the status bar.
  */
 internal class ProfilesHeader(
     private val root: ViewGroup,
@@ -89,8 +88,7 @@ internal class ProfilesHeader(
         .excludeChildren(RecyclerView::class.java, true)
 
     /**
-     * The current tab's list scrolled by [dy] as the user sees it (0 after a layout); StatsBar.onListScrolled's
-     * thresholds.
+     * The current tab's list scrolled by [dy] as the user sees it (0 after a layout).
      */
     fun onListScrolled(list: RecyclerView, dy: Int) {
         if (!autoHide) return

@@ -2,6 +2,7 @@ package io.nekohasekai.sagernet.ui
 
 import android.content.Intent
 import android.os.Bundle
+import android.view.KeyEvent
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.outbound.config.GroupProxy
@@ -40,6 +41,9 @@ class ProfileSelectActivity : ThemedActivity(R.layout.layout_empty),
             )
             .commitAllowingStateLoss()
     }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent) = super.onKeyDown(keyCode, event) ||
+        (supportFragmentManager.findFragmentById(R.id.fragment_holder) as? ToolbarFragment)?.onKeyDown(keyCode, event) == true
 
     override fun returnProfile(profileId: Long) {
         setResult(RESULT_OK, Intent().apply {

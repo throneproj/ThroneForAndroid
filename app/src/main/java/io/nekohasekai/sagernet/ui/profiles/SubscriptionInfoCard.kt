@@ -157,9 +157,9 @@ internal class SubscriptionInfoCard(val view: View, private val onHide: (ProxyGr
     private val quotaBar: LinearProgressIndicator = view.findViewById(R.id.sub_card_quota_bar)
 
     private val secondary = context.getColorAttr(android.R.attr.textColorSecondary)
-    private val accent = context.getColorAttr(R.attr.accentOrTextSecondary)
+    private val accent = context.getColorAttr(R.attr.colorPrimary)
     private val danger = context.getColorAttr(R.attr.colorError)
-    private val ok = ContextCompat.getColor(context, R.color.material_green_500)
+    private val ok = ContextCompat.getColor(context, R.color.tint_green)
 
     private val prefs by lazy { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
 
@@ -204,7 +204,7 @@ internal class SubscriptionInfoCard(val view: View, private val onHide: (ProxyGr
             onlyName -> name
             else -> ""
         }
-        lead.typeface = if (onlyName) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+        lead.typeface = if (onlyName) Typeface.create("sans-serif-medium", Typeface.NORMAL) else Typeface.DEFAULT
         quotaBar.isVisible = info.hasQuota
         if (info.hasQuota) {
             val percent = info.percentUsed.toInt()

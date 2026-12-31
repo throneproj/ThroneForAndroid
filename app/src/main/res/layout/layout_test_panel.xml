@@ -5,7 +5,7 @@
     android:id="@+id/test_panel"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    app:cardBackgroundColor="?attr/cardElevatedSurfaceColor"
+    app:cardBackgroundColor="?attr/cardToneColor"
     app:cardElevation="8dp"
     app:strokeWidth="0dp">
 
@@ -58,7 +58,7 @@
                         android:singleLine="true"
                         android:textColor="?android:attr/textColorPrimary"
                         android:textSize="15sp"
-                        android:textStyle="bold"
+                        android:fontFamily="sans-serif-medium"
                         tools:text="URL test · Subscription A" />
 
                     <TextView
@@ -143,35 +143,32 @@
 
             <com.google.android.material.chip.Chip
                 android:id="@+id/test_panel_action_connect"
-                style="@style/Widget.MaterialComponents.Chip.Action"
+                style="@style/Widget.SagerNet.Chip.Action"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 tools:text="@string/test_panel_action_connect_fastest" />
 
             <com.google.android.material.chip.Chip
                 android:id="@+id/test_panel_action_sort"
-                style="@style/Widget.MaterialComponents.Chip.Action"
+                style="@style/Widget.SagerNet.Chip.Action"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                app:chipSurfaceColor="@android:color/transparent"
                 tools:text="@string/test_panel_action_sort_latency" />
 
             <com.google.android.material.chip.Chip
                 android:id="@+id/test_panel_action_remove"
-                style="@style/Widget.MaterialComponents.Chip.Action"
+                style="@style/Widget.SagerNet.Chip.Action"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                app:chipSurfaceColor="@android:color/transparent"
                 tools:text="Remove unavailable (24)" />
 
             <com.google.android.material.chip.Chip
                 android:id="@+id/test_panel_action_stop_other"
-                style="@style/Widget.MaterialComponents.Chip.Action"
+                style="@style/Widget.SagerNet.Chip.Action"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/test_panel_action_stop_other"
-                android:visibility="gone"
-                app:chipSurfaceColor="@android:color/transparent" />
+                android:visibility="gone" />
 
         </com.google.android.material.chip.ChipGroup>
 
@@ -208,7 +205,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:textSize="22sp"
-                            android:textStyle="bold"
+                            android:fontFamily="sans-serif-medium"
                             tools:text="72" />
 
                         <TextView
@@ -233,7 +230,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:textSize="22sp"
-                            android:textStyle="bold"
+                            android:fontFamily="sans-serif-medium"
                             tools:text="6" />
 
                         <TextView
@@ -255,7 +252,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:textSize="22sp"
-                            android:textStyle="bold"
+                            android:fontFamily="sans-serif-medium"
                             tools:text="12" />
 
                         <TextView
@@ -278,7 +275,7 @@
                             android:layout_height="wrap_content"
                             android:textColor="?android:attr/textColorSecondary"
                             android:textSize="22sp"
-                            android:textStyle="bold"
+                            android:fontFamily="sans-serif-medium"
                             tools:text="36" />
 
                         <TextView
@@ -310,7 +307,7 @@
                         android:paddingBottom="4dp"
                         android:text="@string/test_panel_latency"
                         android:textSize="12sp"
-                        android:textStyle="bold" />
+                        android:fontFamily="sans-serif-medium" />
 
                     <io.nekohasekai.sagernet.ui.test.LatencyHistogramView
                         android:id="@+id/test_panel_histogram"
@@ -350,7 +347,7 @@
                         android:singleLine="true"
                         android:textColor="?android:attr/textColorPrimary"
                         android:textSize="14sp"
-                        android:textStyle="bold"
+                        android:fontFamily="sans-serif-medium"
                         tools:text="Frankfurt 1" />
 
                     <TextView
@@ -402,7 +399,7 @@
                         android:paddingBottom="4dp"
                         android:text="@string/test_panel_countries"
                         android:textSize="12sp"
-                        android:textStyle="bold" />
+                        android:fontFamily="sans-serif-medium" />
 
                     <com.google.android.material.chip.ChipGroup
                         android:id="@+id/test_panel_countries"
@@ -442,7 +439,7 @@
                         android:paddingEnd="16dp"
                         android:paddingBottom="2dp"
                         android:textSize="12sp"
-                        android:textStyle="bold"
+                        android:fontFamily="sans-serif-medium"
                         tools:text="@string/test_panel_fastest_so_far" />
 
                     <LinearLayout

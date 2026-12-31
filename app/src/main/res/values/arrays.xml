@@ -121,6 +121,12 @@
         <item>UDP</item>
     </string-array>
 
+    <string-array name="bar_style">
+        <item>@string/bar_style_solid</item>
+        <item>@string/bar_style_coloured</item>
+        <item>@string/bar_style_glass</item>
+    </string-array>
+
     <string-array name="night_mode">
         <item>@string/follow_system</item>
         <item>@string/enable</item>

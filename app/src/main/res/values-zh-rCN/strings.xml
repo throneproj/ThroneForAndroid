@@ -28,7 +28,6 @@
         \n直连： ↓%4$s ↑%3$s</string>
     <string name="speed">%s/s</string>
     <string name="connection_test_testing">测试中…</string>
-    <string name="connection_test_available">HTTPS：%d 毫秒</string>
     <string name="connection_test_error">失败: %s</string>
     <!-- proxy category -->
     <string name="profile_name">配置名称</string>
@@ -107,7 +106,6 @@
     <!-- tasker -->
     <!-- status -->
     <string name="connecting">正在连接…</string>
-    <string name="vpn_connected">已连接 , 点击此处测试连接</string>
     <string name="not_connected">未连接</string>
     <!-- subscriptions -->
     <string name="subscriptions">订阅</string>
@@ -158,10 +156,13 @@
     <string name="use_system_theme_summary">使用系统 Monet 动态取色 (Android 12+)</string>
     <string name="amoled_theme">OLED 纯黑模式</string>
     <string name="amoled_theme_summary">夜间模式下使用纯黑背景</string>
+    <string name="bar_style">栏样式</string>
+    <string name="bar_style_solid">纯色</string>
+    <string name="bar_style_coloured">彩色</string>
+    <string name="bar_style_glass">玻璃</string>
     <string name="extra_headers">附加标头</string>
     <string name="username">用户名</string>
     <string name="connection_test_url">延迟测试 URL</string>
-    <string name="connection_test_available_http">HTTP：%d 毫秒</string>
     <string name="certificates">证书 (链)</string>
     <string name="document">文档</string>
     <string name="early_data_header_name">前置数据标头</string>
@@ -178,9 +179,9 @@
     <string name="standard">标准</string>
     <string name="unavailable">不可用</string>
     <string name="always_show_address">始终显示地址</string>
-    <string name="always_show_address_sum">始终在配置卡片上显示服务器地址</string>
+    <string name="always_show_address_sum">在配置名称下方显示服务器地址</string>
     <string name="compact_profile_rows">紧凑配置行</string>
-    <string name="compact_profile_rows_sum">每个配置只显示为一行，仅含名称和延迟</string>
+    <string name="compact_profile_rows_sum">每个配置只显示为一行，不含类型、地址和流量</string>
     <string name="compact_group_cards">紧凑分组卡片</string>
     <string name="compact_group_cards_sum">以用量进度条和剩余时间代替订阅链接与详细信息</string>
     <string name="clear_traffic_statistics">清空流量统计数据</string>

@@ -1,0 +1,25 @@
+<!-- Lucide "route", ISC License, lucide.dev -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M9 5h8.5a1 1 0 0 1 0 7h-11a1 1 0 0 0 0 7H15"
+        android:strokeWidth="1.8"
+        android:strokeColor="@color/tint_green"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M15,19a3,3 0,1 0,6 0a3,3 0,1 0,-6 0"
+        android:strokeWidth="1.8"
+        android:strokeColor="@color/tint_green"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M3,5a3,3 0,1 0,6 0a3,3 0,1 0,-6 0"
+        android:strokeWidth="1.8"
+        android:strokeColor="@color/tint_green"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

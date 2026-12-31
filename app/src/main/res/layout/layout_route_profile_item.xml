@@ -2,7 +2,8 @@
 <com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
-    style="@style/Widget.SagerNet.CardView.Elevated"
+    android:id="@+id/content"
+    style="@style/Widget.SagerNet.CardView"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_margin="4dp"
@@ -49,8 +50,7 @@
                         android:layout_height="wrap_content"
                         android:ellipsize="end"
                         android:singleLine="true"
-                        android:textAppearance="?android:attr/textAppearanceMedium"
-                        android:textColor="?android:attr/textColorPrimary"
+                        android:textAppearance="@style/TextAppearance.SagerNet.CardTitle"
                         tools:text="Bypass Iran" />
 
                     <androidx.appcompat.widget.AppCompatImageView
@@ -61,7 +61,7 @@
                         android:contentDescription="@string/route_active"
                         android:visibility="gone"
                         app:srcCompat="@drawable/ic_baseline_check_circle_24"
-                        app:tint="?attr/primaryOrTextPrimary" />
+                        app:tint="?attr/colorPrimary" />
 
                 </LinearLayout>
 

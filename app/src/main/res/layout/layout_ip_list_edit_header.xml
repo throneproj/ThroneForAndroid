@@ -64,14 +64,14 @@
 
                 <com.google.android.material.chip.Chip
                     android:id="@+id/source_manual"
-                    style="?attr/selectionChipStyle"
+                    style="@style/Widget.SagerNet.Chip.Choice"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="@string/iplist_source_manual" />
 
                 <com.google.android.material.chip.Chip
                     android:id="@+id/source_url"
-                    style="?attr/selectionChipStyle"
+                    style="@style/Widget.SagerNet.Chip.Choice"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="@string/iplist_source_url" />
@@ -142,9 +142,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
             android:text="@string/iplist_entries_title"
-            android:textAppearance="?android:attr/textAppearanceMedium"
-            android:textColor="?android:attr/textColorPrimary"
-            android:textStyle="bold" />
+            android:textAppearance="@style/TextAppearance.SagerNet.CardTitle" />
 
         <LinearLayout
             android:layout_width="match_parent"

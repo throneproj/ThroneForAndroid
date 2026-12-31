@@ -66,7 +66,7 @@
 
                                 <com.google.android.material.textfield.TextInputLayout
                                     android:id="@+id/base_list_layout"
-                                    style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
+                                    style="@style/Widget.SagerNet.TextInputLayout.Dropdown"
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
                                     android:layout_weight="1"
@@ -83,13 +83,12 @@
 
                                 <Button
                                     android:id="@+id/manage_lists"
-                                    style="@style/Widget.SagerNet.Button.OutlinedButton"
+                                    style="@style/Widget.SagerNet.Button.Secondary"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:layout_marginStart="8dp"
                                     android:layout_marginTop="4dp"
-                                    android:text="@string/scan_resolver_manage"
-                                    app:cornerRadius="24dp" />
+                                    android:text="@string/scan_resolver_manage" />
 
                             </LinearLayout>
 
@@ -101,7 +100,7 @@
 
                                 <com.google.android.material.textfield.TextInputLayout
                                     android:id="@+id/stop_after_layout"
-                                    style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox"
+                                    style="@style/Widget.SagerNet.TextInputLayout"
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
                                     android:layout_marginEnd="4dp"
@@ -122,7 +121,7 @@
 
                                 <com.google.android.material.textfield.TextInputLayout
                                     android:id="@+id/concurrency_layout"
-                                    style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
+                                    style="@style/Widget.SagerNet.TextInputLayout.Dropdown"
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
                                     android:layout_marginStart="4dp"
@@ -177,35 +176,35 @@
 
                             <com.google.android.material.chip.Chip
                                 android:id="@+id/use_as_resolvers"
-                                style="@style/Widget.MaterialComponents.Chip.Action"
+                                style="@style/Widget.SagerNet.Chip.Action"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:text="@string/scan_resolver_use" />
 
                             <com.google.android.material.chip.Chip
                                 android:id="@+id/save_as_list"
-                                style="@style/Widget.MaterialComponents.Chip.Action"
+                                style="@style/Widget.SagerNet.Chip.Action"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:text="@string/scan_resolver_save_as" />
 
                             <com.google.android.material.chip.Chip
                                 android:id="@+id/copy_results"
-                                style="@style/Widget.MaterialComponents.Chip.Action"
+                                style="@style/Widget.SagerNet.Chip.Action"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:text="@string/scan_resolver_copy" />
 
                             <com.google.android.material.chip.Chip
                                 android:id="@+id/export_results"
-                                style="@style/Widget.MaterialComponents.Chip.Action"
+                                style="@style/Widget.SagerNet.Chip.Action"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:text="@string/scan_resolver_export" />
 
                             <com.google.android.material.chip.Chip
                                 android:id="@+id/remove_results"
-                                style="@style/Widget.MaterialComponents.Chip.Action"
+                                style="@style/Widget.SagerNet.Chip.Action"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:text="@string/scan_resolver_remove" />
@@ -358,18 +357,15 @@
                     style="@style/Widget.SagerNet.Button"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="@string/scan_resolver_start"
-                    android:textColor="?whiteOrTextPrimary"
-                    app:cornerRadius="24dp" />
+                    android:text="@string/scan_resolver_start" />
 
                 <Button
                     android:id="@+id/pause_button"
-                    style="@style/Widget.SagerNet.Button.OutlinedButton"
+                    style="@style/Widget.SagerNet.Button.Secondary"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="8dp"
-                    android:text="@string/scan_resolver_pause"
-                    app:cornerRadius="24dp" />
+                    android:text="@string/scan_resolver_pause" />
 
             </LinearLayout>
 

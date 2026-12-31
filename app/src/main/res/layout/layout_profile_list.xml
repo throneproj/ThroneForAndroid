@@ -3,7 +3,8 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
-    android:layout_height="match_parent">
+    android:layout_height="match_parent"
+    android:descendantFocusability="blocksDescendants">
 
     <com.simplecityapps.recyclerview_fastscroll.views.FastScrollRecyclerView
         android:id="@+id/configuration_list"
@@ -11,14 +12,14 @@
         android:layout_height="match_parent"
         android:clipChildren="false"
         android:clipToPadding="false"
-        android:paddingLeft="4dp"
-        android:paddingTop="4dp"
-        android:paddingRight="4dp"
+        android:paddingLeft="8dp"
+        android:paddingTop="8dp"
+        android:paddingRight="8dp"
         android:paddingBottom="80dp"
         android:scrollbarSize="0dp"
         app:fastScrollAutoHide="true"
-        app:fastScrollThumbColor="?primaryOrTextSecondary"
-        app:fastScrollThumbInactiveColor="?primaryOrTextSecondary"
+        app:fastScrollThumbColor="?colorPrimary"
+        app:fastScrollThumbInactiveColor="@color/ink_muted"
         tools:listitem="@layout/layout_profile" />
 
     <!-- fillViewport lets gravity="center" centre the block; taller content stays scrollable. -->

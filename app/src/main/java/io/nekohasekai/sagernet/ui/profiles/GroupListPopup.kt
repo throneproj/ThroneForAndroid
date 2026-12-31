@@ -1,7 +1,6 @@
 package io.nekohasekai.sagernet.ui.profiles
 
-import android.content.res.ColorStateList
-import android.graphics.Typeface
+import android.graphics.Color
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
@@ -19,7 +18,6 @@ import androidx.core.view.isInvisible
 import androidx.core.view.updateLayoutParams
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
-import com.google.android.material.color.MaterialColors
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.ProxyGroup
 import kotlin.math.roundToInt
@@ -108,7 +106,8 @@ class GroupListPopup(
     private fun popupWidth(): Int {
         val row = inflater.inflate(R.layout.layout_group_list_popup_row, list, false) as TextView
         val text = all.maxOfOrNull { row.paint.measureText(label(it).toString()) } ?: 0f
-        val wanted = (text + row.paddingStart + row.paddingEnd + 8 * density).roundToInt()
+        val field = (filter.parent as View).apply { measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED) }
+        val wanted = maxOf((text + row.paddingStart + row.paddingEnd + 8 * density).roundToInt(), field.measuredWidth)
         val max = minOf((MAX_WIDTH_DP * density).roundToInt(), anchor.rootView.width - (16 * density).roundToInt())
         return wanted.coerceIn(minOf((MIN_WIDTH_DP * density).roundToInt(), max), max)
     }
@@ -146,8 +145,7 @@ class GroupListPopup(
     }
 
     private inner class Holder(private val text: TextView) : RecyclerView.ViewHolder(text) {
-        private val normalColors: ColorStateList = text.textColors
-        private val currentColor = MaterialColors.getColor(text, R.attr.primaryOrTextPrimary)
+        private val currentWash = ContextCompat.getColor(context, R.color.wash_selected)
         private var group: ProxyGroup? = null
 
         init {
@@ -159,8 +157,7 @@ class GroupListPopup(
             val current = group.id == currentId
             text.text = label(group)
             text.isSelected = current
-            text.setTypeface(null, if (current) Typeface.BOLD else Typeface.NORMAL)
-            if (current) text.setTextColor(currentColor) else text.setTextColor(normalColors)
+            text.setBackgroundColor(if (current) currentWash else Color.TRANSPARENT)
         }
     }
 }

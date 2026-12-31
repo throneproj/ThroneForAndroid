@@ -24,7 +24,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="@string/diagnostics_profile"
-                    android:textAppearance="?attr/textAppearanceHeadline6" />
+                    android:textAppearance="@style/TextAppearance.SagerNet.CardTitle" />
 
                 <TextView
                     android:layout_width="match_parent"
@@ -88,9 +88,7 @@
                         style="@style/Widget.SagerNet.Button"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="@string/diagnostics_start"
-                        android:textColor="?whiteOrTextPrimary"
-                        app:cornerRadius="24dp" />
+                        android:text="@string/diagnostics_start" />
 
                     <com.google.android.material.progressindicator.LinearProgressIndicator
                         android:id="@+id/diagnostics_progress"
@@ -104,12 +102,11 @@
 
                     <Button
                         android:id="@+id/diagnostics_stop"
-                        style="@style/Widget.SagerNet.Button.OutlinedButton"
+                        style="@style/Widget.SagerNet.Button.Secondary"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="@string/stop"
-                        android:visibility="gone"
-                        app:cornerRadius="24dp" />
+                        android:visibility="gone" />
 
                 </LinearLayout>
 
@@ -130,12 +127,11 @@
 
                     <Button
                         android:id="@+id/diagnostics_share"
-                        style="@style/Widget.SagerNet.Button.OutlinedButton"
+                        style="@style/Widget.SagerNet.Button.Secondary"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="@string/share"
-                        app:cornerRadius="24dp" />
+                        android:text="@string/share" />
 
                     <Space
                         android:layout_width="12dp"
@@ -143,12 +139,11 @@
 
                     <Button
                         android:id="@+id/diagnostics_save"
-                        style="@style/Widget.SagerNet.Button.OutlinedButton"
+                        style="@style/Widget.SagerNet.Button.Secondary"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="@string/diagnostics_save"
-                        app:cornerRadius="24dp" />
+                        android:text="@string/diagnostics_save" />
 
                 </LinearLayout>
 

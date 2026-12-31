@@ -2,9 +2,8 @@ package io.nekohasekai.sagernet.ui.profiles
 
 import android.annotation.SuppressLint
 import android.os.Bundle
-import android.view.MotionEvent
 import android.view.View
-import android.view.ViewConfiguration
+import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.widget.ImageView
 import android.widget.TextView
@@ -25,7 +24,6 @@ import io.nekohasekai.sagernet.ktx.dp2px
 import io.nekohasekai.sagernet.ktx.hideKeyboardOnDrag
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
 import io.nekohasekai.sagernet.ui.ConfigurationFragment
-import io.nekohasekai.sagernet.ui.MainActivity
 import io.nekohasekai.sagernet.ui.ThemedActivity
 import io.nekohasekai.sagernet.widget.UndoSnackbarManager
 import io.nekohasekai.sagernet.widget.applyListInsets
@@ -33,7 +31,6 @@ import io.nekohasekai.sagernet.widget.updateBasePadding
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlin.math.abs
 import kotlin.math.max
 import io.nekohasekai.sagernet.ktx.scrollToPositionAnimated
 
@@ -43,8 +40,10 @@ class ProfileListFragment : Fragment(R.layout.layout_profile_list) {
     companion object {
         private const val ARG_GROUP_ID = "group_id"
 
-        /** The list clears the FAB and the stats bar (plus the navigation bar, see applyListInsets). */
-        private const val BOTTOM_PADDING_DP = 80
+        private const val TOP_PADDING_DP = 8
+
+        /** Below the last row, besides the connection bar and the navigation bar (applyListInsets). */
+        private const val BOTTOM_PADDING_DP = 20
 
         fun newInstance(groupId: Long) = ProfileListFragment().apply {
             arguments = bundleOf(ARG_GROUP_ID to groupId)
@@ -72,10 +71,10 @@ class ProfileListFragment : Fragment(R.layout.layout_profile_list) {
     internal val isScrolling: Boolean
         get() = ::list.isInitialized && list.scrollState != RecyclerView.SCROLL_STATE_IDLE
 
-    /** Double column mode: the compact card (no edit / share buttons, a one-line error). */
+    /** Double column mode: narrow cards. */
     internal val isCompact: Boolean get() = host?.doubleColumn == true
 
-    /** compactProfileRows, in either column mode: one-line rows with the name, the first result item and the menu. */
+    /** compactProfileRows, in either column mode: one-line rows with the name, latency and menu. */
     internal val isCompactRow: Boolean get() = host?.compactRows == true
 
     /** Cards side by side (the list's width decides): a grid row pairs their heights, drags go sideways too. */
@@ -83,7 +82,6 @@ class ProfileListFragment : Fragment(R.layout.layout_profile_list) {
         get() = ::list.isInitialized && ((list.layoutManager as? GridLayoutManager)?.spanCount ?: 1) > 1
 
     private var columnsPending = false
-    private var bottomBar: MainActivity? = null
 
     internal fun onMain(block: () -> Unit) {
         scope?.launch(Dispatchers.Main.immediate) { block() }
@@ -104,7 +102,7 @@ class ProfileListFragment : Fragment(R.layout.layout_profile_list) {
         adapter = ProfileListAdapter(this)
         list.layoutManager = FixedGridLayoutManager(list, if (isCompact) 2 else 1)
         list.adapter = adapter
-        list.addItemDecoration(PinnedDivider(adapter))
+        list.addItemDecoration(RowDecor(list, adapter))
         list.setItemViewCacheSize(20)
         list.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
@@ -115,7 +113,6 @@ class ProfileListFragment : Fragment(R.layout.layout_profile_list) {
                 val host = host
                 if (host?.headerMoving == true) return
                 host?.onListScrolled(this@ProfileListFragment, dy)
-                if (dy != 0) bottomBar?.driveBottomBar(dy)
             }
         })
         list.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> onListLaidOut() }
@@ -126,16 +123,23 @@ class ProfileListFragment : Fragment(R.layout.layout_profile_list) {
         if (host != null && !host.select) {
             (activity as? ThemedActivity)?.let { undoManager = UndoSnackbarManager(it, adapter) }
             attachDragHelper()
-            driveBottomBar()
         }
+        updateTopPadding()
         updateBottomPadding()
         host?.attachList(this)
         host?.let { adapter.onTestState(it.testState) }
         adapter.reload()
     }
 
+    // Only the page on screen is resumed: the pages beside it must not take the D-pad's focus.
+    override fun onResume() {
+        super.onResume()
+        (requireView() as ViewGroup).descendantFocusability = ViewGroup.FOCUS_BEFORE_DESCENDANTS
+    }
+
     override fun onPause() {
         super.onPause()
+        (requireView() as ViewGroup).descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
         saveScrollPosition()
     }
 
@@ -147,7 +151,6 @@ class ProfileListFragment : Fragment(R.layout.layout_profile_list) {
         undoManager = null
         dragHelper?.attachToRecyclerView(null)
         dragHelper = null
-        bottomBar = null
         scope = null
         super.onDestroyView()
     }
@@ -160,10 +163,13 @@ class ProfileListFragment : Fragment(R.layout.layout_profile_list) {
         adapter.updatePinEdge()
     }
 
-    /** Single keeps cards 320 dp wide or more, Double 180 dp and two columns at least, over the list's width. */
+    /**
+     * Single keeps cards 320 dp wide or more, Double 180 dp (240 dp with the name and latency on one line) and two
+     * columns at least, over the list's width.
+     */
     private fun columns(): Int {
         val width = (list.width - list.paddingLeft - list.paddingRight) / list.resources.displayMetrics.density
-        return if (isCompact) max(2, (width / 180).toInt()) else max(1, (width / 320).toInt())
+        return if (isCompact) max(2, (width / if (isCompactRow) 240 else 180).toInt()) else max(1, (width / 320).toInt())
     }
 
     /**
@@ -191,12 +197,24 @@ class ProfileListFragment : Fragment(R.layout.layout_profile_list) {
         })
     }
 
+    /** Glass bars: the rows start below the header and pass under it. */
+    fun updateTopPadding() {
+        if (!::list.isInitialized) return
+        val top = (host?.headerHeight ?: 0) + dp2px(TOP_PADDING_DP)
+        val change = top - list.paddingTop
+        if (change == 0) return
+        val atTop = !list.canScrollVertically(-1)
+        list.updateBasePadding(top = top)
+        emptyHint.updateBasePadding(top = top)
+        if (atTop && !isScrolling) (list.layoutManager as? GridLayoutManager)?.scrollToPositionWithOffset(0, 0)
+    }
+
     fun updateBottomPadding() {
         if (!::list.isInitialized) return
-        // The test panel reaches the bottom edge and keeps its own content clear of the FAB and the stats bar; the
-        // picker has neither.
+        // The test panel reaches the bottom edge and keeps its own content clear of the connection bar; the picker has
+        // neither.
         val host = host
-        val clearance = if (host?.select == true) list.paddingTop else dp2px(BOTTOM_PADDING_DP)
+        val clearance = if (host?.select == true) dp2px(TOP_PADDING_DP) else (host?.barHeight ?: 0) + dp2px(BOTTOM_PADDING_DP)
         list.updateBasePadding(bottom = max(clearance, host?.panelHeight ?: 0))
     }
 
@@ -320,42 +338,18 @@ class ProfileListFragment : Fragment(R.layout.layout_profile_list) {
             override fun onSelectedChanged(viewHolder: RecyclerView.ViewHolder?, actionState: Int) {
                 super.onSelectedChanged(viewHolder, actionState)
                 if (actionState == ItemTouchHelper.ACTION_STATE_DRAG && viewHolder is ProfileRowHolder) {
+                    viewHolder.lifted = true
                     viewHolder.boundProfile?.let(adapter::startDrag)
                 }
             }
 
             override fun clearView(recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder) {
                 super.clearView(recyclerView, viewHolder)
+                (viewHolder as? ProfileRowHolder)?.lifted = false
                 // ItemTouchHelper calls this during a layout when the dragged row is detached; ending the drag
                 // notifies the rows, which RecyclerView only allows after the layout.
                 if (recyclerView.isComputingLayout) recyclerView.post { adapter.endDrag() } else adapter.endDrag()
             }
         }).also { it.attachToRecyclerView(list) }
-    }
-
-    /** The stats bar hides and shows with this list's scrolling (also when the list is too short to scroll). */
-    @SuppressLint("ClickableViewAccessibility")
-    private fun driveBottomBar() {
-        val mainActivity = activity as? MainActivity ?: return
-        // the scroll listener feeds it the list's scrolls (none while the header slides)
-        bottomBar = mainActivity
-        val touchSlop = ViewConfiguration.get(requireContext()).scaledTouchSlop
-        var lastRawY = 0f
-        list.setOnTouchListener { recyclerView, event ->
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> lastRawY = event.rawY
-                MotionEvent.ACTION_MOVE -> {
-                    val cannotScroll = !recyclerView.canScrollVertically(-1) && !recyclerView.canScrollVertically(1)
-                    if (cannotScroll) {
-                        val fingerDy = event.rawY - lastRawY
-                        if (abs(fingerDy) >= touchSlop) {
-                            mainActivity.driveBottomBar(-fingerDy.toInt())
-                            lastRawY = event.rawY
-                        }
-                    }
-                }
-            }
-            false
-        }
     }
 }

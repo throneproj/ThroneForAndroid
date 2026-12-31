@@ -90,7 +90,7 @@
 
             <com.google.android.material.textfield.TextInputLayout
                 android:id="@+id/filter_layout"
-                style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox"
+                style="@style/Widget.SagerNet.TextInputLayout"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
@@ -215,11 +215,10 @@
 
             <Button
                 android:id="@+id/run"
-                style="@style/Widget.SagerNet.Button.OutlinedButton"
+                style="@style/Widget.SagerNet.Button.Secondary"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="@string/stop"
-                app:cornerRadius="24dp" />
+                android:text="@string/stop" />
 
             <Space
                 android:layout_width="0dp"
@@ -232,9 +231,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:enabled="false"
-                android:text="@string/scan_finder_use"
-                android:textColor="?whiteOrTextPrimary"
-                app:cornerRadius="24dp" />
+                android:text="@string/scan_finder_use" />
 
         </LinearLayout>
 

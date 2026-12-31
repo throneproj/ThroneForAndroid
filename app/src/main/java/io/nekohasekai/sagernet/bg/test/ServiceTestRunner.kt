@@ -75,7 +75,7 @@ internal class ServiceTestRunner(
         val categories = definitions.catalog.categories
         val result = AtomicReference(ProbeResult(profileId, error = ERROR_NO_RESULT, measured = false))
         try {
-            // Sessions never overlap, so only the stats bar's test can report this tag meanwhile.
+            // Sessions never overlap, so only the connection bar's test can report this tag meanwhile.
             TestTags.holding(listOf(TestTags.CURRENT)) {
                 session.awaitCore { done ->
                     running.instance.startServiceTest(request, Handler(session::cancelled, { profileId }, categories, result::set, done))

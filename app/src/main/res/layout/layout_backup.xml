@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
 
@@ -24,7 +23,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="@string/backup_local"
-                    android:textAppearance="?attr/textAppearanceHeadline6" />
+                    android:textAppearance="@style/TextAppearance.SagerNet.CardTitle" />
 
                 <CheckBox
                     android:id="@+id/backup_profiles"
@@ -69,9 +68,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="16dp"
-                    android:text="@string/backup_create"
-                    android:textColor="?whiteOrTextPrimary"
-                    app:cornerRadius="24dp" />
+                    android:text="@string/backup_create" />
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -80,12 +77,11 @@
 
                     <Button
                         android:id="@+id/backup_share"
-                        style="@style/Widget.SagerNet.Button.OutlinedButton"
+                        style="@style/Widget.SagerNet.Button.Secondary"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="@string/share"
-                        app:cornerRadius="24dp" />
+                        android:text="@string/share" />
 
                     <Space
                         android:layout_width="12dp"
@@ -93,12 +89,11 @@
 
                     <Button
                         android:id="@+id/backup_restore"
-                        style="@style/Widget.SagerNet.Button.OutlinedButton"
+                        style="@style/Widget.SagerNet.Button.Secondary"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="@string/backup_restore"
-                        app:cornerRadius="24dp" />
+                        android:text="@string/backup_restore" />
 
                 </LinearLayout>
 
@@ -121,7 +116,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="@string/backup_webdav"
-                    android:textAppearance="?attr/textAppearanceHeadline6" />
+                    android:textAppearance="@style/TextAppearance.SagerNet.CardTitle" />
 
                 <Button
                     android:id="@+id/backup_to_webdav"
@@ -129,25 +124,21 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="16dp"
-                    android:text="@string/backup_to_webdav"
-                    android:textColor="?whiteOrTextPrimary"
-                    app:cornerRadius="24dp" />
+                    android:text="@string/backup_to_webdav" />
 
                 <Button
                     android:id="@+id/restore_from_webdav"
-                    style="@style/Widget.SagerNet.Button.OutlinedButton"
+                    style="@style/Widget.SagerNet.Button.Secondary"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="@string/restore_from_webdav"
-                    app:cornerRadius="24dp" />
+                    android:text="@string/restore_from_webdav" />
 
                 <Button
                     android:id="@+id/webdav_settings"
                     style="@style/Widget.SagerNet.Button.TextButton"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="@string/webdav_settings"
-                    app:cornerRadius="24dp" />
+                    android:text="@string/webdav_settings" />
 
             </LinearLayout>
 

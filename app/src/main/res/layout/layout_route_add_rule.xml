@@ -26,7 +26,7 @@
             android:text="@string/route_profile_add_rule"
             android:textAppearance="?android:attr/textAppearanceSmall"
             android:textColor="?android:attr/textColorPrimary"
-            android:textStyle="bold" />
+            android:fontFamily="sans-serif-medium" />
 
     </LinearLayout>
 

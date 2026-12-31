@@ -7,6 +7,8 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.text.util.Linkify
+import android.view.ContextThemeWrapper
+import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.core.content.ContextCompat
@@ -47,7 +49,9 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
             } else {
                 LICENSE_COLLAPSED_MAX_LINES
             }
-            binding.licenseIndicator.text = if (isLicenseExpanded) "▲" else "▼"
+            binding.licenseIndicator.setImageResource(
+                if (isLicenseExpanded) R.drawable.ic_baseline_expand_less_24 else R.drawable.ic_baseline_expand_more_24
+            )
             binding.aboutScroll.doOnPreDraw {
                 binding.aboutScroll.scrollTo(0, scrollY)
             }
@@ -72,6 +76,11 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
     }
 
     class AboutContent : MaterialAboutFragment() {
+
+        override fun onGetLayoutInflater(savedInstanceState: Bundle?): LayoutInflater =
+            super.onGetLayoutInflater(savedInstanceState).cloneInContext(
+                ContextThemeWrapper(requireContext(), R.style.ThemeOverlay_SagerNet_About)
+            )
 
         /** The library asks in the background, maybe once the page is gone. */
         override fun getMaterialAboutList(activityContext: Context?): MaterialAboutList {
@@ -202,20 +211,13 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
                     height = ViewGroup.LayoutParams.WRAP_CONTENT
                 }
 
-                val cardStrokeWidth = resources.getDimensionPixelSize(
-                    R.dimen.card_stroke_width
-                )
-                val cardStrokeColor = ContextCompat.getColor(
-                    requireContext(),
-                    R.color.card_stroke
-                )
                 val cardCornerRadius = resources.getDimension(
                     R.dimen.card_corner_radius
                 )
                 fun applyApplicationCardStyle(child: View) {
                     (child as? MaterialCardView)?.apply {
-                        strokeWidth = cardStrokeWidth
-                        strokeColor = cardStrokeColor
+                        strokeWidth = 0
+                        setCardBackgroundColor(context.getColorAttr(R.attr.cardToneColor))
                         radius = cardCornerRadius
                         cardElevation = 0f
                     }

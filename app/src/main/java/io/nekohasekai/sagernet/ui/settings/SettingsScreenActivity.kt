@@ -5,14 +5,12 @@ import android.content.Intent
 import android.os.Bundle
 import android.view.View
 import androidx.appcompat.widget.Toolbar
-import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentManager
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.ui.ThemedActivity
-import io.nekohasekai.sagernet.utils.Theme
 import io.nekohasekai.sagernet.widget.applyListInsets
 
 /**
@@ -46,11 +44,6 @@ class SettingsScreenActivity : ThemedActivity(R.layout.layout_settings_screen),
         toolbar.setNavigationIcon(R.drawable.baseline_arrow_back_24)
         toolbar.setNavigationContentDescription(R.string.navigation_back)
         toolbar.setNavigationOnClickListener { onBackPressedDispatcher.onBackPressed() }
-        if (Theme.isWhiteTheme()) {
-            val black = ContextCompat.getColor(this, R.color.black)
-            toolbar.setTitleTextColor(black)
-            toolbar.navigationIcon?.setTint(black)
-        }
         supportFragmentManager.registerFragmentLifecycleCallbacks(listInsets, false)
         supportFragmentManager.addOnBackStackChangedListener { syncTitle() }
 

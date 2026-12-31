@@ -92,8 +92,8 @@ class TestPanelController(
     var onHeightChanged: ((height: Int) -> Unit)? = null
 
     /**
-     * Views of other hierarchies floating over the bottom of the panel (MainActivity's FAB and stats bar): the content
-     * stays above them wherever they are, e.g. while the stats bar hides on scroll.
+     * Views of other hierarchies floating over the bottom of the panel (MainActivity's connection bar): the content
+     * stays above them wherever they are.
      */
     var floatingViews: List<View> = emptyList()
 
@@ -151,7 +151,7 @@ class TestPanelController(
     private val rankRows = ArrayList<RankRow>()
 
     @ColorInt
-    private val accent = TestFormat.themeColor(context, R.attr.primaryOrTextPrimary, 0xFF607D8B.toInt())
+    private val accent = TestFormat.themeColor(context, R.attr.colorPrimary, 0xFF607D8B.toInt())
 
     @ColorInt
     private val textPrimary = TestFormat.themeColor(context, android.R.attr.textColorPrimary, Color.BLACK)
@@ -163,7 +163,7 @@ class TestPanelController(
     private val errorColor = TestFormat.themeColor(context, R.attr.colorError, FAILED_COLOR)
 
     @ColorInt
-    private val panelColor = TestFormat.themeColor(context, R.attr.cardElevatedSurfaceColor, Color.WHITE)
+    private val panelColor = TestFormat.themeColor(context, R.attr.cardToneColor, Color.WHITE)
 
     /** Latency colours on the panel card: for text, and for bars, swatches and the status icon. */
     private val latencyText = LatencyColors.text(context, panelColor)
@@ -245,7 +245,7 @@ class TestPanelController(
             root.post(::reportHeight)
             insets
         }
-        // Every frame: the stats bar and the FAB move without any layout of this hierarchy.
+        // Every frame: the connection bar moves without any layout of this hierarchy.
         root.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) = v.viewTreeObserver.addOnPreDrawListener(clearanceListener)
 
@@ -315,7 +315,7 @@ class TestPanelController(
         chart.labelColor = textSecondary
         okCount.setTextColor(latencyText.success)
         stalledCount.setTextColor(latencyText.danger)
-        failedCount.setTextColor(FAILED_COLOR)
+        failedCount.setTextColor(errorColor)
         latencyTitle.setTextColor(accent)
         countryTitle.setTextColor(accent)
         rankTitle.setTextColor(accent)
@@ -324,15 +324,6 @@ class TestPanelController(
         stopButton.rippleColor = ripple
         ImageViewCompat.setImageTintList(closeButton, ColorStateList.valueOf(textSecondary))
         ImageViewCompat.setImageTintList(expandButton, ColorStateList.valueOf(textSecondary))
-        connectAction.chipBackgroundColor = ColorStateList.valueOf(accent)
-        connectAction.setTextColor(if (ColorUtils.calculateLuminance(accent) > 0.5) Color.BLACK else Color.WHITE)
-        for (chip in listOf(sortAction, removeAction, stopOtherAction)) {
-            chip.chipBackgroundColor = ColorStateList.valueOf(Color.TRANSPARENT)
-            chip.chipStrokeColor = ColorStateList.valueOf(ColorUtils.setAlphaComponent(accent, 0x80))
-            chip.chipStrokeWidth = density
-            chip.setTextColor(accent)
-            chip.rippleColor = ripple
-        }
         if (!side) body.maxHeight = (context.resources.displayMetrics.heightPixels * BODY_MAX_FRACTION).toInt()
     }
 
@@ -445,7 +436,7 @@ class TestPanelController(
         val slot = container.parent as? View ?: return
         slot.getLocationInWindow(location)
         val bottom = location[1] + slot.height
-        // across the panel's own width: a FAB beside the panel leaves its content where it is
+        // across the panel's own width: a bar beside the panel leaves its content where it is
         container.getLocationInWindow(location)
         val left = location[0]
         val right = left + container.width
@@ -683,7 +674,6 @@ class TestPanelController(
         textStartPadding = 2 * density
         textEndPadding = 2 * density
         chipStrokeWidth = 0f
-        chipBackgroundColor = ColorStateList.valueOf(ColorUtils.setAlphaComponent(accent, 0x1F))
         rippleColor = ColorStateList.valueOf(Color.TRANSPARENT)
         setTextColor(textPrimary)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)

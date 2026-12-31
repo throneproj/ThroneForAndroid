@@ -34,8 +34,7 @@
             android:layout_height="wrap_content"
             android:ellipsize="middle"
             android:singleLine="true"
-            android:textAppearance="?android:attr/textAppearanceMedium"
-            android:textColor="?android:attr/textColorPrimary"
+            android:textAppearance="@style/TextAppearance.SagerNet.RowTitle"
             tools:text="geosite-ir" />
 
         <TextView
@@ -44,8 +43,7 @@
             android:layout_height="wrap_content"
             android:ellipsize="end"
             android:singleLine="true"
-            android:textAppearance="?android:attr/textAppearanceSmall"
-            android:textColor="?android:attr/textColorSecondary"
+            android:textAppearance="@style/TextAppearance.SagerNet.RowDetail"
             tools:text="Chocolate4U/Iran-sing-box-rules" />
 
     </LinearLayout>

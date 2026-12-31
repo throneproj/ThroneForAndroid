@@ -3,7 +3,6 @@ package io.nekohasekai.sagernet.ui
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Typeface
 import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
@@ -41,6 +40,7 @@ import io.nekohasekai.sagernet.databinding.LayoutRouteProfileItemBinding
 import io.nekohasekai.sagernet.group.RemoteRouteUpdater
 import io.nekohasekai.sagernet.ktx.FixedLinearLayoutManager
 import io.nekohasekai.sagernet.ktx.dp2px
+import io.nekohasekai.sagernet.ktx.linkSideways
 import io.nekohasekai.sagernet.ktx.needReload
 import io.nekohasekai.sagernet.ktx.onMainDispatcher
 import io.nekohasekai.sagernet.ktx.readableMessage
@@ -654,7 +654,6 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
         fun bind(profile: RouteProfile, current: Boolean) {
             val context = itemView.context
             binding.profileName.text = profile.name
-            binding.profileName.setTypeface(null, if (current) Typeface.BOLD else Typeface.NORMAL)
             binding.activeMark.isVisible = current
             binding.profileSummary.text = if (profile.is_raw) getString(R.string.route_raw_summary) else getString(
                 R.string.route_item_default_outbound, RouteTexts.outboundName(context, profile.default_outbound_id, emptyMap())
@@ -688,6 +687,7 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
             }
             binding.edit.setOnClickListener { edit(profile.id) }
             binding.options.setOnClickListener { showMenu(it, profile) }
+            linkSideways(listOf(itemView, binding.edit, binding.options))
         }
 
         private fun showMenu(anchor: View, profile: RouteProfile) {

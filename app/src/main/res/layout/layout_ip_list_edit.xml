@@ -22,8 +22,8 @@
             android:padding="4dp"
             android:scrollbarSize="0dp"
             app:fastScrollAutoHide="true"
-            app:fastScrollThumbColor="?primaryOrTextSecondary"
-            app:fastScrollThumbInactiveColor="?primaryOrTextSecondary" />
+            app:fastScrollThumbColor="?colorPrimary"
+            app:fastScrollThumbInactiveColor="@color/ink_muted" />
 
     </LinearLayout>
 

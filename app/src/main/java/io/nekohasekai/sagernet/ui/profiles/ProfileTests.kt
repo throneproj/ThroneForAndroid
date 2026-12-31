@@ -19,7 +19,7 @@ import io.nekohasekai.sagernet.ui.test.TestSessionClient
 
 /**
  * The test entry points of the profiles screen (desktop TestRunner scopes: group, selection, one profile); the
- * running connection's speed test is on the stats bar's long-press menu (MainActivity), its service check there and
+ * running connection's speed test is in the connection bar's panel (ConnectionPanel), its service check there and
  * on the running profile's menu.
  */
 internal object ProfileTests {

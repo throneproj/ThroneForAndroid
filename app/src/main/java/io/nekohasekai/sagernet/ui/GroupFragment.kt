@@ -34,6 +34,7 @@ import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.ktx.confirmAction
 import io.nekohasekai.sagernet.ktx.getColorAttr
+import io.nekohasekai.sagernet.ktx.linkSideways
 import io.nekohasekai.sagernet.ktx.openForWrite
 import io.nekohasekai.sagernet.ktx.readableMessage
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
@@ -261,7 +262,6 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group), Toolbar.OnMenuItem
             this.row = row
             val group = row.group
             binding.groupName.text = group.displayName()
-            binding.groupType.text = typeText(group)
             binding.groupUrl.isVisible = group.isSubscription && !compactCards
             binding.groupUrl.text = group.url
             val info = if (group.isSubscription && !compactCards) infoText(group) else ""
@@ -269,6 +269,7 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group), Toolbar.OnMenuItem
             binding.groupInfo.text = info
             binding.groupUpdate.isVisible = group.isSubscription && !compactCards
             binding.groupRefresh.isVisible = group.isSubscription && compactCards
+            linkSideways(listOf(binding.root, binding.groupRefresh, binding.edit, binding.options).filter { it.isVisible })
             bindQuota(group)
             bindState()
 
@@ -300,7 +301,7 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group), Toolbar.OnMenuItem
         }
 
         /**
-         * The progress bar and "N profiles · Queued/Updating…" follow the queue state; a compact card adds the time
+         * The progress bar and "Basic · N profiles · Queued/Updating…" follow the queue state; a compact card adds the time
          * left, in the error colour from three days before the expiry as SubscriptionInfoCard does.
          */
         fun bindState() {
@@ -309,7 +310,7 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group), Toolbar.OnMenuItem
             binding.groupUpdate.isEnabled = state == 0
             binding.groupRefresh.isEnabled = state == 0
             binding.groupRefresh.alpha = if (state == 0) 1f else 0.38f
-            val count = resources.getQuantityString(R.plurals.grp_profile_count, row.count.toInt(), row.count)
+            val count = typeText(row.group) + " · " + resources.getQuantityString(R.plurals.grp_profile_count, row.count.toInt(), row.count)
             val status = SpannableStringBuilder(
                 when (state) {
                     1 -> count + " · " + getString(R.string.grp_state_queued)
@@ -343,7 +344,7 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group), Toolbar.OnMenuItem
             binding.groupQuota.setProgressCompat(percent, false)
             binding.groupQuota.setIndicatorColor(
                 if (info.isExpired() || percent >= 90) context.getColorAttr(R.attr.colorError)
-                else ContextCompat.getColor(context, R.color.material_green_500)
+                else ContextCompat.getColor(context, R.color.tint_green)
             )
             binding.groupQuota.contentDescription = SubscriptionInfoCard.quotaText(context, info)
         }

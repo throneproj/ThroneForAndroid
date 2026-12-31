@@ -40,12 +40,11 @@
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/sub_details_website"
-                style="@style/Widget.SagerNet.Button.OutlinedButton"
+                style="@style/Widget.SagerNet.Button.Secondary"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:text="@string/subinfo_website"
-                app:cornerRadius="24dp"
                 app:icon="@drawable/baseline_public_24"
                 app:iconTint="@color/dialog_button_text" />
 
@@ -56,12 +55,11 @@
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/sub_details_support"
-                style="@style/Widget.SagerNet.Button.OutlinedButton"
+                style="@style/Widget.SagerNet.Button.Secondary"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:text="@string/subinfo_support"
-                app:cornerRadius="24dp"
                 app:icon="@drawable/ic_baseline_chat_bubble_outline_24"
                 app:iconTint="@color/dialog_button_text" />
 

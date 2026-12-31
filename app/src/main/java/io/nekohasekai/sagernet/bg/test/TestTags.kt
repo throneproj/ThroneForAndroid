@@ -18,7 +18,7 @@ internal object TestTags {
 
     /**
      * Held by every test of the running instance besides the tag it reports: a session's test-current does not know
-     * the running config, so it and the stats bar take turns on this instead.
+     * the running config, so it and the connection bar take turns on this instead.
      */
     const val CURRENT = "\u0000current"
 

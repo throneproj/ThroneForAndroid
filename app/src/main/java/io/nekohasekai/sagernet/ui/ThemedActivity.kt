@@ -36,7 +36,6 @@ abstract class ThemedActivity : AppCompatActivity {
         private const val EDITOR_GUARD_MS = 2000L
     }
 
-    var themeResId = 0
     var uiMode = 0
     open val isDialog = false
 
@@ -55,6 +54,7 @@ abstract class ThemedActivity : AppCompatActivity {
     override fun attachBaseContext(newBase: Context) {
         Theme.applyNightTheme()
         super.attachBaseContext(newBase)
+        Theme.correctNightMode(resources)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -103,7 +103,7 @@ abstract class ThemedActivity : AppCompatActivity {
 
     /** Status bar icons in contrast to the toolbar colour (dark icons on light bars such as the white theme's). */
     private fun statusBarStyle(): SystemBarStyle {
-        val toolbar = MaterialColors.getColor(this, R.attr.colorPrimary, Color.BLACK)
+        val toolbar = MaterialColors.getColor(this, R.attr.barColor, Color.BLACK)
         lightStatusBar = ColorUtils.calculateLuminance(toolbar) > 0.5
         return if (lightStatusBar) {
             SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
@@ -118,12 +118,6 @@ abstract class ThemedActivity : AppCompatActivity {
     override fun onContentChanged() {
         super.onContentChanged()
         findViewById<AppBarLayout>(R.id.appbar)?.applyTopInset()
-    }
-
-    override fun setTheme(resId: Int) {
-        super.setTheme(resId)
-
-        themeResId = resId
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {

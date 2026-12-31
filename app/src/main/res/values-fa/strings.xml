@@ -40,8 +40,6 @@
     <string name="speed_detail">سرعت: ↓%2$s ↑%1$s\nمستقیم: ↓%4$s ↑%3$s</string>
     <string name="speed">%s/s</string>
     <string name="connection_test_testing">در حال آزمایش</string>
-    <string name="connection_test_available">HTTPS: %d ms</string>
-    <string name="connection_test_available_http">HTTP: %d ms</string>
     <string name="connection_test_error">ناموفق بود: %s</string>
     <string name="remote_dns">DNS ریموت</string>
     <string name="direct_dns">DNS مستقیم</string>
@@ -149,7 +147,6 @@
     <!-- tasker -->
     <!-- status -->
     <string name="connecting">در حال اتصال...</string>
-    <string name="vpn_connected">متصل شد! برای بررسی اتصال، اینجا کلیک کنید.</string>
     <string name="not_connected">وصل نیست</string>
     <!-- subscriptions -->
     <string name="subscriptions">اشتراک‌ها</string>
@@ -174,9 +171,9 @@
     <string name="standard">استاندارد</string>
     <string name="unavailable">در دسترس نیست</string>
     <string name="always_show_address">نشانی‌ها همواره نمایش داده شود</string>
-    <string name="always_show_address_sum">همیشه نشانی سرور را روی کارت پیکربندی نمایش دهید</string>
+    <string name="always_show_address_sum">نشانی سرور را زیر نام پروفایل نمایش دهید</string>
     <string name="compact_profile_rows">ردیف‌های فشردهٔ پروفایل</string>
-    <string name="compact_profile_rows_sum">هر پروفایل را در یک خط کوتاه، فقط با نام و تأخیر آن نمایش دهید</string>
+    <string name="compact_profile_rows_sum">هر پروفایل را در یک خط، بدون نوع، نشانی و ترافیک آن نمایش دهید</string>
     <string name="compact_group_cards">کارت‌های فشردهٔ گروه</string>
     <string name="compact_group_cards_sum">به‌جای پیوند و جزئیات اشتراک، نوار مصرف و زمان باقی‌مانده را نمایش دهید</string>
     <string name="clear_traffic_statistics">پاک کردن اطلاعات ترافیک</string>
@@ -424,6 +421,10 @@
     <string name="amnezia_settings">تنظیمات AmneziaWG</string>
     <string name="amoled_theme">تم مشکی OLED</string>
     <string name="amoled_theme_summary">استفاده از پس‌زمینه کاملاً مشکی در حالت تاریک</string>
+    <string name="bar_style">سبک نوارها</string>
+    <string name="bar_style_solid">ساده</string>
+    <string name="bar_style_coloured">رنگی</string>
+    <string name="bar_style_glass">شیشه‌ای</string>
     <string name="anytls_idle_session_check_interval">بازه بررسی نشست بیکار</string>
     <string name="anytls_idle_session_timeout">مهلت نشست بیکار</string>
     <string name="anytls_min_idle_session">حداقل نشست‌های بیکار</string>

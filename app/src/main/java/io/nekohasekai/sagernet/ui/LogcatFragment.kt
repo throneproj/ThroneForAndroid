@@ -88,7 +88,6 @@ class LogcatFragment : ToolbarFragment(R.layout.layout_logcat),
 
         /** Slack so a fractional layout height still counts as scrolled to the bottom. */
         private const val BOTTOM_SLACK_DP = 4
-        private const val ERROR_TEXT_COLOR = 0xFFE05252.toInt()
         private const val STATE_FILTER = "logFilterVisible"
 
         /** In sp; 0 keeps the text view's own size. */
@@ -413,7 +412,7 @@ class LogcatFragment : ToolbarFragment(R.layout.layout_logcat),
                 pattern = Regex(if (binding.logSearchRegex.isChecked) text else Regex.escape(text), options)
             } catch (e: PatternSyntaxException) {
                 // Keep the last valid filter rather than blanking the view while a pattern is half-typed.
-                binding.logSearch.setTextColor(ERROR_TEXT_COLOR)
+                binding.logSearch.setTextColor(requireContext().getColorAttr(R.attr.colorError))
                 TooltipCompat.setTooltipText(binding.logSearch, e.description)
                 return
             }

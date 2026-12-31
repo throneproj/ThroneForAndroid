@@ -39,7 +39,7 @@
 
                         <com.google.android.material.textfield.TextInputLayout
                             android:id="@+id/target_layout"
-                            style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
+                            style="@style/Widget.SagerNet.TextInputLayout.Dropdown"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:hint="@string/route_tester_target">
@@ -161,14 +161,14 @@
 
                                 <com.google.android.material.chip.Chip
                                     android:id="@+id/network_tcp"
-                                    style="?attr/selectionChipStyle"
+                                    style="@style/Widget.SagerNet.Chip.Choice"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:checked="true" />
 
                                 <com.google.android.material.chip.Chip
                                     android:id="@+id/network_udp"
-                                    style="?attr/selectionChipStyle"
+                                    style="@style/Widget.SagerNet.Chip.Choice"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content" />
 
@@ -178,7 +178,7 @@
 
                         <com.google.android.material.textfield.TextInputLayout
                             android:id="@+id/protocol_layout"
-                            style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
+                            style="@style/Widget.SagerNet.TextInputLayout.Dropdown"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
@@ -205,9 +205,7 @@
                                 style="@style/Widget.SagerNet.Button"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="@string/route_tester_test"
-                                android:textColor="?whiteOrTextPrimary"
-                                app:cornerRadius="24dp" />
+                                android:text="@string/route_tester_test" />
 
                             <com.google.android.material.progressindicator.LinearProgressIndicator
                                 android:id="@+id/progress"
@@ -242,10 +240,8 @@
                             android:id="@+id/headline"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:textAppearance="?attr/textAppearanceSubtitle1"
-                            android:textColor="?android:attr/textColorPrimary"
-                            android:textIsSelectable="true"
-                            android:textStyle="bold" />
+                            android:textAppearance="@style/TextAppearance.SagerNet.CardTitle"
+                            android:textIsSelectable="true" />
 
                         <TextView
                             android:id="@+id/summary"
@@ -280,7 +276,7 @@
                     android:text="@string/route_tester_steps"
                     android:textAppearance="?android:attr/textAppearanceSmall"
                     android:textColor="?android:attr/textColorSecondary"
-                    android:textStyle="bold"
+                    android:fontFamily="sans-serif-medium"
                     android:visibility="gone" />
 
                 <LinearLayout

@@ -4,16 +4,16 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/subscription_card"
-    style="@style/Widget.SagerNet.CardView.Tinted"
+    style="@style/Widget.SagerNet.CardView"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginStart="6dp"
-    android:layout_marginTop="6dp"
-    android:layout_marginEnd="6dp"
+    android:layout_marginStart="12dp"
+    android:layout_marginTop="12dp"
+    android:layout_marginEnd="12dp"
     android:clickable="true"
     android:focusable="true"
     android:visibility="gone"
-    app:cardCornerRadius="@dimen/profile_card_corner_radius"
+    app:cardCornerRadius="@dimen/card_corner_radius"
     tools:visibility="visible">
 
     <LinearLayout
@@ -70,7 +70,7 @@
                     android:singleLine="true"
                     android:textAppearance="?android:attr/textAppearanceSmall"
                     android:textColor="?android:attr/textColorSecondary"
-                    android:textStyle="bold"
+                    android:fontFamily="sans-serif-medium"
                     tools:text="27d 9h left" />
 
             </LinearLayout>

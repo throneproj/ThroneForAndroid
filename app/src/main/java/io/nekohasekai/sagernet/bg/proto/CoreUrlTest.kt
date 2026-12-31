@@ -13,7 +13,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * The URL test through the running instance's `proxy` outbound (the stats bar's ISagerNetService.urlTest), as a
+ * The URL test through the running instance's `proxy` outbound (the connection bar's ISagerNetService.urlTest), as a
  * [ProxyEntity.latency] code; throws the error text of a failed one.
  */
 suspend fun urlTestCurrent(

@@ -51,9 +51,7 @@
                             android:ellipsize="end"
                             android:singleLine="true"
                             android:text="@string/live_graph_traffic"
-                            android:textAppearance="?android:attr/textAppearanceMedium"
-                            android:textColor="?android:attr/textColorPrimary"
-                            android:textStyle="bold" />
+                            android:textAppearance="@style/TextAppearance.SagerNet.CardTitle" />
 
                         <com.google.android.material.button.MaterialButtonToggleGroup
                             android:id="@+id/live_range"
@@ -127,33 +125,47 @@
                             android:layout_height="1dp"
                             android:layout_weight="1" />
 
-                        <TextView
-                            android:id="@+id/live_column_down"
+                        <FrameLayout
                             android:layout_width="88dp"
-                            android:layout_height="32dp"
-                            android:background="?attr/selectableItemBackground"
-                            android:clickable="true"
-                            android:drawablePadding="6dp"
-                            android:focusable="true"
-                            android:gravity="center_vertical|end"
-                            android:singleLine="true"
-                            android:textAppearance="?android:attr/textAppearanceSmall"
-                            android:textColor="?android:attr/textColorSecondary"
-                            tools:text="↓ Down" />
+                            android:layout_height="32dp">
 
-                        <TextView
-                            android:id="@+id/live_column_up"
+                            <TextView
+                                android:id="@+id/live_column_down"
+                                android:layout_width="wrap_content"
+                                android:layout_height="match_parent"
+                                android:layout_gravity="end"
+                                android:background="?attr/selectableItemBackground"
+                                android:clickable="true"
+                                android:drawablePadding="6dp"
+                                android:focusable="true"
+                                android:gravity="center_vertical"
+                                android:singleLine="true"
+                                android:textAppearance="?android:attr/textAppearanceSmall"
+                                android:textColor="?android:attr/textColorSecondary"
+                                tools:text="↓ Down" />
+
+                        </FrameLayout>
+
+                        <FrameLayout
                             android:layout_width="88dp"
-                            android:layout_height="32dp"
-                            android:background="?attr/selectableItemBackground"
-                            android:clickable="true"
-                            android:drawablePadding="6dp"
-                            android:focusable="true"
-                            android:gravity="center_vertical|end"
-                            android:singleLine="true"
-                            android:textAppearance="?android:attr/textAppearanceSmall"
-                            android:textColor="?android:attr/textColorSecondary"
-                            tools:text="↑ Up" />
+                            android:layout_height="32dp">
+
+                            <TextView
+                                android:id="@+id/live_column_up"
+                                android:layout_width="wrap_content"
+                                android:layout_height="match_parent"
+                                android:layout_gravity="end"
+                                android:background="?attr/selectableItemBackground"
+                                android:clickable="true"
+                                android:drawablePadding="6dp"
+                                android:focusable="true"
+                                android:gravity="center_vertical"
+                                android:singleLine="true"
+                                android:textAppearance="?android:attr/textAppearanceSmall"
+                                android:textColor="?android:attr/textColorSecondary"
+                                tools:text="↑ Up" />
+
+                        </FrameLayout>
 
                     </LinearLayout>
 
@@ -198,9 +210,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:text="@string/live_graph_core_title"
-                        android:textAppearance="?android:attr/textAppearanceMedium"
-                        android:textColor="?android:attr/textColorPrimary"
-                        android:textStyle="bold" />
+                        android:textAppearance="@style/TextAppearance.SagerNet.CardTitle" />
 
                     <LinearLayout
                         android:layout_width="match_parent"

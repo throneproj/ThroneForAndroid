@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A plain text field, outlined like the TextInputLayouts; the insets are about those of the platform's own one, which
+     the layouts of the preference dialogs count on. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:insetLeft="4dp"
+    android:insetTop="8dp"
+    android:insetRight="4dp"
+    android:insetBottom="4dp">
+    <selector>
+        <item android:state_focused="true">
+            <shape android:shape="rectangle">
+                <corners android:radius="12dp" />
+                <solid android:color="@android:color/transparent" />
+                <stroke
+                    android:width="2dp"
+                    android:color="?attr/colorPrimary" />
+                <padding
+                    android:bottom="12dp"
+                    android:left="14dp"
+                    android:right="14dp"
+                    android:top="12dp" />
+            </shape>
+        </item>
+        <item>
+            <shape android:shape="rectangle">
+                <corners android:radius="12dp" />
+                <solid android:color="@android:color/transparent" />
+                <stroke
+                    android:width="1dp"
+                    android:color="@color/field_stroke" />
+                <padding
+                    android:bottom="12dp"
+                    android:left="14dp"
+                    android:right="14dp"
+                    android:top="12dp" />
+            </shape>
+        </item>
+    </selector>
+</inset>

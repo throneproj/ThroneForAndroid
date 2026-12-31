@@ -5,5 +5,5 @@
     <solid android:color="?attr/colorSurface" />
     <stroke
         android:width="@dimen/card_stroke_width"
-        android:color="@color/card_stroke" />
+        android:color="@color/wash_line" />
 </shape>

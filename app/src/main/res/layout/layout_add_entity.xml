@@ -16,7 +16,7 @@
             android:layout_height="wrap_content"
             android:textAppearance="?android:attr/textAppearanceSmall"
             android:textColor="?android:attr/textColorPrimary"
-            android:textStyle="bold"
+            android:fontFamily="sans-serif-medium"
             android:text="@string/add_profile"/>
     </LinearLayout>
 

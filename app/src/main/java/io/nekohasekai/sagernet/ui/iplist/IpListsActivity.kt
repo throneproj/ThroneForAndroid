@@ -34,6 +34,7 @@ import io.nekohasekai.sagernet.ktx.byteOrderMark
 import io.nekohasekai.sagernet.ktx.confirmAction
 import io.nekohasekai.sagernet.ktx.decodeText
 import io.nekohasekai.sagernet.ktx.displayName
+import io.nekohasekai.sagernet.ktx.linkSideways
 import io.nekohasekai.sagernet.ktx.openForWrite
 import io.nekohasekai.sagernet.ktx.readCapped
 import io.nekohasekai.sagernet.ktx.runOnIoDispatcher
@@ -567,6 +568,7 @@ class IpListsActivity : ThemedActivity(R.layout.layout_ip_lists) {
             binding.refreshProgress.isVisible = refreshing
             binding.refresh.isVisible = refreshable(list) && !refreshing
             binding.edit.isVisible = list.role == IpList.Role.User
+            linkSideways(listOf(binding.root, binding.refresh, binding.edit, binding.options).filter { it.isVisible })
         }
     }
 }

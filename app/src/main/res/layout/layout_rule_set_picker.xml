@@ -9,7 +9,7 @@
         android:id="@+id/appbar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="?attr/colorPrimary">
+        android:background="?attr/barColor">
 
         <!-- No scroll flags: the toolbar and the header form one fixed title block (like the home screen). -->
         <com.google.android.material.appbar.CollapsingToolbarLayout
@@ -70,12 +70,12 @@
                 android:id="@+id/toolbar"
                 android:layout_width="match_parent"
                 android:layout_height="?attr/actionBarSize"
-                android:background="?attr/colorPrimary"
+                android:background="?attr/barColor"
                 android:elevation="0dp"
                 android:theme="?actionBarTheme"
                 android:touchscreenBlocksFocus="false"
                 app:layout_collapseMode="pin"
-                app:popupTheme="@style/ThemeOverlay.AppCompat.DayNight"
+                app:popupTheme="@style/ThemeOverlay.SagerNet.BarPopup"
                 app:title="@string/rule_set_picker_title" />
         </com.google.android.material.appbar.CollapsingToolbarLayout>
 
@@ -104,8 +104,8 @@
         android:visibility="gone"
         app:fastScrollAutoHide="true"
         app:fastScrollPopupTextColor="?colorPrimary"
-        app:fastScrollThumbColor="?primaryOrTextSecondary"
-        app:fastScrollThumbInactiveColor="?primaryOrTextSecondary"
+        app:fastScrollThumbColor="?colorPrimary"
+        app:fastScrollThumbInactiveColor="@color/ink_muted"
         app:layout_behavior="@string/appbar_scrolling_view_behavior"
         tools:listitem="@layout/layout_rule_set_item" />
 

@@ -4,6 +4,7 @@ import android.content.Context
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.util.LruCache
+import android.view.View
 import androidx.preference.PreferenceDataStore
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
@@ -127,13 +128,14 @@ internal object ServiceResults : OnPreferenceDataStoreChangeListener {
     fun iconStrip(context: Context, checks: List<Check>): CharSequence {
         val size = dp2px(ROW_ICON_DP)
         val gap = dp2px(ROW_ICON_GAP_DP)
+        val rtl = context.resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
         val text = SpannableStringBuilder()
         for (check in checks) {
             val start = text.length
             text.append(OBJECT)
             text.setSpan(
                 ServiceIcons.IconSpan(
-                    ServiceIcons.drawable(context, check.id, check.name, ServiceIcons.stateOf(check.status), size), gap,
+                    ServiceIcons.drawable(context, check.id, check.name, ServiceIcons.stateOf(check.status), size), gap, rtl,
                 ),
                 start, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
             )

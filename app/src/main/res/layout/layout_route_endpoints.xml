@@ -16,9 +16,7 @@
             android:layout_height="wrap_content"
             android:layout_marginBottom="4dp"
             android:text="@string/route_endpoints"
-            android:textAppearance="?android:attr/textAppearanceSmall"
-            android:textColor="?android:attr/textColorSecondary"
-            android:textStyle="bold" />
+            android:textAppearance="@style/TextAppearance.SagerNet.CardTitle" />
 
         <TextView
             android:layout_width="match_parent"

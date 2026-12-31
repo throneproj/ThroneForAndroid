@@ -51,7 +51,7 @@
             app:dialogMessage="@string/one_per_line"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
-            app:icon="@drawable/ic_baseline_update_24"
+            app:icon="@drawable/ic_line_version"
             app:key="client_version"
             app:title="@string/ssh_client_version"
             app:useSimpleSummaryProvider="true" />

@@ -17,8 +17,10 @@ import android.util.AttributeSet
 import android.util.TypedValue
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewParent
 import android.view.ViewConfiguration
 import androidx.core.graphics.ColorUtils
+import com.google.android.material.card.MaterialCardView
 import com.google.android.material.color.MaterialColors
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.bg.LiveSeries
@@ -76,6 +78,7 @@ class LiveChartView @JvmOverloads constructor(context: Context, attrs: Attribute
     companion object {
         /** A newer point than this is the current one: the window ends at it rather than now. */
         private const val FRESH_MS = 2500L
+        private val MEDIUM = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         private const val MAX_GRID_LINES = 24
         private const val CARD_ROW = 0
         private const val CARD_TOTAL = 1
@@ -138,7 +141,7 @@ class LiveChartView @JvmOverloads constructor(context: Context, attrs: Attribute
             }
         }
 
-        /** Bytes per second, as the stats bar shows them. */
+        /** Bytes per second, as the connection bar shows them. */
         fun rateAxis(context: Context): Axis {
             val base = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) 1000.0 else 1024.0
             return unitAxis(
@@ -234,6 +237,10 @@ class LiveChartView @JvmOverloads constructor(context: Context, attrs: Attribute
     private fun withAlpha(color: Int, alpha: Int) = ColorUtils.setAlphaComponent(color, alpha)
 
     private val surface = surfaceOf(context)
+
+    /** The card the chart is drawn on. */
+    private var ground = surface
+
     private val ink = MaterialColors.getColor(
         context, R.attr.colorOnSurface, if (ColorUtils.calculateLuminance(surface) > 0.5) Color.BLACK else Color.WHITE
     )
@@ -247,17 +254,25 @@ class LiveChartView @JvmOverloads constructor(context: Context, attrs: Attribute
     private val cFocus = withAlpha(ink, 18)
     private val cLabel = withAlpha(ink, 150)
 
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        var at: ViewParent? = parent
+        while (at != null && at !is MaterialCardView) at = at.parent
+        ground = (at as? MaterialCardView)?.cardBackgroundColor?.defaultColor ?: surface
+        halo.color = ground
+    }
+
     private fun textPaint(size: Float, face: Typeface = Typeface.DEFAULT) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textSize = sp(size)
         typeface = face
     }
 
     private val pBase = textPaint(12f)
-    private val pBold = textPaint(12f, Typeface.DEFAULT_BOLD)
+    private val pBold = textPaint(12f, MEDIUM)
     private val pSmall = textPaint(11f)
-    private val pSmallBold = textPaint(11f, Typeface.DEFAULT_BOLD)
+    private val pSmallBold = textPaint(11f, MEDIUM)
     private val pLabel = textPaint(10f)
-    private val pTitle = textPaint(14f, Typeface.DEFAULT_BOLD)
+    private val pTitle = textPaint(14f, MEDIUM)
     private val halo = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = dp(3f)
@@ -629,13 +644,16 @@ class LiveChartView @JvmOverloads constructor(context: Context, attrs: Attribute
     }
 
     private fun drawDot(canvas: Canvas, x: Float, y: Float, r: Float, color: Int) {
-        fill.color = surface
+        fill.color = ground
         canvas.drawCircle(x, y, r + dp(2f), fill)
         fill.color = color
         canvas.drawCircle(x, y, r, fill)
     }
 
     private fun drawGrid(canvas: Canvas, scale: Scale) {
+        // The top line's label hangs below it: on a short plot it would meet the next one, so every other line has none.
+        val tight = yOf(0.0) - yOf(scale.step) < 3 * gridLabelGap
+        val lines = (scale.top / scale.step).roundToInt()
         for (i in 0 until MAX_GRID_LINES) {
             if (i > 0 && !(scale.step > 0)) break
             val g = i * scale.step
@@ -645,6 +663,7 @@ class LiveChartView @JvmOverloads constructor(context: Context, attrs: Attribute
             flat.color = if (i == 0) cAxis else cGrid
             canvas.drawRect(plot.left, y, plot.right, y + hairline, flat)
             if (i == 0) continue
+            if (tight && (lines - i) % 2 == 1) continue
             val mid = y + hairline / 2
             val labelMid = if (mid - gridLabelGap < plot.top) mid + gridLabelGap else mid - gridLabelGap
             val label = gridLabels[i] ?: scale.label(g).also { gridLabels[i] = it }

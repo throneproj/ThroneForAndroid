@@ -8,5 +8,5 @@
     android:paddingEnd="12dp"
     android:paddingBottom="4dp"
     android:textAppearance="?android:attr/textAppearanceSmall"
-    android:textColor="?attr/primaryOrTextPrimary"
-    android:textStyle="bold" />
+    android:textColor="?attr/colorPrimary"
+    android:fontFamily="sans-serif-medium" />

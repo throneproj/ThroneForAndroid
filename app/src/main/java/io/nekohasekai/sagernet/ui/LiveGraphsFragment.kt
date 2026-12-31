@@ -14,6 +14,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.material.color.MaterialColors
 import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.aidl.ISagerNetService
 import io.nekohasekai.sagernet.aidl.LiveStatsBatch
 import io.nekohasekai.sagernet.bg.LiveSeries
 import io.nekohasekai.sagernet.bg.LiveStatsRecorder
@@ -282,20 +283,7 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
     // ------------------------------------------------------------------------------------------------ data
 
     private suspend fun pull() {
-        val service = (activity as? MainActivity)?.connection?.service ?: return
-        val session = LiveHistory.session
-        val serial = LiveHistory.serial
-        val batch = withContext(Dispatchers.IO) {
-            try {
-                service.liveStats(session, serial)
-            } catch (_: RemoteException) {
-                null
-            } catch (e: Exception) {
-                Logs.w(e)
-                null
-            }
-        } ?: return
-        LiveHistory.merge(batch)
+        LiveHistory.pull((activity as? MainActivity)?.connection?.service ?: return)
     }
 
     private fun render() {
@@ -317,7 +305,7 @@ class LiveGraphsFragment : ToolbarFragment(R.layout.layout_live_graphs), Toolbar
 }
 
 /** This process's copy of the service's live history, so a later visit only pulls what is new. Main thread. */
-private object LiveHistory {
+internal object LiveHistory {
 
     val series = LiveSeries(LiveStatsRecorder.CAPACITY, LiveStatsBatch.FIELDS)
 
@@ -326,13 +314,27 @@ private object LiveHistory {
     var serial = 0L
         private set
 
-    fun merge(batch: LiveStatsBatch) {
+    private fun merge(batch: LiveStatsBatch) {
         if (batch.session != session) {
             series.clear()
             session = batch.session
         }
         serial = batch.serial
         for (i in batch.times.indices) series.push(batch.times[i], batch.values, i * LiveStatsBatch.FIELDS)
+    }
+
+    suspend fun pull(service: ISagerNetService) {
+        val batch = withContext(Dispatchers.IO) {
+            try {
+                service.liveStats(session, serial)
+            } catch (_: RemoteException) {
+                null
+            } catch (e: Exception) {
+                Logs.w(e)
+                null
+            }
+        } ?: return
+        merge(batch)
     }
 
     /** Drops what came before; the serial stays, so the service's copy is not pulled again. */

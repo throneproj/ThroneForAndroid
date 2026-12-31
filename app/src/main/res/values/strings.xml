@@ -15,6 +15,10 @@
     <string name="use_system_theme_summary">Use system Monet colors (Android 12+)</string>
     <string name="amoled_theme">OLED black theme</string>
     <string name="amoled_theme_summary">Use pure black background in night mode</string>
+    <string name="bar_style">Bar style</string>
+    <string name="bar_style_solid">Solid</string>
+    <string name="bar_style_coloured">Colored</string>
+    <string name="bar_style_glass">Glass</string>
     <string name="document">Documentation</string>
     <string name="quick_toggle">Toggle</string>
     <string name="quick_enable">Enable</string>
@@ -57,8 +61,6 @@
     <string name="speed_detail">Proxy: ↓%2$s ↑%1$s\nDirect: ↓%4$s ↑%3$s</string>
     <string name="speed">%s/s</string>
     <string name="connection_test_testing">Testing…</string>
-    <string name="connection_test_available">HTTPS: %d ms</string>
-    <string name="connection_test_available_http">HTTP: %d ms</string>
     <string name="connection_test_error">Failed: %s</string>
     <string name="remote_dns">Remote DNS</string>
     <string name="direct_dns">Direct DNS</string>
@@ -199,7 +201,6 @@
     <string name="undo">Undo</string>
     <!-- status -->
     <string name="connecting">Connecting…</string>
-    <string name="vpn_connected">Connected, tap to check connection</string>
     <string name="not_connected">Not connected</string>
     <!-- subscriptions -->
     <string name="subscriptions">Subscriptions</string>
@@ -225,9 +226,9 @@
     <string name="standard">Standard</string>
     <string name="unavailable">Unavailable</string>
     <string name="always_show_address">Always show address</string>
-    <string name="always_show_address_sum">Always display the server address on the profile card</string>
+    <string name="always_show_address_sum">Show the server address below the profile name</string>
     <string name="compact_profile_rows">Compact profile rows</string>
-    <string name="compact_profile_rows_sum">Show each profile on one short line with only its name and latency</string>
+    <string name="compact_profile_rows_sum">Show each profile on one line, without its type, address and traffic</string>
     <string name="compact_group_cards">Compact group cards</string>
     <string name="compact_group_cards_sum">Show a usage bar and the time left instead of the subscription link and details</string>
     <string name="clear_traffic_statistics">Clear traffic statistics</string>

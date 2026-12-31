@@ -136,6 +136,8 @@ fun View.updateBasePadding(
  */
 fun AppBarLayout.applyTopInset() {
     if (!fitsSystemWindows) applyInsetPadding(top = true, horizontal = true)
+    val tabBar = (parent as? View)?.findViewById<View>(R.id.group_tab_bar)
+    if (tabBar == null) roundSheetBelow(this) else roundSheetBelow(this, tabBar, tabs = tabBar.findViewById(R.id.group_tab))
 }
 
 /** [applyListInsets] as a listener object: bottom and side insets on top of the view's own padding. */

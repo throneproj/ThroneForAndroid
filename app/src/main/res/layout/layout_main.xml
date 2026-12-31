@@ -19,49 +19,29 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent" />
 
-        <!-- We double trackThickness as half of it will be invisible -->
-        <com.google.android.material.progressindicator.CircularProgressIndicator
-            android:id="@+id/fabProgress"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:max="1"
-            android:visibility="invisible"
-            app:indicatorColor="?primaryOrTextSecondary"
-            app:layout_anchor="@+id/fab"
-            app:layout_anchorGravity="center"
-            app:layout_behavior="io.nekohasekai.sagernet.widget.FabProgressBehavior"
-            app:trackCornerRadius="@dimen/mtrl_progress_track_thickness"
-            app:trackThickness="8dp" />
+        <View
+            android:id="@+id/connection_scrim"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="#52000000"
+            android:clickable="true"
+            android:focusable="false"
+            android:importantForAccessibility="no"
+            android:visibility="gone" />
 
-        <!-- Anchored to the bar, the FAB must not dodge snackbars: the dodge offset fights the anchor and
-             strands the FAB over the bar's status line (#47). "top" only because "none" becomes bottom. -->
-        <io.nekohasekai.sagernet.widget.ServiceButton
-            android:id="@+id/fab"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:elevation="6dp"
-            android:foreground="@drawable/fab_focus_ring"
-            android:nextFocusDown="@+id/stats"
-            app:backgroundTint="?colorPrimary"
-            app:layout_anchor="@id/stats"
-            app:layout_dodgeInsetEdges="top"
-            app:pressedTranslationZ="6dp"
-            app:srcCompat="@drawable/ic_service_idle" />
+        <include
+            android:id="@+id/connection_panel_content"
+            layout="@layout/layout_connection_panel" />
 
-        <io.nekohasekai.sagernet.widget.StatsBar
-            android:id="@+id/stats"
+        <io.nekohasekai.sagernet.widget.ConnectionBar
+            android:id="@+id/connection"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_gravity="bottom"
-            android:nextFocusUp="@+id/fab"
-            app:backgroundTint="?colorPrimary"
-            app:contentInsetStart="0dp"
-            app:hideOnScroll="true">
-
-            <!-- Three lines; one line in landscape (layout-land). -->
-            <include layout="@layout/layout_stats_bar_content" />
-
-        </io.nekohasekai.sagernet.widget.StatsBar>
+            android:layout_gravity="bottom|end"
+            android:layout_marginStart="12dp"
+            android:layout_marginEnd="12dp"
+            android:layout_marginBottom="8dp"
+            android:visibility="gone" />
 
     </androidx.coordinatorlayout.widget.CoordinatorLayout>
 
@@ -72,31 +52,16 @@
         android:layout_width="wrap_content"
         android:layout_height="match_parent"
         android:layout_gravity="start"
-        app:itemIconTint="@color/navigation_icon"
-        app:itemShapeAppearance="@style/ShapeAppearance.SagerNet.NavItem"
-        app:itemShapeFillColor="@color/nav_item_fill"
-        app:itemShapeInsetStart="8dp"
-        app:itemShapeInsetEnd="8dp"
-        app:itemShapeInsetTop="3dp"
-        app:itemShapeInsetBottom="3dp"
-        app:itemTextColor="@color/navigation_icon"
-        app:menu="@menu/main_drawer_menu" />
-
-    <com.google.android.material.navigation.NavigationView
-        android:id="@+id/nav_view_black"
-        style="@style/Widget.Design.NavigationView"
-        app:insetForeground="@android:color/transparent"
-        android:layout_width="wrap_content"
-        android:layout_height="match_parent"
-        android:layout_gravity="start"
-        app:itemIconTint="@color/navigation_icon"
+        android:background="@color/tone_back"
+        app:itemRippleColor="@color/wash_selected"
         app:itemShapeAppearance="@style/ShapeAppearance.SagerNet.NavItem"
         app:itemShapeFillColor="@color/navigation_item"
         app:itemShapeInsetStart="8dp"
         app:itemShapeInsetEnd="8dp"
         app:itemShapeInsetTop="3dp"
         app:itemShapeInsetBottom="3dp"
-        app:itemTextColor="@color/navigation_icon"
+        app:itemTextAppearance="@style/TextAppearance.SagerNet.NavItem"
+        app:itemTextColor="?android:textColorPrimary"
         app:menu="@menu/main_drawer_menu" />
 
 </androidx.drawerlayout.widget.DrawerLayout>

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<io.nekohasekai.sagernet.widget.ProfilesLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
@@ -16,27 +16,30 @@
     <LinearLayout
         android:id="@+id/group_tab_bar"
         android:layout_width="match_parent"
-        android:layout_height="40dp"
-        android:background="?colorPrimary"
+        android:layout_height="44dp"
+        android:background="?barColor"
         android:elevation="0dp"
         android:orientation="horizontal"
         android:visibility="gone">
 
-        <com.google.android.material.tabs.TabLayout
+        <io.nekohasekai.sagernet.widget.FolderTabLayout
             android:id="@+id/group_tab"
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
             android:background="@android:color/transparent"
-            app:tabIndicatorColor="?tabIndicatorColor"
-            app:tabIndicatorFullWidth="false"
+            app:tabIndicatorColor="?android:colorBackground"
+            app:tabGravity="start"
             app:tabMode="scrollable"
-            app:tabPaddingEnd="16dp"
-            app:tabPaddingStart="16dp"
-            app:tabRippleColor="?tabRippleColor"
-            app:tabSelectedTextColor="?tabSelectedTextColor"
+            app:tabBackground="@drawable/bg_folder_tab"
+            app:tabContentStart="34dp"
+            app:tabMinWidth="0dp"
+            app:tabPaddingEnd="14dp"
+            app:tabPaddingStart="14dp"
+            app:tabRippleColor="@android:color/transparent"
+            app:tabSelectedTextColor="?android:textColorPrimary"
             app:tabTextAppearance="@style/TextAppearance.SagerNet.Tab"
-            app:tabTextColor="?tabTextColor"
+            app:tabTextColor="?onBarMutedColor"
             app:tabUnboundedRipple="false" />
 
         <ImageButton
@@ -46,9 +49,9 @@
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/group_list_all"
             android:scaleType="center"
-            android:src="@drawable/ic_baseline_expand_more_24"
+            android:src="@drawable/ic_line_chevron_down"
             android:visibility="gone"
-            app:tint="?tabSelectedTextColor" />
+            app:tint="?onBarColor" />
 
     </LinearLayout>
 
@@ -78,7 +81,7 @@
 
     <include layout="@layout/layout_subscription_card" />
 
-    <androidx.coordinatorlayout.widget.CoordinatorLayout
+    <io.nekohasekai.sagernet.widget.GlassSource
         android:id="@+id/profiles_content"
         android:layout_width="match_parent"
         android:layout_height="0dp"
@@ -89,7 +92,7 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent" />
 
-        <!-- Down to the bottom edge: the panel keeps its content above MainActivity's stats bar and FAB.
+        <!-- Down to the bottom edge: the panel keeps its content above MainActivity's connection bar.
              A wide landscape window puts it at the end side instead, full height (ConfigurationFragment). -->
         <FrameLayout
             android:id="@+id/test_panel_container"
@@ -97,6 +100,6 @@
             android:layout_height="wrap_content"
             android:layout_gravity="bottom" />
 
-    </androidx.coordinatorlayout.widget.CoordinatorLayout>
+    </io.nekohasekai.sagernet.widget.GlassSource>
 
-</LinearLayout>
+</io.nekohasekai.sagernet.widget.ProfilesLayout>

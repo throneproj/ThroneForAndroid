@@ -3,7 +3,9 @@ package io.nekohasekai.sagernet.ui.test
 import android.content.Context
 import android.graphics.Color
 import androidx.annotation.ColorInt
+import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
+import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.ProxyEntity
 import kotlin.math.max
 import kotlin.math.min
@@ -84,10 +86,6 @@ internal class LatencyColors private constructor(
     }
 
     companion object {
-        @ColorInt private const val SUCCESS = 0xFF2E7D32.toInt()
-        @ColorInt private const val WARNING = 0xFFE09B1A.toInt()
-        @ColorInt private const val DANGER = 0xFFC62828.toInt()
-        @ColorInt private const val INFO = 0xFF3299FF.toInt()
         private const val MUTED_KEEP = 0.62f
 
         /** Text on each of [backgrounds] (opaque); the first is the surface the muted colour is mixed toward. */
@@ -106,11 +104,11 @@ internal class LatencyColors private constructor(
             fun walk(@ColorInt base: Int) =
                 backgrounds.fold(base) { color, background -> ReadableColors.separate(color, background, target) }
             return LatencyColors(
-                success = walk(SUCCESS),
-                warning = walk(WARNING),
-                danger = walk(DANGER),
+                success = walk(ContextCompat.getColor(context, R.color.tint_green)),
+                warning = walk(ContextCompat.getColor(context, R.color.tint_amber)),
+                danger = walk(ContextCompat.getColor(context, R.color.tint_red)),
                 muted = walk(ReadableColors.blendToward(onSurface, surface, MUTED_KEEP)),
-                info = walk(INFO),
+                info = walk(ContextCompat.getColor(context, R.color.tint_blue)),
             )
         }
     }

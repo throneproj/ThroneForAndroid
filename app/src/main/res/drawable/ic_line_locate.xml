@@ -1,0 +1,43 @@
+<!-- Lucide "locate-fixed", ISC License, lucide.dev -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M2,12L5,12"
+        android:strokeWidth="1.8"
+        android:strokeColor="@color/ink_muted"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M19,12L22,12"
+        android:strokeWidth="1.8"
+        android:strokeColor="@color/ink_muted"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M12,2L12,5"
+        android:strokeWidth="1.8"
+        android:strokeColor="@color/ink_muted"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M12,19L12,22"
+        android:strokeWidth="1.8"
+        android:strokeColor="@color/ink_muted"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M5,12a7,7 0,1 0,14 0a7,7 0,1 0,-14 0"
+        android:strokeWidth="1.8"
+        android:strokeColor="@color/ink_muted"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M9,12a3,3 0,1 0,6 0a3,3 0,1 0,-6 0"
+        android:strokeWidth="1.8"
+        android:strokeColor="@color/ink_muted"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

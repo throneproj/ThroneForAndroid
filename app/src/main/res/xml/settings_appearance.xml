@@ -24,6 +24,13 @@
             app:summary="@string/amoled_theme_summary"
             app:title="@string/amoled_theme" />
         <moe.matsuri.nb4a.ui.SimpleMenuPreference
+            app:entries="@array/bar_style"
+            app:entryValues="@array/int_array_3"
+            app:icon="@drawable/ic_line_bar_style"
+            app:key="barStyle"
+            app:title="@string/bar_style"
+            app:useSimpleSummaryProvider="true" />
+        <moe.matsuri.nb4a.ui.SimpleMenuPreference
             app:entries="@array/language_entries"
             app:entryValues="@array/language_values"
             app:icon="@drawable/baseline_translate_24"
@@ -34,25 +41,28 @@
 
     <PreferenceCategory app:title="@string/cag_profile_list">
         <SwitchPreference
-            app:icon="@drawable/ic_baseline_center_focus_weak_24"
-            app:key="alwaysShowAddress"
-            app:summary="@string/always_show_address_sum"
-            app:title="@string/always_show_address" />
-        <SwitchPreference
+            app:disableDependentsState="true"
             app:icon="@drawable/ic_baseline_format_align_left_24"
             app:key="compactProfileRows"
             app:summary="@string/compact_profile_rows_sum"
             app:title="@string/compact_profile_rows" />
         <SwitchPreference
-            app:icon="@drawable/ic_baseline_view_list_24"
-            app:key="compactGroupCards"
-            app:summary="@string/compact_group_cards_sum"
-            app:title="@string/compact_group_cards" />
+            app:dependency="compactProfileRows"
+            app:icon="@drawable/ic_baseline_center_focus_weak_24"
+            app:key="alwaysShowAddress"
+            app:summary="@string/always_show_address_sum"
+            app:title="@string/always_show_address" />
         <SwitchPreference
+            app:dependency="compactProfileRows"
             app:icon="@drawable/ic_baseline_security_24"
             app:key="show_config_security"
             app:summary="@string/show_config_security_sum"
             app:title="@string/show_config_security" />
+        <SwitchPreference
+            app:icon="@drawable/ic_baseline_view_list_24"
+            app:key="compactGroupCards"
+            app:summary="@string/compact_group_cards_sum"
+            app:title="@string/compact_group_cards" />
     </PreferenceCategory>
 
     <PreferenceCategory app:title="@string/cag_notification">

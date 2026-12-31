@@ -21,9 +21,9 @@
 <string name="alpn">Согласование протокола уровня приложений</string>
 <string name="alter_id">Изменить ID</string>
 <string name="always_show_address">Всегда показывать адрес</string>
-<string name="always_show_address_sum">Всегда отображать адрес сервера на карте конфигурации</string>
+<string name="always_show_address_sum">Показывать адрес сервера под названием профиля</string>
 <string name="compact_profile_rows">Компактные строки профилей</string>
-<string name="compact_profile_rows_sum">Показывать каждый профиль одной короткой строкой только с именем и задержкой</string>
+<string name="compact_profile_rows_sum">Показывать каждый профиль одной строкой, без типа, адреса и трафика</string>
 <string name="compact_group_cards">Компактные карточки групп</string>
 <string name="compact_group_cards_sum">Показывать шкалу использования и оставшееся время вместо ссылки и подробностей подписки</string>
 <string name="app_desc">Универсальный набор инструментов прокси для Android, написанный на Kotlin.</string>
@@ -53,8 +53,6 @@
 <string name="clipboard_empty">Буфер обмена пуст</string>
 <string name="connect">Подключиться</string>
 <string name="connecting">Подключение…</string>
-<string name="connection_test_available">HTTPS: %d мс</string>
-<string name="connection_test_available_http">HTTP: %d мс</string>
 <string name="connection_test_clear_results">Очистить результаты теста</string>
 <string name="connection_test_error">Ошибка: %s</string>
 <string name="connection_test_refused">В соединении отказано</string>
@@ -230,7 +228,6 @@
 <string name="utls_fingerprint">Отпечаток uTLS</string>
 <string name="uuid">Логин пользователя</string>
 <string name="version_x">Версия (%s)</string>
-<string name="vpn_connected">Подключено, нажмите для проверки подключения</string>
 <string name="vpn_permission_denied">Отказано в разрешении на создание службы VPN</string>
 <string name="wake_reset_connections">Сбросить исходящие соединения при выходе из спящего режима</string>
 <string name="warp_generate">Создать конфигурацию</string>
@@ -401,6 +398,10 @@
     <string name="amnezia_settings">Настройки AmneziaWG</string>
     <string name="amoled_theme">Чёрная OLED-тема</string>
     <string name="amoled_theme_summary">Использовать чисто чёрный фон в ночном режиме</string>
+    <string name="bar_style">Стиль панелей</string>
+    <string name="bar_style_solid">Обычный</string>
+    <string name="bar_style_coloured">Цветной</string>
+    <string name="bar_style_glass">Стекло</string>
     <string name="anytls_idle_session_check_interval">Интервал проверки простаивающих сессий</string>
     <string name="anytls_idle_session_timeout">Тайм-аут простоя сессии</string>
     <string name="anytls_min_idle_session">Минимум простаивающих сессий</string>

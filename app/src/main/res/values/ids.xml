@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <item name="inset_padding_base" type="id" />
+    <item name="sheet_corners" type="id" />
     <item name="inset_margin_base" type="id" />
     <item name="action_previous_server" type="id" />
     <item name="action_next_server" type="id" />

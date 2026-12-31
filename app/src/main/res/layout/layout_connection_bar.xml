@@ -1,0 +1,154 @@
+<?xml version="1.0" encoding="utf-8"?>
+<merge xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    tools:background="?floatingBarColor"
+    tools:layout_height="64dp"
+    tools:layout_width="match_parent"
+    tools:orientation="horizontal"
+    tools:parentTag="android.widget.LinearLayout">
+
+    <LinearLayout
+        android:id="@+id/connection_body"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_margin="4dp"
+        android:layout_weight="1"
+        android:background="@drawable/bg_bar_part"
+        android:clickable="true"
+        android:focusable="true"
+        android:gravity="center_vertical"
+        android:minHeight="56dp"
+        android:orientation="vertical"
+        android:paddingStart="12dp"
+        android:paddingTop="6dp"
+        android:paddingEnd="4dp"
+        android:paddingBottom="6dp">
+
+        <TextView
+            android:id="@+id/connection_name"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:singleLine="true"
+            android:textAlignment="viewStart"
+            android:textAppearance="@style/TextAppearance.SagerNet.RowTitle"
+            android:textColor="?onBarColor"
+            tools:text="Frankfurt 1" />
+
+        <TextView
+            android:id="@+id/connection_status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:singleLine="true"
+            android:textAlignment="viewStart"
+            android:textAppearance="@style/TextAppearance.SagerNet.RowDetail"
+            android:textColor="?onBarMutedColor"
+            tools:text="@string/not_connected" />
+
+        <LinearLayout
+            android:id="@+id/connection_speeds"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/connection_down"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minWidth="80dp"
+                android:singleLine="true"
+                android:textAppearance="@style/TextAppearance.SagerNet.RowDetail"
+                android:textColor="?barTintBlue"
+                android:textDirection="locale"
+                tools:text="↓ 1.25 MB/s" />
+
+            <TextView
+                android:id="@+id/connection_up"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:singleLine="true"
+                android:textAppearance="@style/TextAppearance.SagerNet.RowDetail"
+                android:textColor="?barTintGreen"
+                android:textDirection="locale"
+                tools:text="↑ 32 kB/s" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/connection_lan"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:singleLine="true"
+            android:textAlignment="viewStart"
+            android:textAppearance="@style/TextAppearance.SagerNet.RowDetail"
+            android:textColor="?onBarMutedColor"
+            android:visibility="gone"
+            tools:text="Mixed: 192.168.1.23:2080" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/connection_check"
+        android:layout_width="wrap_content"
+        android:layout_height="44dp"
+        android:background="@drawable/bg_bar_part"
+        android:clickable="true"
+        android:focusable="true"
+        android:gravity="center"
+        android:minWidth="44dp"
+        android:orientation="horizontal"
+        android:paddingStart="8dp"
+        android:paddingEnd="8dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/connection_flag"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="6dp"
+            android:textColor="?onBarColor"
+            android:textSize="15sp"
+            android:visibility="gone"
+            tools:text="🇩🇪" />
+
+        <ImageView
+            android:id="@+id/connection_check_icon"
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:importantForAccessibility="no"
+            app:srcCompat="@drawable/ic_line_ping"
+            app:tint="?onBarMutedColor" />
+
+        <com.google.android.material.progressindicator.CircularProgressIndicator
+            android:id="@+id/connection_check_progress"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:indeterminate="true"
+            android:visibility="gone"
+            app:indicatorColor="?onBarMutedColor"
+            app:indicatorSize="14dp"
+            app:trackThickness="2dp" />
+
+        <TextView
+            android:id="@+id/connection_latency"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:maxWidth="96dp"
+            android:ellipsize="end"
+            android:singleLine="true"
+            android:textAppearance="@style/TextAppearance.SagerNet.RowResult"
+            android:textColor="?onBarColor"
+            android:visibility="gone"
+            tools:text="86 ms" />
+    </LinearLayout>
+
+    <io.nekohasekai.sagernet.widget.ServiceButton
+        android:id="@+id/connection_button"
+        android:layout_width="56dp"
+        android:layout_height="56dp"
+        android:layout_marginStart="2dp"
+        android:layout_marginEnd="6dp" />
+</merge>

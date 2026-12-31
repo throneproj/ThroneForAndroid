@@ -1,17 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The start button of the connection bar (ServiceButton): starting or stopping. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="40dp"
     android:height="40dp"
     android:viewportWidth="40"
     android:viewportHeight="40">
     <path
-        android:fillAlpha="0.45"
+        android:fillColor="@color/widget_off_fill"
+        android:pathData="M20,5.6a14.4,14.4 0,1 1,0 28.8a14.4,14.4 0,1 1,0 -28.8z" />
+    <path
+        android:strokeAlpha="0.45"
+        android:pathData="M20,2a18,18 0,1 1,0 36a18,18 0,1 1,0 -36z"
+        android:strokeWidth="2.7"
+        android:strokeColor="@color/widget_text_secondary"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M20,2A18,18 0,0 1,36.91 26.16"
+        android:strokeWidth="2.7"
+        android:strokeColor="@color/widget_accent"
+        android:strokeLineCap="round" />
+    <path
+        android:fillAlpha="0.5"
         android:fillColor="@color/widget_accent"
-        android:pathData="M20,0a20,20 0,1 1,0 40a20,20 0,1 1,0 -40z" />
-    <group
-        android:translateX="8"
-        android:translateY="8">
-        <path
-            android:fillColor="@color/widget_on_accent"
-            android:pathData="M13,3h-2v10h2L13,3zM17.83,5.17l-1.42,1.42C17.99,7.86 19,9.81 19,12c0,3.87 -3.13,7 -7,7s-7,-3.13 -7,-7c0,-2.19 1.01,-4.14 2.58,-5.42L6.17,5.17C4.23,6.82 3,9.26 3,12c0,4.97 4.03,9 9,9s9,-4.03 9,-9c0,-2.74 -1.23,-5.18 -3.17,-6.83z" />
-    </group>
+        android:pathData="M15,14.1h10a0.9,0.9 0,0 1,0.9 0.9v10a0.9,0.9 0,0 1,-0.9 0.9h-10a0.9,0.9 0,0 1,-0.9 -0.9v-10a0.9,0.9 0,0 1,0.9 -0.9z" />
 </vector>

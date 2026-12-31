@@ -2,7 +2,7 @@
 
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <item android:alpha="0.38" android:color="?attr/dialogButtonColor" android:state_enabled="false" />
-    <item android:color="?attr/dialogButtonColor" />
+    <item android:alpha="0.38" android:color="?attr/colorPrimary" android:state_enabled="false" />
+    <item android:color="?attr/colorPrimary" />
 
 </selector>

@@ -5,7 +5,6 @@ import android.app.ActivityManager
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
-import android.graphics.Rect
 import android.net.Uri
 import android.os.Bundle
 import android.os.RemoteException
@@ -13,10 +12,8 @@ import android.view.FocusFinder
 import android.view.KeyEvent
 import android.view.MenuItem
 import android.view.View
-import android.view.ViewGroup
 import androidx.activity.addCallback
 import androidx.annotation.IdRes
-import androidx.appcompat.widget.PopupMenu
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.updatePaddingRelative
@@ -66,6 +63,7 @@ import io.nekohasekai.sagernet.utils.AppShortcuts
 import io.nekohasekai.sagernet.utils.PlatformNotifications
 import io.nekohasekai.sagernet.utils.Theme
 import io.nekohasekai.sagernet.utils.WifiStateAccess
+import io.nekohasekai.sagernet.widget.applyInsetMargin
 import io.nekohasekai.sagernet.widget.bars
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -97,6 +95,7 @@ class MainActivity : ThemedActivity(),
     }
 
     lateinit var binding: LayoutMainBinding
+    private lateinit var connectionPanel: ConnectionPanel
     lateinit var navigation: NavigationView
     private var currentMainFragment: ToolbarFragment? = null
 
@@ -106,33 +105,8 @@ class MainActivity : ThemedActivity(),
         val animateInitialControls = savedInstanceState == null
 
         binding = LayoutMainBinding.inflate(layoutInflater)
-        binding.fab.initProgress(binding.fabProgress)
-        // White theme: a dark FAB with a light icon, as white on white is unreadable. Black and White at night: a
-        // lighter grey, since their primary hardly shows on the night background (OLED White's is black on black).
-        val fabTint = when {
-            Theme.isWhiteTheme() -> R.color.color_white_theme_fab
-            themeResId == R.style.Theme_SagerNet_White_Night ||
-                (themeResId == R.style.Theme_SagerNet_Black && Theme.usingNightMode()) -> R.color.material_grey_700
-            else -> null
-        }
-        if (fabTint != null) {
-            binding.fab.backgroundTintList = android.content.res.ColorStateList.valueOf(
-                ContextCompat.getColor(this, fabTint)
-            )
-        }
-        if (themeResId !in intArrayOf(
-                R.style.Theme_SagerNet_Black,
-                // The White theme and its night fallback read ?itemShapeFillColor too, so the selection stays visible
-                R.style.Theme_SagerNet_White,
-                R.style.Theme_SagerNet_White_Night
-            )
-        ) {
-            navigation = binding.navView
-            binding.drawerLayout.removeView(binding.navViewBlack)
-        } else {
-            navigation = binding.navViewBlack
-            binding.drawerLayout.removeView(binding.navView)
-        }
+        navigation = binding.navView
+        navigation.itemIconTintList = null
         navigation.setNavigationItemSelectedListener(this)
         // NavigationView pads its header and menu itself (top/bottom); its side follows side bars and cutouts.
         ViewCompat.setOnApplyWindowInsetsListener(binding.drawerLayout) { _, insets ->
@@ -166,19 +140,23 @@ class MainActivity : ThemedActivity(),
             }
         }
 
-        binding.fab.setOnClickListener { toggleService() }
-        binding.stats.setOnClickListener { if (DataStore.serviceState.connected) binding.stats.testConnection() }
-        binding.stats.setOnLongClickListener {
-            showStatsMenu()
-            true
+        binding.connection.apply {
+            applyInsetMargin(bottom = true, horizontal = true)
+            urlTest = ::urlTest
+            report = { snackbar(it).show() }
+            button.setOnClickListener { toggleService() }
+            body.setOnClickListener {
+                if (DataStore.serviceState.connected) connectionPanel.toggle() else profilesScreen()?.showActiveProfile()
+            }
         }
+        connectionPanel = ConnectionPanel(this, binding, ::onPanelAction)
 
         setContentView(binding.root)
         currentMainFragment =
             supportFragmentManager.findFragmentById(R.id.fragment_holder) as? ToolbarFragment
                 ?: currentMainFragment
         if (!animateInitialControls) {
-            syncMainControls(showWhenConnected = false, animate = false)
+            syncMainControls(animate = false)
         }
         // Until the service tells its state, the one known before a rotation holds.
         changeState(
@@ -250,11 +228,7 @@ class MainActivity : ThemedActivity(),
             supportFragmentManager.findFragmentById(R.id.fragment_holder) as? ToolbarFragment
         if (restoredFragment != null && restoredFragment !== currentMainFragment) {
             currentMainFragment = restoredFragment
-            syncMainControls(
-                fragment = restoredFragment,
-                showWhenConnected = true,
-                animate = false,
-            )
+            syncMainControls(restoredFragment, animate = false)
         }
     }
 
@@ -400,48 +374,31 @@ class MainActivity : ThemedActivity(),
             .replace(R.id.fragment_holder, fragment)
             .commitAllowingStateLoss()
         binding.drawerLayout.closeNavigation()
-        syncMainControls(fragment, showWhenConnected = false, animate = true)
+        syncMainControls(fragment, animate = true)
     }
 
     private fun syncMainControls(
         fragment: Any? = currentMainFragment
             ?: supportFragmentManager.findFragmentById(R.id.fragment_holder),
-        showWhenConnected: Boolean,
         animate: Boolean,
     ) {
-        val showControls = fragment is ConfigurationFragment
-        binding.stats.useExternalScrollDriver = fragment is ConfigurationFragment
-        binding.stats.syncMainControls(
-            showControls,
-            DataStore.serviceState,
-            showWhenConnected,
-            animate,
-        )
-        binding.fab.animate().cancel()
-        if (showControls) {
-            binding.fab.show()
-            // a start error shown on another screen sits at the bottom, where the FAB now comes back
-            errorBar?.takeIf { it.isShown && it.anchorView == null }?.anchorAboveFab()
+        val show = fragment is ConfigurationFragment
+        binding.connection.setShown(show, animate)
+        if (show) {
+            // a start error shown on another screen sits at the bottom, where the bar now comes back
+            errorBar?.takeIf { it.isShown && it.anchorView == null }?.anchorAboveBar()
         } else {
-            binding.fab.hideProgress()
-            binding.fabProgress.hide()
-            binding.fabProgress.visibility = View.INVISIBLE
-            if (animate && binding.fab.isLaidOut) {
-                binding.fab.hide()
-            } else {
-                binding.fab.visibility = View.INVISIBLE
-            }
+            connectionPanel.close()
         }
     }
+
+    private fun profilesScreen() =
+        supportFragmentManager.findFragmentById(R.id.fragment_holder) as? ConfigurationFragment
 
     private fun refreshConfigurationProfileState() {
         val fragment = currentMainFragment
             ?: supportFragmentManager.findFragmentById(R.id.fragment_holder)
         (fragment as? ConfigurationFragment)?.refreshProfileState()
-    }
-
-    fun driveBottomBar(scrollDy: Int) {
-        binding.stats.onListScrolled(scrollDy)
     }
 
     fun displayFragmentWithId(@IdRes id: Int): Boolean {
@@ -484,17 +441,13 @@ class MainActivity : ThemedActivity(),
             is DashboardFragment -> fragment.onServiceStateChanged()
         }
 
-        // A pause repeats Stopped, which the button already shows.
-        if (state != shownState || !animate) binding.fab.changeState(state, shownState ?: state, animate)
-        shownState = state
-        binding.stats.changeState(state, pausedOn(state))
-        syncMainControls(showWhenConnected = true, animate = animateControls)
+        binding.connection.changeState(state, pausedOn(state), animate)
+        if (!state.connected) connectionPanel.close()
+        syncMainControls(animate = animateControls)
         if (state == BaseService.State.Connecting) errorBar?.dismiss()
         if (msg == null) return
         if (msg == DataStore.serviceError) showServiceError(msg) else snackbar(getString(R.string.vpn_error, msg)).show()
     }
-
-    private var shownState: BaseService.State? = null
 
     private fun pausedOn(state: BaseService.State): String = if (state != BaseService.State.Stopped) "" else try {
         connection.service?.pausedOn.orEmpty()
@@ -547,47 +500,37 @@ class MainActivity : ThemedActivity(),
 
     /** Shows group [id] when the profiles screen is open; otherwise it opens there next, being the current group. */
     fun showGroup(id: Long) {
-        (supportFragmentManager.findFragmentById(R.id.fragment_holder) as? ConfigurationFragment)?.showGroup(id)
+        profilesScreen()?.showGroup(id)
     }
 
-    /** The stats bar's long-press menu: the running profile, the live graphs, and tests of the running connection. */
-    private fun showStatsMenu() {
-        val popup = PopupMenu(this, binding.stats)
-        popup.menuInflater.inflate(R.menu.stats_bar_menu, popup.menu)
-        popup.menu.findItem(R.id.action_test_speed_current).isEnabled = DataStore.serviceState.connected
-        popup.menu.findItem(R.id.action_test_service_current).isEnabled = DataStore.serviceState.connected
-        popup.menu.findItem(R.id.action_go_to_running).isEnabled = DataStore.serviceState.started
-        popup.setOnMenuItemClickListener { item ->
-            when (item.itemId) {
-                R.id.action_go_to_running -> (supportFragmentManager.findFragmentById(R.id.fragment_holder)
-                    as? ConfigurationFragment)?.showRunningProfile()
-                R.id.action_live_graphs -> displayFragmentWithId(R.id.nav_live_graphs)
-                R.id.action_test_speed_current -> {
-                    if (!TestSessionClient.startCurrent(TestSpec.KIND_SPEED)) {
-                        snackbar(R.string.profiles_test_busy).show()
-                    } else {
-                        ProfileTests.showTestedColumnOfRunning(TestSpec.KIND_SPEED)
-                    }
-                }
-                R.id.action_test_service_current -> ProfileTests.startServiceCurrent(this) {
+    private fun onPanelAction(action: View) {
+        when (action.id) {
+            R.id.connection_go_to_running -> profilesScreen()?.showRunningProfile()
+            R.id.connection_live_graphs -> displayFragmentWithId(R.id.nav_live_graphs)
+            R.id.connection_test_speed -> {
+                if (!TestSessionClient.startCurrent(TestSpec.KIND_SPEED)) {
                     snackbar(R.string.profiles_test_busy).show()
+                } else {
+                    ProfileTests.showTestedColumnOfRunning(TestSpec.KIND_SPEED)
                 }
             }
-            true
+            R.id.connection_test_services -> ProfileTests.startServiceCurrent(this) {
+                snackbar(R.string.profiles_test_busy).show()
+            }
         }
-        popup.show()
     }
 
     override fun snackbarInternal(text: CharSequence): Snackbar {
+        connectionPanel.close()
         return Snackbar.make(binding.coordinator, text, Snackbar.LENGTH_LONG).apply {
-            if (binding.fab.visibility == View.VISIBLE) anchorAboveFab()
+            if (binding.connection.wanted) anchorAboveBar()
         }
     }
 
-    // Visibility, not isShown: the saved start error is shown from the first onResume, before the window is attached.
-    // The layout listener places the bar once the FAB has been laid out.
-    private fun Snackbar.anchorAboveFab() {
-        anchorView = binding.fab
+    // Wanted, not isShown: the saved start error is shown from the first onResume, before the window is attached.
+    // The layout listener places the snackbar once the bar has been laid out.
+    private fun Snackbar.anchorAboveBar() {
+        anchorView = binding.connection
         isAnchorViewLayoutListenerEnabled = true
     }
 
@@ -650,7 +593,7 @@ class MainActivity : ThemedActivity(),
     // may NOT called when app is in background
     // ONLY do UI update here, write DB in bg process
     override fun cbSpeedUpdate(stats: SpeedDisplayData) {
-        binding.stats.updateSpeed(stats.txRateProxy, stats.rxRateProxy)
+        binding.connection.updateSpeed(stats.txRateProxy, stats.rxRateProxy)
     }
 
     override suspend fun cbTrafficUpdate(data: TrafficDataBatch) {
@@ -700,6 +643,7 @@ class MainActivity : ThemedActivity(),
         val rtl = binding.root.layoutDirection == View.LAYOUT_DIRECTION_RTL
         val towardsDrawer = if (rtl) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
         val awayFromDrawer = if (rtl) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT
+        if (moveOnConnection(keyCode, awayFromDrawer)) return true
         when (keyCode) {
             towardsDrawer -> {
                 if (super.onKeyDown(keyCode, event)) return true
@@ -735,16 +679,27 @@ class MainActivity : ThemedActivity(),
         return fragment != null && fragment.onKeyDown(keyCode, event)
     }
 
-    /** Where focus would move inside the current screen, when that view is on screen (other tabs' pages are not). */
-    private fun screenFocusTarget(direction: Int): View? {
-        val focused = currentFocus ?: return null
-        val root = supportFragmentManager.findFragmentById(R.id.fragment_holder)?.view as? ViewGroup ?: return null
-        if (!focused.isInside(root)) return null
-        return FocusFinder.getInstance().findNextFocus(root, focused, direction)
-            ?.takeIf { it.getGlobalVisibleRect(Rect()) }
+    /** The D-pad moves between the parts of the connection bar, or of its open panel, before the rows under them. */
+    private fun moveOnConnection(keyCode: Int, awayFromDrawer: Int): Boolean {
+        val direction = when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_LEFT -> View.FOCUS_LEFT
+            KeyEvent.KEYCODE_DPAD_RIGHT -> View.FOCUS_RIGHT
+            KeyEvent.KEYCODE_DPAD_UP -> View.FOCUS_UP
+            KeyEvent.KEYCODE_DPAD_DOWN -> View.FOCUS_DOWN
+            else -> return false
+        }
+        val panel = binding.connectionPanelContent.root
+        val root = arrayOf(panel, binding.connection).firstOrNull { it.hasFocus() } ?: return false
+        FocusFinder.getInstance().findNextFocus(root, currentFocus, direction)?.let { return it.requestFocus() }
+        // Off the bar: only up to the list, and to the drawer at the start edge.
+        return root === panel || direction == View.FOCUS_DOWN || keyCode == awayFromDrawer
     }
 
-    /** D-pad down past the end of the screen's content reaches the FAB, then the stats bar (they float over it). */
+    /** Where focus would move inside the current screen, when that view is on screen. */
+    private fun screenFocusTarget(direction: Int) =
+        (supportFragmentManager.findFragmentById(R.id.fragment_holder) as? ToolbarFragment)?.focusTarget(direction)
+
+    /** D-pad down past the end of the screen's content reaches the start button (it floats over it). */
     private fun focusMainControls(): Boolean {
         val focused = currentFocus ?: return false
         val root = supportFragmentManager.findFragmentById(R.id.fragment_holder)?.view ?: return false
@@ -754,13 +709,8 @@ class MainActivity : ThemedActivity(),
             if (parent.canScrollVertically(1)) return false
             parent = parent.parent
         }
-        // Other tabs' pages beside the pager are focusable too: go to what is visible below, if anything.
         screenFocusTarget(View.FOCUS_DOWN)?.let { return it.requestFocus() }
-        return when {
-            binding.fab.isShown && binding.fab.isFocusable -> binding.fab.requestFocus()
-            binding.stats.isShown && binding.stats.isFocusable -> binding.stats.requestFocus()
-            else -> false
-        }
+        return binding.connection.wanted && binding.connection.button.requestFocus()
     }
 
     private fun View.isInside(root: View): Boolean {

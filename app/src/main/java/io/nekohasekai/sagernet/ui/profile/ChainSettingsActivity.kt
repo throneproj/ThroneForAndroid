@@ -35,7 +35,7 @@ import io.nekohasekai.sagernet.database.ProfileManager
 import io.nekohasekai.sagernet.database.ProxyEntity
 import io.nekohasekai.sagernet.database.SettingsMapper
 import io.nekohasekai.sagernet.databinding.LayoutAddEntityBinding
-import io.nekohasekai.sagernet.databinding.LayoutProfileBinding
+import io.nekohasekai.sagernet.databinding.LayoutChainHopBinding
 import io.nekohasekai.sagernet.ktx.*
 import io.nekohasekai.sagernet.outbound.OutboundChecks
 import io.nekohasekai.sagernet.outbound.config.HopKind
@@ -51,7 +51,6 @@ import io.nekohasekai.sagernet.validation.vplural
 import io.nekohasekai.sagernet.widget.applyInsetPadding
 import io.nekohasekai.sagernet.widget.applyListInsets
 import kotlinx.coroutines.Job
-import moe.matsuri.nb4a.Protocols.getProtocolColor
 import moe.matsuri.nb4a.proxy.PreferenceBindingManager
 
 class ChainSettingsActivity : ProfileSettingsActivity<Chain>(R.layout.layout_chain_settings) {
@@ -90,7 +89,7 @@ class ChainSettingsActivity : ProfileSettingsActivity<Chain>(R.layout.layout_cha
     private val stepColors by lazy {
         LatencyColors.text(
             this,
-            TestFormat.themeColor(this, R.attr.colorSurface, Color.WHITE),
+            TestFormat.themeColor(this, R.attr.cardToneColor, Color.WHITE),
             TestFormat.themeColor(this, android.R.attr.colorBackground, Color.WHITE),
         )
     }
@@ -472,7 +471,7 @@ class ChainSettingsActivity : ProfileSettingsActivity<Chain>(R.layout.layout_cha
             return if (viewType == 0) {
                 AddHolder(LayoutAddEntityBinding.inflate(layoutInflater, parent, false))
             } else {
-                ProfileHolder(LayoutProfileBinding.inflate(layoutInflater, parent, false))
+                ProfileHolder(LayoutChainHopBinding.inflate(layoutInflater, parent, false))
             }
         }
 
@@ -562,14 +561,13 @@ class ChainSettingsActivity : ProfileSettingsActivity<Chain>(R.layout.layout_cha
         }
     }
 
-    inner class ProfileHolder(binding: LayoutProfileBinding) :
+    inner class ProfileHolder(binding: LayoutChainHopBinding) :
         RecyclerView.ViewHolder(binding.root) {
 
         val profileName = binding.profileName
         val profileType = binding.profileType
         val trafficText: TextView = binding.trafficText
         val editButton = binding.edit
-        val shareLayout = binding.share
         val stepResult: TextView = binding.profileResult
         val stepExplanation: TextView = binding.profileError
 
@@ -577,7 +575,6 @@ class ChainSettingsActivity : ProfileSettingsActivity<Chain>(R.layout.layout_cha
 
             profileName.text = proxyEntity.displayName()
             profileType.text = proxyEntity.displayType()
-            profileType.setTextColor(getProtocolColor(proxyEntity.type))
 
             val rx = proxyEntity.rx
             val tx = proxyEntity.tx
@@ -600,8 +597,6 @@ class ChainSettingsActivity : ProfileSettingsActivity<Chain>(R.layout.layout_cha
                     putExtra(ProfileSelectActivity.EXTRA_SELECTED, proxyEntity)
                 })
             }
-
-            shareLayout.isVisible = false
 
             val step = stepRows?.getOrNull(index)
             stepResult.isVisible = step != null

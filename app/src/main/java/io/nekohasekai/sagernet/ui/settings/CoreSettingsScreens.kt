@@ -184,7 +184,7 @@ class TestingSettingsFragment : SettingsScreenFragment(R.xml.settings_testing) {
         pref<EditTextPreference>(SettingsRegistry.DIRECT_TEST_URL.key).summaryProvider =
             DefaultSummaryProvider(getString(R.string.direct_test_url_empty))
 
-        // Off drops the shown exit and a lookup in flight; on waits for the next connection or stats bar tap.
+        // Off drops the shown exit and a lookup in flight; on waits for the next connection or latency test.
         pref<SwitchPreference>(SettingsRegistry.EXIT_COUNTRY_LOOKUP.key).setOnPreferenceChangeListener { _, newValue ->
             if (newValue == false) ExitIp.clear()
             true

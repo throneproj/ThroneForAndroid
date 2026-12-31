@@ -12,7 +12,7 @@ object Protocols {
 
     @Suppress("UNUSED_PARAMETER")
     fun Context.getProtocolColor(type: String): Int {
-        return getColorAttr(R.attr.accentOrTextSecondary)
+        return getColorAttr(R.attr.colorPrimary)
     }
 
     // Test

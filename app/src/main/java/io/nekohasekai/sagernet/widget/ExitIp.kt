@@ -97,7 +97,7 @@ object ExitIp {
     var info: Info? = null
         private set
 
-    /** The stats bar on screen; told about every change of [info] or [refreshing]. */
+    /** The connection bar on screen; told about every change of [info] or [refreshing]. */
     var listener: (() -> Unit)? = null
 
     private var generation = 0

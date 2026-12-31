@@ -54,7 +54,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
             android:text="@string/backup_restore_warning"
-            android:textColor="@color/material_red_accent_200" />
+            android:textColor="@color/tint_red" />
 
     </LinearLayout>
 </ScrollView>

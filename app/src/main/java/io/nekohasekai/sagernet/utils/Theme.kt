@@ -4,152 +4,91 @@ import android.content.Context
 import android.content.res.Configuration
 import android.content.res.Resources
 import android.os.Build
+import androidx.annotation.ColorRes
+import androidx.annotation.StyleRes
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.appcompat.view.ContextThemeWrapper
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.SagerNet
 
 object Theme {
 
-    const val MONET = 0
-    const val RED = 1
-    const val PINK_SSR = 2
-    const val PINK = 3
-    const val PURPLE = 4
-    const val DEEP_PURPLE = 5
-    const val INDIGO = 6
-    const val BLUE = 7
-    const val LIGHT_BLUE = 8
-    const val CYAN = 9
-    const val TEAL = 10
-    const val GREEN = 11
-    const val LIGHT_GREEN = 12
-    const val LIME = 13
-    const val YELLOW = 14
-    const val AMBER = 15
-    const val ORANGE = 16
-    const val DEEP_ORANGE = 17
-    const val BROWN = 18
-    const val GREY = 19
-    const val BLUE_GREY = 20
-    const val BLACK = 21
-    const val VERDANT_MINT = 22
     const val WHITE = 23
+    const val THRONE = 24
 
-    private fun defaultTheme() = PINK_SSR
+    const val BARS_SOLID = 0
+    const val BARS_COLOURED = 1
+    const val BARS_GLASS = 2
+
+    /** A theme colour: its style, the muted colour the controls use and the colour itself. */
+    class Accent(val id: Int, @StyleRes val style: Int, @ColorRes val muted: Int, @ColorRes val vivid: Int)
+
+    /** In the picker's order. The ids are the stored setting. */
+    val accents = listOf(
+        Accent(THRONE, R.style.ThemeOverlay_SagerNet_Accent_Throne, R.color.accent_throne, R.color.vivid_throne),
+        Accent(1, R.style.ThemeOverlay_SagerNet_Accent_Red, R.color.accent_red, R.color.vivid_red),
+        Accent(2, R.style.ThemeOverlay_SagerNet_Accent_PinkSsr, R.color.accent_pink_ssr, R.color.vivid_pink_ssr),
+        Accent(3, R.style.ThemeOverlay_SagerNet_Accent_Pink, R.color.accent_pink, R.color.vivid_pink),
+        Accent(4, R.style.ThemeOverlay_SagerNet_Accent_Purple, R.color.accent_purple, R.color.vivid_purple),
+        Accent(5, R.style.ThemeOverlay_SagerNet_Accent_DeepPurple, R.color.accent_deep_purple, R.color.vivid_deep_purple),
+        Accent(6, R.style.ThemeOverlay_SagerNet_Accent_Indigo, R.color.accent_indigo, R.color.vivid_indigo),
+        Accent(7, R.style.ThemeOverlay_SagerNet_Accent_Blue, R.color.accent_blue, R.color.vivid_blue),
+        Accent(8, R.style.ThemeOverlay_SagerNet_Accent_LightBlue, R.color.accent_light_blue, R.color.vivid_light_blue),
+        Accent(9, R.style.ThemeOverlay_SagerNet_Accent_Cyan, R.color.accent_cyan, R.color.vivid_cyan),
+        Accent(10, R.style.ThemeOverlay_SagerNet_Accent_Teal, R.color.accent_teal, R.color.vivid_teal),
+        Accent(22, R.style.ThemeOverlay_SagerNet_Accent_Mint, R.color.accent_mint, R.color.vivid_mint),
+        Accent(11, R.style.ThemeOverlay_SagerNet_Accent_Green, R.color.accent_green, R.color.vivid_green),
+        Accent(12, R.style.ThemeOverlay_SagerNet_Accent_LightGreen, R.color.accent_light_green, R.color.vivid_light_green),
+        Accent(13, R.style.ThemeOverlay_SagerNet_Accent_Lime, R.color.accent_lime, R.color.vivid_lime),
+        Accent(14, R.style.ThemeOverlay_SagerNet_Accent_Yellow, R.color.accent_yellow, R.color.vivid_yellow),
+        Accent(15, R.style.ThemeOverlay_SagerNet_Accent_Amber, R.color.accent_amber, R.color.vivid_amber),
+        Accent(16, R.style.ThemeOverlay_SagerNet_Accent_Orange, R.color.accent_orange, R.color.vivid_orange),
+        Accent(17, R.style.ThemeOverlay_SagerNet_Accent_DeepOrange, R.color.accent_deep_orange, R.color.vivid_deep_orange),
+        Accent(18, R.style.ThemeOverlay_SagerNet_Accent_Brown, R.color.accent_brown, R.color.vivid_brown),
+        Accent(20, R.style.ThemeOverlay_SagerNet_Accent_BlueGrey, R.color.accent_blue_grey, R.color.vivid_blue_grey),
+        Accent(19, R.style.ThemeOverlay_SagerNet_Accent_Grey, R.color.accent_grey, R.color.vivid_grey),
+        Accent(21, R.style.ThemeOverlay_SagerNet_Accent_Black, R.color.accent_black, R.color.vivid_black),
+        Accent(WHITE, R.style.ThemeOverlay_SagerNet_Accent_White, R.color.accent_white, R.color.vivid_white),
+    )
+
+    /** Throne's own colour until another is chosen. */
+    fun accent(id: Int = DataStore.appTheme): Accent = accents.find { it.id == id } ?: accents.first()
 
     fun apply(context: Context) {
-        context.setTheme(getTheme())
-        applyAmoledOverlay(context)
+        context.setTheme(R.style.Theme_SagerNet)
+        applyOverlays(context)
     }
 
     fun applyDialog(context: Context) {
-        context.setTheme(getDialogTheme())
-        applyAmoledOverlay(context)
+        context.setTheme(R.style.Theme_SagerNet_Dialog)
+        applyOverlays(context)
     }
 
-    // Night mode with AMOLED black: the black overlay goes on top of the theme
-    private fun applyAmoledOverlay(context: Context) {
+    /** [context] in the app's theme, for dialogs of an activity that has none. */
+    fun wrap(context: Context): Context =
+        ContextThemeWrapper(context, R.style.Theme_SagerNet).also(::applyOverlays)
+
+    private fun applyOverlays(context: Context) {
+        val style = if (usingMonetTheme()) R.style.ThemeOverlay_SagerNet_Accent_Monet else accent().style
+        context.theme.applyStyle(style, true)
         if (DataStore.amoledTheme && usingNightMode()) {
-            context.theme.applyStyle(R.style.Theme_SagerNet_Amoled, true)
-            // White falls back to Black at night, whose app bar (colorPrimary) is dark grey; OLED makes it black.
-            // Not under Monet, so the Monet colours are not flattened to black
-            if (DataStore.appTheme == WHITE && !usingMonetTheme()) {
-                context.theme.applyStyle(R.style.Theme_SagerNet_Amoled_White, true)
-            }
+            context.theme.applyStyle(R.style.ThemeOverlay_SagerNet_Amoled, true)
+        }
+        if (DataStore.barStyle == BARS_COLOURED) {
+            context.theme.applyStyle(R.style.ThemeOverlay_SagerNet_Bars_Coloured, true)
         }
     }
 
-    // Whether system dynamic colour (Monet) is in effect; it disables every White-theme adjustment
+    /** Over the blurred content; the text on it stays readable whatever passes below. */
+    const val GLASS_TINT = 143
+
+    /** The main screen's bars are glass: the blur needs Android 12, before it they are solid. */
+    val glass: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && DataStore.barStyle == BARS_GLASS
+
+    // Whether system dynamic colour (Monet) is in effect
     fun usingMonetTheme(): Boolean {
         return Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && DataStore.useSystemTheme
-    }
-
-    fun getTheme(): Int {
-        return if (usingMonetTheme()) {
-            getTheme(MONET)
-        } else {
-            getTheme(DataStore.appTheme)
-        }
-    }
-
-    fun getDialogTheme(): Int {
-        return if (usingMonetTheme()) {
-            getDialogTheme(MONET)
-        } else {
-            getDialogTheme(DataStore.appTheme)
-        }
-    }
-
-    fun getTheme(theme: Int): Int {
-        return when (theme) {
-            MONET -> R.style.Theme_SagerNet_Monet
-            RED -> R.style.Theme_SagerNet_Red
-            PINK -> R.style.Theme_SagerNet
-            PINK_SSR -> R.style.Theme_SagerNet_Pink_SSR
-            PURPLE -> R.style.Theme_SagerNet_Purple
-            DEEP_PURPLE -> R.style.Theme_SagerNet_DeepPurple
-            INDIGO -> R.style.Theme_SagerNet_Indigo
-            BLUE -> R.style.Theme_SagerNet_Blue
-            LIGHT_BLUE -> R.style.Theme_SagerNet_LightBlue
-            CYAN -> R.style.Theme_SagerNet_Cyan
-            TEAL -> R.style.Theme_SagerNet_Teal
-            GREEN -> R.style.Theme_SagerNet_Green
-            LIGHT_GREEN -> R.style.Theme_SagerNet_LightGreen
-            LIME -> R.style.Theme_SagerNet_Lime
-            YELLOW -> R.style.Theme_SagerNet_Yellow
-            AMBER -> R.style.Theme_SagerNet_Amber
-            ORANGE -> R.style.Theme_SagerNet_Orange
-            DEEP_ORANGE -> R.style.Theme_SagerNet_DeepOrange
-            BROWN -> R.style.Theme_SagerNet_Brown
-            GREY -> R.style.Theme_SagerNet_Grey
-            BLUE_GREY -> R.style.Theme_SagerNet_BlueGrey
-            BLACK -> R.style.Theme_SagerNet_Black
-            VERDANT_MINT -> R.style.Theme_SagerNet_VerdantMint
-            WHITE ->
-                // White only applies outside night mode; at night it falls back to Black
-                if (usingNightMode()) R.style.Theme_SagerNet_White_Night else R.style.Theme_SagerNet_White
-            else -> getTheme(defaultTheme())
-        }
-    }
-
-    fun getDialogTheme(theme: Int): Int {
-        return when (theme) {
-            MONET -> R.style.Theme_SagerNet_Dialog_Monet
-            RED -> R.style.Theme_SagerNet_Dialog_Red
-            PINK -> R.style.Theme_SagerNet_Dialog
-            PINK_SSR -> R.style.Theme_SagerNet_Dialog_Pink_SSR
-            PURPLE -> R.style.Theme_SagerNet_Dialog_Purple
-            DEEP_PURPLE -> R.style.Theme_SagerNet_Dialog_DeepPurple
-            INDIGO -> R.style.Theme_SagerNet_Dialog_Indigo
-            BLUE -> R.style.Theme_SagerNet_Dialog_Blue
-            LIGHT_BLUE -> R.style.Theme_SagerNet_Dialog_LightBlue
-            CYAN -> R.style.Theme_SagerNet_Dialog_Cyan
-            TEAL -> R.style.Theme_SagerNet_Dialog_Teal
-            GREEN -> R.style.Theme_SagerNet_Dialog_Green
-            LIGHT_GREEN -> R.style.Theme_SagerNet_Dialog_LightGreen
-            LIME -> R.style.Theme_SagerNet_Dialog_Lime
-            YELLOW -> R.style.Theme_SagerNet_Dialog_Yellow
-            AMBER -> R.style.Theme_SagerNet_Dialog_Amber
-            ORANGE -> R.style.Theme_SagerNet_Dialog_Orange
-            DEEP_ORANGE -> R.style.Theme_SagerNet_Dialog_DeepOrange
-            BROWN -> R.style.Theme_SagerNet_Dialog_Brown
-            GREY -> R.style.Theme_SagerNet_Dialog_Grey
-            BLUE_GREY -> R.style.Theme_SagerNet_Dialog_BlueGrey
-            BLACK -> R.style.Theme_SagerNet_Dialog_Black
-            VERDANT_MINT -> R.style.Theme_SagerNet_Dialog_VerdantMint
-            WHITE ->
-                if (usingNightMode()) R.style.Theme_SagerNet_Dialog_White_Night else R.style.Theme_SagerNet_Dialog_White
-            else -> getDialogTheme(defaultTheme())
-        }
-    }
-
-    // Whether the White theme is in effect (not at night, where it falls back to Black, and not under Monet)
-    fun isWhiteTheme(): Boolean {
-        if (usingMonetTheme()) {
-            return false
-        }
-        return DataStore.appTheme == WHITE && !usingNightMode()
     }
 
     const val NIGHT_AUTO_BATTERY = 3
@@ -172,12 +111,26 @@ object Theme {
 
     /**
      * AppCompat gets the resolved mode instead of FOLLOW_SYSTEM / AUTO_BATTERY, so the resources it loads always match
-     * the theme [getTheme] picked; activities recreate on the resulting uiMode change (ThemedActivity).
+     * the theme; activities recreate on the resulting uiMode change (ThemedActivity).
      */
     fun applyNightTheme(mode: Int = DataStore.nightTheme) {
         AppCompatDelegate.setDefaultNightMode(
             if (usingNightMode(mode)) AppCompatDelegate.MODE_NIGHT_YES else AppCompatDelegate.MODE_NIGHT_NO
         )
+    }
+
+    /**
+     * Android keeps resources by the mode they were asked for, but AppCompat switches an open activity's in place: the
+     * next activity can get them in the other mode. AppCompat corrects that in its own onCreate, too late for the theme
+     * and the window background.
+     */
+    fun correctNightMode(resources: Resources) {
+        val config = Configuration(resources.configuration)
+        val night = if (usingNightMode()) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
+        if (config.uiMode and Configuration.UI_MODE_NIGHT_MASK == night) return
+        config.uiMode = config.uiMode and Configuration.UI_MODE_NIGHT_MASK.inv() or night
+        @Suppress("DEPRECATION")
+        resources.updateConfiguration(config, resources.displayMetrics)
     }
 
 }

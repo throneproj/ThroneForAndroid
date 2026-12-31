@@ -16,9 +16,7 @@
             android:layout_height="wrap_content"
             android:layout_marginBottom="4dp"
             android:text="@string/route_dns_title"
-            android:textAppearance="?android:attr/textAppearanceSmall"
-            android:textColor="?android:attr/textColorSecondary"
-            android:textStyle="bold" />
+            android:textAppearance="@style/TextAppearance.SagerNet.CardTitle" />
 
         <RadioGroup
             android:id="@+id/mode"
@@ -64,7 +62,7 @@
             android:layout_marginTop="12dp"
             android:text="@string/route_dns_object_note"
             android:textAppearance="?android:attr/textAppearanceSmall"
-            android:textColor="@color/material_orange_700"
+            android:textColor="@color/tint_amber"
             android:visibility="gone" />
 
         <TextView
@@ -150,19 +148,19 @@
 
                 <com.google.android.material.chip.Chip
                     android:id="@+id/final_auto"
-                    style="?attr/selectionChipStyle"
+                    style="@style/Widget.SagerNet.Chip.Choice"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content" />
 
                 <com.google.android.material.chip.Chip
                     android:id="@+id/final_remote"
-                    style="?attr/selectionChipStyle"
+                    style="@style/Widget.SagerNet.Chip.Choice"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content" />
 
                 <com.google.android.material.chip.Chip
                     android:id="@+id/final_direct"
-                    style="?attr/selectionChipStyle"
+                    style="@style/Widget.SagerNet.Chip.Choice"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content" />
 

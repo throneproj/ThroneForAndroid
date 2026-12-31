@@ -19,7 +19,7 @@
             app:title="@string/server_port"
             app:useSimpleSummaryProvider="true" />
         <moe.matsuri.nb4a.ui.SimpleMenuPreference
-            app:icon="@drawable/ic_baseline_update_24"
+            app:icon="@drawable/ic_line_version"
             app:key="version"
             app:title="@string/protocol_version"
             app:entries="@array/shadowtls_versions"

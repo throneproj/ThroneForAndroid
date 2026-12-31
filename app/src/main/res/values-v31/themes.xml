@@ -1,18 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <style name="Theme.SagerNet.Monet" parent="Theme.SagerNet">
+    <style name="ThemeOverlay.SagerNet.Accent.Monet" parent="">
         <item name="colorPrimary">@color/monet_primary</item>
-        <item name="colorPrimaryDark">@color/monet_primary_variant</item>
-        <item name="colorAccent">@color/monet_secondary</item>
-        <item name="cardElevatedSurfaceColor">@color/monet_card_elevated</item>
-    </style>
-
-    <style name="Theme.SagerNet.Dialog.Monet" parent="Theme.SagerNet.Dialog">
-        <item name="colorPrimary">@color/monet_primary</item>
-        <item name="colorPrimaryDark">@color/monet_primary_variant</item>
-        <item name="colorAccent">@color/monet_secondary</item>
-        <item name="cardElevatedSurfaceColor">@color/monet_card_elevated</item>
+        <item name="colorOnPrimary">@color/monet_on</item>
+        <item name="colorOnSecondary">@color/monet_on</item>
+        <item name="vividColor">@color/monet_primary</item>
+        <item name="onVividColor">@color/monet_on</item>
+        <item name="android:colorBackground">@color/monet_sheet</item>
+        <item name="android:windowBackground">@color/monet_sheet</item>
+        <item name="colorSurface">@color/monet_popup</item>
+        <item name="cardToneColor">@color/monet_card</item>
+        <item name="barColor">@color/monet_back</item>
+        <item name="floatingBarColor">@color/monet_back</item>
     </style>
 
 </resources>

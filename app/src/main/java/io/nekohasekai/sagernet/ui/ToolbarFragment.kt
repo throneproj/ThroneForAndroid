@@ -1,14 +1,16 @@
 package io.nekohasekai.sagernet.ui
 
+import android.graphics.Rect
 import android.os.Bundle
+import android.view.FocusFinder
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewGroup
 import androidx.appcompat.widget.Toolbar
-import androidx.core.content.ContextCompat
+import androidx.core.view.children
 import androidx.fragment.app.Fragment
 import com.google.android.material.appbar.AppBarLayout
 import io.nekohasekai.sagernet.R
-import io.nekohasekai.sagernet.utils.Theme
 import io.nekohasekai.sagernet.widget.applyTopInset
 import io.nekohasekai.sagernet.ktx.openNavigation
 
@@ -26,17 +28,28 @@ open class ToolbarFragment : Fragment {
         toolbar = view.findViewById(R.id.toolbar)
         toolbar?.setNavigationIcon(R.drawable.ic_navigation_menu)
         toolbar?.setNavigationContentDescription(R.string.navigation_open_drawer)
-        // White theme: the toolbar is white, so the menu, title and navigation icon turn dark
-        if (Theme.isWhiteTheme()) {
-            toolbar?.apply {
-                setTitleTextColor(ContextCompat.getColor(requireContext(), R.color.black))
-                navigationIcon?.setTint(ContextCompat.getColor(requireContext(), R.color.black))
-            }
-        }
         toolbar?.setNavigationOnClickListener {
             (activity as? MainActivity)?.binding?.drawerLayout?.openNavigation()
         }
     }
 
-    open fun onKeyDown(ketCode: Int, event: KeyEvent) = false
+    /** The next view for an arrow key; sideways only within the toolbar, the tabs or the list, whichever has the focus. */
+    fun focusTarget(direction: Int): View? {
+        val root = view as? ViewGroup ?: return null
+        val focused = root.findFocus() ?: return null
+        val sideways = direction == View.FOCUS_LEFT || direction == View.FOCUS_RIGHT
+        val parts = root.findViewById<View>(R.id.appbar)?.parent as? ViewGroup
+        val part = parts?.children?.firstOrNull { sideways && it.hasFocus() } as? ViewGroup ?: root
+        return FocusFinder.getInstance().findNextFocus(part, focused, direction)?.takeIf { it.getGlobalVisibleRect(Rect()) }
+    }
+
+    /** Stops a sideways key at the edge: Android's search would go on elsewhere, or make a pager lay out again and drop the focus. */
+    open fun onKeyDown(ketCode: Int, event: KeyEvent): Boolean {
+        val direction = when (ketCode) {
+            KeyEvent.KEYCODE_DPAD_LEFT -> View.FOCUS_LEFT
+            KeyEvent.KEYCODE_DPAD_RIGHT -> View.FOCUS_RIGHT
+            else -> return false
+        }
+        return view?.hasFocus() == true && focusTarget(direction) == null
+    }
 }

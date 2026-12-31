@@ -1,0 +1,19 @@
+<!-- Lucide "gauge", ISC License, lucide.dev -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="m12 14 4-4"
+        android:strokeWidth="1.8"
+        android:strokeColor="@color/ink_muted"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M3.34 19a10 10 0 1 1 17.32 0"
+        android:strokeWidth="1.8"
+        android:strokeColor="@color/ink_muted"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

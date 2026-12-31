@@ -373,7 +373,7 @@ class WarpFinderActivity : ThemedActivity() {
                 } else {
                     (SystemClock.elapsedRealtime() - model.startedAt) / 1000
                 }
-                color = ContextCompat.getColor(this, R.color.material_green_500)
+                color = ContextCompat.getColor(this, R.color.tint_green)
                 resources.getQuantityString(R.plurals.scan_finder_found_in, usable, usable, seconds)
             }
 

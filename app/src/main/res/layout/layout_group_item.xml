@@ -3,7 +3,7 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/content"
-    style="@style/Widget.SagerNet.CardView.Elevated"
+    style="@style/Widget.SagerNet.CardView"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_margin="4dp"
@@ -44,9 +44,7 @@
                     android:layout_height="wrap_content"
                     android:ellipsize="end"
                     android:singleLine="true"
-                    android:textAppearance="?android:attr/textAppearanceMedium"
-                    android:textColor="?android:attr/textColorPrimary"
-                    android:textStyle="bold"
+                    android:textAppearance="@style/TextAppearance.SagerNet.CardTitle"
                     tools:text="My subscription" />
 
                 <LinearLayout
@@ -56,29 +54,16 @@
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
-                    <com.google.android.material.chip.Chip
-                        android:id="@+id/group_type"
-                        style="@style/Widget.MaterialComponents.Chip.Action"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:clickable="false"
-                        android:focusable="false"
-                        android:textSize="12sp"
-                        app:chipMinHeight="24dp"
-                        app:ensureMinTouchTargetSize="false"
-                        tools:text="Subscription" />
-
                     <TextView
                         android:id="@+id/group_status"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="8dp"
                         android:layout_weight="1"
                         android:ellipsize="end"
                         android:singleLine="true"
                         android:textAppearance="?android:attr/textAppearanceSmall"
                         android:textColor="?android:attr/textColorSecondary"
-                        tools:text="12 profiles · Queued" />
+                        tools:text="Subscription · 12 profiles · Queued" />
 
                 </LinearLayout>
 
@@ -163,7 +148,6 @@
             android:layout_gravity="end"
             android:layout_marginEnd="8dp"
             android:text="@string/grp_update_subscription"
-            android:textColor="?android:textColorSecondary"
             android:visibility="gone"
             tools:visibility="visible" />
 

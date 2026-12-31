@@ -45,6 +45,7 @@ import io.nekohasekai.sagernet.group.RemoteRouteUpdater
 import io.nekohasekai.sagernet.ktx.FixedLinearLayoutManager
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.confirmAction
+import io.nekohasekai.sagernet.ktx.linkSideways
 import io.nekohasekai.sagernet.ktx.needReload
 import io.nekohasekai.sagernet.ktx.pickedSurface
 import io.nekohasekai.sagernet.outbound.config.DnsServers
@@ -1179,6 +1180,7 @@ class RouteProfileActivity : EditorActivity(R.layout.layout_route_profile) {
                 issueCache.remove(rule)
                 bindIssues(ruleIssues(rule))
             }
+            linkSideways(listOf(binding.root, binding.ruleEnabled))
         }
 
         fun bind(rule: RouteRule) {

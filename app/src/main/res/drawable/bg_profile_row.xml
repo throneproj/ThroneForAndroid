@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="@color/wash_selected">
+    <item android:id="@android:id/mask">
+        <shape android:shape="rectangle">
+            <corners android:radius="@dimen/profile_row_corner_radius" />
+            <solid android:color="@color/white" />
+        </shape>
+    </item>
+    <item>
+        <selector>
+            <item android:state_focused="true">
+                <shape android:shape="rectangle">
+                    <corners android:radius="@dimen/profile_row_corner_radius" />
+                    <stroke android:width="2dp" android:color="?android:attr/textColorPrimary" />
+                </shape>
+            </item>
+        </selector>
+    </item>
+</ripple>

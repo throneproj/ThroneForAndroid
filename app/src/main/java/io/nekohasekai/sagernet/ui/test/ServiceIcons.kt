@@ -205,8 +205,10 @@ internal object ServiceIcons {
         canvas.restore()
     }
 
-    /** An icon in running text, centred on the line, with [gapPx] after it. */
-    class IconSpan(private val drawable: Drawable, private val gapPx: Int) : ReplacementSpan() {
+    /** An icon in running text, centred on the line, with [gapPx] after it: on its left in a line that is [rtl]. */
+    class IconSpan(
+        private val drawable: Drawable, private val gapPx: Int, private val rtl: Boolean = false,
+    ) : ReplacementSpan() {
 
         override fun getSize(paint: Paint, text: CharSequence?, start: Int, end: Int, fm: Paint.FontMetricsInt?): Int {
             val height = drawable.bounds.height()
@@ -228,7 +230,7 @@ internal object ServiceIcons {
             val metrics = paint.fontMetricsInt
             val center = y + (metrics.ascent + metrics.descent) / 2f
             canvas.save()
-            canvas.translate(x, center - drawable.bounds.height() / 2f)
+            canvas.translate(if (rtl) x + gapPx else x, center - drawable.bounds.height() / 2f)
             drawable.draw(canvas)
             canvas.restore()
         }

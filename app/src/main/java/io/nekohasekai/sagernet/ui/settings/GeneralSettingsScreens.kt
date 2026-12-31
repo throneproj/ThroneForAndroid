@@ -271,6 +271,18 @@ class AppearanceSettingsFragment : SettingsScreenFragment(R.xml.settings_appeara
             applyThemeInstantly()
             true
         }
+        pref<SimpleMenuPreference>(SettingsRegistry.BAR_STYLE.key).apply {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+                entries = entries.copyOf(Theme.BARS_GLASS)
+                entryValues = entryValues.copyOf(Theme.BARS_GLASS)
+                // from the backup of a newer phone
+                if (value == Theme.BARS_GLASS.toString()) value = Theme.BARS_SOLID.toString()
+            }
+            setOnPreferenceChangeListener { _, _ ->
+                applyThemeInstantly()
+                true
+            }
+        }
         pref<SimpleMenuPreference>(SettingsRegistry.APP_LANGUAGE.key).setOnPreferenceChangeListener { _, newValue ->
             AppLocale.apply(newValue as String)
             true

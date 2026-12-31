@@ -10,7 +10,6 @@ import android.content.IntentFilter
 import android.net.VpnService
 import android.os.Build.VERSION.SDK_INT
 import android.os.Bundle
-import android.view.ContextThemeWrapper
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.appcompat.app.AppCompatActivity
@@ -52,9 +51,9 @@ class VpnRequestActivity : AppCompatActivity() {
         try {
             connect.launch(null)
         } catch (_: ActivityNotFoundException) {
-            showConsentUnavailable(ContextThemeWrapper(this, Theme.getTheme())) { finish() }
+            showConsentUnavailable(Theme.wrap(this)) { finish() }
         } catch (_: SecurityException) {
-            showConsentUnavailable(ContextThemeWrapper(this, Theme.getTheme())) { finish() }
+            showConsentUnavailable(Theme.wrap(this)) { finish() }
         }
     }
 

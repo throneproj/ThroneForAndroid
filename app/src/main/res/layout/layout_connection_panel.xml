@@ -1,0 +1,133 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Opened by a tap on the connection bar, above it (ConnectionPanel). -->
+<com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/connection_panel"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_gravity="bottom|end"
+    android:clickable="true"
+    android:focusable="false"
+    android:visibility="gone"
+    app:cardBackgroundColor="?colorSurface"
+    app:cardCornerRadius="@dimen/floating_corner_radius"
+    app:cardElevation="8dp">
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingBottom="6dp">
+
+            <io.nekohasekai.sagernet.widget.LiveChartView
+                android:id="@+id/connection_chart"
+                android:layout_width="match_parent"
+                android:layout_height="136dp"
+                android:layout_marginStart="12dp"
+                android:layout_marginTop="12dp"
+                android:layout_marginEnd="12dp" />
+
+            <LinearLayout
+                android:id="@+id/connection_exit"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:minHeight="40dp"
+                android:orientation="horizontal"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
+                android:visibility="gone"
+                tools:visibility="visible">
+
+                <ImageView
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:layout_marginEnd="14dp"
+                    android:importantForAccessibility="no"
+                    app:srcCompat="@drawable/ic_line_exit" />
+
+                <io.nekohasekai.sagernet.ui.profiles.EndsLineLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1">
+
+                    <TextView
+                        android:id="@+id/connection_exit_place"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:ellipsize="end"
+                        android:singleLine="true"
+                        android:textColor="?android:attr/textColorPrimary"
+                        android:textSize="14sp"
+                        tools:text="🇩🇪 Germany, Frankfurt" />
+
+                    <TextView
+                        android:id="@+id/connection_exit_ip"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:ellipsize="middle"
+                        android:fontFeatureSettings="tnum"
+                        android:singleLine="true"
+                        android:textColor="?android:attr/textColorSecondary"
+                        android:textDirection="ltr"
+                        android:textIsSelectable="false"
+                        android:textSize="14sp"
+                        tools:text="203.0.113.10" />
+                </io.nekohasekai.sagernet.ui.profiles.EndsLineLayout>
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/connection_lan_addresses"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:drawablePadding="14dp"
+                android:gravity="center_vertical"
+                android:minHeight="40dp"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
+                android:textAlignment="viewStart"
+                android:textColor="?android:attr/textColorPrimary"
+                android:textSize="14sp"
+                android:visibility="gone"
+                tools:text="Mixed: 192.168.1.23:2080" />
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginStart="16dp"
+                android:layout_marginTop="6dp"
+                android:layout_marginEnd="16dp"
+                android:layout_marginBottom="6dp"
+                android:background="@color/wash_line" />
+
+            <TextView
+                android:id="@+id/connection_go_to_running"
+                style="@style/Widget.SagerNet.PanelAction"
+                android:text="@string/go_to_running_profile"
+                app:drawableStartCompat="@drawable/ic_line_locate" />
+
+            <TextView
+                android:id="@+id/connection_test_speed"
+                style="@style/Widget.SagerNet.PanelAction"
+                android:text="@string/profiles_test_speed_current"
+                app:drawableStartCompat="@drawable/ic_line_speed" />
+
+            <TextView
+                android:id="@+id/connection_test_services"
+                style="@style/Widget.SagerNet.PanelAction"
+                android:text="@string/service_check_current"
+                app:drawableStartCompat="@drawable/ic_line_services" />
+
+            <TextView
+                android:id="@+id/connection_live_graphs"
+                style="@style/Widget.SagerNet.PanelAction"
+                android:text="@string/live_graphs"
+                app:drawableStartCompat="@drawable/ic_line_graphs" />
+        </LinearLayout>
+    </ScrollView>
+</com.google.android.material.card.MaterialCardView>

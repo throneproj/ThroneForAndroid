@@ -42,8 +42,8 @@
         android:overScrollMode="never"
         app:fastScrollAutoHide="true"
         app:fastScrollPopupTextColor="?colorPrimary"
-        app:fastScrollThumbColor="?primaryOrTextSecondary"
-        app:fastScrollThumbInactiveColor="?primaryOrTextSecondary"
+        app:fastScrollThumbColor="?colorPrimary"
+        app:fastScrollThumbInactiveColor="@color/ink_muted"
         app:layout_behavior="@string/appbar_scrolling_view_behavior">
 
     </com.simplecityapps.recyclerview_fastscroll.views.FastScrollRecyclerView>
