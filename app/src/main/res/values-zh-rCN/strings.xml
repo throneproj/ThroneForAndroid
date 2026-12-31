@@ -1153,6 +1153,7 @@
     <string name="route_export_warnings_title">已导出，但有警告</string>
     <string name="route_import_clipboard_profile">从剪贴板导入路由配置「%s」？</string>
     <string name="route_import_clipboard_rules">从剪贴板导入路由规则列表？</string>
+    <string name="route_rules_clipboard_none">剪贴板中没有 JSON 格式的路由规则。</string>
     <string name="route_import_clipboard_title">从剪贴板导入</string>
     <string name="route_import_invalid">无法导入此路由配置：\n%s</string>
     <string name="route_import_invalid_title">无效输入</string>
@@ -2763,6 +2764,9 @@
     <string name="dns_server_list_primary">也用于解析代理服务器地址</string>
     <string name="dns_server_list_empty">请至少添加一个服务器。</string>
     <string name="dns_server_drag">拖动以调整顺序</string>
+    <string name="dns_server_edit_text">以文本编辑</string>
+    <string name="dns_server_edit_list">以列表编辑</string>
+    <string name="dns_server_text_hint">每行一个服务器</string>
     <string name="trusttunnel_client_random_auth_key">客户端随机值密钥</string>
     <string name="trusttunnel_client_random_auth_key_hint">服务器 client_random_auth_key 规则的十六进制密钥；代替客户端随机值使用</string>
     <string name="validation_trusttunnel_client_random_pair">客户端随机值和客户端随机值密钥只能设置其中一个。</string>

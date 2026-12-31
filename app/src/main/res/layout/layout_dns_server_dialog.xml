@@ -16,15 +16,16 @@
         app:errorIconDrawable="@null"
         app:helperText="@string/dns_address_dialog_message">
 
-        <com.google.android.material.textfield.TextInputEditText
+        <io.nekohasekai.sagernet.widget.DnsAddressInput
             android:id="@+id/server"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:imeOptions="actionDone"
             android:inputType="textUri"
             android:maxLines="1"
-            android:textDirection="ltr"
-            android:typeface="monospace" />
+            android:popupBackground="@drawable/bg_popup_menu"
+            android:popupElevation="8dp"
+            android:textDirection="ltr" />
 
     </com.google.android.material.textfield.TextInputLayout>
 

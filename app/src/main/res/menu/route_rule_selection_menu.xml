@@ -26,4 +26,12 @@
         android:id="@+id/action_selection_move_bottom"
         android:title="@string/route_rules_move_bottom"
         app:showAsAction="never" />
+    <item
+        android:id="@+id/action_selection_export"
+        android:title="@string/action_export_clipboard"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/action_import_rules"
+        android:title="@string/action_import"
+        app:showAsAction="never" />
 </menu>

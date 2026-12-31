@@ -984,6 +984,7 @@
     <string name="route_import_clipboard_title">Import from clipboard</string>
     <string name="route_import_clipboard_profile">Import routing profile \"%s\" from the clipboard?</string>
     <string name="route_import_clipboard_rules">Import a routing rule list from the clipboard?</string>
+    <string name="route_rules_clipboard_none">The clipboard has no routing rule in JSON.</string>
     <string name="route_import_paste_title">Import routing profile</string>
     <string name="route_import_paste_hint">Paste a Throne route link, a remoteRoute link, a base64 blob, or a JSON rule array</string>
     <string name="route_import_invalid_title">Invalid input</string>
@@ -2967,6 +2968,9 @@
     <string name="dns_server_list_primary">Also resolves proxy server addresses</string>
     <string name="dns_server_list_empty">Add at least one server.</string>
     <string name="dns_server_drag">Drag to reorder</string>
+    <string name="dns_server_edit_text">Edit as text</string>
+    <string name="dns_server_edit_list">Edit as list</string>
+    <string name="dns_server_text_hint">One server per line</string>
     <string name="trusttunnel_client_random_auth_key">Client random key</string>
     <string name="trusttunnel_client_random_auth_key_hint">Hex key of the server\'s client_random_auth_key rule; use instead of Client random</string>
     <string name="validation_trusttunnel_client_random_pair">Use either Client Random or Client Random Key, not both.</string>

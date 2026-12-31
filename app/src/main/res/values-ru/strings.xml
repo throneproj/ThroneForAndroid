@@ -1134,6 +1134,7 @@
     <string name="route_export_warnings_title">Экспортировано с предупреждениями</string>
     <string name="route_import_clipboard_profile">Импортировать маршрутизирующий профиль «%s» из буфера обмена?</string>
     <string name="route_import_clipboard_rules">Импортировать список маршрутизирующих правил из буфера обмена?</string>
+    <string name="route_rules_clipboard_none">В буфере обмена нет правила маршрутизации в формате JSON.</string>
     <string name="route_import_clipboard_title">Импорт из буфера обмена</string>
     <string name="route_import_invalid">Не удалось импортировать этот маршрутизирующий профиль:\n%s</string>
     <string name="route_import_invalid_title">Недопустимый ввод</string>
@@ -2857,6 +2858,9 @@
     <string name="dns_server_list_primary">Также преобразует адреса прокси-серверов в IP</string>
     <string name="dns_server_list_empty">Добавьте хотя бы один сервер.</string>
     <string name="dns_server_drag">Перетащите, чтобы изменить порядок</string>
+    <string name="dns_server_edit_text">Редактировать как текст</string>
+    <string name="dns_server_edit_list">Редактировать как список</string>
+    <string name="dns_server_text_hint">По одному серверу в строке</string>
     <string name="trusttunnel_client_random_auth_key">Ключ случайного значения клиента</string>
     <string name="trusttunnel_client_random_auth_key_hint">Ключ в hex из правила client_random_auth_key на сервере; указывается вместо случайного значения клиента</string>
     <string name="validation_trusttunnel_client_random_pair">Укажите либо случайное значение клиента, либо его ключ, но не оба.</string>

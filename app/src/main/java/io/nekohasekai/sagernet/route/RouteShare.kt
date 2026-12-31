@@ -29,6 +29,9 @@ object RouteShare {
         val endpoints: SharedEndpoints? = null,
     )
 
+    /** The [rules] of a JSON array, or why there are none in [fatal]. */
+    class ImportedRules(val rules: List<RouteRule>, val fatal: String, val warnings: List<String>)
+
     class RemoteEntry(val url: String, val name: String)
 
     /**
@@ -53,15 +56,20 @@ object RouteShare {
                 continue
             }
             if (type != RuleType.CUSTOM && rule.isEmpty()) continue
-            val obj = rule.toRuleJson(true, null, profileName)
-            if (obj.isEmpty()) continue
-            obj["name"] = rule.name
-            obj["type"] = type.token
-            if (rule.disabled) obj["disabled"] = true
-            rules.add(obj)
+            ruleObject(rule, profileName)?.let { rules.add(it) }
         }
         root["rules"] = rules
         return root
+    }
+
+    /** RouteRule::to_share_json for a rule that is not an endpoint's; null when its server is missing. */
+    fun ruleObject(rule: RouteRule, profileName: (Long) -> String?): JsonObject? {
+        val obj = rule.toRuleJson(true, null, profileName)
+        if (obj.isEmpty()) return null
+        obj["name"] = rule.name
+        obj["type"] = RuleType.ofId(rule.type).token
+        if (rule.disabled) obj["disabled"] = true
+        return obj
     }
 
     /** ToShareLink: compact key-sorted JSON, base64url without padding. */
@@ -92,7 +100,7 @@ object RouteShare {
         val warnings = ArrayList<String>()
         return when (doc) {
             is JsonObject -> fromObject(doc, warnings, profileIdByName, env, adoptEndpoints)
-            is JsonArray -> fromLegacyArray(doc, warnings, profileIdByName, env)
+            is JsonArray -> fromLegacyArray(doc, profileIdByName, env)
             else -> failure("Unsupported input")
         }
     }
@@ -184,24 +192,35 @@ object RouteShare {
         profile.dns = dns
     }
 
-    /**
-     * parseJsonArray: the legacy bare rule array. An array is nothing but its rules, so one whose rules are all
-     * dropped fails like an empty one.
-     */
-    private fun fromLegacyArray(arr: JsonArray, warnings: MutableList<String>, profileIdByName: (String) -> Long?, env: RuleEnv): Imported {
-        if (arr.isEmpty()) return failure("Input is not a valid json array")
+    /** The legacy bare rule array as a profile without a name. */
+    private fun fromLegacyArray(arr: JsonArray, profileIdByName: (String) -> Long?, env: RuleEnv): Imported {
+        val imported = parseRuleArray(arr, profileIdByName, env)
+        if (imported.rules.isEmpty()) return failure(imported.fatal)
         val profile = RouteProfile()
+        profile.rules.addAll(imported.rules)
+        RouteProfile.uniqueNames(profile.rules)
+        return Imported(profile, "", imported.warnings, true)
+    }
+
+    /**
+     * parseJsonArray. An array is nothing but its rules, so one whose rules are all dropped fails like an empty one. The
+     * default [env] reads the rule-set list and the profiles, so call this off the main thread.
+     */
+    fun parseRuleArray(arr: JsonArray, profileIdByName: (String) -> Long?, env: RuleEnv = RuleEnv.stored()): ImportedRules {
+        fun failed(why: String) = ImportedRules(emptyList(), why, emptyList())
+        if (arr.isEmpty()) return failed("Input is not a valid json array")
+        val rules = ArrayList<RouteRule>()
+        val warnings = ArrayList<String>()
         var ruleId = 1
         for ((i, item) in arr.withIndex()) {
-            if (item !is JsonObject) return failure("expected array of json objects but have member of type '${qtJsonType(item)}'")
+            if (item !is JsonObject) return failed("expected array of json objects but have member of type '${qtJsonType(item)}'")
             val name = item.string("name")
             val rule = parseRuleObject(item, name.ifEmpty { "#${i + 1}" }, warnings, profileIdByName, env) ?: continue
             rule.name = name.ifEmpty { "imported rule #" + ruleId++ }
-            profile.rules.add(rule)
+            rules.add(rule)
         }
-        RouteProfile.uniqueNames(profile.rules)
-        if (profile.rules.isEmpty()) return failure("No rule in the array can be imported:\n" + warnings.joinToString("\n"))
-        return Imported(profile, "", warnings, true)
+        if (rules.isEmpty()) return failed("No rule in the array can be imported:\n" + warnings.joinToString("\n"))
+        return ImportedRules(rules, "", warnings)
     }
 
     /**

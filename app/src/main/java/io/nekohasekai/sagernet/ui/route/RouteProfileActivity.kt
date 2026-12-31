@@ -28,6 +28,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.textfield.TextInputLayout
 import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.DnsServerHistory
 import io.nekohasekai.sagernet.database.RouteDnsSettings
@@ -381,6 +382,58 @@ class RouteProfileActivity : EditorActivity(R.layout.layout_route_profile) {
         removeRules(picked)
     }
 
+    private fun exportSelected() {
+        val picked = selectedRules().filterNot { it.isEndpointRule }.map { it.copy() }
+        lifecycleScope.launch {
+            val export = withContext(Dispatchers.IO) { RuleClipboard.export(picked) }
+            val count = export.rules.size
+            val dropped = picked.size - count
+            val notes = ArrayList<String>()
+            if (count > 0) {
+                if (!SagerNet.trySetPrimaryClip(export.text)) {
+                    snackbar(R.string.action_export_err).show()
+                    return@launch
+                }
+                RuleClipboard.setCopied(export)
+                notes.add(resources.getQuantityString(R.plurals.profiles_copied, count, count))
+            }
+            if (dropped > 0) notes.add(resources.getQuantityString(R.plurals.route_export_dropped, dropped, dropped))
+            snackbar(notes.joinToString("\n")).show()
+        }
+    }
+
+    /** The clipboard's rules go after the selected ones, else last. */
+    private fun importRules() {
+        val after = selectedRules().lastOrNull()
+        val text = SagerNet.getClipboardText()
+        lifecycleScope.launch {
+            val imported = withContext(Dispatchers.IO) { RuleClipboard.read(text) }
+            val p = model.profile ?: return@launch
+            val rules = imported.rules
+            if (rules.isEmpty()) {
+                message(R.string.action_import, imported.fatal.ifEmpty { getString(R.string.route_rules_clipboard_none) })
+                return@launch
+            }
+            undoManager.flush()
+            endSelection()
+            for (rule in rules) {
+                // A quick list's rule would start a second list of the same kind.
+                rule.type = RuleType.CUSTOM.id
+                rule.remote = false
+                if (rule.name.isBlank()) rule.name = nextRuleName(p.rules)
+            }
+            RouteProfile.uniqueNames(rules, p.rules.mapTo(HashSet()) { it.name })
+            val at = if (after == null) p.rules.size else p.rules.indexOf(after).let { if (it < 0) p.rules.size else it + 1 }
+            p.rules.addAll(at, rules)
+            rulesAdapter.notifyItemRangeInserted(at, rules.size)
+            countChanged()
+            markDirty()
+            resolveNames(rules)
+            list.post { list.scrollToPositionAnimated(rulePosition(at + rules.lastIndex)) }
+            if (imported.warnings.isNotEmpty()) message(R.string.route_import_warnings_title, imported.warnings.joinToString("\n"))
+        }
+    }
+
     private fun removeRules(indices: List<Int>) {
         val rules = model.profile?.rules ?: return
         // From the last one on, so each is undone at the index it has now.
@@ -521,6 +574,7 @@ class RouteProfileActivity : EditorActivity(R.layout.layout_route_profile) {
         menuInflater.inflate(R.menu.route_profile_menu, menu)
         if (model.profile?.is_raw == true) {
             menu.removeItem(R.id.action_add_rule)
+            menu.removeItem(R.id.action_import_rules)
             menu.removeItem(R.id.action_apply)
             menu.removeItem(R.id.action_route_tester)
         }
@@ -534,6 +588,7 @@ class RouteProfileActivity : EditorActivity(R.layout.layout_route_profile) {
         menu.findItem(R.id.action_selection_delete).isEnabled = switchable.isNotEmpty()
         menu.findItem(R.id.action_selection_enable).isEnabled = switchable.any { it.disabled }
         menu.findItem(R.id.action_selection_disable).isEnabled = switchable.any { !it.disabled }
+        menu.findItem(R.id.action_selection_export).isEnabled = switchable.isNotEmpty()
         menu.findItem(R.id.action_selection_move_top).isEnabled = picked.last() >= picked.size
         menu.findItem(R.id.action_selection_move_bottom).isEnabled = picked.first() < rules.size - picked.size
     }
@@ -543,6 +598,8 @@ class RouteProfileActivity : EditorActivity(R.layout.layout_route_profile) {
             R.id.action_add_rule -> addRule()
             R.id.action_apply -> save()
             R.id.action_route_tester -> openTester()
+            R.id.action_import_rules -> importRules()
+            R.id.action_selection_export -> exportSelected()
             R.id.action_selection_delete -> deleteSelected()
             R.id.action_selection_enable -> setSelectedDisabled(false)
             R.id.action_selection_disable -> setSelectedDisabled(true)

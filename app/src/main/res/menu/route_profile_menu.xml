@@ -12,6 +12,10 @@
         android:title="@string/apply"
         app:showAsAction="always" />
     <item
+        android:id="@+id/action_import_rules"
+        android:title="@string/action_import"
+        app:showAsAction="never" />
+    <item
         android:id="@+id/action_route_tester"
         android:title="@string/route_tester"
         app:showAsAction="never" />

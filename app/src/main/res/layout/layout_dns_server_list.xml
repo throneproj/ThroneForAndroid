@@ -49,6 +49,32 @@
         android:text="@string/dns_server_add"
         app:icon="@drawable/ic_av_playlist_add" />
 
+    <com.google.android.material.textfield.TextInputLayout
+        android:id="@+id/text_layout"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="8dp"
+        android:layout_marginEnd="8dp"
+        android:layout_weight="1"
+        android:hint="@string/dns_server_text_hint"
+        android:visibility="gone"
+        app:errorIconDrawable="@null">
+
+        <io.nekohasekai.sagernet.widget.DnsAddressInput
+            android:id="@+id/text"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="top|start"
+            android:inputType="textUri|textMultiLine|textNoSuggestions"
+            android:maxLines="8"
+            android:minLines="4"
+            android:popupBackground="@drawable/bg_popup_menu"
+            android:popupElevation="8dp"
+            android:scrollbars="vertical"
+            android:textDirection="ltr" />
+
+    </com.google.android.material.textfield.TextInputLayout>
+
     <TextView
         android:id="@+id/error"
         android:layout_width="match_parent"

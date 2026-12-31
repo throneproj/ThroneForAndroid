@@ -139,6 +139,16 @@ object JsonWriter {
         return sb.toString()
     }
 
+    /** [writeIndented] for an array. */
+    @JvmStatic
+    fun writeIndented(arr: JsonArray): String {
+        val sb = StringBuilder()
+        sb.append("[\n")
+        appendArrayContent(arr, sb, 1)
+        sb.append("]\n")
+        return sb.toString()
+    }
+
     private fun appendObjectContent(obj: JsonObject, sb: StringBuilder, indent: Int) {
         val indentString = " ".repeat(4 * indent)
         val keys = obj.sortedKeys()

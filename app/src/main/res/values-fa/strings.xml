@@ -1154,6 +1154,7 @@
     <string name="route_export_warnings_title">با هشدار برون‌بری شد</string>
     <string name="route_import_clipboard_profile">پروفایل مسیریابی \"%s\" از حافظه درون‌ریزی شود؟</string>
     <string name="route_import_clipboard_rules">فهرست قوانین مسیریابی از حافظه درون‌ریزی شود؟</string>
+    <string name="route_rules_clipboard_none">در بریده‌دان هیچ قانون مسیریابی به صورت JSON نیست.</string>
     <string name="route_import_clipboard_title">درون‌ریزی از حافظه</string>
     <string name="route_import_invalid">این پروفایل مسیریابی درون‌ریزی نشد:\n%s</string>
     <string name="route_import_invalid_title">ورودی نامعتبر</string>
@@ -2803,6 +2804,9 @@
     <string name="dns_server_list_primary">نشانی سرورهای پراکسی را هم حل می‌کند</string>
     <string name="dns_server_list_empty">دست‌کم یک سرور بیفزایید.</string>
     <string name="dns_server_drag">برای تغییر ترتیب بکشید</string>
+    <string name="dns_server_edit_text">ویرایش به‌صورت متن</string>
+    <string name="dns_server_edit_list">ویرایش به‌صورت فهرست</string>
+    <string name="dns_server_text_hint">هر خط یک سرور</string>
     <string name="trusttunnel_client_random_auth_key">کلید تصادفی کلاینت</string>
     <string name="trusttunnel_client_random_auth_key_hint">کلید هگز قاعدهٔ client_random_auth_key سرور؛ به جای «تصادفی کلاینت» به کار می‌رود</string>
     <string name="validation_trusttunnel_client_random_pair">فقط یکی از «تصادفی کلاینت» یا «کلید تصادفی کلاینت» را تنظیم کنید، نه هر دو.</string>

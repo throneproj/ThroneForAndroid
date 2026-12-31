@@ -10,8 +10,10 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.PopupMenu
 import androidx.appcompat.app.AlertDialog
+import androidx.core.content.getSystemService
 import androidx.core.view.MenuCompat
 import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
@@ -19,6 +21,7 @@ import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.textfield.TextInputLayout
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.databinding.LayoutDnsServerDialogBinding
 import io.nekohasekai.sagernet.databinding.LayoutDnsServerListBinding
@@ -27,9 +30,9 @@ import io.nekohasekai.sagernet.ktx.getColorAttr
 import io.nekohasekai.sagernet.outbound.config.DnsServers
 
 /**
- * DnsServerListEdit: one DNS server setting as reorderable rows, handed to [onAccept] as NormalizeDnsAddressList
- * stores it. The desktop edits the rows in place; here they live in a dialog, and a row or a custom address is typed
- * into a second one.
+ * DnsServerListEdit: one DNS server setting as reorderable rows or as text, handed to [onAccept] as
+ * NormalizeDnsAddressList stores it. The desktop edits the rows in place; here they live in a dialog, and a row or a
+ * custom address is typed into a second one.
  */
 class DnsServerListDialog(
     private val context: Context,
@@ -45,7 +48,11 @@ class DnsServerListDialog(
     private val addresses = DnsServers.splitDnsAddresses(servers).toMutableList()
     private val presetServers = DnsServers.splitDnsAddresses(presets.joinToString(","))
     private val recentServers = DnsServers.splitDnsAddresses(history.joinToString(","))
+    private val knownServers = (presetServers + recentServers.filter { DnsServers.dnsAddressListProblem(it).isEmpty() }).distinct()
     private lateinit var binding: LayoutDnsServerListBinding
+
+    /** The list is being edited as text, which [addresses] does not follow. */
+    private var asText = false
     private val rows = Rows()
     private val dragger = ItemTouchHelper(DragCallback())
 
@@ -56,20 +63,33 @@ class DnsServerListDialog(
         binding.servers.adapter = rows
         dragger.attachToRecyclerView(binding.servers)
         binding.add.setOnClickListener { openAddMenu(it) }
+        binding.text.known = knownServers
+        binding.text.doAfterTextChanged { binding.textLayout.showError("") }
         refresh()
         val dialog = builder
             .setTitle(title)
             .setView(binding.root)
             .setPositiveButton(android.R.string.ok, null)
             .setNegativeButton(android.R.string.cancel, null)
+            .setNeutralButton(R.string.dns_server_edit_text, null)
             .show()
+        val toggle = dialog.getButton(AlertDialog.BUTTON_NEUTRAL)
+        toggle.setOnClickListener {
+            if (asText) closeText() else openText()
+            toggle.setText(if (asText) R.string.dns_server_edit_list else R.string.dns_server_edit_text)
+        }
         // Like the desktop form, a list that would be refused is not taken.
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-            val value = DnsServers.normalizeDnsAddressList(addresses.joinToString(","))
-            val problem = if (addresses.isEmpty()) {
+            val entered = if (asText) typedServers() else addresses
+            val value = DnsServers.normalizeDnsAddressList(entered.joinToString(","))
+            val problem = if (entered.isEmpty()) {
                 context.getString(R.string.dns_server_list_empty)
             } else {
                 DnsServers.dnsAddressListProblem(value)
+            }
+            if (problem.isNotEmpty() && asText) {
+                binding.textLayout.showError(problem)
+                return@setOnClickListener
             }
             if (problem.isNotEmpty()) {
                 binding.empty.isVisible = false
@@ -85,9 +105,38 @@ class DnsServerListDialog(
     @SuppressLint("NotifyDataSetChanged")
     private fun refresh() {
         rows.notifyDataSetChanged()
-        binding.empty.isVisible = addresses.isEmpty()
-        binding.raceHint.isVisible = addresses.size > 1
+        binding.servers.isVisible = !asText
+        binding.add.isVisible = !asText
+        binding.textLayout.isVisible = asText
+        binding.empty.isVisible = !asText && addresses.isEmpty()
+        binding.raceHint.isVisible = !asText && addresses.size > 1
         binding.error.isVisible = false
+    }
+
+    private fun typedServers(): List<String> =
+        DnsServers.splitDnsAddresses(binding.text.text.toString().replace('\n', ','))
+
+    /** One server per line, with the cursor on a new one. */
+    private fun openText() {
+        asText = true
+        binding.text.setText(addresses.joinToString("") { it + "\n" })
+        binding.text.setSelection(binding.text.length())
+        binding.textLayout.showError("")
+        refresh()
+        binding.text.requestFocus()
+        binding.text.post { context.getSystemService<InputMethodManager>()?.showSoftInput(binding.text, 0) }
+    }
+
+    private fun closeText() {
+        asText = false
+        addresses.clear()
+        addresses.addAll(typedServers())
+        context.getSystemService<InputMethodManager>()?.hideSoftInputFromWindow(binding.text.windowToken, 0)
+        refresh()
+    }
+
+    private fun TextInputLayout.showError(message: String) {
+        if (message.isEmpty()) isErrorEnabled = false else error = message
     }
 
     /** fillAddMenu: the presets not listed yet, up to eight recent servers, then a custom address. */
@@ -139,6 +188,8 @@ class DnsServerListDialog(
     private fun promptAddress(row: Int?) {
         val builder = MaterialAlertDialogBuilder(context)
         val prompt = LayoutDnsServerDialogBinding.inflate(LayoutInflater.from(builder.context))
+        prompt.server.known = knownServers
+        prompt.server.taken = addresses.filterIndexed { at, _ -> at != row }
         if (row != null) prompt.server.setText(addresses[row])
         val dialog = builder
             .setTitle(if (row == null) R.string.dns_server_custom else R.string.edit)
