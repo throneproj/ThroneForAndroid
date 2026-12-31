@@ -311,9 +311,8 @@ object DataStore {
      * DatabaseManager::applyMigrations and SettingsRepo::load on the rows of [db]: simple_dl_url's old default moves to
      * 5mb once ([MarkerEntity.SIMPLE_DL_URL_5MB]), a url_test_timeout_ms under 5000 rises to it once
      * ([MarkerEntity.URL_TEST_TIMEOUT_5S]), a "remote" dns_final_out from when that was the default becomes "auto" once,
-     * the old graph window index becomes traffic_graph_seconds, the old fragment switches become methods, a list that
-     * shows the address or security keeps the rows it needs for them (they were the default) and the retired rows go.
-     * Runs as SagerDatabase.instance opens (so on raw SQL, never through the store) and after a restore.
+     * the old graph window index becomes traffic_graph_seconds, the old fragment switches become methods and the retired
+     * rows go. Runs as SagerDatabase.instance opens (so on raw SQL, never through the store) and after a restore.
      */
     fun migrateSettings(db: SupportSQLiteDatabase) {
         fun read(key: String): String? =
@@ -354,11 +353,6 @@ object DataStore {
                 read(SettingsRegistry.LEGACY_TRAFFIC_GRAPH_RANGE)?.let { SettingsStore.decodeInt(it) }
                     ?.let { SettingsRegistry.TRAFFIC_GRAPH_WINDOWS.getOrNull(it) }
                     ?.let { write(seconds.key, seconds.encode(it)) }
-            }
-            val compact = SettingsRegistry.COMPACT_PROFILE_ROWS
-            if (read(compact.key) == null) {
-                val details = listOf(SettingsRegistry.ALWAYS_SHOW_ADDRESS, SettingsRegistry.SHOW_CONFIG_SECURITY)
-                if (details.any { read(it.key)?.let(it::decode) == true }) write(compact.key, compact.encode(false))
             }
             for ((setting, method) in SettingsRegistry.migratedFragmentMethods(::read)) write(setting.key, setting.encode(method))
             for (key in SettingsRegistry.RETIRED_KEYS) db.execSQL("DELETE FROM `settings` WHERE `key` = ?", arrayOf<Any?>(key))

@@ -515,7 +515,7 @@ object SettingsRegistry {
     @JvmField val APP_LANGUAGE = string("appLanguage", "", Phone)
     @JvmField val ALWAYS_SHOW_ADDRESS = bool("alwaysShowAddress", false, Phone)
     @JvmField val GROUP_LAYOUT_MODE = int("groupLayoutMode", 0, Phone)
-    @JvmField val COMPACT_PROFILE_ROWS = bool("compactProfileRows", true, Phone)
+    @JvmField val COMPACT_PROFILE_ROWS = bool("compactProfileRows", false, Phone)
     @JvmField val COMPACT_GROUP_CARDS = bool("compactGroupCards", false, Phone)
     @JvmField val SHOW_DIRECT_SPEED = bool("showDirectSpeed", true, Phone)
     @JvmField val SHOW_GROUP_IN_NOTIFICATION = bool("showGroupInNotification", false, Phone)
