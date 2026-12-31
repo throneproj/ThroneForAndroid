@@ -30,6 +30,8 @@ object UpdateChecker {
 
     const val REPOSITORY = "throneproj/ThroneForAndroid"
     const val RELEASES_PAGE = "https://github.com/$REPOSITORY/releases"
+    // The site's copy of the API's answer (scripts/update_feed.py there): each release has its manifest with it.
+    private const val FEED = "https://throneproj.github.io/updates-android.json"
     private const val RELEASES_API = "https://api.github.com/repos/$REPOSITORY/releases?per_page=20"
 
     // The API host, not raw.githubusercontent.com, which is blocked where the releases call still works (as desktop).
@@ -38,6 +40,7 @@ object UpdateChecker {
     private const val MAX_MANIFESTS = 5
     private const val MAX_MANIFEST_BYTES = 256L * 1024
     private const val MAX_CHANGELOG_BYTES = 1024L * 1024
+    private const val MAX_FEED_BYTES = 2048L * 1024
 
     class Asset(val name: String, val size: Long, val url: String)
 
@@ -47,7 +50,13 @@ object UpdateChecker {
         val body: String,
         val prerelease: Boolean,
         val assets: List<Asset>,
-    )
+        /** Only the site's feed has it here; the API's releases have it as an asset. */
+        val manifest: JSONObject?,
+    ) {
+        val hasManifest get() = manifest != null || assets.any { it.name == MANIFEST }
+    }
+
+    private class Feed(val releases: List<Release>, val changelog: String)
 
     class ManifestAsset(val name: String, val size: Long, val sha256: String)
 
@@ -88,23 +97,44 @@ object UpdateChecker {
 
     private fun find(context: Context, withNotes: Boolean): Result {
         val client = httpClient()
+        // The feed first: the API allows an IP 60 requests an hour, which a shared exit uses up.
+        val feedRead = try {
+            val feed = fetchFeed()
+            val found = newest(context, client, feed.releases) { if (withNotes) notesOf(it) { feed.changelog } else "" }
+            if (found is Result.Available) return found
+            true
+        } catch (e: Exception) {
+            Logs.w("Update feed: ${e.readableMessage}")
+            false
+        }
+        // The site can trail a release by hours, so the API has the last word when it answers.
+        val releases = try {
+            fetchReleases(context, client)
+        } catch (e: Exception) {
+            if (!feedRead) throw e
+            Logs.w("Update check past the feed: ${e.readableMessage}")
+            return Result.UpToDate
+        }
+        return newest(context, client, releases) { if (withNotes) notesOf(it) { fetchChangelog(client, it.tag) } else "" }
+    }
+
+    private fun newest(context: Context, client: OkHttpClient, releases: List<Release>, notes: (Release) -> String): Result {
         val allowBeta = DataStore.allowBetaUpdate
         val installed = Semver.parse(BuildConfig.VERSION_NAME)
-        val candidates = fetchReleases(context, client)
+        val candidates = releases
             .filter { allowBeta || !it.prerelease }
             .mapNotNull { release -> Semver.parse(release.tag)?.let { release to it } }
             .filter { (_, version) -> installed == null || Semver.compare(version, installed) > 0 }
             .sortedWith { a, b -> Semver.compare(b.second, a.second) }
             .map { it.first }
         if (candidates.isEmpty()) return Result.UpToDate
-        fun notes(release: Release) = if (withNotes) notesOf(client, release) else ""
 
         var best: Pair<Release, JSONObject>? = null
         // A newer release whose manifest is unreadable (its host can fail where the API answers) fails the check.
         var manifestError: String? = null
-        for (release in candidates.filter { r -> r.assets.any { it.name == MANIFEST } }.take(MAX_MANIFESTS)) {
+        for (release in candidates.filter { it.hasManifest }.take(MAX_MANIFESTS)) {
             val manifest = try {
-                fetchManifest(client, release.assets.first { it.name == MANIFEST })
+                release.manifest ?: fetchManifest(client, release.assets.first { it.name == MANIFEST })
             } catch (e: Exception) {
                 Logs.w("Update manifest of ${release.tag}: ${e.readableMessage}")
                 if (manifestError == null) manifestError = "${release.tag}: ${e.readableMessage}"
@@ -119,7 +149,7 @@ object UpdateChecker {
         manifestError?.let { return Result.Failed(it) }
 
         // Releases without a manifest predate the in-app updater: open them in the browser.
-        val legacy = candidates.firstOrNull { r -> r.assets.none { it.name == MANIFEST } } ?: return Result.UpToDate
+        val legacy = candidates.firstOrNull { !it.hasManifest } ?: return Result.UpToDate
         return Result.Available(
             Offer(
                 legacy, legacy.tag.removePrefix("v"), 0, null, null, null,
@@ -153,9 +183,9 @@ object UpdateChecker {
     }
 
     /** The CHANGELOG.md sections up to the release, read at its tag; tags that predate the file keep their body. */
-    private fun notesOf(client: OkHttpClient, release: Release): String {
+    private fun notesOf(release: Release, changelog: () -> String): String {
         val notes = try {
-            ReleaseNotes.select(fetchChangelog(client, release.tag), BuildConfig.VERSION_NAME, release.tag)
+            ReleaseNotes.select(changelog(), BuildConfig.VERSION_NAME, release.tag)
         } catch (e: Exception) {
             Logs.w("Changelog of ${release.tag}: ${e.readableMessage}")
             ""
@@ -185,6 +215,17 @@ object UpdateChecker {
             "x86" -> "x86"
             else -> null
         }
+    }
+
+    private fun fetchFeed(): Feed {
+        val request = Request.Builder().url(FEED).header("User-Agent", USER_AGENT).build()
+        // Where the site is blocked, the API should not have to wait long.
+        val json = httpClient(timeoutSeconds = 10).newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
+            val stream = response.body?.byteStream() ?: throw IOException("empty response")
+            JSONObject(String(readLimited(stream, MAX_FEED_BYTES), Charsets.UTF_8))
+        }
+        return Feed(parseReleases(json.getJSONArray("releases")), json.optString("changelog"))
     }
 
     private fun fetchReleases(context: Context, client: OkHttpClient): List<Release> {
@@ -236,6 +277,7 @@ object UpdateChecker {
                 json.optString("body"),
                 json.optBoolean("prerelease"),
                 assets,
+                json.optJSONObject("manifest"),
             )
         }
         return releases
