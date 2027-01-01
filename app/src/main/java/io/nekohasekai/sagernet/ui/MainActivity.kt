@@ -148,7 +148,15 @@ class MainActivity : ThemedActivity(),
             report = { snackbar(it).show() }
             button.setOnClickListener { toggleService() }
             body.setOnClickListener {
-                if (DataStore.serviceState.connected) connectionPanel.toggle() else profilesScreen()?.showActiveProfile()
+                when {
+                    connectionPanel.isOpen -> connectionPanel.close()
+                    DataStore.serviceState.connected -> testConnection()
+                    else -> profilesScreen()?.showActiveProfile()
+                }
+            }
+            body.setOnLongClickListener {
+                connectionPanel.toggle()
+                true
             }
         }
         connectionPanel = ConnectionPanel(this, binding, ::onPanelAction)

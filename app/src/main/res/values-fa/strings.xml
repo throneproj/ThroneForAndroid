@@ -38,7 +38,7 @@
     <string name="allow_insecure">اتصال محافظت نشده</string>
     <string name="allow_insecure_sum">اگر بررسی گواهی‌ها غیرفعال باشد، اتصال بدون رمزنگاری خواهد بود.</string>
     <string name="speed_detail">سرعت: ↓%2$s ↑%1$s\nمستقیم: ↓%4$s ↑%3$s</string>
-    <string name="speed">%s/s</string>
+    <string name="speed">\u2066%s/s\u2069</string>
     <string name="connection_test_testing">در حال آزمایش</string>
     <string name="connection_test_error">ناموفق بود: %s</string>
     <string name="remote_dns">DNS ریموت</string>

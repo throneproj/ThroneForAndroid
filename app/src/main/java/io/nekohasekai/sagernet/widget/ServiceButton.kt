@@ -5,7 +5,6 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.Path
 import android.os.Build
 import android.util.AttributeSet
 import android.view.PointerIcon
@@ -25,8 +24,8 @@ import io.nekohasekai.sagernet.ktx.getColorAttr
 import kotlin.math.roundToInt
 
 /**
- * The start button: a ring round a disc with a play triangle that turns into a stop square, all in the state's colour.
- * The ring is faint at rest, full while the connection is up, and an arc goes round it while it starts or stops.
+ * The start button: the on/off sign in a thin ring, grey at rest and green while the connection is up. An arc goes round
+ * the ring while the connection starts or stops.
  */
 class ServiceButton @JvmOverloads constructor(
     context: Context,
@@ -38,34 +37,23 @@ class ServiceButton @JvmOverloads constructor(
         const val LAP_MS = 1100L
         const val ARC = 110f
         val EASE = PathInterpolatorCompat.create(0.65f, 0f, 0.35f, 1f)
-
-        /** The corners of the triangle and of the square, in the same order, in units of the glyph's half size. */
-        val PLAY = floatArrayOf(-0.68f, -0.95f, 1.02f, 0f, 1.02f, 0f, -0.68f, 0.95f)
-        val STOP = floatArrayOf(-0.8f, -0.8f, 0.8f, -0.8f, 0.8f, 0.8f, -0.8f, 0.8f)
     }
 
-    /** What is drawn: [sweep] degrees of the ring in [ring], the glyph [square] of the way to the stop square. */
-    private class Look(var square: Float, var sweep: Float, @ColorInt var ring: Int, @ColorInt var glyph: Int)
+    /** What is drawn: [sweep] degrees of the ring in [ring], the rest in the colour of the [sign]. */
+    private class Look(val sweep: Float, @ColorInt val ring: Int, @ColorInt val sign: Int)
 
     private val ink = context.getColorAttr(R.attr.onBarColor)
-    private val play = context.getColorAttr(R.attr.barTintGreen)
-    private val toned = context.getColorAttr(R.attr.barTintBlue) != ink
-    private val on = if (toned) ContextCompat.getColor(context, R.color.light_on) else ink
-    private val working = if (toned) ContextCompat.getColor(context, R.color.light_working) else ink
+    private val rest = context.getColorAttr(R.attr.onBarMutedColor)
+    private val on = context.getColorAttr(R.attr.barTintGreen)
+    private val working = if (on != ink) ContextCompat.getColor(context, R.color.light_working) else ink
 
-    private val radius = dp2pxf(25)
-    private val half = dp2pxf(9)
+    private val radius = dp2pxf(26)
+    private val signUnit = dp2pxf(19) / 24
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
     }
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.FILL_AND_STROKE
-        strokeJoin = Paint.Join.ROUND
-        strokeWidth = dp2pxf(2)
-    }
     private val disc = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val path = Path()
 
     private var look = lookOf(BaseService.State.Idle)
     private var turning = false
@@ -93,11 +81,11 @@ class ServiceButton @JvmOverloads constructor(
     private fun lookOf(state: BaseService.State): Look {
         fun faded(@ColorInt color: Int) = ColorUtils.setAlphaComponent(color, 115)
         return when (state) {
-            BaseService.State.Connected -> Look(1f, 360f, on, on)
-            BaseService.State.Connecting -> Look(1f, ARC, working, if (state.canStop) working else faded(working))
-            BaseService.State.Stopping -> Look(1f, ARC, working, faded(working))
-            BaseService.State.Stopped -> Look(0f, 0f, on, play)
-            BaseService.State.Idle -> Look(0f, 0f, on, faded(play))
+            BaseService.State.Connected -> Look(360f, on, on)
+            BaseService.State.Connecting -> Look(ARC, working, working)
+            BaseService.State.Stopping -> Look(ARC, working, faded(working))
+            BaseService.State.Stopped -> Look(0f, on, rest)
+            BaseService.State.Idle -> Look(0f, on, faded(rest))
         }
     }
 
@@ -116,10 +104,9 @@ class ServiceButton @JvmOverloads constructor(
                 addUpdateListener {
                     val t = it.animatedFraction
                     look = Look(
-                        from.square + (to.square - from.square) * t,
                         from.sweep + (to.sweep - from.sweep) * t,
                         ColorUtils.blendARGB(ringFrom, ringTo, t),
-                        ColorUtils.blendARGB(from.glyph, to.glyph, t),
+                        ColorUtils.blendARGB(from.sign, to.sign, t),
                     )
                     invalidate()
                 }
@@ -183,13 +170,12 @@ class ServiceButton @JvmOverloads constructor(
         super.onDraw(canvas)
         val x = width / 2f
         val y = height / 2f
-        val look = look
-        disc.color = look.glyph.faint(0.16f)
-        canvas.drawCircle(x, y, radius - dp2pxf(5), disc)
+        disc.color = look.sign.faint(0.16f)
+        canvas.drawCircle(x, y, radius, disc)
 
-        stroke.strokeWidth = dp2pxf(4)
+        stroke.strokeWidth = dp2pxf(5) / 2
         if (look.sweep < 360f) {
-            stroke.color = look.glyph.faint(0.4f)
+            stroke.color = look.sign.faint(0.5f)
             canvas.drawCircle(x, y, radius, stroke)
         }
         if (look.sweep > 0f) {
@@ -201,28 +187,16 @@ class ServiceButton @JvmOverloads constructor(
             }
         }
 
-        path.rewind()
-        for (i in 0 until 4) {
-            val px = x + half * (PLAY[2 * i] + (STOP[2 * i] - PLAY[2 * i]) * look.square)
-            val py = y + half * (PLAY[2 * i + 1] + (STOP[2 * i + 1] - PLAY[2 * i + 1]) * look.square)
-            if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
-        }
-        path.close()
-        fill.color = look.glyph
-        if (fill.alpha == 255) {
-            canvas.drawPath(path, fill)
-        } else {
-            // The fill and its rounding stroke overlap: a see-through colour would show the seam.
-            val layer = canvas.saveLayerAlpha(x - radius, y - radius, x + radius, y + radius, fill.alpha)
-            fill.alpha = 255
-            canvas.drawPath(path, fill)
-            canvas.restoreToCount(layer)
-        }
+        // Lucide "power", ISC License, lucide.dev
+        stroke.color = look.sign
+        canvas.drawLine(x, y - 10 * signUnit, x, y - signUnit / 2, stroke)
+        val arc = 9 * signUnit
+        canvas.drawArc(x - arc, y + signUnit - arc, x + arc, y + signUnit + arc, -45f, 270f, false, stroke)
 
         if (isFocused) {
             stroke.strokeWidth = dp2pxf(2)
             stroke.color = ink
-            canvas.drawCircle(x, y, radius + dp2pxf(6), stroke)
+            canvas.drawCircle(x, y, radius + dp2pxf(5), stroke)
         }
     }
 }

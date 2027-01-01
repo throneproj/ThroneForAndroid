@@ -21,7 +21,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** What the connection bar opens: the exit, the LAN addresses and the tests. */
+/** What a long press on the connection bar opens: the exit, the LAN addresses and the tests. */
 class ConnectionPanel(private val activity: MainActivity, main: LayoutMainBinding, onAction: (View) -> Unit) {
 
     private companion object {

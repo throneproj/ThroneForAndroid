@@ -378,6 +378,7 @@ class ConfigurationFragment : ToolbarFragment(R.layout.layout_group_list),
                 floatingViews = (activity as? MainActivity)?.binding?.let { listOf(it.connection) }.orEmpty()
                 setProfileState(selectedProxy, if (serviceState.started) currentProfile else 0L)
             }
+            bar?.addOnLayoutChangeListener(barResized)
         }
     }
 
@@ -388,6 +389,7 @@ class ConfigurationFragment : ToolbarFragment(R.layout.layout_group_list),
         testPanel = null
         panelHeight = 0
         bar?.setGlass(null)
+        bar?.removeOnLayoutChangeListener(barResized)
         header = null
         infoCard?.dismissDetails()
         infoCard = null
@@ -897,7 +899,11 @@ class ConfigurationFragment : ToolbarFragment(R.layout.layout_group_list),
     val headerHeight: Int get() = (view as? ProfilesLayout)?.headerHeight ?: 0
 
     /** The room the connection bar takes at the bottom of the lists. */
-    val barHeight: Int get() = bar?.height?.takeIf { it > 0 } ?: dp2px(64)
+    val barHeight: Int get() = bar?.height ?: 0
+
+    private val barResized = View.OnLayoutChangeListener { view, _, top, _, bottom, _, oldTop, _, oldBottom ->
+        if (bottom - top != oldBottom - oldTop) view.post { lists.forEach { it.updateBottomPadding() } }
+    }
 
     private fun showInBar() {
         bar?.showProfile(if (serviceState.started && currentProfile > 0L) currentProfile else selectedProxy)

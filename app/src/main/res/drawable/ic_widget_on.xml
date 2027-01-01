@@ -6,17 +6,14 @@
     android:viewportWidth="40"
     android:viewportHeight="40">
     <path
-        android:fillColor="@color/widget_off_fill"
-        android:pathData="M20,5.6a14.4,14.4 0,1 1,0 28.8a14.4,14.4 0,1 1,0 -28.8z" />
-    <path
+        android:fillAlpha="0.16"
+        android:fillColor="@color/tint_green"
         android:pathData="M20,2a18,18 0,1 1,0 36a18,18 0,1 1,0 -36z"
-        android:strokeWidth="2.7"
-        android:strokeColor="@color/widget_accent"
-        android:strokeLineCap="round" />
-    <path
-        android:fillColor="@color/widget_accent"
-        android:pathData="M15,15h10v10h-10z"
         android:strokeWidth="1.8"
-        android:strokeColor="@color/widget_accent"
-        android:strokeLineJoin="round" />
+        android:strokeColor="@color/tint_green" />
+    <path
+        android:pathData="M20,14v5.7M23.82,16.78a5.4,5.4 0,1 1,-7.64 0"
+        android:strokeWidth="1.8"
+        android:strokeColor="@color/tint_green"
+        android:strokeLineCap="round" />
 </vector>
