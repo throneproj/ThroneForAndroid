@@ -1,3 +1,22 @@
+#### 2.2.1
+
+* Redesign the app after the desktop's Throne theme
+* Add Bar style to the appearance settings **1**
+* Add copy and paste of routing rules between routing profiles
+* Add text editing and address completion for DNS servers
+* Import Naive profiles from Clash subscriptions
+* Replace the separate XHTTP options with one Extra JSON editor
+* Improve navigation for TV environments
+* Update sing-box
+* Fix hotspot devices leaking IPv6 traffic in Root mode
+* Fix Proxy handshake through not working with WARP
+* Fix update checks failing when GitHub limits the proxy's IP
+* Fix the Update button being cut off in the updater
+* Fixes and Improvements
+
+**1**:
+Solid, Colored or Glass (Android 12 and newer).
+
 #### 2.2.0
 
 * Add Tailscale, NetBird, SSTP and Sudoku profiles
