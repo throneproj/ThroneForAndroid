@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- layout_profile as the narrow card of the double column: the latency stands under the name, and the menu button over
-     the end of the texts, which leaves them the card's whole width below the name. -->
+<!-- layout_profile as the narrow card of the double column: the latency stands under the name, beside the type. -->
 <io.nekohasekai.sagernet.ui.profiles.ProfileRowLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
@@ -105,9 +104,10 @@
                 android:id="@+id/upper_start"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:ellipsize="middle"
                 android:singleLine="true"
                 android:textAppearance="@style/TextAppearance.SagerNet.RowDetail"
-                tools:text="↓312 ↑48.1 Mbps" />
+                tools:text="🇩🇪 203.0.113.10" />
 
             <TextView
                 android:id="@+id/upper_end"
@@ -116,7 +116,7 @@
                 android:ellipsize="end"
                 android:singleLine="true"
                 android:textAppearance="@style/TextAppearance.SagerNet.RowDetail"
-                tools:text="🇩🇪 203.0.113.10" />
+                tools:text="↓312 ↑48.1 Mbps" />
         </io.nekohasekai.sagernet.ui.profiles.EndsLineLayout>
 
         <TextView

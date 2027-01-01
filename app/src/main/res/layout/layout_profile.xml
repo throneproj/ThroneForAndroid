@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- One profile. RowDecor draws the card behind it. -->
+<!-- One profile. RowDecor draws the card behind it. The menu button stands over the end of the first line, which leaves the
+     lines below it the card's whole width. -->
 <io.nekohasekai.sagernet.ui.profiles.ProfileRowLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
@@ -34,11 +35,14 @@
         android:layout_weight="1"
         android:orientation="vertical"
         android:paddingTop="13dp"
+        android:paddingEnd="16dp"
         android:paddingBottom="13dp">
 
         <LinearLayout
+            android:id="@+id/title_line"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginEnd="30dp"
             android:baselineAligned="true"
             android:orientation="horizontal">
 
@@ -108,9 +112,10 @@
                 android:id="@+id/upper_start"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:ellipsize="middle"
                 android:singleLine="true"
                 android:textAppearance="@style/TextAppearance.SagerNet.RowDetail"
-                tools:text="VLESS" />
+                tools:text="🇩🇪 203.0.113.10" />
 
             <TextView
                 android:id="@+id/upper_end"
@@ -119,7 +124,7 @@
                 android:ellipsize="end"
                 android:singleLine="true"
                 android:textAppearance="@style/TextAppearance.SagerNet.RowDetail"
-                tools:text="🇩🇪 203.0.113.10" />
+                tools:text="↓312 ↑48.1 Mbps" />
         </io.nekohasekai.sagernet.ui.profiles.EndsLineLayout>
 
         <TextView
@@ -158,9 +163,10 @@
                 android:id="@+id/lower_start"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:ellipsize="middle"
                 android:singleLine="true"
                 android:textAppearance="@style/TextAppearance.SagerNet.RowDetail"
-                tools:text="↓312 ↑48.1 Mbps" />
+                tools:text="VLESS" />
 
             <TextView
                 android:id="@+id/lower_end"
@@ -177,7 +183,8 @@
         android:id="@+id/more"
         android:layout_width="48dp"
         android:layout_height="48dp"
-        android:layout_gravity="center_vertical"
+        android:layout_gravity="top"
+        android:layout_marginStart="-48dp"
         android:background="?attr/selectableItemBackgroundBorderless"
         android:contentDescription="@string/profiles_more_options"
         android:focusable="true"

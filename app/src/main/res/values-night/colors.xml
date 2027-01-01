@@ -24,7 +24,17 @@
     <color name="tint_blue">#62B4FF</color>
     <color name="tint_purple">#BB91FF</color>
 
-    <color name="light_on">#3FA0F5</color>
+    <color name="soft_blue">#739DDB</color>
+    <color name="soft_gold">#B8965B</color>
+    <color name="soft_green">#74A872</color>
+    <color name="soft_violet">#A392D1</color>
+    <color name="soft_olive">#8FA176</color>
+    <color name="soft_rose">#C88B91</color>
+    <color name="soft_teal">#59A7A9</color>
+    <color name="soft_steel">#779FC7</color>
+    <color name="soft_sand">#B79571</color>
+    <color name="soft_mauve">#B090B8</color>
+
     <color name="light_working">#F0B030</color>
 
     <color name="accent_throne">#85D153</color>

@@ -7,19 +7,19 @@
     <path
         android:pathData="M9 5h8.5a1 1 0 0 1 0 7h-11a1 1 0 0 0 0 7H15"
         android:strokeWidth="1.8"
-        android:strokeColor="@color/tint_green"
+        android:strokeColor="@color/soft_green"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />
     <path
         android:pathData="M15,19a3,3 0,1 0,6 0a3,3 0,1 0,-6 0"
         android:strokeWidth="1.8"
-        android:strokeColor="@color/tint_green"
+        android:strokeColor="@color/soft_green"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />
     <path
         android:pathData="M3,5a3,3 0,1 0,6 0a3,3 0,1 0,-6 0"
         android:strokeWidth="1.8"
-        android:strokeColor="@color/tint_green"
+        android:strokeColor="@color/soft_green"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />
 </vector>

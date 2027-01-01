@@ -14,7 +14,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content" />
 
-        <com.simplecityapps.recyclerview_fastscroll.views.FastScrollRecyclerView
+        <com.simplecityapps.recyclerview_fastscroll.views.MixedRowsRecyclerView
             android:id="@+id/route_list"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
@@ -24,7 +24,7 @@
             app:fastScrollThumbColor="?colorPrimary"
             app:fastScrollThumbInactiveColor="@color/ink_muted">
 
-        </com.simplecityapps.recyclerview_fastscroll.views.FastScrollRecyclerView>
+        </com.simplecityapps.recyclerview_fastscroll.views.MixedRowsRecyclerView>
 
     </LinearLayout>
 

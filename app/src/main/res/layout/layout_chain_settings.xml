@@ -32,7 +32,7 @@
         android:textAppearance="?android:attr/textAppearanceSmall"
         android:visibility="gone" />
 
-    <com.simplecityapps.recyclerview_fastscroll.views.FastScrollRecyclerView
+    <com.simplecityapps.recyclerview_fastscroll.views.MixedRowsRecyclerView
         android:id="@+id/configuration_list"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
@@ -46,6 +46,6 @@
         app:fastScrollThumbInactiveColor="@color/ink_muted"
         app:layout_behavior="@string/appbar_scrolling_view_behavior">
 
-    </com.simplecityapps.recyclerview_fastscroll.views.FastScrollRecyclerView>
+    </com.simplecityapps.recyclerview_fastscroll.views.MixedRowsRecyclerView>
 
 </LinearLayout>

@@ -10,8 +10,8 @@ import io.nekohasekai.sagernet.ktx.dp2px
 import kotlin.math.max
 
 /**
- * Two texts on one baseline, one at the start and one at the end. The first gives way (ellipsized) to the second until
- * too little of it is left, or not at all without an ellipsis; the second then takes a line of its own.
+ * Two texts on one baseline, one at the start and one at the end. Neither is cut for the other: where they do not both
+ * fit, the second takes a line of its own.
  */
 class EndsLineLayout @JvmOverloads constructor(
     context: Context,
@@ -19,7 +19,6 @@ class EndsLineLayout @JvmOverloads constructor(
 ) : ViewGroup(context, attrs) {
 
     private val gap = dp2px(10)
-    private val least = dp2px(72)
     private val lineGap = dp2px(2)
 
     private val start get() = getChildAt(0) as TextView
@@ -27,6 +26,9 @@ class EndsLineLayout @JvmOverloads constructor(
 
     /** The last measure put the second text on its own line. */
     private var split = false
+
+    /** On its own line the second text stands right under the first. */
+    var stacks = false
 
     override fun shouldDelayChildPressedState() = false
 
@@ -40,14 +42,7 @@ class EndsLineLayout @JvmOverloads constructor(
 
         if (!start.isGone) start.upTo(content)
         if (!end.isGone) end.upTo(content)
-        split = false
-        if (!start.isGone && !end.isGone) {
-            val left = content - end.measuredWidth - gap
-            if (left < start.measuredWidth) {
-                split = start.ellipsize == null || left < least
-                if (!split) start.upTo(left)
-            }
-        }
+        split = !start.isGone && !end.isGone && start.measuredWidth + gap + end.measuredWidth > content
         val startWidth = if (start.isGone) 0 else start.measuredWidth
         val endWidth = if (end.isGone) 0 else end.measuredWidth
         val width = if (split) max(startWidth, endWidth) else startWidth + endWidth + if (startWidth > 0 && endWidth > 0) gap else 0
@@ -74,7 +69,7 @@ class EndsLineLayout @JvmOverloads constructor(
         }
         if (split) {
             place(start, true, paddingTop)
-            place(end, false, paddingTop + start.measuredHeight + lineGap)
+            place(end, stacks, paddingTop + start.measuredHeight + lineGap)
             return
         }
         val baseline = shown.maxOfOrNull { it.baseline } ?: return

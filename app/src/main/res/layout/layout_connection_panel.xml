@@ -33,7 +33,9 @@
                 android:minHeight="44dp"
                 android:orientation="horizontal"
                 android:paddingStart="16dp"
+                android:paddingTop="6dp"
                 android:paddingEnd="16dp"
+                android:paddingBottom="8dp"
                 android:visibility="gone"
                 tools:visibility="visible">
 
@@ -45,6 +47,7 @@
                     app:srcCompat="@drawable/ic_line_exit" />
 
                 <io.nekohasekai.sagernet.ui.profiles.EndsLineLayout
+                    android:id="@+id/connection_exit_texts"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1">

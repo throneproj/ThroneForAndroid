@@ -11,7 +11,6 @@ import android.util.AttributeSet
 import android.view.Gravity
 import android.view.View
 import android.view.ViewOutlineProvider
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.annotation.StringRes
@@ -19,6 +18,7 @@ import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat
 import androidx.core.view.isVisible
+import androidx.core.view.marginStart
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
@@ -48,11 +48,12 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.ceil
 
 /**
- * The connection at the bottom of the profiles screen: the server's name, the speeds or the state, the exit's flag and
- * the latency of the running connection, and the start button. MainActivity decides what a tap and a long press on the
- * [body] do.
+ * The connection at the bottom of the profiles screen: the server's name, below it the state, or while connected the
+ * speeds, the exit's flag and the latency, and beside them the start button. MainActivity decides what a tap and a long
+ * press on the [body] do.
  */
 class ConnectionBar @JvmOverloads constructor(
     context: Context,
@@ -72,13 +73,11 @@ class ConnectionBar @JvmOverloads constructor(
     val body: View
     private val name: TextView
     private val status: TextView
-    private val speeds: View
+    private val liveLine: ConnectionLine
     private val down: TextView
     private val up: TextView
     private val lanLine: TextView
-    private val check: View
     private val flag: TextView
-    private val checkIcon: ImageView
     private val checkProgress: View
     private val latency: TextView
 
@@ -131,15 +130,18 @@ class ConnectionBar @JvmOverloads constructor(
         button = findViewById(R.id.connection_button)
         name = findViewById(R.id.connection_name)
         status = findViewById(R.id.connection_status)
-        speeds = findViewById(R.id.connection_speeds)
+        liveLine = findViewById(R.id.connection_line)
         down = findViewById(R.id.connection_down)
         up = findViewById(R.id.connection_up)
         lanLine = findViewById(R.id.connection_lan)
-        check = findViewById(R.id.connection_check)
         flag = findViewById(R.id.connection_flag)
-        checkIcon = findViewById(R.id.connection_check_icon)
         checkProgress = findViewById(R.id.connection_check_progress)
         latency = findViewById(R.id.connection_latency)
+        // the widest usual rate, so that a changing number moves neither the other one nor the latency
+        val widest = ceil(down.paint.measureText(rate("↓", 950_000))).toInt()
+        down.minWidth = widest
+        up.minWidth = widest
+        liveLine.usualLatency = latency.marginStart + ceil(latency.paint.measureText("888\u00A0ms")).toInt()
         updateSpeed(0, 0)
     }
 
@@ -262,9 +264,8 @@ class ConnectionBar @JvmOverloads constructor(
             state != BaseService.State.Idle || stateReported -> ExitIp.clear()
         }
         stateReported = true
-        speeds.isVisible = connected
+        liveLine.isVisible = connected
         status.isVisible = !connected
-        check.isVisible = connected
         body.isLongClickable = connected
         // What a screen reader says that a tap and a long press do.
         ViewCompat.replaceAccessibilityAction(
@@ -286,9 +287,10 @@ class ConnectionBar @JvmOverloads constructor(
         owner?.lifecycleScope?.launch { showLan() }
     }
 
+    private fun rate(arrow: String, value: Long) =
+        "$arrow\u2009" + context.getString(R.string.speed, Formatter.formatShortFileSize(context, value))
+
     fun updateSpeed(txRate: Long, rxRate: Long) {
-        fun rate(arrow: String, value: Long) =
-            "$arrow\u2009" + context.getString(R.string.speed, Formatter.formatFileSize(context, value))
         down.text = rate("↓", rxRate)
         up.text = rate("↑", txRate)
     }
@@ -334,7 +336,6 @@ class ConnectionBar @JvmOverloads constructor(
     private fun showTest(testing: Boolean, elapsed: Int?) {
         checkProgress.isVisible = testing
         latency.isVisible = !testing && elapsed != null
-        checkIcon.isVisible = !testing && elapsed == null
         val text = when {
             elapsed == null -> ""
             elapsed > 0 -> "$elapsed\u00A0ms"

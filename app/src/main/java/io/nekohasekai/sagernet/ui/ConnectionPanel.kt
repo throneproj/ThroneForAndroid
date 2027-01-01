@@ -51,6 +51,7 @@ class ConnectionPanel(private val activity: MainActivity, main: LayoutMainBindin
         val lan = AppCompatResources.getDrawable(panel.context, R.drawable.ic_line_lan)
         lan?.setBounds(0, 0, dp2px(ICON_DP), dp2px(ICON_DP))
         views.connectionLanAddresses.setCompoundDrawablesRelative(lan, null, null, null)
+        views.connectionExitTexts.stacks = true
         for (action in arrayOf(views.connectionGoToRunning, views.connectionTestSpeed, views.connectionTestServices)) {
             action.compoundDrawablesRelative[0]?.setBounds(0, 0, dp2px(ICON_DP), dp2px(ICON_DP))
             action.setCompoundDrawablesRelative(action.compoundDrawablesRelative[0], null, null, null)

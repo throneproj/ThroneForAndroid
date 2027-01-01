@@ -34,8 +34,20 @@
     <color name="tint_blue">#0060AB</color>
     <color name="tint_purple">#793EC6</color>
 
+    <!-- The drawer's icons, the first four a little stronger -->
+    <color name="soft_blue">#3A6AA3</color>
+    <color name="soft_gold">#80642B</color>
+    <color name="soft_green">#427341</color>
+    <color name="soft_violet">#6E5F9A</color>
+    <color name="soft_olive">#5C6E45</color>
+    <color name="soft_rose">#91585E</color>
+    <color name="soft_teal">#1D7375</color>
+    <color name="soft_steel">#416C91</color>
+    <color name="soft_sand">#816241</color>
+    <color name="soft_mauve">#7B5E83</color>
+
     <!-- The connection's lights -->
-    <color name="light_on">#1976D2</color>
+    <color name="light_on">@color/tint_green</color>
     <color name="light_working">#C27803</color>
 
     <!-- Route rule types -->

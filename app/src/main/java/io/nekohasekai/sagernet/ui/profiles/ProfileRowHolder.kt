@@ -7,11 +7,11 @@ import android.graphics.drawable.DrawableWrapper
 import android.graphics.drawable.LayerDrawable
 import android.text.SpannableStringBuilder
 import android.text.Spanned
-import android.text.TextUtils
 import android.text.format.Formatter
 import android.text.style.ForegroundColorSpan
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.widget.CheckBox
 import android.widget.TextView
 import androidx.annotation.ColorInt
@@ -341,6 +341,10 @@ internal class ProfileRowHolder(view: View, private val adapter: ProfileListAdap
         result.isFocusable = false
         services.isFocusable = false
         linkSideways(listOf(view, moreButton))
+        if (adapter.host?.select == true) {
+            // a picker's rows never have the menu button that the first line leaves room for
+            (view.findViewById<View>(R.id.title_line) ?: name).updateLayoutParams<ViewGroup.MarginLayoutParams> { marginEnd = 0 }
+        }
         if (adapter.isCompactRow) {
             view.findViewById<View>(R.id.texts).updatePadding(top = dp2px(10), bottom = dp2px(10))
             moreButton.updateLayoutParams { height = dp2px(44) }
@@ -362,8 +366,8 @@ internal class ProfileRowHolder(view: View, private val adapter: ProfileListAdap
     }
 
     /**
-     * The address, type, results, service icons, traffic and error texts. The traffic keeps the end of the last line. The
-     * type goes beside it, or beside an exit IP, which has the end of the line above the icons.
+     * The address, type, results, service icons, traffic and error texts, each in its one place: the exit IP and the
+     * speeds share the line under the name, the type and the traffic the last one.
      */
     private fun bindContent() {
         val content = RowContent.of(itemView.context, profile, adapter, washed)
@@ -378,17 +382,12 @@ internal class ProfileRowHolder(view: View, private val adapter: ProfileListAdap
         testProgress?.isVisible = content.testing
         address.show(content.address, null)
         val type = if (content.brief) "" else TypeLabel.of(profile)
-        val typeAbove = tileType == null && content.exitIp.isNotEmpty()
         tileType?.text = type
-        (if (typeAbove) lowerStart else upperStart).run {
-            ellipsize = null
-            show(content.speeds, content.speedsDescription, alpha)
-        }
-        (if (typeAbove) upperStart else lowerStart).run {
-            ellipsize = TextUtils.TruncateAt.MIDDLE
-            show(if (tileType == null) type else "", null)
-        }
-        upperEnd.show(content.exitIp, content.exitIpDescription, alpha)
+        // the speeds start their line only in a list without exit IPs
+        val exits = !content.brief && adapter.visibleColumns and ProxyGroup.VisibleColumns.EXIT_IP != 0
+        (if (exits) upperStart else upperEnd).show(content.exitIp, content.exitIpDescription, alpha)
+        (if (exits) upperEnd else upperStart).show(content.speeds, content.speedsDescription, alpha)
+        lowerStart.show(if (tileType == null) type else "", null)
         lowerEnd.show(content.traffic, content.trafficDescription)
         upperLine.isVisible = upperStart.isVisible || upperEnd.isVisible
         lowerLine.isVisible = lowerStart.isVisible || lowerEnd.isVisible
@@ -449,14 +448,10 @@ internal class ProfileRowHolder(view: View, private val adapter: ProfileListAdap
         selectCheck.isVisible = selecting
         selectCheck.isChecked = selecting && washed
         moreButton.isVisible = !host.select && !selecting
-        val tile = tileType != null
-        itemView.setPaddingRelative(
-            if (selecting) 0 else dp2px(if (tile) 12 else 16), 0, if (moreButton.isVisible || tile) 0 else dp2px(16), 0,
-        )
+        itemView.setPaddingRelative(if (selecting) 0 else dp2px(if (tileType != null) 12 else 16), 0, 0, 0)
         itemView.isSelected = washed
         val context = itemView.context
         val running = light == 2
-        name.setTextColor(if (running) ContextCompat.getColor(context, R.color.tint_blue) else context.getColorAttr(android.R.attr.textColorPrimary))
         val pin = if (adapter.isPinned(id)) AppCompatResources.getDrawable(context, R.drawable.ic_line_pin) else null
         val dot = if (light != 0) ContextCompat.getDrawable(context, if (running) R.drawable.light_on else R.drawable.light_working) else null
         name.setCompoundDrawablesRelative(nameIcon(dot, pin), null, null, null)

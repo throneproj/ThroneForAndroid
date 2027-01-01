@@ -2,6 +2,7 @@
     <dimen name="qrcode_size">264dp</dimen>
 
     <item name="wash_accent_alpha" format="float" type="dimen">0.18</item>
+    <item name="selected_row_accent" format="float" type="dimen">0.10</item>
 
     <dimen name="card_stroke_width">1dp</dimen>
     <dimen name="dialog_background_inset">24dp</dimen>

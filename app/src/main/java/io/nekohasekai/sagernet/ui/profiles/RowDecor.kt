@@ -7,6 +7,7 @@ import android.graphics.Rect
 import android.view.View
 import androidx.annotation.ColorInt
 import androidx.core.content.ContextCompat
+import androidx.core.content.res.ResourcesCompat
 import androidx.core.graphics.ColorUtils
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -84,10 +85,14 @@ internal class RowDecor(list: RecyclerView, private val adapter: ProfileListAdap
     }
 
     companion object {
-        /** Mixed from the other rows' tone, so the selected row differs from them in every theme. */
+        private const val SELECTED_INK = 0.03f
+
+        /** The other rows' tone with a little of the accent and of the ink: the bar marks the row, not the colour. */
         @ColorInt
-        fun selectedTone(context: Context): Int = ColorUtils.compositeColors(
-            ContextCompat.getColor(context, R.color.wash_accent), context.getColorAttr(R.attr.cardToneColor),
-        )
+        fun selectedTone(context: Context): Int {
+            val accent = ResourcesCompat.getFloat(context.resources, R.dimen.selected_row_accent)
+            val tinted = ColorUtils.blendARGB(context.getColorAttr(R.attr.cardToneColor), context.getColorAttr(R.attr.colorPrimary), accent)
+            return ColorUtils.blendARGB(tinted, context.getColorAttr(android.R.attr.textColorPrimary), SELECTED_INK)
+        }
     }
 }
