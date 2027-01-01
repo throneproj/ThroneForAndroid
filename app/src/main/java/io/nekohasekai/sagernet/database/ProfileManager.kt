@@ -21,7 +21,7 @@ import java.io.IOException
 import java.sql.SQLException
 import java.util.concurrent.Callable
 import java.util.concurrent.CopyOnWriteArrayList
-import io.nekohasekai.sagernet.outbound.config.NO_HANDSHAKE_CARRIER_TYPES
+import io.nekohasekai.sagernet.outbound.config.noHandshakeCarrierTypes
 import io.nekohasekai.sagernet.outbound.config.routeOutboundProblem
 
 /**
@@ -217,12 +217,13 @@ object ProfileManager {
         return getProfiles(customs.map { it.id }).filter { !place.takes(HopKind.of(it.outbound)) }.mapTo(ids) { it.id }
     }
 
-    /** Those of [names] that HandshakePicker.cpp hides: they cannot carry the handshakes of profile [editedId]. */
-    fun unusableHandshakeCarriers(editedId: Long, names: List<ProfileName>): Set<Long> {
+    /** Those of [names] that HandshakePicker.cpp hides: they cannot carry the handshakes of the [masque] or WireGuard profile [editedId]. */
+    fun unusableHandshakeCarriers(editedId: Long, masque: Boolean, names: List<ProfileName>): Set<Long> {
         // Whether a rule can use a custom profile or a chain only their data tells.
         val (judged, others) = names.partition { it.type == "custom" || it.type == "chain" }
+        val refused = noHandshakeCarrierTypes(masque)
         val unusableTypes = others.map { it.type }.distinct().filter {
-            it in NO_HANDSHAKE_CARRIER_TYPES || it == "autoselector" || OutboundFactory.newByType(it).invalid
+            it in refused || it == "autoselector" || OutboundFactory.newByType(it).invalid
         }
         val ids = others.filter { it.type in unusableTypes }.mapTo(hashSetOf(editedId)) { it.id }
         val stored = StoredProfiles(getProfiles(judged.map { it.id }))

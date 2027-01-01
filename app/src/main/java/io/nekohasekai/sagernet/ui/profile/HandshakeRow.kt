@@ -86,6 +86,7 @@ class HandshakeRow(private val editor: ProfileSettingsActivity<*>) {
                     0 -> choose(-1L)
                     items.lastIndex -> picker.launch(Intent(editor, ProfileSelectActivity::class.java).apply {
                         putExtra(ProfileSelectActivity.EXTRA_HANDSHAKE_OF, DataStore.editingId)
+                        putExtra(ProfileSelectActivity.EXTRA_HANDSHAKE_MASQUE, editor is MasqueSettingsActivity)
                         ProfileManager.getProfile(current)?.let { putExtra(ProfileSelectActivity.EXTRA_SELECTED, it) }
                     })
                 }

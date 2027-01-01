@@ -283,10 +283,15 @@ private fun carriesUdp(outbound: Outbound): Boolean = when (outbound) {
     else -> outbound.type !in TCP_ONLY_TYPES
 }
 
-/** Types that no profile can have its handshakes carried by, whatever their settings. */
-val NO_HANDSHAKE_CARRIER_TYPES = setOf("direct", "masterdns", "shadowtls", "ssh")
+/** The others are bare transports: they only reach the server behind them (hopPathCarriesTcp). */
+private fun carriesTcp(outbound: Outbound): Boolean =
+    if (outbound is Dnstt) outbound.backend.isNotEmpty() else outbound.type != "shadowtls"
 
-private val TCP_ONLY_TYPES = NO_HANDSHAKE_CARRIER_TYPES - "direct"
+private val TCP_ONLY_TYPES = setOf("masterdns", "shadowtls", "ssh")
+
+/** Types that cannot carry the handshakes of a [masque] or else a WireGuard profile, whatever their settings. */
+fun noHandshakeCarrierTypes(masque: Boolean): Set<String> =
+    if (masque) setOf("direct", "shadowtls") else TCP_ONLY_TYPES + "direct"
 
 /** Why the handshakes of profile [id] cannot be carried, null when they can or need not be (HandshakeProblem). */
 fun ProfileProvider.handshakeProblem(id: Long): String? {
@@ -297,10 +302,14 @@ fun ProfileProvider.handshakeProblem(id: Long): String? {
     fun refuse(@StringRes text: Int) = vtr(text, carrier.displayName(), name)
     if (handshakeHops(id) == null) return refuse(R.string.validation_handshake_loop)
     val kind = HopKind.of(carrier)
-    if (kind == HopKind.Direct || kind == HopKind.AutoSelector || routeOutboundProblem(carrierId) != null) {
+    val path = pathOf(carrierId)
+    val exit = path.firstOrNull()?.let(::get)
+    if (kind == HopKind.Direct || kind == HopKind.AutoSelector || routeOutboundProblem(carrierId) != null ||
+        exit?.let(::carriesTcp) == false
+    ) {
         return refuse(R.string.validation_handshake_unusable)
     }
-    val path = pathOf(carrierId)
-    if (get(path.first())?.let(::carriesUdp) == false) return refuse(R.string.validation_handshake_no_udp)
+    // The core takes a MASQUE handshake through TCP when UDP does not work.
+    if (get(id) !is Masque && exit?.let(::carriesUdp) == false) return refuse(R.string.validation_handshake_no_udp)
     return handshakeProblem(path.last())
 }

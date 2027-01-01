@@ -98,6 +98,7 @@ class ConfigurationFragment : ToolbarFragment(R.layout.layout_group_list),
         private const val ARG_TITLE = "title"
         private const val ARG_GROUP_PROXY = "group_proxy"
         private const val ARG_HANDSHAKE_OF = "handshake_of"
+        private const val ARG_HANDSHAKE_MASQUE = "handshake_masque"
         private const val ARG_ROUTE_ENDPOINTS = "route_endpoints"
         private const val STATE_SORT_DESCENDING = "sort_descending"
 
@@ -120,7 +121,7 @@ class ConfigurationFragment : ToolbarFragment(R.layout.layout_group_list),
          */
         fun forSelection(
             selected: ProxyEntity?, @StringRes titleRes: Int, groupProxy: GroupProxy? = null, handshakeOf: Long? = null,
-            routeEndpoints: LongArray? = null,
+            routeEndpoints: LongArray? = null, handshakeMasque: Boolean = false,
         ) =
             ConfigurationFragment().apply {
                 arguments = bundleOf(
@@ -130,6 +131,7 @@ class ConfigurationFragment : ToolbarFragment(R.layout.layout_group_list),
                     ARG_TITLE to titleRes,
                     ARG_GROUP_PROXY to groupProxy?.name,
                     ARG_HANDSHAKE_OF to handshakeOf,
+                    ARG_HANDSHAKE_MASQUE to handshakeMasque,
                     ARG_ROUTE_ENDPOINTS to routeEndpoints,
                 )
             }
@@ -144,7 +146,8 @@ class ConfigurationFragment : ToolbarFragment(R.layout.layout_group_list),
         get() {
             groupProxy?.let { place -> return { ProfileManager.unusableGroupProxies(place, it) } }
             arguments?.getLongArray(ARG_ROUTE_ENDPOINTS)?.toSet()?.let { listed -> return { ProfileManager.unusableRouteEndpoints(listed, it) } }
-            return handshakeOf?.let { id -> { ProfileManager.unusableHandshakeCarriers(id, it) } }
+            val masque = arguments?.getBoolean(ARG_HANDSHAKE_MASQUE) == true
+            return handshakeOf?.let { id -> { ProfileManager.unusableHandshakeCarriers(id, masque, it) } }
         }
     private val pickedId: Long get() = arguments?.getLong(ARG_PICKED_ID) ?: 0L
     private val pickedGroup: Long get() = arguments?.getLong(ARG_PICKED_GROUP) ?: 0L
