@@ -1,4 +1,4 @@
-#### 2.2.1
+#### 2.2.2
 
 * Redesign the app after the desktop's Throne theme
 * Add Bar style to the appearance settings **1**
