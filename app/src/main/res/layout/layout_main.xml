@@ -53,7 +53,7 @@
         android:layout_height="match_parent"
         android:layout_gravity="start"
         android:background="@color/tone_back"
-        app:itemRippleColor="@color/wash_selected"
+        app:itemRippleColor="@color/wash_accent"
         app:itemShapeAppearance="@style/ShapeAppearance.SagerNet.NavItem"
         app:itemShapeFillColor="@color/navigation_item"
         app:itemShapeInsetStart="8dp"

@@ -402,6 +402,11 @@
     <string name="bar_style_solid">Обычный</string>
     <string name="bar_style_coloured">Цветной</string>
     <string name="bar_style_glass">Стекло</string>
+    <string name="corner_style">Скругление углов</string>
+    <string name="corner_style_large">Большое</string>
+    <string name="corner_style_medium">Среднее</string>
+    <string name="corner_style_small">Малое</string>
+    <string name="corner_style_none">Нет</string>
     <string name="anytls_idle_session_check_interval">Интервал проверки простаивающих сессий</string>
     <string name="anytls_idle_session_timeout">Тайм-аут простоя сессии</string>
     <string name="anytls_min_idle_session">Минимум простаивающих сессий</string>

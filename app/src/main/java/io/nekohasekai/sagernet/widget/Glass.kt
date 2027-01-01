@@ -25,6 +25,7 @@ import io.nekohasekai.sagernet.ktx.dp2px
 import io.nekohasekai.sagernet.ktx.dp2pxf
 import io.nekohasekai.sagernet.ktx.getColorAttr
 import io.nekohasekai.sagernet.utils.Theme
+import kotlin.math.max
 
 /** The content that passes under the glass bars: drawn through a layer of its own, which they draw again, blurred. */
 class GlassSource @JvmOverloads constructor(
@@ -65,15 +66,15 @@ internal class GlassLayer {
 }
 
 /**
- * One pane of glass over [source]: what lies behind it, blurred, under a [tint]. With a corner radius its rim also bends
- * the content like a thick edge would, where the system can (Android 13).
+ * One pane of glass over [source]: what lies behind it, blurred, under a [tint]. A floating one has the corner [radius]
+ * and a rim, which bends the content like a thick edge would where the system can (Android 13). A header has none (null).
  */
 @RequiresApi(Build.VERSION_CODES.S)
 internal class GlassPane(
     context: Context,
     private val source: GlassSource,
     @ColorInt private val tint: Int,
-    private val radius: Float,
+    private val radius: Float?,
 ) {
 
     private companion object {
@@ -119,7 +120,7 @@ internal class GlassPane(
         this.width = width
         this.height = height
         node.setPosition(0, 0, width + 2 * margin, height + 2 * margin)
-        if (radius > 0f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        if (radius != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val lens = RuntimeShader(LENS).apply {
                 setFloatUniform("pane", margin.toFloat(), margin.toFloat(), width.toFloat(), height.toFloat())
                 setFloatUniform("radius", radius)
@@ -129,7 +130,7 @@ internal class GlassPane(
         }
         rect.set(0f, 0f, width.toFloat(), height.toFloat())
         outline.rewind()
-        outline.addRoundRect(rect, radius, radius, Path.Direction.CW)
+        outline.addRoundRect(rect, radius ?: 0f, radius ?: 0f, Path.Direction.CW)
     }
 
     /** Draws the pane of this size, whose top left corner is at [x], [y] of the source. */
@@ -150,9 +151,10 @@ internal class GlassPane(
             translate(margin.toFloat(), margin.toFloat())
             drawColor(tint)
         }
-        if (radius > 0f) {
+        if (radius != null) {
             val half = line.strokeWidth / 2
-            canvas.drawRoundRect(half, half, width - half, height - half, radius - half, radius - half, line)
+            val inner = max(0f, radius - half)
+            canvas.drawRoundRect(half, half, width - half, height - half, inner, inner, line)
         } else {
             val y = height - line.strokeWidth / 2
             canvas.drawLine(0f, y, width.toFloat(), y, line)
@@ -184,7 +186,7 @@ class ProfilesLayout @JvmOverloads constructor(
     override fun onFinishInflate() {
         super.onFinishInflate()
         if (glass && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            pane = GlassPane(context, content, ColorUtils.setAlphaComponent(context.getColorAttr(R.attr.barColor), Theme.GLASS_TINT), 0f)
+            pane = GlassPane(context, content, ColorUtils.setAlphaComponent(context.getColorAttr(R.attr.barColor), Theme.GLASS_TINT), null)
         }
     }
 

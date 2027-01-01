@@ -4,11 +4,13 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.DrawableWrapper
+import android.graphics.drawable.LayerDrawable
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.TextUtils
 import android.text.format.Formatter
 import android.text.style.ForegroundColorSpan
+import android.view.Gravity
 import android.view.View
 import android.widget.CheckBox
 import android.widget.TextView
@@ -16,6 +18,8 @@ import androidx.annotation.ColorInt
 import androidx.appcompat.content.res.AppCompatResources
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
+import androidx.core.view.updateLayoutParams
+import androidx.core.view.updatePadding
 import androidx.preference.PreferenceDataStore
 import androidx.recyclerview.widget.RecyclerView
 import io.nekohasekai.sagernet.R
@@ -79,7 +83,7 @@ internal class RowContent(
         /** A core rate: "34.13Mbps". */
         private val RATE = Regex("""(\d+(?:\.\d+)?)\s*([KMG]bps)""", RegexOption.IGNORE_CASE)
 
-        fun of(context: Context, profile: ProxyEntity, adapter: ProfileListAdapter): RowContent {
+        fun of(context: Context, profile: ProxyEntity, adapter: ProfileListAdapter, selected: Boolean): RowContent {
             val secondary = context.getColorAttr(android.R.attr.textColorSecondary)
             val brief = adapter.isCompactRow
             val columns = adapter.visibleColumns
@@ -98,7 +102,7 @@ internal class RowContent(
                 val testing = context.getString(R.string.connection_test_testing)
                 items += Item(testing, null, testing, ltr = false)
             } else if (columns and ProxyGroup.VisibleColumns.LATENCY != 0) {
-                latency(context, profile, adapter.latencyColors(context))?.let { items += it }
+                latency(context, profile, adapter.latencyColors(context, selected))?.let { items += it }
             }
             val speeds = if (showSpeed) speeds(context, profile.dlSpeed, profile.ulSpeed, secondary) else null
 
@@ -249,9 +253,9 @@ private object TypeLabel : OnPreferenceDataStoreChangeListener {
 }
 
 /** A start icon on the first line of [text]; a TextView would centre it over all of them. */
-private class FirstLineIcon(private val text: TextView, icon: Drawable, size: Int) : DrawableWrapper(icon) {
+private class FirstLineIcon(private val text: TextView, icon: Drawable, width: Int, height: Int) : DrawableWrapper(icon) {
     init {
-        setBounds(0, 0, size, size)
+        setBounds(0, 0, width, height)
     }
 
     override fun draw(canvas: Canvas) {
@@ -266,12 +270,12 @@ private class FirstLineIcon(private val text: TextView, icon: Drawable, size: In
 internal class ProfileRowHolder(view: View, private val adapter: ProfileListAdapter) :
     RecyclerView.ViewHolder(view) {
 
-    private val lead: View = view.findViewById(R.id.lead)
     private val selectCheck: CheckBox = view.findViewById(R.id.select_check)
     private val name: TextView = view.findViewById(R.id.profile_name)
     private val moreButton: View = view.findViewById(R.id.more)
     private val result: TextView = view.findViewById(R.id.profile_result)
     private val testProgress: View? = view.findViewById(R.id.test_progress)
+    private val address: TextView = view.findViewById(R.id.profile_address)
     /** The type of a tile, beside the latency. */
     private val tileType: TextView? = view.findViewById(R.id.profile_type)
     private val upperLine: View = view.findViewById(R.id.upper_line)
@@ -286,22 +290,6 @@ internal class ProfileRowHolder(view: View, private val adapter: ProfileListAdap
     /** For [RowDecor]: the selected profile, or while ticking rows a ticked one. */
     var washed = false
         private set
-
-    /** For [RowDecor]: 0 none, 1 working, 2 on. */
-    var light = 0
-        private set
-
-    /** The baseline of the name's first line in the row. */
-    val nameBaseline: Int
-        get() {
-            var y = name.baseline
-            var view: View = name
-            while (view !== itemView) {
-                y += view.top
-                view = view.parent as View
-            }
-            return y
-        }
 
     /** The row is under the finger: it hides the ones it passes. */
     var lifted = false
@@ -353,22 +341,32 @@ internal class ProfileRowHolder(view: View, private val adapter: ProfileListAdap
         result.isFocusable = false
         services.isFocusable = false
         linkSideways(listOf(view, moreButton))
+        if (adapter.isCompactRow) {
+            view.findViewById<View>(R.id.texts).updatePadding(top = dp2px(10), bottom = dp2px(10))
+            moreButton.updateLayoutParams { height = dp2px(44) }
+        }
+    }
+
+    private fun isWashed(id: Long): Boolean {
+        val host = adapter.host ?: return false
+        return if (host.selection.active) host.selection.isChecked(id) else host.isSelectedProfile(id)
     }
 
     fun bind(profile: ProxyEntity) {
         this.profile = profile
         placeholder = false
         name.text = profile.displayName()
+        washed = isWashed(profile.id)
         bindContent()
         bindState()
     }
 
     /**
-     * The type and address, results, service icons, traffic and error texts. The traffic keeps the end of the last line.
-     * The type goes beside it, or beside an exit IP, which has the end of the line under the name.
+     * The address, type, results, service icons, traffic and error texts. The traffic keeps the end of the last line. The
+     * type goes beside it, or beside an exit IP, which has the end of the line above the icons.
      */
-    fun bindContent() {
-        val content = RowContent.of(itemView.context, profile, adapter)
+    private fun bindContent() {
+        val content = RowContent.of(itemView.context, profile, adapter, washed)
         val alpha = if (content.dimmed) 0.5f else 1f
         fun TextView.show(text: CharSequence, description: String?, resultAlpha: Float = 1f) {
             this.text = text
@@ -378,11 +376,8 @@ internal class ProfileRowHolder(view: View, private val adapter: ProfileListAdap
         }
         result.show(content.result, content.resultDescription, alpha)
         testProgress?.isVisible = content.testing
-        val type = when {
-            content.brief -> ""
-            content.address.isEmpty() -> TypeLabel.of(profile)
-            else -> "${TypeLabel.of(profile)} · ${content.address}"
-        }
+        address.show(content.address, null)
+        val type = if (content.brief) "" else TypeLabel.of(profile)
         val typeAbove = tileType == null && content.exitIp.isNotEmpty()
         tileType?.text = type
         (if (typeAbove) lowerStart else upperStart).run {
@@ -419,6 +414,8 @@ internal class ProfileRowHolder(view: View, private val adapter: ProfileListAdap
         for (view in arrayOf(result, testProgress, upperLine, services, error, lowerLine, lowerEnd, selectCheck, moreButton)) {
             view?.isVisible = false
         }
+        address.text = ""
+        address.isVisible = !adapter.isCompactRow && adapter.host?.alwaysShowAddress == true
         if (tileType != null) {
             tileType.text = ""
         } else {
@@ -427,7 +424,6 @@ internal class ProfileRowHolder(view: View, private val adapter: ProfileListAdap
             lowerLine.isVisible = !adapter.isCompactRow
         }
         washed = false
-        light = 0
         onRecycled()
     }
 
@@ -443,25 +439,27 @@ internal class ProfileRowHolder(view: View, private val adapter: ProfileListAdap
         val host = adapter.host ?: return
         val id = boundProfile?.id ?: return
         val selecting = host.selection.active
-        val checked = selecting && host.selection.isChecked(id)
-        washed = if (selecting) checked else host.isSelectedProfile(id)
-        light = if (host.select) 0 else host.lightOf(id)
+        val wash = isWashed(id)
+        if (wash != washed) {
+            washed = wash
+            // the latency has its own colours on the selected tone
+            bindContent()
+        }
+        val light = if (host.select) 0 else host.lightOf(id)
         selectCheck.isVisible = selecting
-        selectCheck.isChecked = checked
-        lead.isVisible = selecting || !adapter.isCompact
+        selectCheck.isChecked = selecting && washed
         moreButton.isVisible = !host.select && !selecting
+        val tile = tileType != null
         itemView.setPaddingRelative(
-            if (lead.isVisible || !adapter.isCompactRow) 0 else dp2px(12), 0, if (moreButton.isVisible) 0 else dp2px(12), 0,
+            if (selecting) 0 else dp2px(if (tile) 12 else 16), 0, if (moreButton.isVisible || tile) 0 else dp2px(16), 0,
         )
         itemView.isSelected = washed
         val context = itemView.context
         val running = light == 2
         name.setTextColor(if (running) ContextCompat.getColor(context, R.color.tint_blue) else context.getColorAttr(android.R.attr.textColorPrimary))
-        val pin = if (adapter.isPinned(id)) AppCompatResources.getDrawable(context, R.drawable.ic_line_pin)?.let { FirstLineIcon(name, it, dp2px(13)) } else null
-        val dot = if (light != 0 && adapter.isCompact) {
-            ContextCompat.getDrawable(context, if (running) R.drawable.light_on else R.drawable.light_working)?.let { FirstLineIcon(name, it, dp2px(8)) }
-        } else null
-        name.setCompoundDrawablesRelative(dot ?: pin, null, null, null)
+        val pin = if (adapter.isPinned(id)) AppCompatResources.getDrawable(context, R.drawable.ic_line_pin) else null
+        val dot = if (light != 0) ContextCompat.getDrawable(context, if (running) R.drawable.light_on else R.drawable.light_working) else null
+        name.setCompoundDrawablesRelative(nameIcon(dot, pin), null, null, null)
         // The light and the pin are drawings: a screen reader gets them as words.
         val words = listOfNotNull(
             name.text,
@@ -472,9 +470,18 @@ internal class ProfileRowHolder(view: View, private val adapter: ProfileListAdap
         (itemView.parent as? View)?.invalidate()
     }
 
-    companion object {
-        /** Latency colours readable on every background a row can have. */
-        fun latencyColors(context: Context): LatencyColors =
-            LatencyColors.text(context, context.getColorAttr(R.attr.cardToneColor), RowDecor.selectedTone(context))
+    /** The running row's light and the pin before the name. */
+    private fun nameIcon(dot: Drawable?, pin: Drawable?): Drawable? {
+        val dotSize = dp2px(9)
+        val pinSize = dp2px(15)
+        if (dot == null || pin == null) {
+            return pin?.let { FirstLineIcon(name, it, pinSize, pinSize) } ?: dot?.let { FirstLineIcon(name, it, dotSize, dotSize) }
+        }
+        val both = LayerDrawable(arrayOf(dot, pin))
+        both.setLayerSize(0, dotSize, dotSize)
+        both.setLayerGravity(0, Gravity.START or Gravity.CENTER_VERTICAL)
+        both.setLayerSize(1, pinSize, pinSize)
+        both.setLayerGravity(1, Gravity.END or Gravity.CENTER_VERTICAL)
+        return FirstLineIcon(name, both, dotSize + name.compoundDrawablePadding + pinSize, pinSize)
     }
 }

@@ -35,6 +35,7 @@ import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.dp2px
 import io.nekohasekai.sagernet.ktx.dp2pxf
 import io.nekohasekai.sagernet.ktx.getColorAttr
+import io.nekohasekai.sagernet.ktx.getDimenAttr
 import io.nekohasekai.sagernet.ktx.readableMessage
 import io.nekohasekai.sagernet.ui.test.LatencyColors
 import io.nekohasekai.sagernet.ui.test.TestFormat
@@ -80,7 +81,7 @@ class ConnectionBar @JvmOverloads constructor(
     private val latency: TextView
 
     private val owner get() = context as? LifecycleOwner
-    private val corner = resources.getDimension(R.dimen.floating_corner_radius)
+    private val corner = context.getDimenAttr(R.attr.cornerBar)
     private val surface = context.getColorAttr(R.attr.floatingBarColor)
     private val toned = context.getColorAttr(R.attr.barTintBlue) != context.getColorAttr(R.attr.onBarColor)
     private val latencyColors by lazy { LatencyColors.text(context, surface) }

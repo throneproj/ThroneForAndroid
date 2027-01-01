@@ -145,7 +145,7 @@ class GroupListPopup(
     }
 
     private inner class Holder(private val text: TextView) : RecyclerView.ViewHolder(text) {
-        private val currentWash = ContextCompat.getColor(context, R.color.wash_selected)
+        private val currentWash = ContextCompat.getColor(context, R.color.wash_accent)
         private var group: ProxyGroup? = null
 
         init {

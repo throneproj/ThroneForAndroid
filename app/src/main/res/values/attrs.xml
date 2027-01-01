@@ -3,7 +3,7 @@
 <resources>
     <!-- Filled blocks on the content surface: cards, the subscription's info -->
     <attr name="cardToneColor" format="color" />
-    <!-- The theme's own colour and the text on it; colorPrimary is its muted version -->
+    <!-- The theme's own colour and the text on it; colorPrimary is its readable version -->
     <attr name="vividColor" format="color" />
     <attr name="onVividColor" format="color" />
     <!-- App bar, status bar and tabs -->
@@ -14,6 +14,15 @@
     <attr name="floatingBarColor" format="color" />
     <attr name="barTintBlue" format="color" />
     <attr name="barTintGreen" format="color" />
+    <!-- Corner radii, which the corner setting changes (ThemeOverlay.SagerNet.Corners): chips and pressed tabs; cards,
+         rows, menus, buttons, fields; the page under the bars; the bar of the connection; dialogs and bottom sheets; the
+         pressed state of a dialog's buttons -->
+    <attr name="cornerSmall" format="dimension" />
+    <attr name="cornerMedium" format="dimension" />
+    <attr name="cornerSheet" format="dimension" />
+    <attr name="cornerBar" format="dimension" />
+    <attr name="cornerDialog" format="dimension" />
+    <attr name="cornerPill" format="dimension|fraction" />
 
     <!-- JSON editor preference -->
     <declare-styleable name="EditConfigPreference">

@@ -24,6 +24,7 @@ import io.nekohasekai.sagernet.database.SettingsRegistry
 import io.nekohasekai.sagernet.database.preference.OnPreferenceDataStoreChangeListener
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.app
+import io.nekohasekai.sagernet.ktx.getColorAttr
 import io.nekohasekai.sagernet.ktx.onMainDispatcher
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
 import io.nekohasekai.sagernet.scan.EndpointSources
@@ -120,10 +121,17 @@ internal class ProfileListAdapter(private val fragment: ProfileListFragment) :
     val showServices: Boolean get() = group?.showServices ?: true
 
     private var latencyColors: LatencyColors? = null
+    private var selectedLatencyColors: LatencyColors? = null
 
-    /** The cards' latency colours, resolved once: a theme change recreates the screen and with it this adapter. */
-    fun latencyColors(context: Context): LatencyColors =
-        latencyColors ?: ProfileRowHolder.latencyColors(context).also { latencyColors = it }
+    /**
+     * The latency colours of the plain cards and of the selected one, resolved once: a theme change recreates the screen
+     * and with it this adapter.
+     */
+    fun latencyColors(context: Context, selected: Boolean): LatencyColors = if (selected) {
+        selectedLatencyColors ?: LatencyColors.text(context, RowDecor.selectedTone(context)).also { selectedLatencyColors = it }
+    } else {
+        latencyColors ?: LatencyColors.text(context, context.getColorAttr(R.attr.cardToneColor)).also { latencyColors = it }
+    }
 
     /** The group's order as stored. */
     var memberIds: List<Long> = emptyList()

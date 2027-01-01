@@ -133,7 +133,9 @@ class MainActivity : ThemedActivity(),
                 supportFragmentManager.findFragmentById(R.id.fragment_holder) as? ToolbarFragment
         }
         onBackPressedDispatcher.addCallback {
-            if (supportFragmentManager.findFragmentById(R.id.fragment_holder) is ConfigurationFragment) {
+            if (binding.drawerLayout.isOpen) {
+                binding.drawerLayout.closeNavigation()
+            } else if (supportFragmentManager.findFragmentById(R.id.fragment_holder) is ConfigurationFragment) {
                 moveTaskToBack(true)
             } else {
                 displayFragmentWithId(R.id.nav_configuration)
@@ -506,7 +508,6 @@ class MainActivity : ThemedActivity(),
     private fun onPanelAction(action: View) {
         when (action.id) {
             R.id.connection_go_to_running -> profilesScreen()?.showRunningProfile()
-            R.id.connection_live_graphs -> displayFragmentWithId(R.id.nav_live_graphs)
             R.id.connection_test_speed -> {
                 if (!TestSessionClient.startCurrent(TestSpec.KIND_SPEED)) {
                     snackbar(R.string.profiles_test_busy).show()

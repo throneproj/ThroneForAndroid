@@ -14,8 +14,8 @@
         <item name="colorOnSurface">@color/ink</item>
         <item name="colorError">@color/tint_red</item>
         <item name="colorOnBackground">@color/ink</item>
-        <item name="android:colorControlHighlight">@color/wash_selected</item>
-        <item name="colorControlHighlight">@color/wash_selected</item>
+        <item name="android:colorControlHighlight">@color/wash_accent</item>
+        <item name="colorControlHighlight">@color/wash_accent</item>
 
         <!-- Theme.apply replaces these with the chosen accent (ThemeOverlay.SagerNet.Accent) -->
         <item name="colorPrimary">@color/accent_throne</item>
@@ -40,6 +40,13 @@
         <item name="barTintBlue">@color/tint_blue</item>
         <item name="barTintGreen">@color/tint_green</item>
         <item name="actionBarTheme">@style/ThemeOverlay.SagerNet.Bar</item>
+
+        <item name="cornerSmall">8dp</item>
+        <item name="cornerMedium">12dp</item>
+        <item name="cornerSheet">16dp</item>
+        <item name="cornerBar">20dp</item>
+        <item name="cornerDialog">28dp</item>
+        <item name="cornerPill">50%</item>
 
         <item name="windowActionModeOverlay">true</item>
 
@@ -71,6 +78,7 @@
         <item name="homeAsUpIndicator">@drawable/baseline_arrow_back_24</item>
         <item name="searchViewStyle">@style/Widget.SagerNet.SearchView</item>
         <item name="bottomSheetDialogTheme">@style/ThemeOverlay.SagerNet.BottomSheetDialog</item>
+        <item name="snackbarStyle">@style/Widget.SagerNet.Snackbar</item>
         <item name="materialButtonStyle">@style/Widget.SagerNet.Button</item>
         <item name="textAppearanceButton">@style/TextAppearance.SagerNet.Button</item>
         <item name="textAppearanceBody1">@style/TextAppearance.SagerNet.Body1</item>
@@ -97,8 +105,8 @@
         <item name="colorOnSurface">@color/ink</item>
         <item name="colorError">@color/tint_red</item>
         <item name="colorOnBackground">@color/ink</item>
-        <item name="android:colorControlHighlight">@color/wash_selected</item>
-        <item name="colorControlHighlight">@color/wash_selected</item>
+        <item name="android:colorControlHighlight">@color/wash_accent</item>
+        <item name="colorControlHighlight">@color/wash_accent</item>
 
         <!-- Theme.apply replaces these with the chosen accent (ThemeOverlay.SagerNet.Accent) -->
         <item name="colorPrimary">@color/accent_throne</item>
@@ -123,6 +131,13 @@
         <item name="barTintBlue">@color/tint_blue</item>
         <item name="barTintGreen">@color/tint_green</item>
         <item name="actionBarTheme">@style/ThemeOverlay.SagerNet.Bar</item>
+
+        <item name="cornerSmall">8dp</item>
+        <item name="cornerMedium">12dp</item>
+        <item name="cornerSheet">16dp</item>
+        <item name="cornerBar">20dp</item>
+        <item name="cornerDialog">28dp</item>
+        <item name="cornerPill">50%</item>
 
         <item name="windowActionModeOverlay">true</item>
 
@@ -154,6 +169,7 @@
         <item name="homeAsUpIndicator">@drawable/baseline_arrow_back_24</item>
         <item name="searchViewStyle">@style/Widget.SagerNet.SearchView</item>
         <item name="bottomSheetDialogTheme">@style/ThemeOverlay.SagerNet.BottomSheetDialog</item>
+        <item name="snackbarStyle">@style/Widget.SagerNet.Snackbar</item>
         <item name="materialButtonStyle">@style/Widget.SagerNet.Button</item>
         <item name="textAppearanceButton">@style/TextAppearance.SagerNet.Button</item>
         <item name="textAppearanceBody1">@style/TextAppearance.SagerNet.Body1</item>
@@ -163,7 +179,7 @@
         <item name="textAppearanceCaption">@style/TextAppearance.SagerNet.Caption</item>
         <item name="tabStyle">@style/Widget.SagerNet.TabLayout</item>
 
-        <item name="android:dialogCornerRadius">@dimen/dialog_corner_radius</item>
+        <item name="android:dialogCornerRadius">?attr/cornerDialog</item>
 
         <item name="windowFixedHeightMajor" type="dimen">95%</item>
 
@@ -233,13 +249,13 @@
 
     <!-- The profile rows: the name, the latency beside it, everything else -->
     <style name="TextAppearance.SagerNet.RowTitle" parent="TextAppearance.AppCompat">
-        <item name="android:textSize">15sp</item>
+        <item name="android:textSize">16sp</item>
         <item name="android:fontFamily">sans-serif-medium</item>
         <item name="android:textColor">?android:attr/textColorPrimary</item>
     </style>
 
     <style name="TextAppearance.SagerNet.RowDetail" parent="TextAppearance.AppCompat">
-        <item name="android:textSize">13sp</item>
+        <item name="android:textSize">14sp</item>
         <item name="android:fontFeatureSettings">tnum</item>
         <item name="android:textColor">?android:attr/textColorSecondary</item>
     </style>
@@ -252,7 +268,7 @@
     <style name="Widget.SagerNet.PanelAction" parent="">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
-        <item name="android:minHeight">44dp</item>
+        <item name="android:minHeight">48dp</item>
         <item name="android:background">?attr/selectableItemBackground</item>
         <item name="android:clickable">true</item>
         <item name="android:focusable">true</item>
@@ -262,7 +278,7 @@
         <item name="android:paddingEnd">16dp</item>
         <item name="android:textAlignment">viewStart</item>
         <item name="android:textColor">?android:attr/textColorPrimary</item>
-        <item name="android:textSize">14sp</item>
+        <item name="android:textSize">15sp</item>
     </style>
 
     <!-- Home group tabs: slightly larger label than the shared button text -->
@@ -285,7 +301,7 @@
 
     <style name="ShapeAppearanceOverlay.SagerNet.Pill" parent="">
         <item name="cornerFamily">rounded</item>
-        <item name="cornerSize">50%</item>
+        <item name="cornerSize">?attr/cornerPill</item>
     </style>
 
     <style name="Widget.SagerNet.Button.TextButton.Dialog" parent="Widget.MaterialComponents.Button.TextButton.Dialog">
@@ -313,19 +329,19 @@
 
     <style name="Widget.SagerNet.CardView" parent="Widget.MaterialComponents.CardView">
         <item name="cardElevation">0dp</item>
-        <item name="cardCornerRadius">@dimen/card_corner_radius</item>
+        <item name="cardCornerRadius">?attr/cornerMedium</item>
         <item name="strokeWidth">0dp</item>
         <item name="cardBackgroundColor">?attr/cardToneColor</item>
     </style>
 
     <style name="ShapeAppearanceOverlay.SagerNet.Dialog" parent="">
         <item name="cornerFamily">rounded</item>
-        <item name="cornerSize">@dimen/dialog_corner_radius</item>
+        <item name="cornerSize">?attr/cornerDialog</item>
     </style>
 
     <style name="ShapeAppearanceOverlay.SagerNet.Input" parent="">
         <item name="cornerFamily">rounded</item>
-        <item name="cornerSize">@dimen/input_corner_radius</item>
+        <item name="cornerSize">?attr/cornerMedium</item>
     </style>
     <style name="Widget.SagerNet.TextInputLayout" parent="Widget.MaterialComponents.TextInputLayout.OutlinedBox">
         <item name="shapeAppearanceOverlay">@style/ShapeAppearanceOverlay.SagerNet.Input</item>
@@ -361,8 +377,8 @@
 
     <style name="ShapeAppearanceOverlay.SagerNet.BottomSheet" parent="">
         <item name="cornerFamily">rounded</item>
-        <item name="cornerSizeTopLeft">@dimen/dialog_corner_radius</item>
-        <item name="cornerSizeTopRight">@dimen/dialog_corner_radius</item>
+        <item name="cornerSizeTopLeft">?attr/cornerDialog</item>
+        <item name="cornerSizeTopRight">?attr/cornerDialog</item>
         <item name="cornerSizeBottomLeft">0dp</item>
         <item name="cornerSizeBottomRight">0dp</item>
     </style>
@@ -375,7 +391,11 @@
 
     <style name="ShapeAppearanceOverlay.SagerNet.Button" parent="">
         <item name="cornerFamily">rounded</item>
-        <item name="cornerSize">@dimen/button_corner_radius</item>
+        <item name="cornerSize">?attr/cornerMedium</item>
+    </style>
+
+    <style name="Widget.SagerNet.Snackbar" parent="Widget.MaterialComponents.Snackbar">
+        <item name="shapeAppearanceOverlay">@style/ShapeAppearanceOverlay.SagerNet.Button</item>
     </style>
 
     <!-- For the framework's switch (settings) and the libraries' ones. -->
@@ -393,17 +413,20 @@
         <item name="useMaterialThemeColors">false</item>
     </style>
 
-    <!-- Washes with plain text, as on the desktop: the main action is only the stronger one -->
+    <!-- The main action of a page; the others are washes with plain text -->
     <style name="Widget.SagerNet.Button" parent="Widget.MaterialComponents.Button.UnelevatedButton">
         <item name="shapeAppearanceOverlay">@style/ShapeAppearanceOverlay.SagerNet.Button</item>
-        <item name="android:textColor">@color/button_text</item>
-        <item name="iconTint">@color/button_text</item>
+        <item name="android:textColor">@color/button_main_text</item>
+        <item name="iconTint">@color/button_main_text</item>
         <item name="backgroundTint">@color/button_background</item>
-        <item name="rippleColor">@color/chip_ripple_color</item>
+        <item name="rippleColor">@color/button_main_ripple</item>
     </style>
 
     <style name="Widget.SagerNet.Button.Secondary">
+        <item name="android:textColor">@color/button_text</item>
+        <item name="iconTint">@color/button_text</item>
         <item name="backgroundTint">@color/wash_control</item>
+        <item name="rippleColor">@color/chip_ripple_color</item>
     </style>
 
     <style name="Widget.SagerNet.Button.TextButton" parent="Widget.MaterialComponents.Button.TextButton">
@@ -414,7 +437,7 @@
 
     <style name="ShapeAppearanceOverlay.SagerNet.Chip" parent="">
         <item name="cornerFamily">rounded</item>
-        <item name="cornerSize">8dp</item>
+        <item name="cornerSize">?attr/cornerSmall</item>
     </style>
 
     <style name="Widget.SagerNet.Chip.Choice" parent="Widget.MaterialComponents.Chip.Choice">
@@ -445,6 +468,7 @@
     </style>
 
     <style name="Widget.SagerNet.Button.Toggle" parent="Widget.MaterialComponents.Button.OutlinedButton">
+        <item name="shapeAppearanceOverlay">@style/ShapeAppearanceOverlay.SagerNet.Button</item>
         <item name="android:textColor">@color/button_text</item>
         <item name="strokeColor">@color/toggle_stroke</item>
         <item name="backgroundTint">@color/toggle_background</item>
@@ -457,20 +481,22 @@
 
     <style name="ShapeAppearance.SagerNet.NavItem" parent="ShapeAppearance.MaterialComponents.SmallComponent">
         <item name="cornerFamily">rounded</item>
-        <item name="cornerSize">@dimen/nav_item_corner_radius</item>
+        <item name="cornerSize">?attr/cornerMedium</item>
     </style>
 
     <style name="ThemeOverlay.SagerNet.AlertDialog" parent="ThemeOverlay.MaterialComponents.MaterialAlertDialog.SagerNet">
         <item name="android:windowBackground">@drawable/bg_dialog</item>
     </style>
 
-    <!-- Text and icons of the bars; the menus they open are on the popup surface again -->
+    <!-- Text, icons and pressed states of the bars; the menus they open are on the popup surface again -->
     <style name="ThemeOverlay.SagerNet.Bar" parent="ThemeOverlay.AppCompat.ActionBar">
         <item name="android:textColorPrimary">?onBarColor</item>
         <item name="android:textColorSecondary">?onBarMutedColor</item>
         <item name="android:textColorHint">?onBarMutedColor</item>
         <item name="colorControlNormal">?onBarColor</item>
         <item name="colorControlActivated">?onBarColor</item>
+        <item name="android:colorControlHighlight">@color/wash_selected</item>
+        <item name="colorControlHighlight">@color/wash_selected</item>
     </style>
 
     <style name="ThemeOverlay.SagerNet.BarPopup" parent="">
@@ -478,6 +504,8 @@
         <item name="android:textColorSecondary">@color/text_secondary</item>
         <item name="colorControlNormal">?android:attr/textColorSecondary</item>
         <item name="colorControlActivated">?colorPrimary</item>
+        <item name="android:colorControlHighlight">@color/wash_accent</item>
+        <item name="colorControlHighlight">@color/wash_accent</item>
     </style>
 
     <!-- The bar styles over the neutral one of the base theme (Theme.applyBars). parent="" cuts the dotted-name
@@ -491,6 +519,34 @@
         <item name="barTintGreen">?onVividColor</item>
     </style>
 
+    <!-- The corner settings below the base theme's round one (Theme.cornerStyles) -->
+    <style name="ThemeOverlay.SagerNet.Corners.Medium" parent="">
+        <item name="cornerSmall">6dp</item>
+        <item name="cornerMedium">8dp</item>
+        <item name="cornerSheet">10dp</item>
+        <item name="cornerBar">12dp</item>
+        <item name="cornerDialog">16dp</item>
+        <item name="cornerPill">8dp</item>
+    </style>
+
+    <style name="ThemeOverlay.SagerNet.Corners.Small" parent="">
+        <item name="cornerSmall">3dp</item>
+        <item name="cornerMedium">4dp</item>
+        <item name="cornerSheet">4dp</item>
+        <item name="cornerBar">5dp</item>
+        <item name="cornerDialog">6dp</item>
+        <item name="cornerPill">4dp</item>
+    </style>
+
+    <style name="ThemeOverlay.SagerNet.Corners.None" parent="">
+        <item name="cornerSmall">0dp</item>
+        <item name="cornerMedium">0dp</item>
+        <item name="cornerSheet">0dp</item>
+        <item name="cornerBar">0dp</item>
+        <item name="cornerDialog">0dp</item>
+        <item name="cornerPill">0dp</item>
+    </style>
+
     <!-- Black content at night: the bars and menus stay a shade above it -->
     <style name="ThemeOverlay.SagerNet.Amoled" parent="">
         <item name="android:colorBackground">@android:color/black</item>
@@ -501,7 +557,7 @@
         <item name="floatingBarColor">@color/tone_bar_floating_amoled</item>
     </style>
 
-    <!-- The accents: muted colours for text and controls, the vivid one for coloured bars -->
+    <!-- The accents: the readable colour for text and controls, the vivid one for coloured bars -->
     <style name="ThemeOverlay.SagerNet.Accent.Throne" parent="">
         <item name="colorPrimary">@color/accent_throne</item>
         <item name="vividColor">@color/vivid_throne</item>

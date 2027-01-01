@@ -17,6 +17,7 @@ import androidx.core.view.updatePaddingRelative
 import com.google.android.material.tabs.TabLayout
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.ktx.getColorAttr
+import io.nekohasekai.sagernet.ktx.getDimenAttr
 import io.nekohasekai.sagernet.utils.Theme
 import kotlin.math.max
 import kotlin.math.min
@@ -75,7 +76,7 @@ fun roundSheetBelow(vararg bars: View, tabs: FolderTabLayout? = null) {
     val parent = first.parent as? ViewGroup ?: return
     if (Theme.glass && parent is ProfilesLayout) return
     if (first.getTag(R.id.sheet_corners) != null) return
-    val radius = first.resources.getDimension(R.dimen.sheet_corner_radius)
+    val radius = first.context.getDimenAttr(R.attr.cornerSheet)
     val corners = SheetCorners(first.context.getColorAttr(R.attr.barColor), radius)
     first.setTag(R.id.sheet_corners, corners)
     parent.overlay.add(corners)
@@ -99,7 +100,7 @@ class FolderTabLayout @JvmOverloads constructor(
     context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = R.attr.tabStyle,
 ) : TabLayout(context, attrs, defStyleAttr) {
 
-    private val folder = FolderShape(resources.displayMetrics.density)
+    private val folder = FolderShape(resources.displayMetrics.density, context.getDimenAttr(R.attr.cornerSheet))
 
     init {
         // Its tabs take the focus, not the strip (a scroll view) itself.
@@ -133,9 +134,9 @@ class FolderTabLayout @JvmOverloads constructor(
         return if (folder.bounds.isEmpty || left >= end) room else max(0f, min(room, end - right))
     }
 
-    private class FolderShape(density: Float) : Drawable() {
-        val flare = 8 * density
-        private val round = 10 * density
+    private class FolderShape(density: Float, sheet: Float) : Drawable() {
+        val flare = sheet / 2
+        private val round = sheet * 5 / 8
         private val inset = 5 * density
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val path = Path()
@@ -163,7 +164,7 @@ class FolderTabLayout @JvmOverloads constructor(
             invalidateSelf()
         }
 
-        override fun getIntrinsicHeight() = (2 * round).toInt()
+        override fun getIntrinsicHeight() = (2 * inset).toInt()
         override fun setAlpha(alpha: Int) = Unit
         override fun setColorFilter(colorFilter: ColorFilter?) = Unit
 

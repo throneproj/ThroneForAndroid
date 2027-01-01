@@ -3,6 +3,7 @@ package io.nekohasekai.sagernet.widget
 import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.os.Build
@@ -21,10 +22,11 @@ import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.bg.BaseService
 import io.nekohasekai.sagernet.ktx.dp2pxf
 import io.nekohasekai.sagernet.ktx.getColorAttr
+import kotlin.math.roundToInt
 
 /**
- * The desktop's start button: a ring round a disc with a play triangle that turns into a stop square. The ring is grey
- * at rest, takes the connection's colour while it is up, and an amber arc goes round it while it starts or stops.
+ * The start button: a ring round a disc with a play triangle that turns into a stop square, all in the state's colour.
+ * The ring is faint at rest, full while the connection is up, and an arc goes round it while it starts or stops.
  */
 class ServiceButton @JvmOverloads constructor(
     context: Context,
@@ -51,8 +53,8 @@ class ServiceButton @JvmOverloads constructor(
     private val on = if (toned) ContextCompat.getColor(context, R.color.light_on) else ink
     private val working = if (toned) ContextCompat.getColor(context, R.color.light_working) else ink
 
-    private val radius = dp2pxf(20)
-    private val half = dp2pxf(7)
+    private val radius = dp2pxf(25)
+    private val half = dp2pxf(9)
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
@@ -62,7 +64,7 @@ class ServiceButton @JvmOverloads constructor(
         strokeJoin = Paint.Join.ROUND
         strokeWidth = dp2pxf(2)
     }
-    private val disc = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ColorUtils.setAlphaComponent(ink, 20) }
+    private val disc = Paint(Paint.ANTI_ALIAS_FLAG)
     private val path = Path()
 
     private var look = lookOf(BaseService.State.Idle)
@@ -174,16 +176,20 @@ class ServiceButton @JvmOverloads constructor(
         info.className = Button::class.java.name
     }
 
+    @ColorInt
+    private fun Int.faint(part: Float) = ColorUtils.setAlphaComponent(this, (Color.alpha(this) * part).roundToInt())
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val x = width / 2f
         val y = height / 2f
         val look = look
-        canvas.drawCircle(x, y, radius - dp2pxf(4), disc)
+        disc.color = look.glyph.faint(0.16f)
+        canvas.drawCircle(x, y, radius - dp2pxf(5), disc)
 
-        stroke.strokeWidth = dp2pxf(3)
+        stroke.strokeWidth = dp2pxf(4)
         if (look.sweep < 360f) {
-            stroke.color = ColorUtils.setAlphaComponent(ink, 71)
+            stroke.color = look.glyph.faint(0.4f)
             canvas.drawCircle(x, y, radius, stroke)
         }
         if (look.sweep > 0f) {
@@ -216,7 +222,7 @@ class ServiceButton @JvmOverloads constructor(
         if (isFocused) {
             stroke.strokeWidth = dp2pxf(2)
             stroke.color = ink
-            canvas.drawCircle(x, y, radius + dp2pxf(5), stroke)
+            canvas.drawCircle(x, y, radius + dp2pxf(6), stroke)
         }
     }
 }

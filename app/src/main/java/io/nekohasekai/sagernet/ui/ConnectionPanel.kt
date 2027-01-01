@@ -5,33 +5,29 @@ import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.content.res.AppCompatResources
-import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import io.nekohasekai.sagernet.R
-import io.nekohasekai.sagernet.aidl.LiveStatsBatch
 import io.nekohasekai.sagernet.databinding.LayoutMainBinding
 import io.nekohasekai.sagernet.ktx.dp2px
 import io.nekohasekai.sagernet.ktx.dp2pxf
 import io.nekohasekai.sagernet.ui.test.TestFormat
 import io.nekohasekai.sagernet.widget.ExitIp
-import io.nekohasekai.sagernet.widget.LiveChartView
 import io.nekohasekai.sagernet.widget.bars
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** What the connection bar opens: the traffic of the last minutes, the exit, the LAN addresses and the tests. */
+/** What the connection bar opens: the exit, the LAN addresses and the tests. */
 class ConnectionPanel(private val activity: MainActivity, main: LayoutMainBinding, onAction: (View) -> Unit) {
 
     private companion object {
         const val POLL_MS = 500L
-        const val WINDOW_MS = 120_000L
-        const val TICK_MS = 30_000L
         const val SHOW_MS = 160L
+        const val ICON_DP = 22
     }
 
     private val bar = main.connection
@@ -52,28 +48,11 @@ class ConnectionPanel(private val activity: MainActivity, main: LayoutMainBindin
     }
 
     init {
-        val context = panel.context
-        fun row(key: String, label: Int, color: Int, field: Int) = LiveChartView.Row(
-            key, activity.getString(label), ContextCompat.getColor(context, color), true, intArrayOf(field),
-        )
-        views.connectionChart.setup(
-            listOf(
-                row("down", R.string.live_graph_down, R.color.tint_blue, LiveStatsBatch.PROXY_DOWN),
-                row("up", R.string.live_graph_up, R.color.tint_green, LiveStatsBatch.PROXY_UP),
-            ),
-            listOf(LiveChartView.Column("v", "", dashed = false, wash = true)),
-            LiveChartView.rateAxis(context),
-        )
-        views.connectionChart.apply {
-            data = LiveHistory.series
-            windowMs = WINDOW_MS
-            tickMs = TICK_MS
-        }
-        val lan = AppCompatResources.getDrawable(context, R.drawable.ic_line_lan)
-        lan?.setBounds(0, 0, dp2px(20), dp2px(20))
+        val lan = AppCompatResources.getDrawable(panel.context, R.drawable.ic_line_lan)
+        lan?.setBounds(0, 0, dp2px(ICON_DP), dp2px(ICON_DP))
         views.connectionLanAddresses.setCompoundDrawablesRelative(lan, null, null, null)
-        for (action in arrayOf(views.connectionGoToRunning, views.connectionTestSpeed, views.connectionTestServices, views.connectionLiveGraphs)) {
-            action.compoundDrawablesRelative[0]?.setBounds(0, 0, dp2px(20), dp2px(20))
+        for (action in arrayOf(views.connectionGoToRunning, views.connectionTestSpeed, views.connectionTestServices)) {
+            action.compoundDrawablesRelative[0]?.setBounds(0, 0, dp2px(ICON_DP), dp2px(ICON_DP))
             action.setCompoundDrawablesRelative(action.compoundDrawablesRelative[0], null, null, null)
             action.setOnClickListener {
                 close()
@@ -107,7 +86,6 @@ class ConnectionPanel(private val activity: MainActivity, main: LayoutMainBindin
         job = activity.lifecycleScope.launch {
             activity.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 while (true) {
-                    activity.connection.service?.let { LiveHistory.pull(it) }
                     render()
                     delay(POLL_MS)
                 }
@@ -149,7 +127,6 @@ class ConnectionPanel(private val activity: MainActivity, main: LayoutMainBindin
     }
 
     private fun render() {
-        views.connectionChart.invalidate()
         val info = ExitIp.info
         views.connectionExit.isVisible = info != null
         if (info != null) {
@@ -161,6 +138,7 @@ class ConnectionPanel(private val activity: MainActivity, main: LayoutMainBindin
         }
         views.connectionLanAddresses.text = bar.lanAddresses
         views.connectionLanAddresses.isVisible = bar.lanAddresses.isNotEmpty()
+        views.connectionDivider.isVisible = info != null || bar.lanAddresses.isNotEmpty()
     }
 
     private fun View.isInside(root: View): Boolean {

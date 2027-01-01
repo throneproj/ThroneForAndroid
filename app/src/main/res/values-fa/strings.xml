@@ -425,6 +425,11 @@
     <string name="bar_style_solid">ساده</string>
     <string name="bar_style_coloured">رنگی</string>
     <string name="bar_style_glass">شیشه‌ای</string>
+    <string name="corner_style">گردی گوشه‌ها</string>
+    <string name="corner_style_large">زیاد</string>
+    <string name="corner_style_medium">متوسط</string>
+    <string name="corner_style_small">کم</string>
+    <string name="corner_style_none">بدون گردی</string>
     <string name="anytls_idle_session_check_interval">بازه بررسی نشست بیکار</string>
     <string name="anytls_idle_session_timeout">مهلت نشست بیکار</string>
     <string name="anytls_min_idle_session">حداقل نشست‌های بیکار</string>

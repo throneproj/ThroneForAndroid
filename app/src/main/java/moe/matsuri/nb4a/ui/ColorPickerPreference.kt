@@ -77,7 +77,7 @@ class ColorPickerPreference
             .setNegativeButton(android.R.string.cancel, null)
             .create()
         for (accent in Theme.accents) {
-            val color = ContextCompat.getColor(context, if (coloured) accent.vivid else accent.muted)
+            val color = ContextCompat.getColor(context, if (coloured) accent.vivid else accent.readable)
             val view = swatch(color, 36, accent.id == current)
             view.isSelected = accent.id == current
             view.foreground = AppCompatResources.getDrawable(

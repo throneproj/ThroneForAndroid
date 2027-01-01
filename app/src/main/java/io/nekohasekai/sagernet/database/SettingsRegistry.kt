@@ -512,6 +512,7 @@ object SettingsRegistry {
     @JvmField val NIGHT_THEME = int("nightTheme", 0, Phone)
     @JvmField val AMOLED_THEME = bool("amoledTheme", false, Phone)
     @JvmField val BAR_STYLE = int("barStyle", 0, Phone)
+    @JvmField val CORNER_STYLE = int("cornerStyle", 0, Phone)
     @JvmField val APP_LANGUAGE = string("appLanguage", "", Phone)
     @JvmField val ALWAYS_SHOW_ADDRESS = bool("alwaysShowAddress", false, Phone)
     @JvmField val GROUP_LAYOUT_MODE = int("groupLayoutMode", 0, Phone)

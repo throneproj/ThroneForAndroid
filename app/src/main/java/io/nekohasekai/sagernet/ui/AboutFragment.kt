@@ -211,9 +211,7 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
                     height = ViewGroup.LayoutParams.WRAP_CONTENT
                 }
 
-                val cardCornerRadius = resources.getDimension(
-                    R.dimen.card_corner_radius
-                )
+                val cardCornerRadius = context.getDimenAttr(R.attr.cornerMedium)
                 fun applyApplicationCardStyle(child: View) {
                     (child as? MaterialCardView)?.apply {
                         strokeWidth = 0

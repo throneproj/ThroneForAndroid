@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ripple xmlns:android="http://schemas.android.com/apk/res/android"
-    android:color="@color/wash_selected">
+    android:color="@color/wash_accent">
     <item android:id="@android:id/mask">
         <shape android:shape="rectangle">
-            <corners android:radius="@dimen/profile_row_corner_radius" />
+            <corners android:radius="?attr/cornerMedium" />
             <solid android:color="@color/white" />
         </shape>
     </item>
@@ -11,7 +11,7 @@
         <selector>
             <item android:state_focused="true">
                 <shape android:shape="rectangle">
-                    <corners android:radius="@dimen/profile_row_corner_radius" />
+                    <corners android:radius="?attr/cornerMedium" />
                     <stroke android:width="2dp" android:color="?android:attr/textColorPrimary" />
                 </shape>
             </item>

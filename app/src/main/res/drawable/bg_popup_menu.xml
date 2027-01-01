@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
     android:shape="rectangle">
-    <corners android:radius="@dimen/popup_corner_radius" />
+    <corners android:radius="?attr/cornerMedium" />
     <solid android:color="?attr/colorSurface" />
     <stroke
         android:width="@dimen/card_stroke_width"

@@ -27,6 +27,7 @@ import androidx.preference.DropDownPreference
 import androidx.preference.PreferenceViewHolder
 import androidx.core.content.ContextCompat
 import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.ktx.getDimenAttr
 
 /**
  * Bend [DropDownPreference] to support
@@ -81,8 +82,8 @@ open class SimpleMenuPreference
 
         var currentPosition = -1
 
-        private val radius = context.resources.getDimension(R.dimen.popup_corner_radius)
-        private val selectedColor = ContextCompat.getColor(context, R.color.wash_selected)
+        private val radius = context.getDimenAttr(R.attr.cornerMedium)
+        private val selectedColor = ContextCompat.getColor(context, R.color.wash_accent)
 
         private val topDrawable = GradientDrawable().apply {
             setColor(selectedColor)

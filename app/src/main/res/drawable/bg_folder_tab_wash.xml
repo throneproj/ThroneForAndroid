@@ -5,7 +5,7 @@
     android:insetRight="4dp"
     android:insetBottom="4dp">
     <shape android:shape="rectangle">
-        <corners android:radius="8dp" />
+        <corners android:radius="?attr/cornerSmall" />
         <solid android:color="@color/wash_selected" />
     </shape>
 </inset>

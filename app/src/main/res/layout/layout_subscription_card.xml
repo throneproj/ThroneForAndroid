@@ -13,7 +13,7 @@
     android:clickable="true"
     android:focusable="true"
     android:visibility="gone"
-    app:cardCornerRadius="@dimen/card_corner_radius"
+    app:cardCornerRadius="?attr/cornerMedium"
     tools:visibility="visible">
 
     <LinearLayout

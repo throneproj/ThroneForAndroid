@@ -11,7 +11,7 @@
     android:focusable="false"
     android:visibility="gone"
     app:cardBackgroundColor="?colorSurface"
-    app:cardCornerRadius="@dimen/floating_corner_radius"
+    app:cardCornerRadius="?attr/cornerBar"
     app:cardElevation="8dp">
 
     <ScrollView
@@ -22,22 +22,15 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
+            android:paddingTop="6dp"
             android:paddingBottom="6dp">
-
-            <io.nekohasekai.sagernet.widget.LiveChartView
-                android:id="@+id/connection_chart"
-                android:layout_width="match_parent"
-                android:layout_height="136dp"
-                android:layout_marginStart="12dp"
-                android:layout_marginTop="12dp"
-                android:layout_marginEnd="12dp" />
 
             <LinearLayout
                 android:id="@+id/connection_exit"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="center_vertical"
-                android:minHeight="40dp"
+                android:minHeight="44dp"
                 android:orientation="horizontal"
                 android:paddingStart="16dp"
                 android:paddingEnd="16dp"
@@ -45,8 +38,8 @@
                 tools:visibility="visible">
 
                 <ImageView
-                    android:layout_width="20dp"
-                    android:layout_height="20dp"
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
                     android:layout_marginEnd="14dp"
                     android:importantForAccessibility="no"
                     app:srcCompat="@drawable/ic_line_exit" />
@@ -63,7 +56,7 @@
                         android:ellipsize="end"
                         android:singleLine="true"
                         android:textColor="?android:attr/textColorPrimary"
-                        android:textSize="14sp"
+                        android:textSize="15sp"
                         tools:text="🇩🇪 Germany, Frankfurt" />
 
                     <TextView
@@ -76,7 +69,7 @@
                         android:textColor="?android:attr/textColorSecondary"
                         android:textDirection="ltr"
                         android:textIsSelectable="false"
-                        android:textSize="14sp"
+                        android:textSize="15sp"
                         tools:text="203.0.113.10" />
                 </io.nekohasekai.sagernet.ui.profiles.EndsLineLayout>
             </LinearLayout>
@@ -87,16 +80,17 @@
                 android:layout_height="wrap_content"
                 android:drawablePadding="14dp"
                 android:gravity="center_vertical"
-                android:minHeight="40dp"
+                android:minHeight="44dp"
                 android:paddingStart="16dp"
                 android:paddingEnd="16dp"
                 android:textAlignment="viewStart"
                 android:textColor="?android:attr/textColorPrimary"
-                android:textSize="14sp"
+                android:textSize="15sp"
                 android:visibility="gone"
                 tools:text="Mixed: 192.168.1.23:2080" />
 
             <View
+                android:id="@+id/connection_divider"
                 android:layout_width="match_parent"
                 android:layout_height="1dp"
                 android:layout_marginStart="16dp"
@@ -122,12 +116,6 @@
                 style="@style/Widget.SagerNet.PanelAction"
                 android:text="@string/service_check_current"
                 app:drawableStartCompat="@drawable/ic_line_services" />
-
-            <TextView
-                android:id="@+id/connection_live_graphs"
-                style="@style/Widget.SagerNet.PanelAction"
-                android:text="@string/live_graphs"
-                app:drawableStartCompat="@drawable/ic_line_graphs" />
         </LinearLayout>
     </ScrollView>
 </com.google.android.material.card.MaterialCardView>

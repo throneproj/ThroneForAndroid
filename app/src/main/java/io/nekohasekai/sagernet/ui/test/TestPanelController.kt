@@ -45,6 +45,7 @@ import io.nekohasekai.sagernet.database.GroupSortMethod
 import io.nekohasekai.sagernet.database.TestBy
 import io.nekohasekai.sagernet.ui.ConfigurationFragment
 import io.nekohasekai.sagernet.ui.profiles.GroupActions
+import io.nekohasekai.sagernet.ktx.getDimenAttr
 import io.nekohasekai.sagernet.ktx.onMainDispatcher
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
 import io.nekohasekai.sagernet.ktx.snackbar
@@ -162,10 +163,12 @@ class TestPanelController(
     @ColorInt
     private val errorColor = TestFormat.themeColor(context, R.attr.colorError, FAILED_COLOR)
 
+    /** Stands out from what it lies on: the page beside the list, else the list's cards. */
     @ColorInt
-    private val panelColor = TestFormat.themeColor(context, R.attr.cardToneColor, Color.WHITE)
+    private val panelColor =
+        TestFormat.themeColor(context, if (side) R.attr.cardToneColor else android.R.attr.colorBackground, Color.WHITE)
 
-    /** Latency colours on the panel card: for text, and for bars, swatches and the status icon. */
+    /** Latency colours on the panel: for text, and for bars, swatches and the status icon. */
     private val latencyText = LatencyColors.text(context, panelColor)
     private val latencyGraphic = LatencyColors.graphic(context, panelColor)
 
@@ -298,12 +301,13 @@ class TestPanelController(
     // ------------------------------------------------------------------------------------------------ setup
 
     private fun style() {
-        val radius = context.resources.getDimension(R.dimen.card_corner_radius)
+        val radius = context.getDimenAttr(R.attr.cornerMedium)
         // the bottom sheet rounds its top; beside the list only the corner between the list and the header is round
         val shape = root.shapeAppearanceModel.toBuilder().setAllCornerSizes(0f)
         if (!side || !rtl) shape.setTopLeftCorner(CornerFamily.ROUNDED, radius)
         if (!side || rtl) shape.setTopRightCorner(CornerFamily.ROUNDED, radius)
         root.shapeAppearanceModel = shape.build()
+        root.setCardBackgroundColor(panelColor)
         progress.testingColor = ColorUtils.setAlphaComponent(accent, 0x73)
         progress.trackColor = trackColor
         histogram.colors = latencyGraphic

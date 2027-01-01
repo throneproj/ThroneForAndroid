@@ -31,6 +31,13 @@
             app:title="@string/bar_style"
             app:useSimpleSummaryProvider="true" />
         <moe.matsuri.nb4a.ui.SimpleMenuPreference
+            app:entries="@array/corner_style"
+            app:entryValues="@array/int_array_4"
+            app:icon="@drawable/ic_line_corners"
+            app:key="cornerStyle"
+            app:title="@string/corner_style"
+            app:useSimpleSummaryProvider="true" />
+        <moe.matsuri.nb4a.ui.SimpleMenuPreference
             app:entries="@array/language_entries"
             app:entryValues="@array/language_values"
             app:icon="@drawable/baseline_translate_24"

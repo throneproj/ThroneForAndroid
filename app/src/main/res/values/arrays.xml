@@ -127,6 +127,13 @@
         <item>@string/bar_style_glass</item>
     </string-array>
 
+    <string-array name="corner_style">
+        <item>@string/corner_style_large</item>
+        <item>@string/corner_style_medium</item>
+        <item>@string/corner_style_small</item>
+        <item>@string/corner_style_none</item>
+    </string-array>
+
     <string-array name="night_mode">
         <item>@string/follow_system</item>
         <item>@string/enable</item>

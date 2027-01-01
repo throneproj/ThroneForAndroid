@@ -6,7 +6,7 @@
     android:insetBottom="@dimen/dialog_background_inset">
 
     <shape android:shape="rectangle">
-        <corners android:radius="@dimen/dialog_corner_radius" />
+        <corners android:radius="?attr/cornerDialog" />
         <solid android:color="?attr/colorSurface" />
     </shape>
 </inset>

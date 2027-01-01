@@ -283,6 +283,10 @@ class AppearanceSettingsFragment : SettingsScreenFragment(R.xml.settings_appeara
                 true
             }
         }
+        pref<SimpleMenuPreference>(SettingsRegistry.CORNER_STYLE.key).setOnPreferenceChangeListener { _, _ ->
+            applyThemeInstantly()
+            true
+        }
         pref<SimpleMenuPreference>(SettingsRegistry.APP_LANGUAGE.key).setOnPreferenceChangeListener { _, newValue ->
             AppLocale.apply(newValue as String)
             true

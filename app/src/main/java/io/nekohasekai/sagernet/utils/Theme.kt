@@ -21,8 +21,8 @@ object Theme {
     const val BARS_COLOURED = 1
     const val BARS_GLASS = 2
 
-    /** A theme colour: its style, the muted colour the controls use and the colour itself. */
-    class Accent(val id: Int, @StyleRes val style: Int, @ColorRes val muted: Int, @ColorRes val vivid: Int)
+    /** A theme colour: its style, the readable version text and controls use and the colour itself. */
+    class Accent(val id: Int, @StyleRes val style: Int, @ColorRes val readable: Int, @ColorRes val vivid: Int)
 
     /** In the picker's order. The ids are the stored setting. */
     val accents = listOf(
@@ -52,6 +52,13 @@ object Theme {
         Accent(WHITE, R.style.ThemeOverlay_SagerNet_Accent_White, R.color.accent_white, R.color.vivid_white),
     )
 
+    /** By the stored setting; 0 is the base theme's. */
+    private val cornerStyles = mapOf(
+        1 to R.style.ThemeOverlay_SagerNet_Corners_Medium,
+        2 to R.style.ThemeOverlay_SagerNet_Corners_Small,
+        3 to R.style.ThemeOverlay_SagerNet_Corners_None,
+    )
+
     /** Throne's own colour until another is chosen. */
     fun accent(id: Int = DataStore.appTheme): Accent = accents.find { it.id == id } ?: accents.first()
 
@@ -78,6 +85,7 @@ object Theme {
         if (DataStore.barStyle == BARS_COLOURED) {
             context.theme.applyStyle(R.style.ThemeOverlay_SagerNet_Bars_Coloured, true)
         }
+        cornerStyles[DataStore.cornerStyle]?.let { context.theme.applyStyle(it, true) }
     }
 
     /** Over the blurred content; the text on it stays readable whatever passes below. */

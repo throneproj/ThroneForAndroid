@@ -19,6 +19,11 @@
     <string name="bar_style_solid">Solid</string>
     <string name="bar_style_coloured">Colored</string>
     <string name="bar_style_glass">Glass</string>
+    <string name="corner_style">Corner roundness</string>
+    <string name="corner_style_large">Large</string>
+    <string name="corner_style_medium">Medium</string>
+    <string name="corner_style_small">Small</string>
+    <string name="corner_style_none">None</string>
     <string name="document">Documentation</string>
     <string name="quick_toggle">Toggle</string>
     <string name="quick_enable">Enable</string>

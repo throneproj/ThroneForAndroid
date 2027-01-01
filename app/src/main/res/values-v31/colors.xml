@@ -2,8 +2,10 @@
 <resources>
     <color name="monet_primary">@android:color/system_accent1_600</color>
     <color name="monet_on">@android:color/system_accent1_0</color>
-    <color name="monet_back">@android:color/system_neutral1_100</color>
-    <color name="monet_sheet">@android:color/system_neutral1_10</color>
-    <color name="monet_popup">@android:color/system_neutral1_0</color>
-    <color name="monet_card">@android:color/system_neutral1_50</color>
+
+    <!-- How light (L*) the surfaces of color-v31 are: as the app's own ones -->
+    <item name="monet_back_tone" format="float" type="dimen">87</item>
+    <item name="monet_sheet_tone" format="float" type="dimen">94</item>
+    <item name="monet_popup_tone" format="float" type="dimen">100</item>
+    <item name="monet_card_tone" format="float" type="dimen">100</item>
 </resources>

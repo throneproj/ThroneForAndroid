@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="wash_accent_alpha" format="float" type="dimen">0.22</item>
+</resources>

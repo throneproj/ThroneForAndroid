@@ -180,6 +180,12 @@ fun Context.getColorAttr(@AttrRes resId: Int): Int {
     }
 }
 
+/** In pixels. */
+fun Context.getDimenAttr(@AttrRes resId: Int): Float {
+    val value = TypedValue()
+    return if (theme.resolveAttribute(resId, value, true)) value.getDimension(resources.displayMetrics) else 0f
+}
+
 const val isOss = BuildConfig.FLAVOR == "oss"
 const val isPreview = BuildConfig.PREVIEW
 

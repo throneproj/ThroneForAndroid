@@ -160,6 +160,11 @@
     <string name="bar_style_solid">纯色</string>
     <string name="bar_style_coloured">彩色</string>
     <string name="bar_style_glass">玻璃</string>
+    <string name="corner_style">圆角</string>
+    <string name="corner_style_large">大</string>
+    <string name="corner_style_medium">中</string>
+    <string name="corner_style_small">小</string>
+    <string name="corner_style_none">无</string>
     <string name="extra_headers">附加标头</string>
     <string name="username">用户名</string>
     <string name="connection_test_url">延迟测试 URL</string>

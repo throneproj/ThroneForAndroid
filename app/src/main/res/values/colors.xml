@@ -3,16 +3,16 @@
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
 
-    <!-- The surfaces of the desktop's Throne theme (ThroneLook): bars and drawer, content, menus and dialogs, cards -->
-    <color name="tone_back">#E1E4E2</color>
-    <color name="tone_sheet">#FFFFFF</color>
+    <!-- The surfaces: bars and drawer, content, menus and dialogs, cards -->
+    <color name="tone_back">#D6DBD8</color>
+    <color name="tone_sheet">#ECEFED</color>
     <color name="tone_popup">#FFFFFF</color>
-    <color name="tone_card">#F0F1F0</color>
-    <color name="tone_bar_floating">#E1E4E2</color>
+    <color name="tone_card">#FFFFFF</color>
+    <color name="tone_bar_floating">#D6DBD8</color>
 
     <color name="ink">#1B1D1C</color>
-    <color name="ink_muted">#5C635E</color>
-    <color name="ink_muted_selected">#454B47</color>
+    <color name="ink_muted">#525954</color>
+    <color name="ink_muted_selected">#3F4541</color>
 
     <!-- The ink of light surfaces, day and night -->
     <color name="ink_day">#1B1D1C</color>
@@ -27,16 +27,16 @@
     <!-- Text on colorPrimary, which is dark by day and light at night -->
     <color name="on_accent">#FFFFFF</color>
 
-    <!-- Coloured text and icons, all of one brightness -->
-    <color name="tint_green">#2C7610</color>
-    <color name="tint_amber">#7D5E01</color>
-    <color name="tint_red">#A8382A</color>
-    <color name="tint_blue">#0968A3</color>
-    <color name="tint_purple">#7349AA</color>
+    <!-- Coloured text and icons -->
+    <color name="tint_green">#236D00</color>
+    <color name="tint_amber">#9D5800</color>
+    <color name="tint_red">#C7181D</color>
+    <color name="tint_blue">#0060AB</color>
+    <color name="tint_purple">#793EC6</color>
 
     <!-- The connection's lights -->
-    <color name="light_on">#4094CF</color>
-    <color name="light_working">#D8A64F</color>
+    <color name="light_on">#1976D2</color>
+    <color name="light_working">#C27803</color>
 
     <!-- Route rule types -->
     <color name="color_route_block">@color/tint_red</color>
@@ -44,30 +44,30 @@
     <color name="color_route_proxy">@color/tint_blue</color>
     <color name="color_route_config">@color/tint_purple</color>
 
-    <!-- Accents: each theme colour as readable, muted text (night: values-night/colors.xml) -->
-    <color name="accent_throne">#3B7405</color>
-    <color name="accent_red">#A04036</color>
-    <color name="accent_pink_ssr">#9D3D5A</color>
-    <color name="accent_pink">#9E3D53</color>
-    <color name="accent_purple">#84478F</color>
-    <color name="accent_deep_purple">#6951A5</color>
-    <color name="accent_indigo">#495CAD</color>
-    <color name="accent_blue">#1166A9</color>
-    <color name="accent_light_blue">#026A9C</color>
-    <color name="accent_cyan">#01707F</color>
-    <color name="accent_teal">#067368</color>
-    <color name="accent_green">#2A752E</color>
-    <color name="accent_light_green">#49710C</color>
-    <color name="accent_lime">#626A03</color>
-    <color name="accent_yellow">#6F6503</color>
-    <color name="accent_amber">#7E5E01</color>
-    <color name="accent_orange">#8E5303</color>
-    <color name="accent_deep_orange">#9F4228</color>
-    <color name="accent_brown">#7E594C</color>
-    <color name="accent_grey">#636363</color>
-    <color name="accent_blue_grey">#4C6875</color>
+    <!-- Accents: each theme colour, only as dark (at night as light) as text in it has to be -->
+    <color name="accent_throne">#2A7C00</color>
+    <color name="accent_red">#CF1D1F</color>
+    <color name="accent_pink_ssr">#BD3A68</color>
+    <color name="accent_pink">#D6004D</color>
+    <color name="accent_purple">#9C27B0</color>
+    <color name="accent_deep_purple">#673AB7</color>
+    <color name="accent_indigo">#3F51B5</color>
+    <color name="accent_blue">#006CC4</color>
+    <color name="accent_light_blue">#0072A9</color>
+    <color name="accent_cyan">#00768B</color>
+    <color name="accent_teal">#00796D</color>
+    <color name="accent_green">#007D1E</color>
+    <color name="accent_light_green">#4C7700</color>
+    <color name="accent_lime">#6B7000</color>
+    <color name="accent_yellow">#866700</color>
+    <color name="accent_amber">#985F00</color>
+    <color name="accent_orange">#AC5200</color>
+    <color name="accent_deep_orange">#C83600</color>
+    <color name="accent_brown">#795548</color>
+    <color name="accent_grey">#666666</color>
+    <color name="accent_blue_grey">#52707D</color>
     <color name="accent_black">#3B3F3D</color>
-    <color name="accent_mint">#047743</color>
+    <color name="accent_mint">#007C4A</color>
     <color name="accent_white">#1B1D1C</color>
 
     <!-- The theme colours as they are, for the coloured bars and their picker -->
