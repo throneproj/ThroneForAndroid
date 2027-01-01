@@ -13,10 +13,8 @@ import android.view.View
 import android.widget.CheckBox
 import android.widget.TextView
 import androidx.annotation.ColorInt
-import androidx.annotation.ColorRes
 import androidx.appcompat.content.res.AppCompatResources
 import androidx.core.content.ContextCompat
-import androidx.core.graphics.ColorUtils
 import androidx.core.view.isVisible
 import androidx.preference.PreferenceDataStore
 import androidx.recyclerview.widget.RecyclerView
@@ -476,12 +474,7 @@ internal class ProfileRowHolder(view: View, private val adapter: ProfileListAdap
 
     companion object {
         /** Latency colours readable on every background a row can have. */
-        fun latencyColors(context: Context): LatencyColors {
-            val sheet = context.getColorAttr(android.R.attr.colorBackground)
-            fun washed(@ColorRes wash: Int) = ColorUtils.compositeColors(ContextCompat.getColor(context, wash), sheet)
-            return LatencyColors.text(
-                context, sheet, washed(R.color.wash_stripe), washed(R.color.wash_selected), context.getColorAttr(R.attr.cardToneColor),
-            )
-        }
+        fun latencyColors(context: Context): LatencyColors =
+            LatencyColors.text(context, context.getColorAttr(R.attr.cardToneColor), RowDecor.selectedTone(context))
     }
 }

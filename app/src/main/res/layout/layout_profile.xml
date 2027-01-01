@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- One profile. RowDecor draws the stripe, the selection and the row's number or light around it. -->
+<!-- One profile. RowDecor draws the selection and the row's number or light around it. -->
 <io.nekohasekai.sagernet.ui.profiles.ProfileRowLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"

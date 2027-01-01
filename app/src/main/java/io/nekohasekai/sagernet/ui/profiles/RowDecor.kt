@@ -1,5 +1,6 @@
 package io.nekohasekai.sagernet.ui.profiles
 
+import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
@@ -7,6 +8,7 @@ import android.graphics.Typeface
 import android.view.View
 import androidx.annotation.ColorInt
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import io.nekohasekai.sagernet.R
@@ -18,22 +20,24 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * What stands behind and before the rows, like the desktop's table: rounded stripes, the selection's wash, the row
- * numbers, the running row's light in place of its number, and the line under the pinned block. Drawn by position, so
- * a move or a removal needs no rebind of the rows below.
+ * What stands behind and before the rows: one tone for all of them, the accent's tint and bar for the selected one, the
+ * row numbers, the running row's light in place of its number, and the line under the pinned block. Drawn by position,
+ * so a move or a removal needs no rebind of the rows below.
  */
 internal class RowDecor(list: RecyclerView, private val adapter: ProfileListAdapter) : RecyclerView.ItemDecoration() {
 
     private val context = list.context
     private val gap = dp2px(9)
+    private val space get() = if (adapter.isCompact) dp2px(3) else dp2px(3) / 2
     private val inset = dp2pxf(12)
     private val round = context.resources.getDimension(R.dimen.profile_row_corner_radius)
     private val lead = context.resources.getDimension(R.dimen.profile_row_lead)
     private val lightRadius = dp2pxf(4)
 
-    private val stripe = ContextCompat.getColor(context, R.color.wash_stripe)
-    private val selected = ContextCompat.getColor(context, R.color.wash_selected)
+    private val line = ContextCompat.getColor(context, R.color.wash_selected)
     private val tile = context.getColorAttr(R.attr.cardToneColor)
+    private val selected = selectedTone(context)
+    private val accent = context.getColorAttr(R.attr.colorPrimary)
     private val on = ContextCompat.getColor(context, R.color.light_on)
     private val working = ContextCompat.getColor(context, R.color.light_working)
 
@@ -54,7 +58,6 @@ internal class RowDecor(list: RecyclerView, private val adapter: ProfileListAdap
     }
 
     override fun getItemOffsets(outRect: Rect, view: View, parent: RecyclerView, state: RecyclerView.State) {
-        val space = if (adapter.isCompact) dp2px(3) else 0
         val side = if (((parent.layoutManager as? GridLayoutManager)?.spanCount ?: 1) > 1) dp2px(3) else 0
         outRect.set(side, space, side, space + if (endsPins(parent, view)) gap else 0)
     }
@@ -64,8 +67,11 @@ internal class RowDecor(list: RecyclerView, private val adapter: ProfileListAdap
         this.alpha = ((color ushr 24) * alpha).roundToInt()
     }
 
+    /** Ticked rows have their check boxes instead. */
+    private fun hasBar(holder: ProfileRowHolder) = holder.washed && adapter.host?.selection?.active != true
+
     override fun onDraw(c: Canvas, parent: RecyclerView, state: RecyclerView.State) {
-        val columns = (parent.layoutManager as? GridLayoutManager)?.spanCount ?: 1
+        val rtl = parent.layoutDirection == View.LAYOUT_DIRECTION_RTL
         for (i in 0 until parent.childCount) {
             val child = parent.getChildAt(i)
             val holder = parent.getChildViewHolder(child) as? ProfileRowHolder ?: continue
@@ -78,12 +84,17 @@ internal class RowDecor(list: RecyclerView, private val adapter: ProfileListAdap
                 // it brings its own background
                 holder.lifted -> Unit
                 holder.washed -> block(selected)
-                adapter.isCompact -> block(tile)
-                holder.layoutPosition / columns % 2 == 1 -> block(stripe)
+                else -> block(tile)
+            }
+            if (hasBar(holder)) {
+                val x = if (rtl) left + child.width - dp2pxf(6) else left + dp2pxf(3)
+                c.drawRoundRect(
+                    x, top + inset, x + dp2pxf(3), top + child.height - inset, dp2pxf(2), dp2pxf(2), fill.with(accent, child.alpha),
+                )
             }
             if (endsPins(parent, child)) {
-                val y = child.bottom + gap / 2f + child.translationY
-                c.drawRect(child.left + inset, y, child.right - inset, y + dp2pxf(1), fill.with(selected, child.alpha))
+                val y = child.bottom + space + gap / 2f + child.translationY
+                c.drawRect(child.left + inset, y, child.right - inset, y + dp2pxf(1), fill.with(line, child.alpha))
             }
         }
     }
@@ -103,10 +114,20 @@ internal class RowDecor(list: RecyclerView, private val adapter: ProfileListAdap
             val text = numbers.format(holder.layoutPosition + 1)
             number.textSize = numberSize
             val width = number.measureText(text)
-            number.textSize = numberSize * min(1f, (lead - dp2pxf(6)) / width)
+            number.textSize = numberSize * min(1f, (lead - dp2pxf(if (hasBar(holder)) 14 else 6)) / width)
             number.color = if (holder.washed) mutedOnWash else muted
             number.alpha = (child.alpha * 255).roundToInt()
             c.drawText(text, x, baseline.toFloat(), number)
         }
+    }
+
+    companion object {
+        private const val SELECTED_TINT = 0.18f
+
+        /** Mixed from the other rows' tone, so the selected row differs from them in every theme. */
+        @ColorInt
+        fun selectedTone(context: Context): Int = ColorUtils.blendARGB(
+            context.getColorAttr(R.attr.cardToneColor), context.getColorAttr(R.attr.colorPrimary), SELECTED_TINT,
+        )
     }
 }

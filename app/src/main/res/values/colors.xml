@@ -12,13 +12,12 @@
 
     <color name="ink">#1B1D1C</color>
     <color name="ink_muted">#5C635E</color>
-    <color name="ink_muted_selected">@color/ink_muted</color>
+    <color name="ink_muted_selected">#454B47</color>
 
     <!-- The ink of light surfaces, day and night -->
     <color name="ink_day">#1B1D1C</color>
 
     <!-- Washes of the ink over a surface -->
-    <color name="wash_stripe">#121B1D1C</color>
     <color name="wash_selected">#241B1D1C</color>
     <color name="wash_control">#171B1D1C</color>
     <color name="wash_button">#2B1B1D1C</color>

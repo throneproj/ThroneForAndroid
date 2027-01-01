@@ -8,9 +8,8 @@
 
     <color name="ink">#FFFFFF</color>
     <color name="ink_muted">#A9AFAB</color>
-    <color name="ink_muted_selected">#B8BEBA</color>
+    <color name="ink_muted_selected">#D2D7D3</color>
 
-    <color name="wash_stripe">#12FFFFFF</color>
     <color name="wash_selected">#25FFFFFF</color>
     <color name="wash_control">#16FFFFFF</color>
     <color name="wash_button">#30FFFFFF</color>
